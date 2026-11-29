@@ -23,13 +23,63 @@ function generateZatcaTLV(sellerName, vatNumber, timestamp, totalWithVat, vatAmo
   return Buffer.concat([tag1, tag2, tag3, tag4, tag5]).toString('base64');
 }
 
+function safeEqual(a, b) {
+  const crypto = require('crypto');
+  const aBuf = Buffer.from(String(a || ''));
+  const bBuf = Buffer.from(String(b || ''));
+  if (aBuf.length !== bBuf.length) return false;
+  return crypto.timingSafeEqual(aBuf, bBuf);
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  let payment = req.body || {};
-  const paymentId = payment.id;
+  const rawBody = req.body || {};
+  const expectedWebhookSecret = String(process.env.MOYASAR_WEBHOOK_SECRET || '').trim();
+  if (!expectedWebhookSecret) {
+    return res.status(500).json({ error: 'Server configuration error: MOYASAR_WEBHOOK_SECRET missing' });
+  }
+  const providedWebhookSecret = String(
+    rawBody.secret_token || (req.headers && req.headers['x-moyasar-secret-token']) || ''
+  ).trim();
+  if (!providedWebhookSecret || !safeEqual(providedWebhookSecret, expectedWebhookSecret)) {
+    return res.status(403).json({ error: 'Forbidden: Invalid Moyasar webhook secret' });
+  }
+
+  if (rawBody.type === 'webhook_verification') {
+    const whData = (rawBody.data && typeof rawBody.data === 'object') ? rawBody.data : {};
+    const webhookId = String(whData.webhook_id || '').trim();
+    const verificationCode = String(whData.verification_code || '').trim();
+    if (!webhookId || !verificationCode || !/^[a-zA-Z0-9_-]{4,128}$/.test(webhookId)) {
+      return res.status(400).json({ error: 'Invalid webhook_verification payload' });
+    }
+    const moyasarKey = String(process.env.MOYASAR_SECRET_KEY || '').trim();
+    if (!moyasarKey) {
+      console.warn('[moyasar-webhook] MOYASAR_SECRET_KEY missing; webhook verification requires manual entry', { webhookId, verificationCode });
+      return res.status(200).json({ status: 'pending_manual_verification', webhookId });
+    }
+    try {
+      const auth = Buffer.from(`${moyasarKey}:`).toString('base64');
+      const verifyRes = await fetch(`https://api.moyasar.com/v1/webhooks/${encodeURIComponent(webhookId)}/verify`, {
+        method: 'POST',
+        headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: verificationCode }),
+      });
+      if (!verifyRes.ok) {
+        console.warn('[moyasar-webhook] Moyasar webhook verification call failed; check verificationCode for manual entry', { webhookId, verificationCode, status: verifyRes.status });
+        return res.status(200).json({ status: 'pending_manual_verification', webhookId, providerStatus: verifyRes.status });
+      }
+      return res.status(200).json({ status: 'verified', webhookId });
+    } catch (err) {
+      console.warn('[moyasar-webhook] Moyasar webhook verification error; check verificationCode for manual entry', { webhookId, verificationCode, error: err && err.message ? err.message : String(err) });
+      return res.status(200).json({ status: 'pending_manual_verification', webhookId });
+    }
+  }
+
+  let payment = (rawBody.data && typeof rawBody.data === 'object') ? rawBody.data : rawBody;
+  const paymentId = payment.id || rawBody.id;
 
   if (!paymentId) {
     return res.status(400).json({ error: 'Missing payment ID in request body' });
@@ -393,6 +443,25 @@ module.exports = async function handler(req, res) {
         });
 
       if (invoiceErr) throw invoiceErr;
+
+      // 2b. Save card token for future recurring renewals when save_card generated one
+      if (source && typeof source.token === 'string' && source.token.trim()) {
+        const digits = String(source.number || '').replace(/\D/g, '');
+        const last4 = digits.length >= 4 ? digits.slice(-4) : null;
+        const nowIso = new Date().toISOString();
+        await supabase.from('mken_saas_payment_methods').upsert({
+          tenant_slug: slug,
+          card_token: source.token.trim(),
+          card_brand: source.company || source.type || null,
+          card_last4: last4,
+          auto_renew: true,
+          plan_months: renewMonths,
+          last_payment_id: paymentId,
+          last_renewal_at: nowIso,
+          last_renewal_error: null,
+          updated_at: nowIso
+        }, { onConflict: 'tenant_slug' });
+      }
 
       // 3. Send WhatsApp confirmation using master credentials
       try {

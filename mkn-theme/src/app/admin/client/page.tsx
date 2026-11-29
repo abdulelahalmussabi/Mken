@@ -19,6 +19,7 @@ import {
   Type,
   Megaphone,
   FileBadge,
+  CreditCard,
 } from "lucide-react";
 import { BrandLogoUploader } from "@/components/BrandLogoUploader";
 
@@ -144,6 +145,10 @@ export default function ClientAdminPage() {
             <Link href={"/admin/ads" as Route} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 text-[11px] font-bold text-slate-200">
               <Megaphone className="w-3.5 h-3.5 text-amber-400" />
               الإعلانات
+            </Link>
+            <Link href={"/admin/billing" as Route} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[11px] font-bold text-amber-300">
+              <CreditCard className="w-3.5 h-3.5 text-amber-400" />
+              الاشتراك والفوترة
             </Link>
           </div>
         </div>
