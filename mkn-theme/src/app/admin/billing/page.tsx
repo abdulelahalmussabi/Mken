@@ -84,12 +84,15 @@ function BillingPageInner() {
 
   const callbackPaymentId = searchParams.get("id") || searchParams.get("payment_id") || "";
   const handledCallbackRef = useRef<string>("");
+  const moyasarHostRef = useRef<HTMLDivElement | null>(null);
 
   const [snapshot, setSnapshot] = useState<BillingSnapshot | null>(null);
   const [selectedMonths, setSelectedMonths] = useState<1 | 3 | 6 | 12>(1);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState("");
-  const [showCheckoutForm, setShowCheckoutForm] = useState(false);
+  const [moyasarReady, setMoyasarReady] = useState(false);
+  const [checkoutRunId, setCheckoutRunId] = useState(0);
+  const [formInitError, setFormInitError] = useState("");
   const [busyAction, setBusyAction] = useState<string>("");
 
   useEffect(() => {
@@ -138,12 +141,37 @@ function BillingPageInner() {
       css.href = "https://cdn.moyasar.com/mpf/1.14.0/moyasar.css";
       document.head.appendChild(css);
     }
-    if (!document.getElementById("moyasar-js")) {
-      const script = document.createElement("script");
+
+    const onReady = () => setMoyasarReady(true);
+    const onError = () => setFormInitError("تعذّر تحميل مكتبة الدفع من cdn.moyasar.com (تحقق من مانع الإعلانات أو الاتصال)");
+
+    if (window.Moyasar) {
+      queueMicrotask(onReady);
+      return;
+    }
+
+    let script = document.getElementById("moyasar-js") as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement("script");
       script.id = "moyasar-js";
       script.src = "https://cdn.moyasar.com/mpf/1.14.0/moyasar.js";
+      script.async = true;
       document.body.appendChild(script);
     }
+
+    script.addEventListener("load", onReady);
+    script.addEventListener("error", onError);
+    const poll = window.setInterval(() => {
+      if (window.Moyasar) {
+        window.clearInterval(poll);
+        onReady();
+      }
+    }, 200);
+    return () => {
+      window.clearInterval(poll);
+      script?.removeEventListener("load", onReady);
+      script?.removeEventListener("error", onError);
+    };
   }, []);
 
   useEffect(() => {
@@ -183,30 +211,38 @@ function BillingPageInner() {
     return list.find((p) => p.months === selectedMonths) || list[0] || { months: 1 as const, label: "شهري", priceSar: 99 };
   }, [snapshot, selectedMonths]);
 
-  const startThreeDsSaveCardCheckout = () => {
-    if (!snapshot?.publishableKey) {
-      showToast("مفتاح MOYASAR_PUBLISHABLE_KEY غير مهيّأ في البيئة", "error");
-      return;
-    }
+  const activeMonths = activePlan.months;
+  const activePriceSar = activePlan.priceSar;
+  const activeLabel = activePlan.label;
+  const tenantSlug = snapshot?.tenantSlug || "";
+  const publishableKey = snapshot?.publishableKey || "";
+
+  useEffect(() => {
+    if (checkoutRunId === 0 || !publishableKey || !tenantSlug) return;
+    if (!moyasarReady && !window.Moyasar) return;
+    const host = moyasarHostRef.current;
+    if (!host) return;
     if (!window.Moyasar) {
-      showToast("نموذج الدفع Moyasar لا يزال قيد التحميل، أعد المحاولة بعد لحظة", "error");
+      queueMicrotask(() => setFormInitError("مكتبة الدفع Moyasar غير متاحة حالياً"));
       return;
     }
 
-    setShowCheckoutForm(true);
     const callbackUrl = clientQuery
       ? `${window.location.origin}/admin/billing?client=${encodeURIComponent(clientQuery)}`
       : `${window.location.origin}/admin/billing`;
 
-    setTimeout(() => {
-      const container = document.getElementById("saas-3ds-moyasar-form");
-      if (container) container.innerHTML = "";
-      window.Moyasar?.init({
-        element: "#saas-3ds-moyasar-form",
-        amount: Math.round(activePlan.priceSar * 100),
+    // Use a fresh unmanaged DOM node because Moyasar.init mutates element.id to "mysr-form-form-el".
+    const mountEl = document.createElement("div");
+    mountEl.className = "mysr-form w-full";
+    host.replaceChildren(mountEl);
+
+    try {
+      window.Moyasar.init({
+        element: mountEl,
+        amount: Math.round(activePriceSar * 100),
         currency: "SAR",
-        description: `اشتراك مكّن — ${snapshot.tenantSlug} (${activePlan.label})`,
-        publishable_api_key: snapshot.publishableKey,
+        description: `اشتراك مكّن — ${tenantSlug} (${activeLabel})`,
+        publishable_api_key: publishableKey,
         callback_url: callbackUrl,
         methods: ["creditcard"],
         supported_networks: ["visa", "mastercard", "mada"],
@@ -215,11 +251,39 @@ function BillingPageInner() {
         },
         metadata: {
           type: "saas_billing",
-          tenant_slug: snapshot.tenantSlug,
-          months: activePlan.months,
+          tenant_slug: tenantSlug,
+          months: activeMonths,
         },
       });
-    }, 50);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "تعذّر تهيئة نموذج الدفع Moyasar";
+      queueMicrotask(() => setFormInitError(msg));
+    }
+
+    return () => {
+      host.replaceChildren();
+    };
+  }, [
+    checkoutRunId,
+    moyasarReady,
+    publishableKey,
+    tenantSlug,
+    activeMonths,
+    activePriceSar,
+    activeLabel,
+    clientQuery,
+  ]);
+
+  const startThreeDsSaveCardCheckout = () => {
+    if (!snapshot?.publishableKey) {
+      showToast("مفتاح MOYASAR_PUBLISHABLE_KEY غير مهيّأ في البيئة", "error");
+      return;
+    }
+    setFormInitError("");
+    setCheckoutRunId((n) => n + 1);
+    if (!window.Moyasar && !moyasarReady) {
+      showToast("جاري تحميل نموذج الدفع Moyasar...", "info");
+    }
   };
 
   const runTokenRenewal = async () => {
@@ -452,9 +516,16 @@ function BillingPageInner() {
           </div>
         )}
 
-        {showCheckoutForm && (
-          <div className="p-4 rounded-2xl bg-white text-slate-900">
-            <div id="saas-3ds-moyasar-form" className="mysr-form" />
+        {checkoutRunId > 0 && (
+          <div className="p-4 rounded-2xl bg-white text-slate-900 min-h-[120px] flex flex-col items-center justify-center">
+            {formInitError ? (
+              <p className="text-xs font-bold text-rose-700 text-center py-4">{formInitError}</p>
+            ) : !moyasarReady ? (
+              <p className="text-xs font-bold text-slate-600 text-center py-6">
+                جاري تحميل نموذج الدفع الآمن من Moyasar...
+              </p>
+            ) : null}
+            <div ref={moyasarHostRef} className="w-full flex justify-center" />
           </div>
         )}
       </div>

@@ -181,6 +181,8 @@ async function run() {
   );
   assert.ok(billingPageSrc.includes('save_card: true'));
   assert.ok(billingPageSrc.includes('renew_with_token'));
+  assert.ok(billingPageSrc.includes('moyasarHostRef'));
+  assert.ok(!billingPageSrc.includes('setTimeout('), 'billing page must not mount Moyasar via setTimeout race');
 
   const { state, db } = makeInMemoryBillingDb();
   const prevSecret = process.env.MOYASAR_SECRET_KEY;
