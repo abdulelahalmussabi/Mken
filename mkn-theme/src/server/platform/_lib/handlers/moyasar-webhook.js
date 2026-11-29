@@ -23,13 +23,33 @@ function generateZatcaTLV(sellerName, vatNumber, timestamp, totalWithVat, vatAmo
   return Buffer.concat([tag1, tag2, tag3, tag4, tag5]).toString('base64');
 }
 
+function safeEqual(a, b) {
+  const crypto = require('crypto');
+  const aBuf = Buffer.from(String(a || ''));
+  const bBuf = Buffer.from(String(b || ''));
+  if (aBuf.length !== bBuf.length) return false;
+  return crypto.timingSafeEqual(aBuf, bBuf);
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  let payment = req.body || {};
-  const paymentId = payment.id;
+  const rawBody = req.body || {};
+  const expectedWebhookSecret = String(process.env.MOYASAR_WEBHOOK_SECRET || '').trim();
+  if (!expectedWebhookSecret) {
+    return res.status(500).json({ error: 'Server configuration error: MOYASAR_WEBHOOK_SECRET missing' });
+  }
+  const providedWebhookSecret = String(
+    rawBody.secret_token || (req.headers && req.headers['x-moyasar-secret-token']) || ''
+  ).trim();
+  if (!providedWebhookSecret || !safeEqual(providedWebhookSecret, expectedWebhookSecret)) {
+    return res.status(403).json({ error: 'Forbidden: Invalid Moyasar webhook secret' });
+  }
+
+  let payment = (rawBody.data && typeof rawBody.data === 'object') ? rawBody.data : rawBody;
+  const paymentId = payment.id || rawBody.id;
 
   if (!paymentId) {
     return res.status(400).json({ error: 'Missing payment ID in request body' });
@@ -393,6 +413,25 @@ module.exports = async function handler(req, res) {
         });
 
       if (invoiceErr) throw invoiceErr;
+
+      // 2b. Save card token for future recurring renewals when save_card generated one
+      if (source && typeof source.token === 'string' && source.token.trim()) {
+        const digits = String(source.number || '').replace(/\D/g, '');
+        const last4 = digits.length >= 4 ? digits.slice(-4) : null;
+        const nowIso = new Date().toISOString();
+        await supabase.from('mken_saas_payment_methods').upsert({
+          tenant_slug: slug,
+          card_token: source.token.trim(),
+          card_brand: source.company || source.type || null,
+          card_last4: last4,
+          auto_renew: true,
+          plan_months: renewMonths,
+          last_payment_id: paymentId,
+          last_renewal_at: nowIso,
+          last_renewal_error: null,
+          updated_at: nowIso
+        }, { onConflict: 'tenant_slug' });
+      }
 
       // 3. Send WhatsApp confirmation using master credentials
       try {

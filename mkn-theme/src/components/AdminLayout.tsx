@@ -28,6 +28,7 @@ import {
   X,
   Type,
   Megaphone,
+  CreditCard,
 } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
 import { applyDocumentIcon, brandIconPath } from "@/lib/mken/logo-crop";
@@ -110,7 +111,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     },
     {
       title: "الإعدادات والتهيئة",
-      links: [{ name: "إعدادات المنشأة", href: "/admin/settings" as Route, icon: Building2 }],
+      links: [
+        { name: "إعدادات المنشأة", href: "/admin/settings" as Route, icon: Building2 },
+        { name: "الاشتراك والفوترة", href: "/admin/billing" as Route, icon: CreditCard },
+      ],
     },
   ];
 
@@ -132,6 +136,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       links: [
         { name: "إعدادات المنشأة", href: "/admin/settings" as Route, icon: Building2 },
         { name: "إعدادات العميل", href: "/admin/client" as Route, icon: LayoutDashboard },
+        { name: "الاشتراك والفوترة", href: "/admin/billing" as Route, icon: CreditCard },
       ],
     },
   ];

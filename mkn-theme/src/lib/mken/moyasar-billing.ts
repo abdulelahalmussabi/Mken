@@ -1,0 +1,470 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { safeEqual } from "@/lib/auth/session";
+import { TENANT_TABLE } from "@/lib/mken/tenant";
+import { sendOutboundWhatsapp } from "@/lib/mken/whatsapp";
+
+export const SAAS_BILLING_PLANS = [
+  { months: 1 as const, label: "شهري (شهر واحد)", priceSar: 99 },
+  { months: 3 as const, label: "ربع سنوي (3 أشهر)", priceSar: 249 },
+  { months: 6 as const, label: "نصف سنوي (6 أشهر)", priceSar: 449 },
+  { months: 12 as const, label: "سنوي (12 شهراً)", priceSar: 799 },
+] as const;
+
+export type SaaSPlanMonths = (typeof SAAS_BILLING_PLANS)[number]["months"];
+
+export type MoyasarPaymentSource = {
+  type?: string;
+  company?: string;
+  name?: string;
+  number?: string;
+  token?: string;
+  message?: string;
+};
+
+export type MoyasarPayment = {
+  id?: string;
+  status?: string;
+  amount?: number;
+  currency?: string;
+  description?: string;
+  metadata?: Record<string, unknown>;
+  source?: MoyasarPaymentSource;
+  created_at?: string;
+};
+
+export type MoyasarWebhookEnvelope = {
+  eventId: string;
+  eventType: string;
+  secretToken: string;
+  paymentId: string;
+};
+
+export type PublicSavedCard = {
+  hasCard: boolean;
+  brand: string | null;
+  last4: string | null;
+  autoRenew: boolean;
+  planMonths: number;
+  lastPaymentId: string | null;
+  lastRenewalAt: string | null;
+  lastRenewalError: string | null;
+  updatedAt: string | null;
+};
+
+function str(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export function getSaaSPlanPrice(months: number): number {
+  const matched = SAAS_BILLING_PLANS.find((p) => p.months === months);
+  return matched ? matched.priceSar : 799;
+}
+
+export function parseSaaSPlanMonths(raw: unknown): SaaSPlanMonths | null {
+  const num = typeof raw === "number" ? raw : Number.parseInt(String(raw ?? ""), 10);
+  if (num === 1 || num === 3 || num === 6 || num === 12) return num;
+  return null;
+}
+
+export function getMoyasarPublishableKey(): string {
+  return str(process.env.MOYASAR_PUBLISHABLE_KEY) || str(process.env.NEXT_PUBLIC_MOYASAR_PUBLISHABLE_KEY);
+}
+
+/**
+ * Extract Moyasar webhook envelope (`{ id, type, secret_token, data: { id } }`)
+ * while remaining compatible with direct payment payloads containing `id`.
+ */
+export function extractMoyasarWebhookEnvelope(raw: unknown): MoyasarWebhookEnvelope {
+  const body = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const data = body.data && typeof body.data === "object" ? (body.data as Record<string, unknown>) : null;
+  const paymentId = str(data?.id) || str(body.id);
+  return {
+    eventId: data ? str(body.id) : "",
+    eventType: str(body.type),
+    secretToken: str(body.secret_token),
+    paymentId,
+  };
+}
+
+/** Constant-time verification of Moyasar `secret_token` (fails closed when unconfigured). */
+export function verifyMoyasarWebhookSecret(
+  payloadSecretToken: string,
+  headerToken?: string | null
+): { ok: true } | { ok: false; status: number; error: string } {
+  const expected = str(process.env.MOYASAR_WEBHOOK_SECRET);
+  if (!expected) {
+    return { ok: false, status: 500, error: "Server configuration error: MOYASAR_WEBHOOK_SECRET missing" };
+  }
+  const candidate = str(payloadSecretToken) || str(headerToken);
+  if (!candidate || !safeEqual(candidate, expected)) {
+    return { ok: false, status: 403, error: "Forbidden: Invalid Moyasar webhook secret" };
+  }
+  return { ok: true };
+}
+
+export async function fetchMoyasarPayment(
+  paymentId: string
+): Promise<{ payment?: MoyasarPayment; error?: string }> {
+  const secret = str(process.env.MOYASAR_SECRET_KEY);
+  if (!secret) return { error: "Server configuration error: payment verification key missing" };
+  const auth = Buffer.from(`${secret}:`).toString("base64");
+  const response = await fetch(`https://api.moyasar.com/v1/payments/${encodeURIComponent(paymentId)}`, {
+    headers: { Authorization: `Basic ${auth}` },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) {
+    return { error: `Moyasar verification failed with HTTP status ${response.status}` };
+  }
+  return { payment: (await response.json()) as MoyasarPayment };
+}
+
+export function extractCardDetails(source?: MoyasarPaymentSource): {
+  token: string;
+  brand: string | null;
+  last4: string | null;
+} {
+  const token = str(source?.token);
+  const brand = str(source?.company) || str(source?.type) || null;
+  const digits = str(source?.number).replace(/\D/g, "");
+  const last4 = digits.length >= 4 ? digits.slice(-4) : null;
+  return { token, brand, last4 };
+}
+
+export async function persistSavedCardMethod(
+  serviceDb: SupabaseClient | null,
+  tenantSlug: string,
+  paymentId: string,
+  planMonths: number,
+  source?: MoyasarPaymentSource
+): Promise<{ saved: boolean; error?: string }> {
+  const { token, brand, last4 } = extractCardDetails(source);
+  if (!token || !serviceDb) return { saved: false };
+
+  const now = new Date().toISOString();
+  const { error } = await serviceDb.from("mken_saas_payment_methods").upsert(
+    {
+      tenant_slug: tenantSlug,
+      card_token: token,
+      card_brand: brand,
+      card_last4: last4,
+      auto_renew: true,
+      plan_months: planMonths,
+      last_payment_id: paymentId,
+      last_renewal_at: now,
+      last_renewal_error: null,
+      updated_at: now,
+    },
+    { onConflict: "tenant_slug" }
+  );
+  if (error) return { saved: false, error: error.message };
+  return { saved: true };
+}
+
+/**
+ * Idempotently process a server-verified `saas_billing` payment: extends `subscription_end`,
+ * records the paid invoice, saves any `source.token` for recurring charges, and handles failure logs.
+ */
+export async function processSaaSBillingPayment(
+  db: SupabaseClient,
+  serviceDb: SupabaseClient | null,
+  payment: MoyasarPayment
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const paymentId = str(payment.id);
+  const metadata = payment.metadata || {};
+  const slug = str(metadata.tenant_slug) || "default";
+  const renewMonths = parseSaaSPlanMonths(metadata.months) || 12;
+  const paymentAmount = (payment.amount || 0) / 100;
+  const paymentMethod = str(payment.source?.company) || str(payment.source?.type) || "online";
+
+  if (!paymentId) {
+    return { status: 400, body: { error: "Missing verified payment id" } };
+  }
+
+  if (payment.status === "failed") {
+    const errText = str(payment.source?.message) || "Payment failed";
+    if (serviceDb) {
+      await serviceDb
+        .from("mken_saas_payment_methods")
+        .update({ last_renewal_error: errText, updated_at: new Date().toISOString() })
+        .eq("tenant_slug", slug);
+    }
+    return {
+      status: 200,
+      body: { status: "ignored", reason: "Payment failed", tenant: slug, error: errText },
+    };
+  }
+
+  if (payment.status !== "paid" && payment.status !== "captured") {
+    return {
+      status: 200,
+      body: { status: "ignored", reason: `Payment status is ${payment.status || "unknown"}` },
+    };
+  }
+
+  const { data: existingInvoice } = await db
+    .from("mken_saas_invoices")
+    .select("id")
+    .eq("payment_id", paymentId)
+    .maybeSingle();
+
+  if (existingInvoice) {
+    await persistSavedCardMethod(serviceDb, slug, paymentId, renewMonths, payment.source);
+    return {
+      status: 200,
+      body: { success: true, message: "Already processed", type: "saas_billing", tenant: slug },
+    };
+  }
+
+  const expected = getSaaSPlanPrice(renewMonths);
+  if (Math.abs(paymentAmount - expected) > 0.01) {
+    return { status: 400, body: { error: "Payment amount mismatch for SaaS subscription" } };
+  }
+
+  const { data: tenant, error: fetchErr } = await db
+    .from(TENANT_TABLE)
+    .select("*")
+    .eq("tenant_slug", slug)
+    .maybeSingle();
+  if (fetchErr) throw fetchErr;
+  if (!tenant) {
+    return { status: 400, body: { error: `Tenant ${slug} not found` } };
+  }
+
+  const invoiceId = `inv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const { error: invoiceErr } = await db.from("mken_saas_invoices").insert({
+    id: invoiceId,
+    tenant_slug: slug,
+    amount: paymentAmount,
+    months: renewMonths,
+    status: "paid",
+    payment_id: paymentId,
+    payment_method: paymentMethod,
+  });
+
+  if (invoiceErr) {
+    // Handle concurrent webhook vs callback race via unique index on payment_id.
+    if (invoiceErr.code === "23505") {
+      await persistSavedCardMethod(serviceDb, slug, paymentId, renewMonths, payment.source);
+      return {
+        status: 200,
+        body: { success: true, message: "Already processed", type: "saas_billing", tenant: slug },
+      };
+    }
+    throw invoiceErr;
+  }
+
+  let currentEnd = new Date(tenant.subscription_end);
+  if (Number.isNaN(currentEnd.getTime()) || currentEnd < new Date()) currentEnd = new Date();
+  currentEnd.setMonth(currentEnd.getMonth() + renewMonths);
+
+  const updateFields: Record<string, unknown> = {
+    subscription_status: "active",
+    subscription_end: currentEnd.toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  if (tenant.saved_config_data) {
+    updateFields.config_data = tenant.saved_config_data;
+    updateFields.saved_config_data = null;
+  }
+  const { error: updateErr } = await db.from(TENANT_TABLE).update(updateFields).eq("tenant_slug", slug);
+  if (updateErr) throw updateErr;
+
+  const cardSaved = await persistSavedCardMethod(serviceDb, slug, paymentId, renewMonths, payment.source);
+
+  if (tenant.phone) {
+    try {
+      await sendOutboundWhatsapp(
+        slug,
+        tenant.phone,
+        `تم استلام دفعتك بنجاح لتجديد الاشتراك في منصة مكِّن! 🎉\nتم تجديد اشتراك نشاطك الموقر (${tenant.business_name || slug}) بنجاح لـ ${renewMonths} أشهر.\nتاريخ انتهاء الاشتراك الجديد: ${currentEnd.toLocaleDateString("ar-EG")}.\nشكراً لثقتك بنا!`,
+        "subscription_reminder",
+        { credentialsSlug: "default", maxBody: 4000 }
+      );
+    } catch {
+      // Never fail payment confirmation if outbound WhatsApp notification fails.
+    }
+  }
+
+  return {
+    status: 200,
+    body: {
+      success: true,
+      type: "saas_billing",
+      tenant: slug,
+      subscriptionEnd: currentEnd.toISOString(),
+      cardSaved: cardSaved.saved,
+      invoiceId,
+    },
+  };
+}
+
+/** Execute a server-to-server recurring subscription renewal using a stored Moyasar card token. */
+export async function chargeSavedCardTokenForTenant(
+  db: SupabaseClient,
+  serviceDb: SupabaseClient | null,
+  tenantSlug: string,
+  monthsOverride?: unknown,
+  callbackOrigin = "https://www.mken.live"
+): Promise<{ ok: boolean; statusCode: number; error?: string; paymentId?: string; result?: Record<string, unknown> }> {
+  if (!serviceDb) {
+    return { ok: false, statusCode: 500, error: "SUPABASE_SERVICE_ROLE_KEY غير مهيّأ على الخادم" };
+  }
+  const secret = str(process.env.MOYASAR_SECRET_KEY);
+  if (!secret) {
+    return { ok: false, statusCode: 500, error: "MOYASAR_SECRET_KEY غير مهيّأ على الخادم" };
+  }
+
+  const { data: method, error: methodErr } = await serviceDb
+    .from("mken_saas_payment_methods")
+    .select("card_token, plan_months")
+    .eq("tenant_slug", tenantSlug)
+    .maybeSingle();
+
+  if (methodErr) {
+    return { ok: false, statusCode: 500, error: "تعذّر قراءة البطاقة المحفوظة (تأكد من تشغيل ترحيل قاعدة البيانات)" };
+  }
+  const cardToken = str((method as { card_token?: string } | null)?.card_token);
+  if (!cardToken) {
+    return { ok: false, statusCode: 400, error: "لا توجد بطاقة محفوظة لهذا الحساب. أكمل الدفعة الأولى بـ 3DS أولاً." };
+  }
+
+  const months =
+    parseSaaSPlanMonths(monthsOverride) ||
+    parseSaaSPlanMonths((method as { plan_months?: number } | null)?.plan_months) ||
+    1;
+  const priceSar = getSaaSPlanPrice(months);
+  const auth = Buffer.from(`${secret}:`).toString("base64");
+
+  const chargeRes = await fetch("https://api.moyasar.com/v1/payments", {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${auth}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      amount: Math.round(priceSar * 100),
+      currency: "SAR",
+      description: `تجديد اشتراك مكّن (${tenantSlug} - ${months} شهر)`,
+      callback_url: `${callbackOrigin.replace(/\/+$/, "")}/admin/billing`,
+      source: {
+        type: "token",
+        token: cardToken,
+      },
+      metadata: {
+        type: "saas_billing",
+        tenant_slug: tenantSlug,
+        months,
+        renewal_mode: "token_recurring",
+      },
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+
+  const payment = (await chargeRes.json().catch(() => ({}))) as MoyasarPayment & {
+    message?: string;
+    errors?: Record<string, unknown>;
+  };
+  const paymentId = str(payment.id);
+
+  if (!chargeRes.ok || (payment.status !== "paid" && payment.status !== "captured")) {
+    const errMsg =
+      str(payment.source?.message) ||
+      str(payment.message) ||
+      `فشل شحن التوكن في Moyasar (${payment.status || `HTTP ${chargeRes.status}`})`;
+    await serviceDb
+      .from("mken_saas_payment_methods")
+      .update({ last_renewal_error: errMsg, updated_at: new Date().toISOString() })
+      .eq("tenant_slug", tenantSlug);
+    return { ok: false, statusCode: 402, error: errMsg, paymentId: paymentId || undefined };
+  }
+
+  const processed = await processSaaSBillingPayment(db, serviceDb, payment);
+  if (processed.status >= 400) {
+    return {
+      ok: false,
+      statusCode: processed.status,
+      error: str(processed.body.error) || "تعذّر تفعيل التجديد",
+      paymentId,
+    };
+  }
+
+  return { ok: true, statusCode: 200, paymentId, result: processed.body };
+}
+
+/** Build a browser-safe billing overview (`card_token` is never returned). */
+export async function getPublicBillingSnapshot(
+  db: SupabaseClient,
+  serviceDb: SupabaseClient | null,
+  tenantSlug: string
+): Promise<{
+  tenantSlug: string;
+  businessName: string;
+  subscriptionStatus: string;
+  subscriptionEnd: string | null;
+  publishableKey: string;
+  isTestMode: boolean;
+  plans: typeof SAAS_BILLING_PLANS;
+  savedCard: PublicSavedCard;
+  recentInvoices: Array<Record<string, unknown>>;
+}> {
+  const { data: tenant } = await db
+    .from(TENANT_TABLE)
+    .select("tenant_slug, business_name, subscription_status, subscription_end")
+    .eq("tenant_slug", tenantSlug)
+    .maybeSingle();
+
+  let savedCard: PublicSavedCard = {
+    hasCard: false,
+    brand: null,
+    last4: null,
+    autoRenew: false,
+    planMonths: 1,
+    lastPaymentId: null,
+    lastRenewalAt: null,
+    lastRenewalError: null,
+    updatedAt: null,
+  };
+
+  if (serviceDb) {
+    const { data: method } = await serviceDb
+      .from("mken_saas_payment_methods")
+      .select("card_brand, card_last4, auto_renew, plan_months, last_payment_id, last_renewal_at, last_renewal_error, updated_at")
+      .eq("tenant_slug", tenantSlug)
+      .maybeSingle();
+
+    if (method) {
+      const m = method as Record<string, unknown>;
+      savedCard = {
+        hasCard: true,
+        brand: str(m.card_brand) || null,
+        last4: str(m.card_last4) || null,
+        autoRenew: Boolean(m.auto_renew),
+        planMonths: Number(m.plan_months) || 1,
+        lastPaymentId: str(m.last_payment_id) || null,
+        lastRenewalAt: str(m.last_renewal_at) || null,
+        lastRenewalError: str(m.last_renewal_error) || null,
+        updatedAt: str(m.updated_at) || null,
+      };
+    }
+  }
+
+  const { data: invoices } = await db
+    .from("mken_saas_invoices")
+    .select("id, amount, months, status, payment_id, payment_method, created_at")
+    .eq("tenant_slug", tenantSlug)
+    .order("created_at", { ascending: false })
+    .limit(10);
+
+  const publishableKey = getMoyasarPublishableKey();
+  return {
+    tenantSlug,
+    businessName: str((tenant as { business_name?: string } | null)?.business_name) || tenantSlug,
+    subscriptionStatus: str((tenant as { subscription_status?: string } | null)?.subscription_status) || "active",
+    subscriptionEnd: str((tenant as { subscription_end?: string } | null)?.subscription_end) || null,
+    publishableKey,
+    isTestMode: publishableKey.startsWith("pk_test_"),
+    plans: SAAS_BILLING_PLANS,
+    savedCard,
+    recentInvoices: (invoices || []) as Array<Record<string, unknown>>,
+  };
+}
