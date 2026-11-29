@@ -510,8 +510,9 @@ function BillingPageInner() {
           <div className="p-3.5 rounded-2xl bg-sky-950/40 border border-sky-800/60 text-sky-200 text-xs space-y-1">
             <p className="font-bold">بيانات الاختبار (Sandbox):</p>
             <p>
-              بطاقة 3DS ناجحة في ميسر: <code className="font-mono bg-slate-950 px-1.5 py-0.5 rounded" dir="ltr">4000 0000 0000 0002</code>
-              {" · "}تاريخ مستقبلي (مثلاً <code className="font-mono" dir="ltr">12/28</code>) و CVC أي 3 أرقام.
+              Visa: <code className="font-mono bg-slate-950 px-1.5 py-0.5 rounded" dir="ltr">4111 1111 1111 1111</code>
+              {" · "}mada: <code className="font-mono bg-slate-950 px-1.5 py-0.5 rounded" dir="ltr">4201 3201 1111 1010</code>
+              {" · "}اسم من كلمتين (مثل <code className="font-mono" dir="ltr">Test User</code>)، وتاريخ مستقبلي (<code className="font-mono" dir="ltr">12/28</code>) و CVC أي 3 أرقام.
             </p>
           </div>
         )}
