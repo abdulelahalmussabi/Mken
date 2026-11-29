@@ -6,11 +6,17 @@ import type { Route } from "next";
 import {
   AlertCircle,
   CheckCircle2,
+  Copy,
   CreditCard,
+  FileText,
   Loader2,
+  Mail,
+  Printer,
   RefreshCw,
+  Share2,
   ShieldCheck,
   Trash2,
+  X,
 } from "lucide-react";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
@@ -44,6 +50,13 @@ type InvoiceRow = {
   created_at: string;
 };
 
+type IssuerProfile = {
+  entityName: string;
+  crNumber: string | null;
+  vatNumber: string | null;
+  vatRegistered: boolean;
+};
+
 type BillingSnapshot = {
   tenantSlug: string;
   businessName: string;
@@ -51,6 +64,7 @@ type BillingSnapshot = {
   subscriptionEnd: string | null;
   publishableKey: string;
   isTestMode: boolean;
+  issuer?: IssuerProfile;
   plans: PlanDef[];
   savedCard: SavedCardView;
   recentInvoices: InvoiceRow[];
@@ -67,6 +81,46 @@ function formatArabicDate(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString("ar-SA", { year: "numeric", month: "long", day: "numeric" });
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function resolveIssuer(snap: BillingSnapshot | null): IssuerProfile {
+  return (
+    snap?.issuer || {
+      entityName: "منصة مكّن — مؤسسة عبدالاله علي المصعبي التجارية",
+      crNumber: null,
+      vatNumber: null,
+      vatRegistered: false,
+    }
+  );
+}
+
+function buildReceiptShareText(inv: InvoiceRow, snap: BillingSnapshot): string {
+  const issuer = resolveIssuer(snap);
+  const opNumber = inv.payment_id || inv.id;
+  const lines = [
+    issuer.vatRegistered ? "فاتورة ضريبية مبسطة" : "إيصال دفع إلكتروني (غير ضريبي)",
+    `الجهة المُصدرة: ${issuer.entityName}`,
+    ...(issuer.crNumber ? [`السجل التجاري: ${issuer.crNumber}`] : []),
+    ...(issuer.vatRegistered && issuer.vatNumber ? [`الرقم الضريبي: ${issuer.vatNumber}`] : []),
+    `العميل: ${snap.businessName}`,
+    `رقم الفاتورة: ${inv.id}`,
+    `رقم العملية: ${opNumber}`,
+    `الباقة: اشتراك مكّن (${inv.months} شهر)`,
+    `وسيلة الدفع: ${(inv.payment_method || "-").toUpperCase()}`,
+    `المبلغ: ${inv.amount} ر.س${issuer.vatRegistered ? "" : " (غير خاضع لضريبة القيمة المضافة)"}`,
+    `الحالة: ${inv.status}`,
+    `التاريخ: ${formatArabicDate(inv.created_at)}`,
+  ];
+  return lines.join("\n");
 }
 
 function BillingPageInner() {
@@ -94,6 +148,7 @@ function BillingPageInner() {
   const [checkoutRunId, setCheckoutRunId] = useState(0);
   const [formInitError, setFormInitError] = useState("");
   const [busyAction, setBusyAction] = useState<string>("");
+  const [activeReceipt, setActiveReceipt] = useState<InvoiceRow | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -358,6 +413,108 @@ function BillingPageInner() {
     }
   };
 
+  const printReceipt = (inv: InvoiceRow) => {
+    if (!snapshot) return;
+    const issuer = resolveIssuer(snapshot);
+    const opNumber = inv.payment_id || inv.id;
+    const oldFrame = document.getElementById("mken-receipt-print-frame");
+    if (oldFrame) oldFrame.remove();
+
+    const frame = document.createElement("iframe");
+    frame.id = "mken-receipt-print-frame";
+    frame.style.position = "fixed";
+    frame.style.right = "0";
+    frame.style.bottom = "0";
+    frame.style.width = "0";
+    frame.style.height = "0";
+    frame.style.border = "0";
+    document.body.appendChild(frame);
+
+    const doc = frame.contentDocument || frame.contentWindow?.document;
+    if (!doc || !frame.contentWindow) {
+      showToast("تعذّر تجهيز نافذة الطباعة", "error");
+      return;
+    }
+
+    const titleText = issuer.vatRegistered ? "فاتورة ضريبية مبسطة" : "إيصال سداد إلكتروني (غير ضريبي)";
+    const noteText = issuer.vatRegistered && issuer.vatNumber
+      ? `الرقم الضريبي: ${escapeHtml(issuer.vatNumber)}`
+      : "المنشأة غير مسجلة في ضريبة القيمة المضافة — هذا المستند إيصال دفع إلكتروني لا يتضمن ضريبة قيمة مضافة.";
+
+    doc.open();
+    doc.write(`<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(titleText)} — ${escapeHtml(opNumber)}</title>
+<style>
+  body { font-family: Tahoma, Arial, sans-serif; color: #0f172a; margin: 32px; direction: rtl; }
+  .sheet { max-width: 680px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; }
+  .head { border-bottom: 2px solid #e2e8f0; padding-bottom: 14px; margin-bottom: 18px; }
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #ecfdf5; color: #065f46; font-size: 12px; font-weight: bold; }
+  h1 { margin: 8px 0 4px; font-size: 20px; }
+  .sub { color: #475569; font-size: 13px; margin: 2px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
+  td { padding: 9px 6px; border-bottom: 1px solid #e2e8f0; }
+  td:first-child { color: #475569; width: 38%; }
+  .total { font-size: 16px; font-weight: bold; background: #f8fafc; }
+  .note { margin-top: 16px; padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; color: #334155; font-size: 12px; }
+  .ltr { direction: ltr; display: inline-block; font-family: monospace; }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="head">
+      <span class="badge">${escapeHtml(titleText)}</span>
+      <h1>${escapeHtml(issuer.entityName)}</h1>
+      ${issuer.crNumber ? `<p class="sub">السجل التجاري: <span class="ltr">${escapeHtml(issuer.crNumber)}</span></p>` : ""}
+      <p class="sub">العميل: ${escapeHtml(snapshot.businessName)} (<span class="ltr">${escapeHtml(snapshot.tenantSlug)}</span>)</p>
+    </div>
+    <table>
+      <tr><td>رقم الفاتورة</td><td><span class="ltr">${escapeHtml(inv.id)}</span></td></tr>
+      <tr><td>رقم العملية</td><td><span class="ltr">${escapeHtml(opNumber)}</span></td></tr>
+      <tr><td>الباقة والمدة</td><td>اشتراك منصة مكّن (${escapeHtml(String(inv.months))} شهر)</td></tr>
+      <tr><td>وسيلة الدفع</td><td><span class="ltr">${escapeHtml((inv.payment_method || "-").toUpperCase())}</span></td></tr>
+      <tr><td>الحالة</td><td>${escapeHtml(inv.status)}</td></tr>
+      <tr><td>التاريخ</td><td>${escapeHtml(formatArabicDate(inv.created_at))}</td></tr>
+      <tr class="total"><td>المبلغ الإجمالي المدفوع</td><td>${escapeHtml(String(inv.amount))} ر.س</td></tr>
+    </table>
+    <div class="note">${noteText}</div>
+  </div>
+</body>
+</html>`);
+    doc.close();
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+  };
+
+  const copyReceiptText = async (inv: InvoiceRow) => {
+    if (!snapshot) return;
+    try {
+      await navigator.clipboard.writeText(buildReceiptShareText(inv, snapshot));
+      showToast("تم نسخ بيانات الفاتورة بنجاح", "success");
+    } catch {
+      showToast("تعذّر النسخ التلقائي — يمكنك نسخ التفاصيل من النافذة", "error");
+    }
+  };
+
+  const shareReceipt = async (inv: InvoiceRow) => {
+    if (!snapshot) return;
+    const text = buildReceiptShareText(inv, snapshot);
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `فاتورة اشتراك مكّن — ${inv.payment_id || inv.id}`,
+          text,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+      }
+    }
+    await copyReceiptText(inv);
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20 text-slate-400 gap-2 text-sm">
@@ -541,12 +698,13 @@ function BillingPageInner() {
             <table className="w-full text-xs text-right">
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="py-2 px-3">الفاتورة</th>
+                  <th className="py-2 px-3">رقم العملية</th>
                   <th className="py-2 px-3">المبلغ</th>
                   <th className="py-2 px-3">المدة</th>
                   <th className="py-2 px-3">الوسيلة</th>
                   <th className="py-2 px-3">الحالة</th>
                   <th className="py-2 px-3">التاريخ</th>
+                  <th className="py-2 px-3">الإيصال</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
@@ -558,6 +716,16 @@ function BillingPageInner() {
                     <td className="py-2.5 px-3 font-mono" dir="ltr">{inv.payment_method || "-"}</td>
                     <td className="py-2.5 px-3 text-emerald-400 font-bold">{inv.status}</td>
                     <td className="py-2.5 px-3 text-slate-400">{formatArabicDate(inv.created_at)}</td>
+                    <td className="py-2.5 px-3">
+                      <button
+                        type="button"
+                        onClick={() => setActiveReceipt(inv)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-[11px] font-bold transition-colors"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-amber-400" />
+                        <span>عرض ومشاركة</span>
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -565,6 +733,142 @@ function BillingPageInner() {
           </div>
         )}
       </div>
+
+      {/* Electronic Receipt / Invoice Modal */}
+      {activeReceipt && (() => {
+        const issuer = resolveIssuer(snapshot);
+        const opNumber = activeReceipt.payment_id || activeReceipt.id;
+        const shareText = buildReceiptShareText(activeReceipt, snapshot);
+        const encodedText = encodeURIComponent(shareText);
+        const shareUrl = typeof window !== "undefined" ? encodeURIComponent(window.location.origin) : "";
+        const emailSubject = encodeURIComponent(`إيصال اشتراك مكّن — رقم العملية ${opNumber}`);
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-700 shadow-2xl p-6 space-y-5 text-right max-h-[90vh] overflow-y-auto">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
+                <div className="space-y-1">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold">
+                    {issuer.vatRegistered ? "فاتورة ضريبية مبسطة" : "إيصال دفع إلكتروني (غير ضريبي)"}
+                  </span>
+                  <h3 className="text-base font-extrabold text-white">{issuer.entityName}</h3>
+                  {issuer.crNumber && (
+                    <p className="text-[11px] text-slate-400">
+                      السجل التجاري: <span className="font-mono" dir="ltr">{issuer.crNumber}</span>
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveReceipt(null)}
+                  aria-label="إغلاق"
+                  className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2.5 text-xs">
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70">
+                  <span className="text-slate-400">العميل</span>
+                  <span className="text-slate-100 font-bold">{snapshot.businessName}</span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70 gap-3">
+                  <span className="text-slate-400 shrink-0">رقم الفاتورة</span>
+                  <span className="text-slate-200 font-mono text-[11px] truncate" dir="ltr">{activeReceipt.id}</span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70 gap-3">
+                  <span className="text-slate-400 shrink-0">رقم العملية</span>
+                  <span className="text-amber-300 font-mono text-[11px] font-bold truncate" dir="ltr">{opNumber}</span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70">
+                  <span className="text-slate-400">الباقة والمدة</span>
+                  <span className="text-slate-200 font-bold">اشتراك مكّن ({activeReceipt.months} شهر)</span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70">
+                  <span className="text-slate-400">وسيلة الدفع</span>
+                  <span className="text-slate-200 font-mono" dir="ltr">{(activeReceipt.payment_method || "-").toUpperCase()}</span>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70">
+                  <span className="text-slate-400">التاريخ</span>
+                  <span className="text-slate-200">{formatArabicDate(activeReceipt.created_at)}</span>
+                </div>
+                <div className="flex items-center justify-between py-2 rounded-2xl bg-slate-950/80 border border-slate-800 px-3">
+                  <span className="text-slate-300 font-bold">المبلغ الإجمالي</span>
+                  <span className="text-lg font-black text-emerald-400">{activeReceipt.amount} ر.س</span>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 text-[11px] text-slate-400">
+                {issuer.vatRegistered && issuer.vatNumber
+                  ? `الرقم الضريبي: ${issuer.vatNumber}`
+                  : "إيصال سداد إلكتروني مبسط — المنشأة غير مسجلة في ضريبة القيمة المضافة ولا يتضمن ضريبة 15%."}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => printReceipt(activeReceipt)}
+                  className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1.5"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>طباعة / PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void shareReceipt(activeReceipt)}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs inline-flex items-center gap-1.5"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>مشاركة الفاتورة</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void copyReceiptText(activeReceipt)}
+                  className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs inline-flex items-center gap-1.5"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>نسخ</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3 text-[11px]">
+                <span className="text-slate-400 font-bold ml-1">مشاركة عبر:</span>
+                <a
+                  href={`https://wa.me/?text=${encodedText}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-xl bg-emerald-950/70 border border-emerald-700/50 text-emerald-300 font-bold hover:bg-emerald-900/60"
+                >
+                  واتساب
+                </a>
+                <a
+                  href={`https://t.me/share/url?url=${shareUrl}&text=${encodedText}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-xl bg-sky-950/70 border border-sky-700/50 text-sky-300 font-bold hover:bg-sky-900/60"
+                >
+                  تيليجرام
+                </a>
+                <a
+                  href={`https://twitter.com/intent/tweet?text=${encodedText}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold hover:bg-slate-700"
+                >
+                  إكس (X)
+                </a>
+                <a
+                  href={`mailto:?subject=${emailSubject}&body=${encodedText}`}
+                  className="px-3 py-1.5 rounded-xl bg-amber-950/60 border border-amber-700/50 text-amber-300 font-bold hover:bg-amber-900/60 inline-flex items-center gap-1"
+                >
+                  <Mail className="w-3 h-3" />
+                  <span>الإيميل</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
