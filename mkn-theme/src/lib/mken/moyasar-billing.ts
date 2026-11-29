@@ -466,6 +466,26 @@ export async function chargeSavedCardTokenForTenant(
   return { ok: true, statusCode: 200, paymentId, result: processed.body };
 }
 
+export type PublicBillingIssuer = {
+  entityName: string;
+  crNumber: string | null;
+  vatNumber: string | null;
+  vatRegistered: boolean;
+};
+
+export function getBillingIssuerProfile(): PublicBillingIssuer {
+  const entityName =
+    str(process.env.MKEN_BILLING_ENTITY_NAME) || "منصة مكّن — مؤسسة عبدالاله علي المصعبي التجارية";
+  const crNumber = str(process.env.MKEN_BILLING_CR_NUMBER) || null;
+  const vatNumber = str(process.env.MKEN_BILLING_VAT_NUMBER) || null;
+  return {
+    entityName,
+    crNumber,
+    vatNumber,
+    vatRegistered: Boolean(vatNumber),
+  };
+}
+
 /** Build a browser-safe billing overview (`card_token` is never returned). */
 export async function getPublicBillingSnapshot(
   db: SupabaseClient,
@@ -478,6 +498,7 @@ export async function getPublicBillingSnapshot(
   subscriptionEnd: string | null;
   publishableKey: string;
   isTestMode: boolean;
+  issuer: PublicBillingIssuer;
   plans: typeof SAAS_BILLING_PLANS;
   savedCard: PublicSavedCard;
   recentInvoices: Array<Record<string, unknown>>;
@@ -538,6 +559,7 @@ export async function getPublicBillingSnapshot(
     subscriptionEnd: str((tenant as { subscription_end?: string } | null)?.subscription_end) || null,
     publishableKey,
     isTestMode: publishableKey.startsWith("pk_test_"),
+    issuer: getBillingIssuerProfile(),
     plans: SAAS_BILLING_PLANS,
     savedCard,
     recentInvoices: (invoices || []) as Array<Record<string, unknown>>,

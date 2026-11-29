@@ -183,6 +183,11 @@ async function run() {
   assert.ok(billingPageSrc.includes('renew_with_token'));
   assert.ok(billingPageSrc.includes('moyasarHostRef'));
   assert.ok(!billingPageSrc.includes('setTimeout('), 'billing page must not mount Moyasar via setTimeout race');
+  assert.ok(billingPageSrc.includes('رقم العملية'), 'billing receipt must use رقم العملية label');
+  assert.ok(!billingPageSrc.includes('رقم دفعة ميسر'), 'billing receipt must not display رقم دفعة ميسر');
+  assert.ok(billingPageSrc.includes('https://wa.me/'), 'billing receipt must offer social WhatsApp share');
+  assert.ok(billingPageSrc.includes('mailto:'), 'billing receipt must offer email share');
+  assert.ok(billingPageSrc.includes('navigator.share'), 'billing receipt must offer Web Share API');
 
   const { state, db } = makeInMemoryBillingDb();
   const prevSecret = process.env.MOYASAR_SECRET_KEY;
@@ -357,10 +362,13 @@ async function run() {
     assert.strictEqual(state.invoices.length, 1);
     assert.strictEqual(state.tenants.get('demo').subscription_end, afterFirstEnd);
 
-    // 6. Browser snapshot NEVER leaks raw card_token.
+    // 6. Browser snapshot NEVER leaks raw card_token and reports non-VAT issuer by default.
     const snap = await billingMod.getPublicBillingSnapshot(db, db, 'demo');
     assert.strictEqual(snap.savedCard.hasCard, true);
     assert.strictEqual(snap.savedCard.last4, '0002');
+    assert.strictEqual(snap.issuer.vatRegistered, false);
+    assert.strictEqual(snap.issuer.vatNumber, null);
+    assert.ok(snap.issuer.entityName.includes('مكّن'));
     assert.ok(!JSON.stringify(snap).includes('tok_3ds_saved_0002'), 'card_token must never leak to browser');
 
     // 7. Token renewal executes server-side charge using stored token and extends subscription again.
