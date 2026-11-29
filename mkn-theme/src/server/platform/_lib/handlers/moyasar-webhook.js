@@ -48,6 +48,36 @@ module.exports = async function handler(req, res) {
     return res.status(403).json({ error: 'Forbidden: Invalid Moyasar webhook secret' });
   }
 
+  if (rawBody.type === 'webhook_verification') {
+    const whData = (rawBody.data && typeof rawBody.data === 'object') ? rawBody.data : {};
+    const webhookId = String(whData.webhook_id || '').trim();
+    const verificationCode = String(whData.verification_code || '').trim();
+    if (!webhookId || !verificationCode || !/^[a-zA-Z0-9_-]{4,128}$/.test(webhookId)) {
+      return res.status(400).json({ error: 'Invalid webhook_verification payload' });
+    }
+    const moyasarKey = String(process.env.MOYASAR_SECRET_KEY || '').trim();
+    if (!moyasarKey) {
+      console.warn('[moyasar-webhook] MOYASAR_SECRET_KEY missing; webhook verification requires manual entry', { webhookId, verificationCode });
+      return res.status(200).json({ status: 'pending_manual_verification', webhookId });
+    }
+    try {
+      const auth = Buffer.from(`${moyasarKey}:`).toString('base64');
+      const verifyRes = await fetch(`https://api.moyasar.com/v1/webhooks/${encodeURIComponent(webhookId)}/verify`, {
+        method: 'POST',
+        headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: verificationCode }),
+      });
+      if (!verifyRes.ok) {
+        console.warn('[moyasar-webhook] Moyasar webhook verification call failed; check verificationCode for manual entry', { webhookId, verificationCode, status: verifyRes.status });
+        return res.status(200).json({ status: 'pending_manual_verification', webhookId, providerStatus: verifyRes.status });
+      }
+      return res.status(200).json({ status: 'verified', webhookId });
+    } catch (err) {
+      console.warn('[moyasar-webhook] Moyasar webhook verification error; check verificationCode for manual entry', { webhookId, verificationCode, error: err && err.message ? err.message : String(err) });
+      return res.status(200).json({ status: 'pending_manual_verification', webhookId });
+    }
+  }
+
   let payment = (rawBody.data && typeof rawBody.data === 'object') ? rawBody.data : rawBody;
   const paymentId = payment.id || rawBody.id;
 

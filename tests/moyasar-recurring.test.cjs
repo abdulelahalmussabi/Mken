@@ -195,11 +195,20 @@ async function run() {
 
     const whatsappCalls = [];
     const moyasarPayments = new Map();
+    const webhookVerifyCalls = [];
     let chargeCallBody = null;
     let nextChargeStatus = 'paid';
 
     global.fetch = async (url, init = {}) => {
       const urlStr = String(url);
+      if (urlStr.startsWith('https://api.moyasar.com/v1/webhooks/') && urlStr.endsWith('/verify') && init.method === 'POST') {
+        webhookVerifyCalls.push({ url: urlStr, body: JSON.parse(init.body) });
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ verified: true }),
+        };
+      }
       if (urlStr.startsWith('https://api.moyasar.com/v1/payments/') && (!init.method || init.method === 'GET')) {
         const id = decodeURIComponent(urlStr.split('/').pop());
         const pay = moyasarPayments.get(id);
@@ -264,6 +273,37 @@ async function run() {
       })
     );
     assert.strictEqual(badSecretRes.status, 403);
+
+    // 3b. webhook_verification requires secret_token and auto-verifies via POST /v1/webhooks/:id/verify.
+    const badVerifyRes = await webhookRoute.POST(
+      new Request('https://www.mken.live/api/moyasar-webhook', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: 'evt_ver_bad',
+          type: 'webhook_verification',
+          secret_token: 'wrong',
+          data: { webhook_id: 'wh_abc_123', verification_code: '482913' },
+        }),
+      })
+    );
+    assert.strictEqual(badVerifyRes.status, 403);
+
+    const okVerifyRes = await webhookRoute.POST(
+      new Request('https://www.mken.live/api/moyasar-webhook', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: 'evt_ver_ok',
+          type: 'webhook_verification',
+          secret_token: savedWh,
+          data: { webhook_id: 'wh_abc_123', verification_code: '482913' },
+        }),
+      })
+    );
+    assert.strictEqual(okVerifyRes.status, 200);
+    assert.strictEqual(okVerifyRes.body.status, 'verified');
+    assert.strictEqual(webhookVerifyCalls.length, 1);
+    assert.strictEqual(webhookVerifyCalls[0].url, 'https://api.moyasar.com/v1/webhooks/wh_abc_123/verify');
+    assert.strictEqual(webhookVerifyCalls[0].body.code, '482913');
 
     // 4. First 3DS + save_card webhook unwraps data.id, extends subscription, records invoice, saves token.
     moyasarPayments.set('pay_3ds_1', {

@@ -3,6 +3,7 @@ import { getServiceRoleDb, getTenantDb } from "@/lib/mken/tenant";
 import { issuePaidLiteLicense } from "@/lib/mken/licenses";
 import { sendOutboundWhatsapp } from "@/lib/mken/whatsapp";
 import {
+  completeMoyasarWebhookVerification,
   extractMoyasarWebhookEnvelope,
   fetchMoyasarPayment,
   processSaaSBillingPayment,
@@ -30,6 +31,14 @@ export async function POST(request: Request) {
   );
   if (!authCheck.ok) {
     return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
+  }
+
+  if (envelope.eventType === "webhook_verification") {
+    const verification = await completeMoyasarWebhookVerification(
+      envelope.webhookId,
+      envelope.verificationCode
+    );
+    return NextResponse.json(verification.body, { status: verification.status });
   }
 
   const paymentId = envelope.paymentId;

@@ -37,6 +37,8 @@ export type MoyasarWebhookEnvelope = {
   eventType: string;
   secretToken: string;
   paymentId: string;
+  webhookId: string;
+  verificationCode: string;
 };
 
 export type PublicSavedCard = {
@@ -71,19 +73,92 @@ export function getMoyasarPublishableKey(): string {
 }
 
 /**
- * Extract Moyasar webhook envelope (`{ id, type, secret_token, data: { id } }`)
+ * Extract Moyasar webhook envelope (`{ id, type, secret_token, data: { id | webhook_id, verification_code } }`)
  * while remaining compatible with direct payment payloads containing `id`.
  */
 export function extractMoyasarWebhookEnvelope(raw: unknown): MoyasarWebhookEnvelope {
   const body = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const data = body.data && typeof body.data === "object" ? (body.data as Record<string, unknown>) : null;
-  const paymentId = str(data?.id) || str(body.id);
+  const eventType = str(body.type);
+  const paymentId = eventType === "webhook_verification" ? "" : str(data?.id) || str(body.id);
   return {
     eventId: data ? str(body.id) : "",
-    eventType: str(body.type),
+    eventType,
     secretToken: str(body.secret_token),
     paymentId,
+    webhookId: str(data?.webhook_id),
+    verificationCode: str(data?.verification_code),
   };
+}
+
+/**
+ * Automatically confirm Moyasar `webhook_verification` events via `POST /v1/webhooks/{id}/verify`
+ * after `secret_token` verification succeeds.
+ */
+export async function completeMoyasarWebhookVerification(
+  webhookId: string,
+  verificationCode: string
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const cleanId = str(webhookId);
+  const cleanCode = str(verificationCode);
+  if (!cleanId || !cleanCode || !/^[a-zA-Z0-9_-]{4,128}$/.test(cleanId)) {
+    return {
+      status: 400,
+      body: { error: "Invalid webhook_verification payload: webhook_id or verification_code missing" },
+    };
+  }
+
+  const secret = str(process.env.MOYASAR_SECRET_KEY);
+  if (!secret) {
+    console.warn("[moyasar-webhook] MOYASAR_SECRET_KEY missing; webhook verification requires manual entry", {
+      webhookId: cleanId,
+      verificationCode: cleanCode,
+    });
+    return {
+      status: 200,
+      body: { status: "pending_manual_verification", webhookId: cleanId },
+    };
+  }
+
+  try {
+    const auth = Buffer.from(`${secret}:`).toString("base64");
+    const response = await fetch(`https://api.moyasar.com/v1/webhooks/${encodeURIComponent(cleanId)}/verify`, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${auth}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ code: cleanCode }),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (!response.ok) {
+      console.warn("[moyasar-webhook] Moyasar webhook verification call failed; check verificationCode for manual entry", {
+        webhookId: cleanId,
+        verificationCode: cleanCode,
+        status: response.status,
+      });
+      return {
+        status: 200,
+        body: { status: "pending_manual_verification", webhookId: cleanId, providerStatus: response.status },
+      };
+    }
+
+    return {
+      status: 200,
+      body: { status: "verified", webhookId: cleanId },
+    };
+  } catch (err) {
+    console.warn("[moyasar-webhook] Moyasar webhook verification error; check verificationCode for manual entry", {
+      webhookId: cleanId,
+      verificationCode: cleanCode,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return {
+      status: 200,
+      body: { status: "pending_manual_verification", webhookId: cleanId },
+    };
+  }
 }
 
 /** Constant-time verification of Moyasar `secret_token` (fails closed when unconfigured). */
