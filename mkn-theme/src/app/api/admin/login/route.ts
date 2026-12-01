@@ -8,7 +8,7 @@ import {
   toClientRecord,
   type TenantRow,
 } from "@/lib/mken/tenant";
-import { featuresForSession } from "@/lib/mken/saas-guard";
+import { featuresForSession, subscriptionNoticeForSession } from "@/lib/mken/saas-guard";
 import {
   applySessionCookie,
   createSessionToken,
@@ -116,7 +116,8 @@ async function respond(session: AdminSession, message: string) {
   }
 
   const features = await featuresForSession(session);
-  const response = NextResponse.json({ success: true, ...session, features, message });
+  const subscriptionNotice = await subscriptionNoticeForSession(session);
+  const response = NextResponse.json({ success: true, ...session, features, subscriptionNotice, message });
   await applySessionCookie(response, token);
   return response;
 }

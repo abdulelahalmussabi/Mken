@@ -1,5 +1,6 @@
 import { getTenantDb, fetchTenantRow } from "@/lib/mken/tenant";
 import { saasFeaturesFromConfig } from "@/lib/mken/saas";
+import { isSubscriptionWithinGrace } from "@/lib/mken/subscription-state";
 
 export const DOMAINS_TABLE = "mken_tenant_domains";
 
@@ -386,7 +387,9 @@ export async function suspendExpiredDomains(): Promise<{ suspended: number; erro
     const expired = row.expires_at && row.expires_at < now;
     const tenant = await fetchTenantRow(row.tenant_slug);
     const entitled = tenantHasCustomDomainAddon(tenant?.config_data);
-    const subEnded = tenant?.subscription_end && tenant.subscription_end < now;
+    const subEnded = Boolean(
+      tenant && !isSubscriptionWithinGrace(tenant.subscription_status, tenant.subscription_end)
+    );
     if (!expired && entitled && !subEnded) continue;
 
     await vercelRemoveDomain(row.hostname);

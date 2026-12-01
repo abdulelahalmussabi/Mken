@@ -29,12 +29,13 @@ import {
   Type,
   Megaphone,
   CreditCard,
+  AlertTriangle,
 } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
 import { applyDocumentIcon, brandIconPath } from "@/lib/mken/logo-crop";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { session, authLoading, isSuperAdmin, logoutAdmin, saas, clients } = useAdmin();
+  const { session, authLoading, isSuperAdmin, logoutAdmin, saas, subscriptionNotice, clients } = useAdmin();
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -273,7 +274,50 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </aside>
 
           {/* Main Content */}
-          <section className="lg:col-span-9 space-y-6">{children}</section>
+          <section className="lg:col-span-9 space-y-6">
+            {!isSuperAdmin &&
+              subscriptionNotice &&
+              (subscriptionNotice.phase === "grace" || subscriptionNotice.phase === "pre_expiry") && (
+                <div
+                  className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+                    subscriptionNotice.phase === "grace"
+                      ? "bg-rose-950/50 border-rose-500/40 text-rose-100"
+                      : "bg-amber-950/40 border-amber-500/40 text-amber-100"
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 text-xs">
+                    <AlertTriangle
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        subscriptionNotice.phase === "grace" ? "text-rose-400" : "text-amber-400"
+                      }`}
+                    />
+                    <div className="space-y-0.5">
+                      <p className="font-extrabold">
+                        {subscriptionNotice.phase === "grace"
+                          ? `اشتراكك في فترة السماح — متبقي ${subscriptionNotice.graceDaysLeft ?? 1} أيام قبل إيقاف الخدمة`
+                          : `تبقّى ${subscriptionNotice.daysLeft ?? 1} أيام على موعد انتهاء الاشتراك`}
+                      </p>
+                      <p className="text-[11px] opacity-85">
+                        {subscriptionNotice.phase === "grace"
+                          ? "موقعك ولوحتك لا يزالان يعملان بالكامل خلال مهلة الـ 7 أيام. يرجى سداد الفاتورة أو تحديث البطاقة قبل انتهاء المهلة."
+                          : "تأكد من تفعيل التجديد التلقائي أو سداد التجديد مبكراً لاستمرار الخدمة دون انقطاع."}
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    href={withAdminClientHref("/admin/billing", activeClient) as Route}
+                    className={`shrink-0 px-4 py-2 rounded-xl text-xs font-extrabold text-center transition-colors ${
+                      subscriptionNotice.phase === "grace"
+                        ? "bg-rose-500 hover:bg-rose-400 text-slate-950"
+                        : "bg-amber-500 hover:bg-amber-400 text-slate-950"
+                    }`}
+                  >
+                    إدارة الاشتراك والسداد
+                  </Link>
+                </div>
+              )}
+            {children}
+          </section>
         </div>
       </div>
     </div>

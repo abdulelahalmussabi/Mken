@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { safeEqual } from "@/lib/auth/session";
 import { TENANT_TABLE } from "@/lib/mken/tenant";
 import { sendOutboundWhatsapp } from "@/lib/mken/whatsapp";
+import { stripLifecycleReminderTags } from "@/lib/mken/subscription-state";
 
 export const SAAS_BILLING_PLANS = [
   { months: 1 as const, label: "شهري (شهر واحد)", priceSar: 99 },
@@ -335,6 +336,7 @@ export async function processSaaSBillingPayment(
   const updateFields: Record<string, unknown> = {
     subscription_status: "active",
     subscription_end: currentEnd.toISOString(),
+    reminders_sent: stripLifecycleReminderTags((tenant as { reminders_sent?: unknown }).reminders_sent),
     updated_at: new Date().toISOString(),
   };
   if (tenant.saved_config_data) {
@@ -446,9 +448,10 @@ export async function chargeSavedCardTokenForTenant(
       str(payment.source?.message) ||
       str(payment.message) ||
       `فشل شحن التوكن في Moyasar (${payment.status || `HTTP ${chargeRes.status}`})`;
+    const nowIso = new Date().toISOString();
     await serviceDb
       .from("mken_saas_payment_methods")
-      .update({ last_renewal_error: errMsg, updated_at: new Date().toISOString() })
+      .update({ last_renewal_error: errMsg, last_renewal_at: nowIso, updated_at: nowIso })
       .eq("tenant_slug", tenantSlug);
     return { ok: false, statusCode: 402, error: errMsg, paymentId: paymentId || undefined };
   }
