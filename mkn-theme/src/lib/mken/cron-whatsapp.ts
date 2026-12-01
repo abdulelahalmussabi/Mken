@@ -1,21 +1,10 @@
-import { getTenantDb, TENANT_TABLE } from "@/lib/mken/tenant";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getServiceRoleDb, getTenantDb, TENANT_TABLE } from "@/lib/mken/tenant";
 import {
   retryFailedWhatsappLog,
   sendOutboundWhatsapp,
 } from "@/lib/mken/whatsapp";
-
-type TenantCronRow = {
-  id: string;
-  tenant_slug: string;
-  business_name?: string | null;
-  phone?: string | null;
-  subscription_status?: string | null;
-  subscription_start?: string | null;
-  subscription_end?: string | null;
-  reminders_sent?: unknown;
-  config_data?: Record<string, unknown> | null;
-  saved_config_data?: Record<string, unknown> | null;
-};
+import { processSubscriptionLifecycles } from "@/lib/mken/subscription-lifecycle";
 
 type AppointmentCronRow = {
   id: string;
@@ -49,10 +38,6 @@ const AR_MONTHS = [
 ];
 const AR_DAYS = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
 
-function asStringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.map((item) => String(item)) : [];
-}
-
 function asNumberArray(value: unknown): number[] {
   return Array.isArray(value) ? value.map((item) => Number(item)).filter((n) => n > 0) : [];
 }
@@ -79,7 +64,7 @@ function isWithinCstAllowedHours(d = new Date()): boolean {
   return true;
 }
 
-async function isPhoneOptedOut(db: any, phone?: string | null, tenantSlug = "default"): Promise<boolean> {
+async function isPhoneOptedOut(db: SupabaseClient, phone?: string | null, tenantSlug = "default"): Promise<boolean> {
   if (!db || !phone) return false;
   try {
     const { data } = await db
@@ -160,137 +145,31 @@ function buildReminderMessage(
   return lines.join("\n");
 }
 
-async function sendPlatform(
-  phone: string | null | undefined,
-  body: string,
-  eventType: "subscription_reminder" | "subscription_expired" | "trial_reminder",
-  tenantSlug: string
-): Promise<{ error?: string }> {
-  if (!phone) return { error: "لا يوجد رقم" };
-  return sendOutboundWhatsapp(tenantSlug, phone, body, eventType, {
-    credentialsSlug: "default",
-    maxBody: 4000,
-  });
-}
-
 export async function runWhatsappCron(): Promise<{ logs: string[]; error?: string }> {
-  const db = getTenantDb();
+  const serviceDb = getServiceRoleDb();
+  const db = serviceDb || getTenantDb();
   if (!db) return { logs: [], error: "قاعدة البيانات غير مهيأة على الخادم" };
 
   const logs: string[] = [];
   const log = (msg: string) => logs.push(msg);
   const now = new Date();
 
-  // فحص نافذة هيئة الاتصالات والفضاء والتقنية CST لحظر الإرسال الليلي (21:00 - 09:00)
+  // فحص نافذة هيئة الاتصالات والفضاء والتقنية CST لحظر الإرسال الليلي للواتساب (21:00 - 09:00)
   const isAllowedTime = isWithinCstAllowedHours(now);
-  if (!isAllowedTime) {
-    log("⚠️ [CST Anti-Spam Guard]: الوقت الحالي خارج نافذة الإرسال النظامية (09:00 - 21:00 بتوقيت مكة). تم تعليق الإشعارات الآلية.");
-    return { logs, error: undefined };
-  }
 
   try {
-    log("Checking SAAS Tenant Subscriptions...");
-    const { data: tenants, error: tenantsError } = await db.from(TENANT_TABLE).select("*");
-    if (tenantsError) throw tenantsError;
+    log("Checking SAAS Tenant Subscriptions (grace & reminders)...");
+    await processSubscriptionLifecycles({
+      db,
+      serviceDb,
+      now,
+      allowWhatsapp: isAllowedTime,
+      log,
+    });
 
-    for (const raw of tenants || []) {
-      const tenant = raw as TenantCronRow;
-      if (tenant.tenant_slug === "default") continue;
-
-      const endDate = new Date(tenant.subscription_end || "");
-      if (Number.isNaN(endDate.getTime())) continue;
-
-      const timeDiff = endDate.getTime() - now.getTime();
-      const daysDiff = Math.ceil(timeDiff / (1000 * 60 * 60 * 24));
-      const sentReminders = asStringArray(tenant.reminders_sent);
-
-      if (timeDiff <= 0 && (tenant.subscription_status === "active" || tenant.subscription_status === "trial")) {
-        log(`Tenant ${tenant.tenant_slug} subscription expired. Resetting public profile.`);
-        const savedConfig = tenant.config_data || {};
-        const expiredConfig = {
-          brand: {
-            name: tenant.business_name || "مكِّن للخدمات",
-            tagline: "عذراً، هذا الحساب منتهي الصلاحية حالياً. يرجى تجديد الاشتراك للوصول إلى الخدمات.",
-            logo: "",
-          },
-          enabledActivities: ["tech-digital"],
-          enabled: ["web-design"],
-          phone: tenant.phone,
-          subscription: {
-            status: "expired",
-            start: tenant.subscription_start,
-            end: tenant.subscription_end,
-            businessName: tenant.business_name,
-            email: null,
-            phone: tenant.phone,
-            tenantSlug: tenant.tenant_slug,
-          },
-        };
-        const { error: updateError } = await db
-          .from(TENANT_TABLE)
-          .update({
-            subscription_status: "expired",
-            config_data: expiredConfig,
-            saved_config_data: savedConfig,
-            updated_at: now.toISOString(),
-          })
-          .eq("id", tenant.id);
-        if (updateError) {
-          log(`Failed to expire tenant ${tenant.tenant_slug}: ${updateError.message}`);
-          continue;
-        }
-        const expiryMsg = `عذراً شريكنا في منصة مكِّن ⚠️\nانتهى اشتراك نشاطك الموقر (${tenant.business_name}) اليوم.\nتم حفظ كافة بياناتك وإعداداتك بشكل آمن، ولكن تم إرجاع الصفحة العامة للوضع الافتراضي لحين التجديد.\nيرجى الدخول للوحة الإدارة لتجديد الاشتراك واستعادة موقعك فوراً.`;
-        const sent = await sendPlatform(tenant.phone, expiryMsg, "subscription_expired", tenant.tenant_slug);
-        log(
-          sent.error
-            ? `Failed to send expiration message to ${tenant.tenant_slug}: ${sent.error}`
-            : `Expiration alert sent to ${tenant.tenant_slug}`
-        );
-        continue;
-      }
-
-      if (tenant.subscription_status === "trial" && daysDiff > 0) {
-        for (const d of [7, 3, 1]) {
-          const key = `trial_${d}`;
-          if (daysDiff === d && !sentReminders.includes(key)) {
-            const trialMsg = `تذكير تجربتك المجانية — مكن 🔔\nمرحباً ${tenant.business_name}،\nبقي ${d} ${d === 1 ? "يوم" : "أيام"} على انتهاء تجربتك المجانية (14 يوم).\nأكمل ربط الزكاة وواتساب CRM الآن، أو رقِّ باقتك للاستمرار:\nhttps://license.mken.live`;
-            const sent = await sendPlatform(tenant.phone, trialMsg, "trial_reminder", tenant.tenant_slug);
-            if (sent.error) {
-              log(`Failed to send trial reminder to ${tenant.tenant_slug}: ${sent.error}`);
-              continue;
-            }
-            sentReminders.push(key);
-            await db
-              .from(TENANT_TABLE)
-              .update({ reminders_sent: sentReminders, updated_at: now.toISOString() })
-              .eq("id", tenant.id);
-            log(`Trial reminder (${d}d) sent to ${tenant.tenant_slug}`);
-          }
-        }
-        continue;
-      }
-
-      if (tenant.subscription_status === "active") {
-        let reminderDays: number | null = null;
-        if (daysDiff <= 14 && daysDiff > 0 && !sentReminders.includes("14")) reminderDays = 14;
-        else if (daysDiff <= 30 && daysDiff > 14 && !sentReminders.includes("30")) reminderDays = 30;
-
-        if (reminderDays !== null) {
-          const textTime = reminderDays === 30 ? "شهر واحد (30 يوماً)" : "أسبوعين (14 يوماً)";
-          const reminderMsg = `تنبيه تجديد الاشتراك — منصة مكِّن 🔔\nشريكنا العزيز في (${tenant.business_name})، نود تذكيرك بأن اشتراكك سينتهي بعد ${textTime} بتاريخ ${endDate.toLocaleDateString("ar-EG")}.\nيرجى تجديد الاشتراك مبكراً لضمان استمرار عمل موقعك وتلقي حجوزات عملائك دون انقطاع. 🚀`;
-          const sent = await sendPlatform(tenant.phone, reminderMsg, "subscription_reminder", tenant.tenant_slug);
-          if (sent.error) {
-            log(`Failed to send reminder to ${tenant.tenant_slug}: ${sent.error}`);
-          } else {
-            sentReminders.push(String(reminderDays));
-            await db
-              .from(TENANT_TABLE)
-              .update({ reminders_sent: sentReminders, updated_at: now.toISOString() })
-              .eq("id", tenant.id);
-            log(`Sent ${reminderDays}d reminder for ${tenant.tenant_slug}`);
-          }
-        }
-      }
+    if (!isAllowedTime) {
+      log("⚠️ [CST Anti-Spam Guard]: الوقت الحالي خارج نافذة الإرسال النظامية للواتساب (09:00 - 21:00 بتوقيت مكة). تم تعليق إشعارات الواتساب للمواعيد.");
+      return { logs, error: undefined };
     }
 
     log("Checking active appointments...");

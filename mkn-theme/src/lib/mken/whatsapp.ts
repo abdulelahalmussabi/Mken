@@ -689,12 +689,37 @@ async function insertWhatsappLog(
   });
 }
 
+export type WhatsappTemplatePayload = {
+  name: string;
+  languageCode?: string;
+  bodyParams?: string[];
+};
+
+async function postWhatsappBusinessMessage(
+  phoneNumberId: string,
+  token: string,
+  payload: Record<string, unknown>
+): Promise<{ ok: boolean; status: number; raw: string }> {
+  const res = await fetch(`https://graph.facebook.com/v22.0/${phoneNumberId}/messages`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000),
+  });
+  const raw = await res.text();
+  return { ok: res.ok, status: res.status, raw };
+}
+
 async function dispatchWhatsapp(
   stored: WhatsappApiStored,
   phone: string,
   body: string,
   tenantSlug: string,
-  eventType = "test"
+  eventType = "test",
+  template?: WhatsappTemplatePayload
 ): Promise<void> {
   if (stored.provider === "custom") {
     if (!stored.url) throw new Error("ناقص رابط Webhook لـ n8n");
@@ -729,27 +754,42 @@ async function dispatchWhatsapp(
   if (stored.provider === "whatsapp_business") {
     const phoneNumberId = stored.phoneNumberId || stored.instanceId;
     if (!phoneNumberId || !stored.token) throw new Error("ناقص رقم الواتساب أو التوكن");
-    const res = await fetch(`https://graph.facebook.com/v22.0/${phoneNumberId}/messages`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${stored.token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
+
+    let attempt = template?.name
+      ? await postWhatsappBusinessMessage(phoneNumberId, stored.token, {
+          messaging_product: "whatsapp",
+          to: phone,
+          type: "template",
+          template: {
+            name: template.name,
+            language: { code: template.languageCode || stored.languageCode || "ar" },
+            components: template.bodyParams?.length
+              ? [
+                  {
+                    type: "body",
+                    parameters: template.bodyParams.map((text) => ({ type: "text", text })),
+                  },
+                ]
+              : [],
+          },
+        })
+      : null;
+
+    if (!attempt || (!attempt.ok && /132001|132012|template/i.test(attempt.raw))) {
+      attempt = await postWhatsappBusinessMessage(phoneNumberId, stored.token, {
         messaging_product: "whatsapp",
         to: phone,
         type: "text",
         text: { body },
-      }),
-      signal: AbortSignal.timeout(15000),
-    });
-    const raw = await res.text();
-    if (!res.ok) {
-      throw new Error(explainWhatsappCloudError(res.status, raw));
+      });
+    }
+
+    if (!attempt.ok) {
+      throw new Error(explainWhatsappCloudError(attempt.status, attempt.raw));
     }
     try {
-      const data = JSON.parse(raw) as { error?: unknown };
-      if (data.error) throw new Error(explainWhatsappCloudError(res.status, raw));
+      const data = JSON.parse(attempt.raw) as { error?: unknown };
+      if (data.error) throw new Error(explainWhatsappCloudError(attempt.status, attempt.raw));
     } catch (err) {
       if (err instanceof SyntaxError) return;
       throw err;
@@ -804,7 +844,12 @@ export async function sendOutboundWhatsapp(
   phoneRaw: string,
   bodyRaw: string,
   eventType: WhatsappOutboundEvent,
-  opts?: { appointmentId?: string | null; maxBody?: number; credentialsSlug?: string }
+  opts?: {
+    appointmentId?: string | null;
+    maxBody?: number;
+    credentialsSlug?: string;
+    template?: WhatsappTemplatePayload;
+  }
 ): Promise<{ error?: string }> {
   const credentialsSlug = opts?.credentialsSlug || tenantSlug;
   const row = await fetchTenantRow(credentialsSlug);
@@ -828,7 +873,7 @@ export async function sendOutboundWhatsapp(
   if (body.length > maxBody) return { error: `النص أطول من ${maxBody} حرف` };
 
   try {
-    await dispatchWhatsapp(stored, phone, body, tenantSlug, eventType);
+    await dispatchWhatsapp(stored, phone, body, tenantSlug, eventType, opts?.template);
     await insertWhatsappLog(tenantSlug, {
       phone,
       body,

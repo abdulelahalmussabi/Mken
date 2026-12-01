@@ -8,6 +8,7 @@ import {
   SAAS_FEATURES_UNLIMITED,
   type SaasFeatures,
 } from "@/lib/mken/saas";
+import type { SubscriptionNotice } from "@/lib/mken/subscription-state";
 import { boundTenantFromHostname } from "@/lib/mken/tenant-host";
 import { publicBrandSrc } from "@/lib/mken/logo-crop";
 
@@ -32,6 +33,7 @@ interface AdminContextType {
   ) => Promise<{ success: boolean; message: string; role?: AdminRole; clientSlug?: string }>;
   logoutAdmin: () => Promise<void>;
   saas: SaasFeatures;
+  subscriptionNotice: SubscriptionNotice | null;
 
   // Global Platform Theme (Super Admin only)
   globalTheme: OccasionId;
@@ -66,6 +68,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [session, setSession] = useState<AdminSession | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [saas, setSaas] = useState<SaasFeatures | null>(null);
+  const [subscriptionNotice, setSubscriptionNotice] = useState<SubscriptionNotice | null>(null);
 
   const [globalTheme, setGlobalThemeState] = useState<OccasionId>(PLATFORM_DEFAULT);
   const [platformLogo, setPlatformLogoState] = useState(publicBrandSrc("mken.png"));
@@ -84,11 +87,13 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (sessionGen.current !== gen) return;
         setSession(data.session ?? null);
         setSaas(data.features ?? null);
+        setSubscriptionNotice(data.subscriptionNotice ?? null);
       })
       .catch(() => {
         if (sessionGen.current !== gen) return;
         setSession(null);
         setSaas(null);
+        setSubscriptionNotice(null);
       })
       .finally(() => {
         if (sessionGen.current === gen) setAuthLoading(false);
@@ -174,6 +179,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         sessionGen.current += 1;
         setSession({ email: data.email, role: data.role, clientSlug: data.clientSlug });
         setSaas(data.features ?? null);
+        setSubscriptionNotice(data.subscriptionNotice ?? null);
         setAuthLoading(false);
         return {
           success: true,
@@ -196,6 +202,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     await fetch("/api/admin/session", { method: "DELETE" }).catch(() => {});
     setSession(null);
     setSaas(null);
+    setSubscriptionNotice(null);
     setClients([]);
   }, []);
 
@@ -362,6 +369,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         loginAdmin,
         logoutAdmin,
         saas: saasFeatures,
+        subscriptionNotice,
         globalTheme,
         platformLogo,
         setGlobalTheme,

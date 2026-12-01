@@ -1,5 +1,6 @@
 import { resolveTenantScope } from "@/lib/auth/scope";
 import type { AdminSession } from "@/lib/auth/session";
+import { evaluateSubscriptionState, type SubscriptionNotice } from "@/lib/mken/subscription-state";
 import { fetchTenantRow } from "@/lib/mken/tenant";
 import {
   saasFeaturesFromConfig,
@@ -16,6 +17,15 @@ export async function featuresForSession(session: AdminSession): Promise<SaasFea
   if (!session.clientSlug) return SAAS_FEATURES_LOCKED;
   const row = await fetchTenantRow(session.clientSlug);
   return saasFeaturesFromConfig(row?.config_data, { slug: session.clientSlug });
+}
+
+export async function subscriptionNoticeForSession(
+  session: AdminSession | null
+): Promise<SubscriptionNotice | null> {
+  if (!session || session.role !== "client" || !session.clientSlug) return null;
+  const row = await fetchTenantRow(session.clientSlug);
+  if (!row) return null;
+  return evaluateSubscriptionState(row.subscription_status, row.subscription_end);
 }
 
 export async function tenantSaasFeatures(

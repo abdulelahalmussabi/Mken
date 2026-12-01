@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { clearSessionCookie, readAdminSession } from "@/lib/auth/session";
-import { featuresForSession } from "@/lib/mken/saas-guard";
+import { featuresForSession, subscriptionNoticeForSession } from "@/lib/mken/saas-guard";
 
 export async function GET() {
   const session = await readAdminSession();
   const features = session ? await featuresForSession(session) : null;
-  return NextResponse.json({ success: true, session, features });
+  const subscriptionNotice = await subscriptionNoticeForSession(session);
+  return NextResponse.json({ success: true, session, features, subscriptionNotice });
 }
 
 export async function DELETE() {

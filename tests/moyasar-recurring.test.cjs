@@ -245,9 +245,12 @@ async function run() {
       throw new Error('Unexpected fetch: ' + urlStr);
     };
 
+    const subscriptionStateMod = loadTsModule('mkn-theme/src/lib/mken/subscription-state.ts', {});
+
     const billingMod = loadTsModule('mkn-theme/src/lib/mken/moyasar-billing.ts', {
       '@/lib/auth/session': { safeEqual },
       '@/lib/mken/tenant': { TENANT_TABLE: 'mken_saas_clients' },
+      '@/lib/mken/subscription-state': subscriptionStateMod,
       '@/lib/mken/whatsapp': {
         sendOutboundWhatsapp: async (...args) => { whatsappCalls.push(args); },
       },
