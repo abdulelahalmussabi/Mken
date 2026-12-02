@@ -1,5 +1,11 @@
 import { chromium } from 'playwright';
 
+const adminPin = (process.env.ADMIN_PIN || '').trim();
+if (!adminPin) {
+  console.error('ADMIN_PIN environment variable is required.');
+  process.exit(1);
+}
+
 async function run() {
   console.log('Launching browser...');
   const browser = await chromium.launch({ headless: true });
@@ -36,7 +42,7 @@ async function run() {
 
     console.log('Logging in...');
     await page.selectOption('#loginAuthType', 'local');
-    await page.fill('#pinInput', 'mken2026');
+    await page.fill('#pinInput', adminPin);
     await page.click('#loginSubmitBtn');
     await page.waitForSelector('#adminView:not([hidden])', { timeout: 15000 });
     console.log('Login successful!');
@@ -94,7 +100,7 @@ async function run() {
     if (loginVisible) {
       console.log('Logging in again...');
       await page.selectOption('#loginAuthType', 'local');
-      await page.fill('#pinInput', 'mken2026');
+      await page.fill('#pinInput', adminPin);
       await page.click('#loginSubmitBtn');
       await page.waitForSelector('#adminView:not([hidden])', { timeout: 10000 });
     } else {

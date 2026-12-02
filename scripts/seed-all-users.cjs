@@ -2,74 +2,93 @@
 
 /**
  * Seed / Reset All Platform Admin Users in Supabase
- * - admin@mken.live (Super Admin, tenant: admin)
- * - almahrusa@mken.live (tenant: almahrusa)
- * - almasabi@mken.live (tenant: almasabi)
- * - demo@mken.live (tenant: demo)
+ * - admin@mken.live (tenant: admin) -> MKEN_ADMIN_PASSWORD
+ * - almahrusa@mken.live (tenant: almahrusa) -> MAHROUSA_ADMIN_PASSWORD
+ * - almasabi@mken.live (tenant: almasabi) -> ALMASABI_ADMIN_PASSWORD or ADMIN_SEED_PASSWORDS
+ * - demo@mken.live (tenant: demo) -> DEMO_ADMIN_PASSWORD or ADMIN_SEED_PASSWORDS
  *
- * Password for all: Aa#321321
+ * Requires env variables — no hardcoded fallback passwords.
  */
 
 const fs = require('fs');
 const path = require('path');
 const { createClient } = require('@supabase/supabase-js');
 
-const siteUrl = 'https://mken.live';
-
 async function seedAllUsers() {
-  console.log('📡 Fetching Supabase credentials via API endpoint or env...');
+  console.log('📡 Reading Supabase credentials and admin passwords from environment...');
   let supabaseUrl = process.env.SUPABASE_URL;
   let serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const envParsed = {};
 
-  if (!supabaseUrl || !serviceKey) {
-    // Try fetching anon key from site to get URL, service role key requires env
-    const envFiles = [
-      '.env.production.local',
-      '.env.local',
-      '.env.vercel.production.new.pull',
-      '.env.vercel.production.pull',
-      '.env'
-    ];
-    for (const file of envFiles) {
-      const fullPath = path.join(process.cwd(), file);
-      if (fs.existsSync(fullPath)) {
-        const content = fs.readFileSync(fullPath, 'utf8');
-        const lines = content.split('\n');
-        for (const line of lines) {
-          const parts = line.trim().split('=');
-          if (parts.length >= 2) {
-            const k = parts[0].trim();
-            const v = parts.slice(1).join('=').trim().replace(/^['"]|['"]$/g, '');
-            if (!supabaseUrl && k === 'SUPABASE_URL') supabaseUrl = v;
-            if (!serviceKey && k === 'SUPABASE_SERVICE_ROLE_KEY') serviceKey = v;
-          }
+  const envFiles = [
+    '.env.production.local',
+    '.env.local',
+    '.env.vercel.production.new.pull',
+    '.env.vercel.production.pull',
+    '.env'
+  ];
+  for (const file of envFiles) {
+    const fullPath = path.join(process.cwd(), file);
+    if (fs.existsSync(fullPath)) {
+      const content = fs.readFileSync(fullPath, 'utf8');
+      const lines = content.split('\n');
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const eq = trimmed.indexOf('=');
+        if (eq > 0) {
+          const k = trimmed.slice(0, eq).trim();
+          const v = trimmed.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
+          if (!envParsed[k] && v) envParsed[k] = v;
+          if (!supabaseUrl && k === 'SUPABASE_URL') supabaseUrl = v;
+          if (!serviceKey && k === 'SUPABASE_SERVICE_ROLE_KEY') serviceKey = v;
         }
       }
     }
   }
 
   if (!supabaseUrl || !serviceKey) {
-    console.error('❌ Could not find SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY locally.');
-    return false;
+    console.error('❌ Could not find SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in environment.');
+    process.exit(1);
+  }
+
+  let seedMap = {};
+  try {
+    seedMap = JSON.parse(process.env.ADMIN_SEED_PASSWORDS || envParsed.ADMIN_SEED_PASSWORDS || '{}');
+  } catch (e) {
+    seedMap = {};
+  }
+
+  const targetUsers = [
+    { email: 'admin@mken.live', slug: 'admin', name: 'الإدارة العامة (Super Admin)', envVar: 'MKEN_ADMIN_PASSWORD' },
+    { email: 'almahrusa@mken.live', slug: 'almahrusa', name: 'مجموعة المحروسة', envVar: 'MAHROUSA_ADMIN_PASSWORD' },
+    { email: 'almasabi@mken.live', slug: 'almasabi', name: 'مؤسسة المصعبي للتجارة', envVar: 'ALMASABI_ADMIN_PASSWORD' },
+    { email: 'demo@mken.live', slug: 'demo', name: 'صالون النخبة', envVar: 'DEMO_ADMIN_PASSWORD' }
+  ];
+
+  function resolveUserPassword(u) {
+    return (
+      (process.env[u.envVar] || envParsed[u.envVar] || '').trim() ||
+      (typeof seedMap[u.slug] === 'string' ? seedMap[u.slug].trim() : '')
+    );
+  }
+
+  const missing = targetUsers.filter((u) => !resolveUserPassword(u)).map((u) => `${u.slug} (${u.envVar})`);
+  if (missing.length > 0) {
+    console.error(`❌ متغيرات كلمات المرور ناقصة في البيئة: ${missing.join(', ')} (أو ADMIN_SEED_PASSWORDS).`);
+    process.exit(1);
   }
 
   const supabase = createClient(supabaseUrl, serviceKey, {
     auth: { autoRefreshToken: false, persistSession: false }
   });
 
-  const defaultPassword = 'Aa#321321';
-  const targetUsers = [
-    { email: 'admin@mken.live', slug: 'admin', name: 'الإدارة العامة (Super Admin)' },
-    { email: 'almahrusa@mken.live', slug: 'almahrusa', name: 'مجموعة المحروسة' },
-    { email: 'almasabi@mken.live', slug: 'almasabi', name: 'مؤسسة المصعبي للتجارة' },
-    { email: 'demo@mken.live', slug: 'demo', name: 'صالون النخبة' }
-  ];
-
   console.log('\n======================================================');
   console.log('⏳ بدء تهيئة كافة حسابات المديرين في Supabase...');
   console.log('======================================================\n');
 
   for (const userConfig of targetUsers) {
+    const userPassword = resolveUserPassword(userConfig);
     console.log(`\n🔹 معالجة الحساب: ${userConfig.email} (${userConfig.slug})...`);
     
     // 1. Find or create user in Supabase Auth
@@ -88,19 +107,19 @@ async function seedAllUsers() {
       userId = existingUser.id;
       console.log(`  ℹ️ المستخدم موجود في Auth (UUID: ${userId})، جاري تحديث كلمة المرور والتأكيد...`);
       const { error: updErr } = await supabase.auth.admin.updateUserById(userId, {
-        password: defaultPassword,
+        password: userPassword,
         email_confirm: true
       });
       if (updErr) {
         console.error(`  ❌ فشل تحديث كلمة المرور:`, updErr.message);
       } else {
-        console.log(`  ✅ تم تحديث كلمة المرور بنجاح إلى "${defaultPassword}".`);
+        console.log(`  ✅ تم تحديث كلمة المرور بنجاح من ${userConfig.envVar}.`);
       }
     } else {
       console.log(`  ⏳ إنشاء مستخدم جديد في Auth...`);
       const { data: newAuth, error: createErr } = await supabase.auth.admin.createUser({
         email: userConfig.email,
-        password: defaultPassword,
+        password: userPassword,
         email_confirm: true
       });
       if (createErr) {

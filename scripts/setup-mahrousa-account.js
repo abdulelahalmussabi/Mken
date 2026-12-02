@@ -17,6 +17,8 @@ const envFiles = [
 
 let supabaseUrl = process.env.SUPABASE_URL;
 let serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+let adminPassword = process.env.MAHROUSA_ADMIN_PASSWORD;
+let staffPin = process.env.MAHROUSA_STAFF_PIN || process.env.ADMIN_PIN;
 
 function parseEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return {};
@@ -42,12 +44,26 @@ for (const file of envFiles) {
     const parsed = parseEnvFile(fullPath);
     if (!supabaseUrl && parsed.SUPABASE_URL) supabaseUrl = parsed.SUPABASE_URL;
     if (!serviceKey && parsed.SUPABASE_SERVICE_ROLE_KEY) serviceKey = parsed.SUPABASE_SERVICE_ROLE_KEY;
+    if (!adminPassword && parsed.MAHROUSA_ADMIN_PASSWORD) adminPassword = parsed.MAHROUSA_ADMIN_PASSWORD;
+    if (!staffPin && (parsed.MAHROUSA_STAFF_PIN || parsed.ADMIN_PIN)) {
+      staffPin = parsed.MAHROUSA_STAFF_PIN || parsed.ADMIN_PIN;
+    }
   }
 }
 
 if (!supabaseUrl || !serviceKey) {
-  // Fallback to known live Supabase URL if present
-  supabaseUrl = supabaseUrl || 'https://wkcaakexzxqebwjyhtan.supabase.co';
+  console.error('❌ خطأ: متغيرا البيئة SUPABASE_URL و SUPABASE_SERVICE_ROLE_KEY مطلوبان.');
+  process.exit(1);
+}
+
+if (!adminPassword || !String(adminPassword).trim()) {
+  console.error('❌ خطأ: متغير البيئة MAHROUSA_ADMIN_PASSWORD مطلوب ولا توجد قيمة احتياطية ثابتة.');
+  process.exit(1);
+}
+
+if (!staffPin || !String(staffPin).trim()) {
+  console.error('❌ خطأ: متغير البيئة MAHROUSA_STAFF_PIN أو ADMIN_PIN مطلوب ولا توجد قيمة احتياطية ثابتة.');
+  process.exit(1);
 }
 
 console.log('Connecting to Supabase URL:', supabaseUrl);
@@ -58,7 +74,8 @@ const supabase = createClient(supabaseUrl, serviceKey, {
 
 const tenantSlug = 'almahrusa';
 const email = 'stayinmedina@gmail.com';
-const password = 'Aa#321321';
+const password = String(adminPassword).trim();
+const resolvedStaffPin = String(staffPin).trim();
 const phone = '0554453287';
 const businessName = 'المحروسة للشقق المفروشة | Mahrousa Apartment';
 const mapsUrl = 'https://maps.app.goo.gl/J3yxQx6r4HF6yeYM8';
@@ -78,7 +95,7 @@ async function run() {
   if (existingUser) {
     userId = existingUser.id;
     console.log(`✅ المستخدم موجود مسبقاً في Auth. UUID: ${userId}`);
-    // Update password to ensure it matches Aa#321321
+    // Sync password from MAHROUSA_ADMIN_PASSWORD
     const { error: updateErr } = await supabase.auth.admin.updateUserById(userId, {
       password: password,
       email_confirm: true,
@@ -340,7 +357,7 @@ async function run() {
       phone: phone,
       email: email,
       role: 'admin',
-      pin_code: '321321',
+      pin_code: resolvedStaffPin,
       status: 'active'
     });
     console.log('✅ تم إنشاء موظف مدير بنجاح.');
@@ -352,7 +369,7 @@ async function run() {
   console.log(`- رابط الموقع: https://almahrusa.mken.live أو https://mken.live/book.html?tenant=almahrusa`);
   console.log(`- لوحة التحكم: https://almahrusa.mken.live/admin.html أو https://mken.live/admin.html?tenant=almahrusa`);
   console.log(`- البريد الإلكتروني: ${email}`);
-  console.log(`- كلمة المرور: ${password}`);
+  console.log('- كلمة المرور: [تم تعيينها من MAHROUSA_ADMIN_PASSWORD]');
   console.log(`- رقم الجوال: ${phone}`);
   console.log(`- خرائط جوجل: ${mapsUrl}`);
   console.log(`- عدد الغرف والوحدات: 18 غرفة مفصلة ومفعلة بالحالة والأرقام والدور`);

@@ -16,7 +16,8 @@ const envFiles = [
 ];
 
 let supabaseUrl = process.env.SUPABASE_URL;
-let serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY;
+let serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+let adminPassword = process.env.MAHROUSA_ADMIN_PASSWORD;
 
 function parseEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return {};
@@ -41,14 +42,24 @@ for (const file of envFiles) {
   if (fs.existsSync(fullPath)) {
     const parsed = parseEnvFile(fullPath);
     if (!supabaseUrl && parsed.SUPABASE_URL) supabaseUrl = parsed.SUPABASE_URL;
-    if (!serviceKey && (parsed.SUPABASE_SERVICE_ROLE_KEY || parsed.SUPABASE_KEY)) {
-      serviceKey = parsed.SUPABASE_SERVICE_ROLE_KEY || parsed.SUPABASE_KEY;
+    if (!serviceKey && parsed.SUPABASE_SERVICE_ROLE_KEY) {
+      serviceKey = parsed.SUPABASE_SERVICE_ROLE_KEY;
+    }
+    if (!adminPassword && parsed.MAHROUSA_ADMIN_PASSWORD) {
+      adminPassword = parsed.MAHROUSA_ADMIN_PASSWORD;
     }
   }
 }
 
-if (!supabaseUrl) supabaseUrl = 'https://wkcaakexzxqebwjyhtan.supabase.co';
-if (!serviceKey) serviceKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndrY2Fha2V4enhxZWJ3anlodGFuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcwMzk0ODksImV4cCI6MjA5MjYxNTQ4OX0.oPm_IWfrmqzau1Pir7Afr6qAJNaa0sIhH4MICcYhhv8';
+if (!supabaseUrl || !serviceKey) {
+  console.error('❌ خطأ: متغيرا البيئة SUPABASE_URL و SUPABASE_SERVICE_ROLE_KEY مطلوبان.');
+  process.exit(1);
+}
+
+if (!adminPassword || !String(adminPassword).trim()) {
+  console.error('❌ خطأ: متغير البيئة MAHROUSA_ADMIN_PASSWORD مطلوب ولا توجد قيمة احتياطية ثابتة.');
+  process.exit(1);
+}
 
 console.log('Connecting to Supabase URL:', supabaseUrl);
 
@@ -58,7 +69,7 @@ const supabase = createClient(supabaseUrl, serviceKey, {
 
 const tenantSlug = 'almahrusa';
 const email = 'stayinmedina@gmail.com';
-const password = 'Aa#321321';
+const password = String(adminPassword).trim();
 const phone = '0554453287';
 const businessName = 'المحروسة للشقق المفروشة | Mahrousa Apartment';
 const mapsUrl = 'https://maps.app.goo.gl/J3yxQx6r4HF6yeYM8';
@@ -309,7 +320,7 @@ async function run() {
   console.log(`- رابط الحجز المباشر: https://almahrusa.mken.live أو https://mken.live/book.html?tenant=almahrusa`);
   console.log(`- لوحة التحكم: https://almahrusa.mken.live/admin.html أو https://mken.live/admin.html?tenant=almahrusa`);
   console.log(`- البريد الإلكتروني: ${email}`);
-  console.log(`- كلمة المرور / الرمز: ${password}`);
+  console.log('- كلمة المرور / الرمز: [تم تعيينها من MAHROUSA_ADMIN_PASSWORD]');
   console.log(`- رقم الجوال: ${phone}`);
   console.log(`- خرائط جوجل: ${mapsUrl}`);
   console.log(`- عدد الغرف والوحدات: 18 غرفة مفصلة ومفعلة بالحالة والأرقام والدور`);

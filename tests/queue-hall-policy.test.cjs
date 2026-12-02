@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const crypto = require('crypto');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const queueGate = require('../mkn-theme/src/server/platform/_lib/queue-gate');
 
@@ -53,6 +54,12 @@ async function run() {
       query: { action: 'staff-login', tenant: slug },
       body: { pin: '1111' }
     });
+    if (!process.env.QUEUE_STAFF_SECRET) {
+      const noSecretRes = createMockRes();
+      await queueHandler(loginReq, noSecretRes);
+      assert.strictEqual(noSecretRes.statusCode, 503, 'staff-login without QUEUE_STAFF_SECRET must fail closed');
+      process.env.QUEUE_STAFF_SECRET = crypto.randomBytes(32).toString('hex');
+    }
     const loginRes = createMockRes();
     await queueHandler(loginReq, loginRes);
     assert.strictEqual(loginRes.statusCode, 200, 'staff-login');

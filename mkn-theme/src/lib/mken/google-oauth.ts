@@ -47,7 +47,11 @@ export async function revokeGoogleOAuthToken(token: string | null | undefined): 
 }
 
 function oauthStateSecret(): string {
-  return (process.env.ADMIN_SESSION_SECRET || process.env.GOOGLE_CLIENT_SECRET || "mken-gbp-oauth").trim();
+  const secret = (process.env.ADMIN_SESSION_SECRET || process.env.GOOGLE_CLIENT_SECRET || "").trim();
+  if (!secret) {
+    throw new Error("ADMIN_SESSION_SECRET or GOOGLE_CLIENT_SECRET is required for GBP OAuth state");
+  }
+  return secret;
 }
 
 export function gbpReturnHost(hostname: string, slug: string): string {

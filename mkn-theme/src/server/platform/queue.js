@@ -407,24 +407,34 @@ function getOrCreateMemoryTenant(tenantSlug) {
 
 
 function staffSecret() {
-  return process.env.QUEUE_STAFF_SECRET || process.env.ADMIN_PIN || 'mken-queue-staff';
+  const secret = (process.env.QUEUE_STAFF_SECRET || '').trim();
+  return secret || null;
 }
 
 function signStaffToken(payload) {
+  const secret = staffSecret();
+  if (!secret) {
+    throw new Error('QUEUE_STAFF_SECRET غير مهيّأ في البيئة');
+  }
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const sig = crypto.createHmac('sha256', staffSecret()).update(body).digest('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
   return body + '.' + sig;
 }
 
 function readStaffToken(req) {
+  const secret = staffSecret();
+  if (!secret) return null;
   const h = req.headers || {};
   const raw = String((h.authorization || '').replace(/^Bearer\s+/i, '') || h['x-queue-staff-token'] || '').trim();
   if (!raw || raw.indexOf('.') === -1) return null;
   const parts = raw.split('.');
+  if (parts.length !== 2) return null;
   const body = parts[0];
   const sig = parts[1];
-  const expect = crypto.createHmac('sha256', staffSecret()).update(body).digest('base64url');
-  if (expect !== sig) return null;
+  const expect = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  const left = Buffer.from(sig);
+  const right = Buffer.from(expect);
+  if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
   try {
     const p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
     if (p.exp && Date.now() > p.exp) return null;
@@ -1719,9 +1729,15 @@ async function queueHandler(req, res) {
     }
 
     if (action === 'his-appointment-sync') {
-      const apiKey = req.headers['x-his-api-key'] || req.headers['x-api-key'] || req.query?.apiKey;
-      const expectedKey = process.env.HIS_WEBHOOK_API_KEY || 'mken-his-webhook-sync-key';
-      if (!staff && apiKey !== expectedKey) {
+      const apiKey = String(req.headers['x-his-api-key'] || req.headers['x-api-key'] || req.query?.apiKey || '').trim();
+      const expectedKey = String(process.env.HIS_WEBHOOK_API_KEY || '').trim();
+      const keyMatch = Boolean(
+        expectedKey &&
+        apiKey &&
+        Buffer.byteLength(apiKey) === Buffer.byteLength(expectedKey) &&
+        crypto.timingSafeEqual(Buffer.from(apiKey), Buffer.from(expectedKey))
+      );
+      if (!staff && !keyMatch) {
         return res.status(401).json({ ok: false, error: 'غير مصرح: مفتاح API غير صالح لمزامنة المواعيد.', code: 'AUTH_REQUIRED' });
       }
 
@@ -2041,6 +2057,9 @@ async function queueHandler(req, res) {
       const user = users.find(u => u.pin_code === pin && u.is_active !== false);
       if (!user) {
         return res.status(401).json({ error: 'رمز الدخول PIN غير صحيح.' });
+      }
+      if (!staffSecret()) {
+        return res.status(503).json({ error: 'توقيع جلسة الطابور غير مهيأ على الخادم (QUEUE_STAFF_SECRET).' });
       }
       const token = signStaffToken({
         id: user.id,

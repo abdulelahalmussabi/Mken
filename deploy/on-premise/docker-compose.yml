@@ -25,10 +25,12 @@ services:
       - DEPLOYMENT_MODE=on_premise
       - PORT=3000
       - HOSTNAME=0.0.0.0
-      - QUEUE_DATABASE_URL=postgres://${DB_USER:-mken_admin}:${DB_PASSWORD:-MkenSecurePass2026!}@mken-pgbouncer:6432/${DB_NAME:-mken_onprem}?sslmode=disable
-      - ONPREM_LICENSE_KEY=${ONPREM_LICENSE_KEY}
-      - NATIONAL_ID_HMAC_SECRET=${NATIONAL_ID_HMAC_SECRET:-mken_secret_hmac_2026}
-      - ADMIN_SESSION_SECRET=${ADMIN_SESSION_SECRET:-mken_admin_secret_session}
+      - QUEUE_DATABASE_URL=postgres://${DB_USER:-mken_admin}:${DB_PASSWORD:?DB_PASSWORD is required}@mken-pgbouncer:6432/${DB_NAME:-mken_onprem}?sslmode=disable
+      - ONPREM_LICENSE_KEY=${ONPREM_LICENSE_KEY:?ONPREM_LICENSE_KEY is required}
+      - LICENSE_PUBLIC_KEY=${LICENSE_PUBLIC_KEY:?LICENSE_PUBLIC_KEY is required}
+      - NATIONAL_ID_HMAC_SECRET=${NATIONAL_ID_HMAC_SECRET:?NATIONAL_ID_HMAC_SECRET is required}
+      - ADMIN_SESSION_SECRET=${ADMIN_SESSION_SECRET:?ADMIN_SESSION_SECRET is required}
+      - QUEUE_STAFF_SECRET=${QUEUE_STAFF_SECRET:?QUEUE_STAFF_SECRET is required}
       - OFFLINE_PRAYER_CITY=${OFFLINE_PRAYER_CITY:-Madinah}
       - HOSPITAL_NAME=${HOSPITAL_NAME:-المنشأة الطبية التخصصية}
       - TENANT_SLUG=${TENANT_SLUG:-hospital-enterprise}
@@ -54,7 +56,7 @@ services:
     environment:
       - POSTGRES_DB=${DB_NAME:-mken_onprem}
       - POSTGRES_USER=${DB_USER:-mken_admin}
-      - POSTGRES_PASSWORD=${DB_PASSWORD:-MkenSecurePass2026!}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:?DB_PASSWORD is required}
       - PGDATA=/var/lib/postgresql/data/pgdata
     volumes:
       - mken_pgdata:/var/lib/postgresql/data
@@ -78,7 +80,7 @@ services:
     restart: unless-stopped
     environment:
       - DB_USER=${DB_USER:-mken_admin}
-      - DB_PASSWORD=${DB_PASSWORD:-MkenSecurePass2026!}
+      - DB_PASSWORD=${DB_PASSWORD:?DB_PASSWORD is required}
       - DB_HOST=mken-db
       - DB_PORT=5432
       - DB_NAME=${DB_NAME:-mken_onprem}

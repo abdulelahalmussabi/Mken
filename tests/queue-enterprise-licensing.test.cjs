@@ -97,6 +97,11 @@ async function runTests() {
   // -------------------------------------------------------------
   console.log('🔹 1. اختبار التشفير الرقمي والتحقق بدون إنترنت (Ed25519 & Offline Verifier)...');
 
+  const origPriv = process.env.LICENSE_PRIVATE_KEY;
+  const origPub = process.env.LICENSE_PUBLIC_KEY;
+  delete process.env.LICENSE_PRIVATE_KEY;
+  delete process.env.LICENSE_PUBLIC_KEY;
+
   const validPayload = {
     tenant_slug: TEST_TENANT,
     plan_tier: 'enterprise',
@@ -106,8 +111,25 @@ async function runTests() {
     hardware_fingerprint: 'SRV-HOSP-01'
   };
 
+  assert.throws(
+    () => onpremLicense.generateLicenseKey(validPayload),
+    /LICENSE_PRIVATE_KEY/,
+    'يجب رفض توليد الترخيص عند غياب LICENSE_PRIVATE_KEY بدون الرجوع لمفتاح ثابت'
+  );
+
+  const testPair = crypto.generateKeyPairSync('ed25519');
+  process.env.LICENSE_PRIVATE_KEY = testPair.privateKey.export({ type: 'pkcs8', format: 'pem' });
+  process.env.LICENSE_PUBLIC_KEY = testPair.publicKey.export({ type: 'spki', format: 'pem' });
+
   const licenseKey = onpremLicense.generateLicenseKey(validPayload);
   assert(licenseKey && typeof licenseKey === 'string', 'يجب توليد مفتاح ترخيص بصيغة نصية base64url');
+
+  const savedPub = process.env.LICENSE_PUBLIC_KEY;
+  delete process.env.LICENSE_PUBLIC_KEY;
+  const missingPubResult = onpremLicense.verifyLicenseKey(licenseKey, 'SRV-HOSP-01', TEST_TENANT);
+  assert.strictEqual(missingPubResult.valid, false, 'يجب رفض التحقق عند غياب LICENSE_PUBLIC_KEY');
+  assert.strictEqual(missingPubResult.error, 'LICENSE_PUBLIC_KEY_MISSING');
+  process.env.LICENSE_PUBLIC_KEY = savedPub;
 
   const verifyResult = onpremLicense.verifyLicenseKey(licenseKey, 'SRV-HOSP-01', TEST_TENANT);
   assert.strictEqual(verifyResult.valid, true, 'يجب أن يكون المفتاح صالحاً للتحقق');
@@ -374,6 +396,10 @@ async function runTests() {
   } finally {
     process.env.DEPLOYMENT_MODE = origDeploymentMode;
     process.env.ONPREM_LICENSE_KEY = origLicenseKey;
+    if (origPriv === undefined) delete process.env.LICENSE_PRIVATE_KEY;
+    else process.env.LICENSE_PRIVATE_KEY = origPriv;
+    if (origPub === undefined) delete process.env.LICENSE_PUBLIC_KEY;
+    else process.env.LICENSE_PUBLIC_KEY = origPub;
   }
 
   console.log('\n===============================================================');

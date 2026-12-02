@@ -11,8 +11,11 @@ function getStateHmacKey() {
     process.env.TOKEN_ENCRYPTION_KEY ||
     process.env.ENCRYPTION_KEY ||
     process.env.GOOGLE_CLIENT_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    'mken-oauth-state-hmac-key-2026';
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!secret || !String(secret).trim()) {
+    throw new Error('TOKEN_ENCRYPTION_KEY غير مهيّأ في البيئة');
+  }
 
   return crypto.createHash('sha256').update(String(secret)).digest();
 }

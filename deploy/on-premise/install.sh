@@ -33,10 +33,12 @@ if [ ! -f .env ]; then
     AUTO_DB_PASS=$(openssl rand -hex 16 2>/dev/null || cat /dev/urandom | tr -dc 'a-zA-Z0-9' | fold -w 32 | head -n 1)
     AUTO_HMAC=$(openssl rand -hex 32 2>/dev/null || cat /dev/urandom | tr -dc 'a-zA-Z0-9' | fold -w 64 | head -n 1)
     AUTO_ADMIN=$(openssl rand -hex 32 2>/dev/null || cat /dev/urandom | tr -dc 'a-zA-Z0-9' | fold -w 64 | head -n 1)
+    AUTO_QUEUE=$(openssl rand -hex 32 2>/dev/null || cat /dev/urandom | tr -dc 'a-zA-Z0-9' | fold -w 64 | head -n 1)
 
     sed -i.bak "s/ChangeThisSecurePasswordInProduction2026!/$AUTO_DB_PASS/g" .env
     sed -i.bak "s/generate_random_64_hex_string_here_for_pdpl_privacy/$AUTO_HMAC/g" .env
     sed -i.bak "s/generate_random_64_hex_string_here_for_admin_session/$AUTO_ADMIN/g" .env
+    sed -i.bak "s/generate_random_64_hex_string_here_for_queue_staff/$AUTO_QUEUE/g" .env
     rm -f .env.bak
     echo "🔐 تم توليد مفاتيح التشفير الصارمة (HMAC & Session & DB Secrets) بنجاح."
 fi
