@@ -125,7 +125,11 @@ function adsRedirectUri(): string {
 }
 
 function stateSecret(): string {
-  return (process.env.ADMIN_SESSION_SECRET || clientSecret() || "mken-ads").trim();
+  const secret = (process.env.ADMIN_SESSION_SECRET || clientSecret()).trim();
+  if (!secret) {
+    throw new Error("ADMIN_SESSION_SECRET or GOOGLE_CLIENT_SECRET is required for Google Ads OAuth state");
+  }
+  return secret;
 }
 
 export function buildGoogleAdsAuthUrl(tenantSlug: string): { url?: string; error?: string } {

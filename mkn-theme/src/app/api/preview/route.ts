@@ -35,7 +35,10 @@ function json(request: Request, body: unknown, status = 200) {
 }
 
 async function challengeToken(ip: string, bucket: number): Promise<string> {
-  const secret = process.env.SESSION_SECRET || process.env.ADMIN_SESSION_SECRET || "mken-preview";
+  const secret = (process.env.SESSION_SECRET || process.env.ADMIN_SESSION_SECRET || "").trim();
+  if (!secret) {
+    throw new Error("SESSION_SECRET or ADMIN_SESSION_SECRET is required for preview challenges");
+  }
   return sha256Hex(`preview:${secret}:${ip}:${bucket}`);
 }
 

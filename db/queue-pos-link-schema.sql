@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS public.queue_ticket_pos_link (
     queue_id             TEXT NOT NULL,                        -- C: مشروبات, F: مطبخ, T: طاولات, D: استلام توصيل, K: كشك سريع
     
     -- مرجع الطلب وجلسة الدفع
-    order_id             UUID REFERENCES public.mken_orders(id) ON DELETE SET NULL,
+    order_id             TEXT REFERENCES public.mken_orders(id) ON DELETE SET NULL,
     checkout_session_id  UUID REFERENCES public.mken_checkout_sessions(id) ON DELETE SET NULL,
     
     -- ملخص الطلب والبنود (JSONB Snapshot للعرض الفوري في شاشات الكاونتر)
@@ -102,6 +102,8 @@ END $$;
 -- 3. سياسات الأمان وعزل المستأجرين (RLS)
 -- =============================================================================
 ALTER TABLE public.queue_ticket_pos_link ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.queue_ticket_pos_link FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.queue_ticket_pos_link FROM PUBLIC, anon;
 
 DO $$ BEGIN
   DROP POLICY IF EXISTS qtpl_admin_reception_policy ON public.queue_ticket_pos_link;
@@ -195,9 +197,10 @@ CREATE OR REPLACE FUNCTION public.pos_create_order_and_ticket(
 ) RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public
 AS $$
 DECLARE
-    v_order_id      UUID := gen_random_uuid();
+    v_order_id      TEXT := gen_random_uuid()::TEXT;
     v_ticket_id     TEXT;
     v_ticket_num    VARCHAR(30);
     v_seq           INT;
@@ -237,7 +240,11 @@ BEGIN
     v_resolved_q := COALESCE(p_queue_id, public.resolve_queue_id(p_items, p_service_type));
     v_prefix := UPPER(LEFT(v_resolved_q, 1));
 
-    -- 4. توليد الرقم التسلسلي اليومي مع قفل الصف لتجنب Race Condition
+    -- 4. توليد الرقم التسلسلي اليومي مع قفل المعاملة لمنع Race Condition (دون FOR UPDATE مع MAX)
+    PERFORM pg_advisory_xact_lock(
+        hashtext('qtpl:' || p_tenant || ':' || COALESCE(p_branch, 'default') || ':' || v_resolved_q)
+    );
+
     SELECT COALESCE(MAX(
         CASE 
             WHEN ticket_number ~ '^[A-Z]-[0-9]+$' 
@@ -250,8 +257,7 @@ BEGIN
     WHERE tenant_slug = p_tenant 
       AND branch_id = COALESCE(p_branch, 'default')
       AND ticket_date = CURRENT_DATE 
-      AND queue_id = v_resolved_q
-    FOR UPDATE;
+      AND queue_id = v_resolved_q;
 
     v_ticket_num := v_prefix || '-' || LPAD(v_seq::TEXT, 3, '0');
     v_ticket_id  := p_tenant || '-' || COALESCE(p_branch, 'default') || '-' || TO_CHAR(CURRENT_DATE, 'YYYYMMDD') || '-' || v_ticket_num;
@@ -406,10 +412,11 @@ CREATE OR REPLACE FUNCTION public.sp_finalize_ticket_payment(
 ) RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public
 AS $$
 DECLARE
     v_link       public.queue_ticket_pos_link%ROWTYPE;
-    v_order_id   UUID;
+    v_order_id   TEXT;
     v_final_amt  NUMERIC(14, 2);
     v_inv_ref    TEXT;
 BEGIN
@@ -501,3 +508,15 @@ BEGIN
     RETURN v_affected;
 END;
 $$;
+
+-- =============================================================================
+-- 8. تقييد صلاحيات التنفيذ (سحب PUBLIC و anon وحصر الدوال الحساسة بـ service_role)
+-- =============================================================================
+REVOKE ALL ON FUNCTION public.pos_create_order_and_ticket(TEXT, TEXT, JSONB, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.pos_create_order_and_ticket(TEXT, TEXT, JSONB, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO service_role;
+
+REVOKE ALL ON FUNCTION public.sp_finalize_ticket_payment(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, NUMERIC) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.sp_finalize_ticket_payment(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, NUMERIC) TO service_role;
+
+REVOKE ALL ON FUNCTION public.anonymize_old_queue_records(TEXT, INT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.anonymize_old_queue_records(TEXT, INT) TO service_role;

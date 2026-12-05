@@ -107,15 +107,8 @@ async function executePdplAnonymization(tenantSlug = 'default', retentionDays = 
  * معالج الـ HTTP والكرون
  */
 module.exports = async function handler(req, res) {
-  // التحقق من صلاحية مفتاح الكرون إن وجد
-  const authHeader = req.headers['authorization'];
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}` && req.headers['x-vercel-cron'] !== '1') {
-    // نسمح أيضاً بالـ Local testing بدون secret
-    if (process.env.NODE_ENV === 'production' && !req.query.test_token) {
-      return res.status(401).json({ error: 'unauthorized_cron' });
-    }
-  }
+  const { rejectCron } = require('./_lib/cron-auth');
+  if (rejectCron(req, res)) return;
 
   const { tenant, days } = req.query || req.body || {};
   const retentionDays = parseInt(days, 10) || 30;

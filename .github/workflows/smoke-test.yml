@@ -41,6 +41,9 @@ jobs:
       working-directory: mkn-theme
       run: npm install
 
+    - name: Check for hardcoded passwords, private keys, and secrets
+      run: node scripts/check-no-hardcoded-secrets.cjs
+
     - name: Run Master Sovereign Quality & Regulatory Gate (10 Gates)
       run: node scripts/verify-master-gate.cjs
 
@@ -61,6 +64,7 @@ jobs:
         node tests/queue-concurrency.test.cjs
         node tests/queue-hall-policy.test.cjs
         node tests/queue-day-rollover.test.cjs
+        node tests/platform-auth-required.test.cjs
 
     - name: Prove legacy and queue URLs resolve in mkn
       run: node scripts/verify-api-routes.cjs

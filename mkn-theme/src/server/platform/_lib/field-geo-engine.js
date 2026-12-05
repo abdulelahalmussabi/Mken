@@ -59,7 +59,11 @@ function verifyGeofenceArrival(techCoords, custCoords, thresholdMeters = 150) {
  * يمنع هجمات الـ IDOR وكشط إحداثيات منازل العملاء
  */
 function getSigningSecret(customSecret) {
-  return customSecret || process.env.DISPATCH_SIGNING_SECRET || 'mken_dispatch_secret_key_2026';
+  const secret = String(customSecret || process.env.DISPATCH_SIGNING_SECRET || '').trim();
+  if (!secret) {
+    throw new Error('DISPATCH_SIGNING_SECRET غير مهيّأ في البيئة');
+  }
+  return secret;
 }
 
 function base64UrlEncode(str) {

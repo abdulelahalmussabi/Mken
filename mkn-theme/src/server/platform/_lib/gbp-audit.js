@@ -7,14 +7,12 @@ const STATE_PREFIX = 's1';
 const STATE_MAX_AGE_MS = 15 * 60 * 1000; // 15 دقيقة كحد أقصى لإتمام تدفق الربط
 
 function getStateHmacKey() {
-  const secret =
-    process.env.TOKEN_ENCRYPTION_KEY ||
-    process.env.ENCRYPTION_KEY ||
-    process.env.GOOGLE_CLIENT_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    'mken-oauth-state-hmac-key-2026';
+  const secret = String(process.env.TOKEN_ENCRYPTION_KEY || process.env.ENCRYPTION_KEY || '').trim();
+  if (!secret) {
+    throw new Error('TOKEN_ENCRYPTION_KEY غير مهيّأ في البيئة');
+  }
 
-  return crypto.createHash('sha256').update(String(secret)).digest();
+  return crypto.createHash('sha256').update(secret).digest();
 }
 
 /**

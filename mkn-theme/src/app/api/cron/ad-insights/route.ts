@@ -1,14 +1,13 @@
+import { createRequire } from "node:module";
 import { NextResponse } from "next/server";
 import { syncAdCampaignInsights } from "@/lib/mken/ads";
 
+const require = createRequire(import.meta.url);
+const { cronAuthFailure } = require("../../../../server/platform/_lib/cron-auth");
+
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (secret) {
-    const auth = request.headers.get("authorization") || "";
-    if (auth !== `Bearer ${secret}`) {
-      return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
-    }
-  }
+  const failure = cronAuthFailure({ authorization: request.headers.get("authorization") || "" });
+  if (failure) return NextResponse.json(failure.body, { status: failure.status });
 
   const result = await syncAdCampaignInsights();
   if (result.error) {

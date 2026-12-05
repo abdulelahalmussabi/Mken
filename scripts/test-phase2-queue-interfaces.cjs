@@ -251,8 +251,8 @@ async function main() {
     const cronReq = { method: 'GET', url: '/api/cron-queue-notify', headers: {} };
     const cronRes = createMockRes();
     await cronQueueNotify(cronReq, cronRes);
-    assert.strictEqual(cronRes.statusCode, 200);
-    assert.strictEqual(cronRes.body.ok, true);
+    assert.strictEqual(cronRes.statusCode, 500);
+    assert.ok(String(cronRes.body && (cronRes.body.error || cronRes.body.message || '')).includes('CRON_SECRET'));
   });
 
   // =========================================================================

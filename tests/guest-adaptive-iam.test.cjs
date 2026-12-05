@@ -6,6 +6,10 @@
  */
 
 const assert = require('assert');
+const crypto = require('crypto');
+if (!String(process.env.CAPABILITY_TOKEN_SECRET || '').trim()) {
+  process.env.CAPABILITY_TOKEN_SECRET = crypto.randomBytes(32).toString('hex');
+}
 const adaptiveIam = require('../mkn-theme/src/server/platform/_lib/adaptive-iam');
 const tenantContext = require('../mkn-theme/src/server/platform/_lib/tenant-context');
 const checkoutHandler = require('../mkn-theme/src/server/platform/_lib/handlers/checkout');

@@ -8,13 +8,10 @@
 const { createClient } = require('@supabase/supabase-js');
 const sbEnv = require('./_lib/supabase-env');
 const notifyWhatsapp = require('./queue/notify-whatsapp');
+const { rejectCron } = require('./_lib/cron-auth');
 
 module.exports = async function handler(req, res) {
-  // اختياري: التحقق من سرية الكرون
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && req.headers && req.headers.authorization !== `Bearer ${cronSecret}`) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
+  if (rejectCron(req, res)) return;
 
   const supabaseUrl = sbEnv.getSupabaseUrl();
   const serviceKey = sbEnv.getSupabaseServiceKey();

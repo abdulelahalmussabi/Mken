@@ -1,13 +1,10 @@
 const { createClient } = require('@supabase/supabase-js');
 const sbEnv = require('../supabase-env');
 const cstGuard = require('../cst-time-guard');
+const { rejectCron } = require('../cron-auth');
 
 module.exports = async function handler(req, res) {
-  // Optional security: verify authorization header
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && req.headers.authorization !== `Bearer ${cronSecret}`) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
+  if (rejectCron(req, res)) return;
 
   console.log('--- Serverless Cron Job Triggered ---');
 

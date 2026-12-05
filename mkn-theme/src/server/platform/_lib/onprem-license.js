@@ -12,22 +12,35 @@
 
 const crypto = require('crypto');
 
-// المفتاح العام الافتراضي لمنصة مَكَن المدمج داخل الحاويات المحلية للتحقق من التوقيع دون اتصال
-const DEFAULT_PLATFORM_PUBLIC_KEY = 
-  process.env.MKEN_LICENSE_PUBLIC_KEY ||
-  '-----BEGIN PUBLIC KEY-----\n' +
-  'MCowBQYDK2VwAyEACn8qih650GZFnMmZmnDBCSRzA/DmSWNrTNqSgkGdLAQ=\n' +
-  '-----END PUBLIC KEY-----\n';
-
-// المفتاح الخاص للمنصة لإنشاء وإصدار التراخيص للعملاء (في وضع SaaS)
-const DEFAULT_PLATFORM_PRIVATE_KEY = 
-  process.env.MKEN_LICENSE_PRIVATE_KEY ||
-  '-----BEGIN PRIVATE KEY-----\n' +
-  'MC4CAQAwBQYDK2VwBCIEINNWxGCzNICFKPZbeijvmCmkAwHnT4ZXVGGJjQKD04uD\n' +
-  '-----END PRIVATE KEY-----\n';
-
 const LICENSE_PREFIX = 'MKEN-ONPREM-v1';
 const GRACE_PERIOD_DAYS = 14;
+
+function normalizePem(pem) {
+  if (!pem) return '';
+  return String(pem).replace(/\\n/g, '\n').trim();
+}
+
+function getPrivateKey() {
+  const pem = normalizePem(process.env.LICENSE_PRIVATE_KEY);
+  if (!pem) {
+    throw new Error('LICENSE_PRIVATE_KEY غير مهيّأ في البيئة');
+  }
+  return pem;
+}
+
+function getPublicKey() {
+  const pem = normalizePem(process.env.LICENSE_PUBLIC_KEY);
+  if (!pem) {
+    throw new Error('LICENSE_PUBLIC_KEY غير مهيّأ في البيئة');
+  }
+  return pem;
+}
+
+function signAlgorithmForKey(keyObject) {
+  const kind = keyObject && keyObject.asymmetricKeyType;
+  if (kind === 'ed25519' || kind === 'ed448') return null;
+  return 'sha256';
+}
 
 /**
  * تحويل البيانات المشفرة إلى Base64 URL-safe
@@ -84,18 +97,10 @@ function generateLicenseKey(payload, privateKeyPem) {
 
   const payloadJson = JSON.stringify(cleanPayload);
   const payloadB64 = base64UrlEncode(Buffer.from(payloadJson, 'utf8'));
-  const privKey = privateKeyPem || DEFAULT_PLATFORM_PRIVATE_KEY;
-
-  let signatureB64;
-  try {
-    const signature = crypto.sign(null, Buffer.from(payloadB64, 'utf8'), privKey);
-    signatureB64 = base64UrlEncode(signature);
-  } catch (err) {
-    // Fallback في حال استخدام HMAC Secret
-    const hmacSecret = process.env.LICENSE_HMAC_SECRET || 'mken-onprem-license-hmac-fallback';
-    const hmacSig = crypto.createHmac('sha256', hmacSecret).update(payloadB64).digest();
-    signatureB64 = 'hmac_' + base64UrlEncode(hmacSig);
-  }
+  const privPem = privateKeyPem ? normalizePem(privateKeyPem) : getPrivateKey();
+  const keyObj = crypto.createPrivateKey(privPem);
+  const signature = crypto.sign(signAlgorithmForKey(keyObj), Buffer.from(payloadB64, 'utf8'), keyObj);
+  const signatureB64 = base64UrlEncode(signature);
 
   return `${LICENSE_PREFIX}.${payloadB64}.${signatureB64}`;
 }
@@ -158,17 +163,34 @@ function verifyLicenseKey(licenseKeyStr, optionsOrPubKey, expectedTenant) {
 
   // التحقق من صحة التوقيع الرقمي المشفر لمنع التلاعب
   let signatureValid = false;
-  const pubKey = publicKeyPem || DEFAULT_PLATFORM_PUBLIC_KEY;
 
   if (signatureB64.startsWith('hmac_')) {
+    const hmacSecret = (process.env.LICENSE_HMAC_SECRET || '').trim();
+    if (!hmacSecret) {
+      return {
+        valid: false,
+        error: 'LICENSE_HMAC_SECRET_MISSING',
+        message: 'سر التحقق من ترخيص التشغيل المحلي (LICENSE_HMAC_SECRET) غير مهيّأ في البيئة.'
+      };
+    }
     const rawSig = signatureB64.replace(/^hmac_/, '');
-    const hmacSecret = process.env.LICENSE_HMAC_SECRET || 'mken-onprem-license-hmac-fallback';
     const expectedSig = base64UrlEncode(crypto.createHmac('sha256', hmacSecret).update(payloadB64).digest());
-    signatureValid = (rawSig === expectedSig);
+    const a = Buffer.from(rawSig);
+    const b = Buffer.from(expectedSig);
+    signatureValid = a.length === b.length && crypto.timingSafeEqual(a, b);
   } else {
+    const pubPem = publicKeyPem ? normalizePem(publicKeyPem) : normalizePem(process.env.LICENSE_PUBLIC_KEY);
+    if (!pubPem) {
+      return {
+        valid: false,
+        error: 'LICENSE_PUBLIC_KEY_MISSING',
+        message: 'المفتاح العام للتحقق من الترخيص (LICENSE_PUBLIC_KEY) غير مهيّأ في البيئة.'
+      };
+    }
     try {
       const sigBuf = base64UrlDecode(signatureB64);
-      signatureValid = crypto.verify(null, Buffer.from(payloadB64, 'utf8'), pubKey, sigBuf);
+      const keyObj = crypto.createPublicKey(pubPem);
+      signatureValid = crypto.verify(signAlgorithmForKey(keyObj), Buffer.from(payloadB64, 'utf8'), keyObj, sigBuf);
     } catch (err) {
       signatureValid = false;
     }
@@ -254,8 +276,8 @@ function verifyLicenseKey(licenseKeyStr, optionsOrPubKey, expectedTenant) {
 module.exports = {
   LICENSE_PREFIX: LICENSE_PREFIX,
   GRACE_PERIOD_DAYS: GRACE_PERIOD_DAYS,
-  DEFAULT_PLATFORM_PUBLIC_KEY: DEFAULT_PLATFORM_PUBLIC_KEY,
-  DEFAULT_PLATFORM_PRIVATE_KEY: DEFAULT_PLATFORM_PRIVATE_KEY,
+  getPrivateKey: getPrivateKey,
+  getPublicKey: getPublicKey,
   isDeploymentOnPremise: isDeploymentOnPremise,
   generateLicenseKey: generateLicenseKey,
   verifyLicenseKey: verifyLicenseKey

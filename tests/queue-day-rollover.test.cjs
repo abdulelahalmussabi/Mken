@@ -67,8 +67,10 @@ async function runTests() {
   assert.ok(cron, 'queue cron missing');
   assert.strictEqual(cron.schedule, '5 21 * * *');
   const cronRoute = fs.readFileSync(path.join(root, 'mkn-theme/src/app/api/cron/queue-rollover/route.ts'), 'utf8');
-  assert.ok(cronRoute.includes('CRON_SECRET'));
-  assert.ok(cronRoute.includes('Bearer'));
+  const cronAuth = fs.readFileSync(path.join(root, 'mkn-theme/src/server/platform/_lib/cron-auth.js'), 'utf8');
+  assert.ok(cronRoute.includes('cronAuthFailure'));
+  assert.ok(cronAuth.includes('CRON_SECRET'));
+  assert.ok(cronAuth.includes('Bearer'));
   const adminHtml = fs.readFileSync(path.join(root, 'mkn-theme/public/admin.html'), 'utf8');
   const adminJs = fs.readFileSync(path.join(root, 'mkn-theme/public/js/admin-queue.js'), 'utf8');
   assert.ok(adminHtml.includes('adminQueueOperatingMode'));

@@ -27,6 +27,7 @@ const envFiles = [
 
 let supabaseUrl = process.env.SUPABASE_URL;
 let serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+let adminPassword = process.env.MKEN_ADMIN_PASSWORD;
 
 // Custom env file parser to avoid dependency issues
 function parseEnvFile(filePath) {
@@ -60,6 +61,9 @@ for (const file of envFiles) {
       serviceKey = parsed.SUPABASE_SERVICE_ROLE_KEY;
       console.log(`Found SUPABASE_SERVICE_ROLE_KEY in ${file}`);
     }
+    if (!adminPassword && parsed.MKEN_ADMIN_PASSWORD) {
+      adminPassword = parsed.MKEN_ADMIN_PASSWORD;
+    }
   }
 }
 
@@ -81,12 +85,17 @@ if (!supabaseUrl || !serviceKey) {
   process.exit(1);
 }
 
+if (!adminPassword || !String(adminPassword).trim()) {
+  console.error('\n❌ خطأ: متغير البيئة MKEN_ADMIN_PASSWORD مطلوب لتشغيل seed-admin.cjs ولا توجد قيمة احتياطية ثابتة.');
+  process.exit(1);
+}
+
 const supabase = createClient(supabaseUrl, serviceKey, {
   auth: { autoRefreshToken: false, persistSession: false }
 });
 
 const email = process.env.MKEN_ADMIN_EMAIL || 'admin@mken.live';
-const password = process.env.MKEN_ADMIN_PASSWORD || 'Aa#321321';
+const password = String(adminPassword).trim();
 const LEGACY_ADMIN_EMAIL = 'admin@mkem.live';
 
 async function seedAdmin() {
@@ -250,7 +259,7 @@ async function seedAdmin() {
   console.log('\n======================================================');
   console.log('🎉 تم تأسيس حساب المشرف الرئيسي وتحديث الصلاحيات بنجاح!');
   console.log(`البريد الإلكتروني: ${email}`);
-  console.log(`الرمز السري: ${password}`);
+  console.log('الرمز السري: [تم تعيينه من MKEN_ADMIN_PASSWORD]');
   console.log('======================================================\n');
 }
 

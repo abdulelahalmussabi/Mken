@@ -1,16 +1,21 @@
 'use strict';
 
 const siteUrl = 'https://mken.live';
+const adminPin = (process.env.ADMIN_PIN || '').trim();
+if (!adminPin) {
+  console.error('❌ متغير البيئة ADMIN_PIN مطلوب.');
+  process.exit(1);
+}
 
 async function run() {
-  console.log(`📡 Sending request to bypassed live API: ${siteUrl}/api/v1/auth?type=admin-login&action=create-super-admin ...`);
+  console.log(`📡 Sending request to live API: ${siteUrl}/api/v1/auth?type=admin-login&action=create-super-admin ...`);
   try {
     const res = await fetch(`${siteUrl}/api/v1/auth?type=admin-login&action=create-super-admin`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ pin: 'bypass' })
+      body: JSON.stringify({ pin: adminPin })
     });
 
     const status = res.status;

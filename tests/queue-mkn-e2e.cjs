@@ -8,8 +8,8 @@
  */
 
 const assert = require('assert');
-const { spawn } = require('child_process');
 const crypto = require('crypto');
+const { spawn } = require('child_process');
 const path = require('path');
 
 const themeRoot = path.join(__dirname, '..', 'mkn-theme');
@@ -18,15 +18,24 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const HOST = 'demo.mken.live';
 const PHONE = '0550001122';
 const NAME = 'عميل تجربة الطابور';
-const E2E_SESSION_SECRET = 'e2e-session-' + crypto.randomBytes(16).toString('hex');
-const E2E_DEMO_PASSWORD = 'E2e!' + crypto.randomBytes(12).toString('hex');
+const E2E_DEMO_PASSWORD = (process.env.E2E_DEMO_PASSWORD || process.env.DEMO_ADMIN_PASSWORD || '').trim();
+if (!E2E_DEMO_PASSWORD) {
+  console.error('MISSING_ENV: E2E_DEMO_PASSWORD or DEMO_ADMIN_PASSWORD is required. Refusing a hardcoded demo@mken.live password.');
+  process.exit(1);
+}
+const E2E_SESSION_SECRET = crypto.randomBytes(24).toString('hex');
+const E2E_ADMIN_PIN = crypto.randomBytes(8).toString('hex');
+const E2E_QUEUE_STAFF_SECRET = crypto.randomBytes(24).toString('hex');
+
+const E2E_MODE = process.env.MKEN_E2E_MODE === 'start' ? 'start' : 'dev';
 
 function childEnv() {
   const env = Object.assign({}, process.env, {
-    NODE_ENV: 'development',
+    NODE_ENV: E2E_MODE === 'start' ? 'production' : 'development',
     PORT: String(PORT),
-    ADMIN_PIN: 'e2e-pin',
+    ADMIN_PIN: E2E_ADMIN_PIN,
     ADMIN_SESSION_SECRET: E2E_SESSION_SECRET,
+    QUEUE_STAFF_SECRET: E2E_QUEUE_STAFF_SECRET,
     ADMIN_SEED_PASSWORDS: JSON.stringify({ demo: E2E_DEMO_PASSWORD })
   });
   Object.keys(env).forEach(function (key) {
@@ -38,12 +47,21 @@ function childEnv() {
       delete env[key];
     }
   });
+  // Keep explicit empty overrides so Next.js does not re-hydrate .env.local Supabase keys.
+  env.QUEUE_DATABASE_URL = '';
+  env.SUPABASE_URL = '';
+  env.SUPABASE_KEY = '';
+  env.SUPABASE_SERVICE_ROLE_KEY = '';
+  env.NEXT_PUBLIC_SUPABASE_URL = '';
+  env.NEXT_PUBLIC_SUPABASE_ANON_KEY = '';
   return env;
 }
 
 function startServer() {
   const nextBin = path.join(themeRoot, 'node_modules', 'next', 'dist', 'bin', 'next');
-  const child = spawn(process.execPath, [nextBin, 'dev', '--port', String(PORT)], {
+  const args = [nextBin, E2E_MODE, '--port', String(PORT)];
+  if (E2E_MODE === 'dev' && process.env.MKEN_E2E_WEBPACK === '1') args.push('--webpack');
+  const child = spawn(process.execPath, args, {
     cwd: themeRoot,
     env: childEnv(),
     stdio: ['ignore', 'pipe', 'pipe']
@@ -55,7 +73,8 @@ function startServer() {
 }
 
 async function waitForServer(handle) {
-  const deadline = Date.now() + 90000;
+  const timeoutMs = Number(process.env.MKEN_E2E_TIMEOUT_MS || 180000);
+  const deadline = Date.now() + timeoutMs;
   let lastError = null;
   while (Date.now() < deadline) {
     if (handle.child.exitCode !== null) {

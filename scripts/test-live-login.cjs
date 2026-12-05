@@ -26,8 +26,12 @@ async function testLiveLogin() {
       auth: { persistSession: false, autoRefreshToken: false }
     });
 
-    const email = 'admin@mken.live';
-    const password = 'Aa#321321';
+    const email = process.env.MKEN_ADMIN_EMAIL || 'admin@mken.live';
+    const password = (process.env.MKEN_ADMIN_PASSWORD || '').trim();
+    if (!password) {
+      console.error('❌ متغير البيئة MKEN_ADMIN_PASSWORD مطلوب لتشغيل الاختبار.');
+      process.exit(1);
+    }
 
     console.log(`⏳ Attempting direct Supabase sign-in for ${email}...`);
     const { data: authRes, error: authErr } = await supabase.auth.signInWithPassword({

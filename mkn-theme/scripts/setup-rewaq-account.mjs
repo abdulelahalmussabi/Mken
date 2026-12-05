@@ -67,7 +67,16 @@ const sb = createClient(url, serviceKey, {
 
 const tenantSlug = "rewaq";
 const email = "rewaqresident@gmail.com";
-const password = process.env.REWAQ_ADMIN_PASSWORD || "Aa#321321";
+const password = (process.env.REWAQ_ADMIN_PASSWORD || env.REWAQ_ADMIN_PASSWORD || "").trim();
+if (!password) {
+  console.error("MISSING_ENV: REWAQ_ADMIN_PASSWORD is required");
+  process.exit(1);
+}
+const staffPin = (process.env.REWAQ_STAFF_PIN || env.REWAQ_STAFF_PIN || process.env.ADMIN_PIN || env.ADMIN_PIN || "").trim();
+if (!staffPin) {
+  console.error("MISSING_ENV: REWAQ_STAFF_PIN or ADMIN_PIN is required");
+  process.exit(1);
+}
 const phone = "0541303411";
 const businessName = "Rewaq Resident | رواق ريزدنت";
 const configData = JSON.parse(fs.readFileSync(path.join(repoRoot, "data", "tenants", "rewaq.json"), "utf8"));
@@ -137,7 +146,7 @@ if (!staff) {
     phone,
     email,
     role: "admin",
-    pin_code: "321321",
+    pin_code: staffPin,
     status: "active",
   });
   if (staffErr) console.warn("staff:", staffErr.message);
