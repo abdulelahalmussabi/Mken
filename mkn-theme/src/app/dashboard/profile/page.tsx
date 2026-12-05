@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { useApp } from "@/context/AppContext";
+import { changeMerchantPassword, updateMerchantProfile } from "@/lib/auth/email-auth";
+import { profileFromAuthUser } from "@/lib/auth/visitor-oauth";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -21,6 +23,11 @@ import {
 // Profile Schema
 const profileSchema = z.object({
   full_name: z.string().min(3, { message: "الاسم الكامل يجب أن يتكون من 3 حروف على الأقل" }),
+  business_name: z
+    .string()
+    .refine((value) => value.trim().length === 0 || value.trim().length >= 2, {
+      message: "اسم النشاط التجاري يجب أن يتكون من حرفين على الأقل",
+    }),
   phone: z.string().min(9, { message: "يرجى إدخال رقم جوال صحيح (مثال: 0551234567)" }),
 });
 
@@ -40,18 +47,21 @@ type ProfileFormValues = z.infer<typeof profileSchema>;
 type PasswordFormValues = z.infer<typeof passwordSchema>;
 
 export default function ProfilePage() {
-  const { user, setUser, showToast } = useApp();
+  const { user, authReady, setUser, showToast } = useApp();
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const {
     register: registerProfile,
     handleSubmit: handleSubmitProfile,
+    reset: resetProfile,
     formState: { errors: profileErrors, isSubmitting: isSubmittingProfile },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
       full_name: user?.full_name || "",
+      business_name: user?.business_name || "",
       phone: user?.phone || "",
     },
   });
@@ -65,26 +75,52 @@ export default function ProfilePage() {
     resolver: zodResolver(passwordSchema),
   });
 
-  if (!user) return null;
+  const hydratedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user || hydratedFor.current === user.id) return;
+    hydratedFor.current = user.id;
+    resetProfile({
+      full_name: user.full_name || "",
+      business_name: user.business_name || "",
+      phone: user.phone || "",
+    });
+  }, [user, resetProfile]);
+
+  if (!authReady || !user) {
+    return <DashboardLayout>{null}</DashboardLayout>;
+  }
 
   const onUpdateProfile = async (data: ProfileFormValues) => {
     setProfileSuccess(null);
-    await new Promise((r) => setTimeout(r, 600));
-
-    setUser({
-      ...user,
-      full_name: data.full_name,
+    const result = await updateMerchantProfile({
+      fullName: data.full_name,
       phone: data.phone,
+      businessName: data.business_name,
     });
-
+    if (!result.ok) {
+      showToast(result.message, "error");
+      return;
+    }
+    setUser(profileFromAuthUser(result.user));
     setProfileSuccess("تم تحديث البيانات الشخصية بنجاح!");
     showToast("تم تحديث ملفك الشخصي بنجاح.", "success");
   };
 
-  const onChangePassword = async (_data: PasswordFormValues) => {
+  const onChangePassword = async (data: PasswordFormValues) => {
     setPasswordSuccess(null);
-    await new Promise((r) => setTimeout(r, 800));
-
+    setPasswordError(null);
+    if (!user.email || user.provider === "google" || user.provider === "apple") {
+      const message = "هذا الحساب مرتبط بجوجل أو آبل. غيّر كلمة المرور من مزود الدخول.";
+      setPasswordError(message);
+      showToast(message, "info");
+      return;
+    }
+    const result = await changeMerchantPassword(user.email, data.current_password, data.new_password);
+    if (!result.ok) {
+      setPasswordError(result.message);
+      showToast(result.message, "error");
+      return;
+    }
     resetPassword();
     setPasswordSuccess("تم تغيير كلمة المرور بنجاح!");
     showToast("تم تغيير كلمة المرور بنجاح.", "success");
@@ -142,6 +178,26 @@ export default function ProfilePage() {
               </div>
 
               <div>
+                <label htmlFor="business_name" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-orange-500" />
+                  اسم النشاط التجاري
+                </label>
+                <input
+                  id="business_name"
+                  type="text"
+                  {...registerProfile("business_name")}
+                  disabled={isSubmittingProfile}
+                  className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+                {profileErrors.business_name && (
+                  <p className="flex items-center gap-1 text-xs text-rose-500 mt-1 font-medium">
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    {profileErrors.business_name.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
                 <label htmlFor="phone" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                   <Phone className="w-3.5 h-3.5 text-orange-500" />
                   رقم الجوال
@@ -193,6 +249,13 @@ export default function ProfilePage() {
               <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>{passwordSuccess}</span>
+              </div>
+            )}
+
+            {passwordError && (
+              <div className="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-xl text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{passwordError}</span>
               </div>
             )}
 

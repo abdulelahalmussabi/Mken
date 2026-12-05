@@ -21,12 +21,14 @@ import {
 } from "lucide-react";
 
 export default function RequestsPage() {
-  const { user, orders } = useApp();
+  const { user, authReady, portalLoading, orders } = useApp();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
-  if (!user) return null;
+  if (!authReady || !user) {
+    return <DashboardLayout>{null}</DashboardLayout>;
+  }
 
   const filteredOrders = orders.filter((order) => {
     const matchesStatus = statusFilter === "all" || order.status === statusFilter;
@@ -130,10 +132,19 @@ export default function RequestsPage() {
         </div>
 
         {/* Requests List */}
-        {filteredOrders.length === 0 ? (
+        {portalLoading ? (
+          <p className="text-center py-12 text-muted text-sm">جاري تحميل طلباتك…</p>
+        ) : filteredOrders.length === 0 ? (
           <div className="p-12 text-center rounded-3xl bg-surface border border-line space-y-4 max-w-md mx-auto">
             <Store className="w-10 h-10 text-orange-500 mx-auto" />
-            <p className="text-sm font-bold text-foreground">لا توجد طلبات في هذه القائمة</p>
+            <p className="text-sm font-bold text-foreground">
+              {orders.length === 0 ? "لم تقدّم أي طلب بعد" : "لا توجد طلبات مطابقة للبحث"}
+            </p>
+            <p className="text-xs text-muted">
+              {orders.length === 0
+                ? "أضف نشاطك التجاري لنبدأ تحسين ظهوره على الخرائط."
+                : "جرّب حالة أخرى أو امسح البحث."}
+            </p>
             <button
               onClick={() => setIsModalOpen(true)}
               className="inline-flex items-center gap-2 px-5 py-2.5 bg-orange-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-orange-500/20"

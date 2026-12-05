@@ -158,6 +158,14 @@ async function run() {
   assert.strictEqual(calls.update[0].password, 'StrongPass#2026');
   assert.strictEqual(calls.signOut, 1);
 
+  // A call that never settles must reject so the form can leave its loading state.
+  await assert.rejects(
+    () => helper.withTimeout(new Promise(() => {}), 30),
+    /timeout/
+  );
+  const neutral = helper.NEUTRAL_RESET_MESSAGE;
+  assert.ok(neutral.includes('إذا كان البريد مسجلاً ستصلك رسالة'));
+
   console.log('password-recovery.test.cjs passed');
 }
 

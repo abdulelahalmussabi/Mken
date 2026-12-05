@@ -6,6 +6,7 @@ import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useApp } from "@/context/AppContext";
+import { signInMerchant, signUpMerchant } from "@/lib/auth/email-auth";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -32,6 +33,7 @@ const loginSchema = z.object({
 // Register Schema
 const registerSchema = z.object({
   full_name: z.string().min(3, { message: "الاسم الكامل يجب أن يتكون من 3 حروف على الأقل" }),
+  business_name: z.string().min(2, { message: "اسم النشاط التجاري يجب أن يتكون من حرفين على الأقل" }),
   email: z.string().email({ message: "يرجى إدخال بريد إلكتروني صحيح" }),
   password: z.string().min(6, { message: "كلمة المرور يجب أن تكون 6 أحرف أو أرقام على الأقل" }),
   phone: z
@@ -45,8 +47,9 @@ type RegisterFormValues = z.infer<typeof registerSchema>;
 export default function AuthPage() {
   const [activeTab, setActiveTab] = useState<"login" | "register">("login");
   const [authError, setAuthError] = useState<string | null>(null);
+  const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const { loginMockUser, showToast } = useApp();
+  const { showToast } = useApp();
   const router = useRouter();
 
   // Login Form
@@ -71,11 +74,15 @@ export default function AuthPage() {
     setSubmitting(true);
     setAuthError(null);
     try {
-      await new Promise((r) => setTimeout(r, 600));
-      loginMockUser(data.email, "عبدالرحمن الشمري");
+      const result = await signInMerchant(data.email, data.password);
+      if (!result.ok) {
+        setAuthError(result.message);
+        return;
+      }
+      showToast("تم تسجيل الدخول بنجاح.", "success");
       router.push("/dashboard");
     } catch {
-      setAuthError("البريد الإلكتروني أو كلمة المرور غير صحيحة.");
+      setAuthError("تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.");
     } finally {
       setSubmitting(false);
     }
@@ -84,13 +91,29 @@ export default function AuthPage() {
   const onRegisterSubmit = async (data: RegisterFormValues) => {
     setSubmitting(true);
     setAuthError(null);
+    setConfirmMessage(null);
     try {
-      await new Promise((r) => setTimeout(r, 800));
-      loginMockUser(data.email, data.full_name, data.phone);
+      const result = await signUpMerchant({
+        email: data.email,
+        password: data.password,
+        fullName: data.full_name,
+        phone: data.phone,
+        businessName: data.business_name,
+        origin: window.location.origin,
+      });
+      if (!result.ok) {
+        setAuthError(result.message);
+        return;
+      }
+      if (result.needsConfirmation) {
+        setConfirmMessage(result.message);
+        showToast(result.message, "info");
+        return;
+      }
       showToast("تم إنشاء حسابك بنجاح! أهلاً بك في منصة مكّن.", "success");
       router.push("/dashboard");
     } catch {
-      setAuthError("حدث خطأ أثناء إنشاء الحساب. قد يكون البريد مستخدماً سابقاً.");
+      setAuthError("تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.");
     } finally {
       setSubmitting(false);
     }
@@ -159,6 +182,12 @@ export default function AuthPage() {
             <div className="p-3.5 bg-rose-950/60 border border-rose-800/80 rounded-xl text-rose-300 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
               <span>{authError}</span>
+            </div>
+          )}
+
+          {confirmMessage && (
+            <div className="p-3.5 bg-emerald-950/60 border border-emerald-800/80 rounded-xl text-emerald-200 text-xs leading-relaxed">
+              {confirmMessage}
             </div>
           )}
 
@@ -237,7 +266,7 @@ export default function AuthPage() {
                 <input
                   id="full_name"
                   type="text"
-                  placeholder="مثال: عبدالرحمن الشمري"
+                  placeholder="مثال: نورة السعد"
                   {...registerSignup("full_name")}
                   disabled={submitting}
                   className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm"
@@ -246,6 +275,26 @@ export default function AuthPage() {
                   <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
                     <AlertCircle className="w-3.5 h-3.5" />
                     {registerErrors.full_name.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="business_name" className="block text-xs font-bold text-slate-300 mb-1">
+                  اسم النشاط التجاري
+                </label>
+                <input
+                  id="business_name"
+                  type="text"
+                  placeholder="مثال: متجر النخبة"
+                  {...registerSignup("business_name")}
+                  disabled={submitting}
+                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm"
+                />
+                {registerErrors.business_name && (
+                  <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    {registerErrors.business_name.message}
                   </p>
                 )}
               </div>
