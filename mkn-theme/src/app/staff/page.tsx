@@ -30,6 +30,8 @@ function activityTitle(id: string): string {
 function statusLabel(status: string): string {
   if (status === "confirmed") return "مؤكد";
   if (status === "cancelled") return "ملغي";
+  if (status === "started") return "قيد التنفيذ";
+  if (status === "completed") return "مكتمل";
   return "قيد الانتظار";
 }
 

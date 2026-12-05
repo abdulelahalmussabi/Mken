@@ -31,6 +31,14 @@ const STATUS_META: Record<AppointmentStatus, { label: string; className: string 
     label: "ملغي",
     className: "bg-rose-500/10 border-rose-500/30 text-rose-300",
   },
+  started: {
+    label: "قيد التنفيذ",
+    className: "bg-sky-500/10 border-sky-500/30 text-sky-300",
+  },
+  completed: {
+    label: "مكتمل",
+    className: "bg-emerald-500/10 border-emerald-500/30 text-emerald-200",
+  },
 };
 
 const PAYMENT_LABELS: Record<string, string> = {
@@ -142,7 +150,10 @@ export default function AdminAppointmentsPage() {
         acc[a.status] = (acc[a.status] || 0) + 1;
         return acc;
       },
-      { pending: 0, confirmed: 0, cancelled: 0 } as Record<AppointmentStatus, number>
+      { pending: 0, confirmed: 0, cancelled: 0, started: 0, completed: 0 } as Record<
+        AppointmentStatus,
+        number
+      >
     );
   }, [appointments]);
 

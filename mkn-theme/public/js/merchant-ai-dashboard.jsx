@@ -27,15 +27,12 @@ export default function MerchantAiDashboard({ tenantId, n8nPromoWebhookUrl }) {
   async function fetchAiInsights() {
     setLoading(true);
     try {
-      if (window.supabase) {
-        const { data, error } = await window.supabase.rpc('get_merchant_ai_insights', {
-          p_tenant_id: tenantId
-        });
-        if (error) throw error;
-        setInsights(data && data.length > 0 ? data[0] : MOCK_INSIGHTS);
-      } else {
-        setInsights(MOCK_INSIGHTS);
-      }
+      // TODO(security): get_merchant_ai_insights is not on the live database and must
+      // not be called from the browser with the anon key. When the function exists,
+      // read it from a service-role route such as GET /api/merchant/ai-insights.
+      // Until then the dashboard stays on the local mock insight and the build is unchanged.
+      void tenantId;
+      setInsights(MOCK_INSIGHTS);
     } catch (err) {
       console.warn('Fallback to mock AI insights:', err);
       setInsights(MOCK_INSIGHTS);

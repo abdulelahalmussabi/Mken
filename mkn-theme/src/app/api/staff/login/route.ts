@@ -1,6 +1,7 @@
 import { createHmac, createHash, createVerify, randomBytes } from "crypto";
+import { createRequire } from "node:module";
 import { NextResponse } from "next/server";
-import { getTenantDb } from "@/lib/mken/tenant";
+import { getServiceRoleDb } from "@/lib/mken/tenant";
 import { loadStaffForLogin, loginStaffByPin, type StaffMember } from "@/lib/mken/staff";
 import {
   applyStaffCookie,
@@ -9,36 +10,44 @@ import {
 } from "@/lib/auth/session";
 import { resolveBoundTenant } from "@/lib/mken/bound-host";
 
+const require = createRequire(import.meta.url);
+const {
+  defaultPinLockout,
+  evaluateStaffPinLogin,
+  lockKey,
+} = require("../../../../server/platform/_lib/staff-portal-auth.js") as {
+  defaultPinLockout: {
+    check(key: string): { locked: boolean; retryAfterSec: number };
+    recordFailure(key: string): { locked: boolean; retryAfterSec: number };
+    clear(key: string): void;
+  };
+  evaluateStaffPinLogin(args: {
+    ip: string;
+    tenantSlug: string;
+    phone: string;
+    pin: string;
+    verifyPin(input: { tenantSlug: string; phone: string; pin: string }): Promise<{
+      ok?: boolean;
+      unavailable?: boolean;
+      status?: number;
+      message?: string;
+      member?: StaffMember;
+    }>;
+  }): Promise<{
+    status: number;
+    headers?: Record<string, string>;
+    body?: { success: boolean; message?: string };
+    member?: StaffMember;
+  }>;
+  lockKey(ip: string, tenantSlug: string, phone: string): string;
+};
+
 const INVALID = "بيانات الدخول غير صحيحة أو الحساب غير نشط";
-const LOGIN_WINDOW_MS = 60_000;
-const LOGIN_MAX_ATTEMPTS = 5;
-const buckets = new Map<string, { windowStart: number; count: number }>();
 
 function clientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
   return request.headers.get("x-real-ip") || "unknown";
-}
-
-function rateLimit(ip: string, increment: boolean): { limited: boolean; retryAfterSec: number } {
-  const now = Date.now();
-  const key = `staff_login:${ip}`;
-  let bucket = buckets.get(key);
-  if (!bucket || now - bucket.windowStart >= LOGIN_WINDOW_MS) {
-    if (!increment) return { limited: false, retryAfterSec: 0 };
-    bucket = { windowStart: now, count: 0 };
-  }
-  if (bucket.count >= LOGIN_MAX_ATTEMPTS) {
-    return {
-      limited: true,
-      retryAfterSec: Math.max(1, Math.ceil((LOGIN_WINDOW_MS - (now - bucket.windowStart)) / 1000)),
-    };
-  }
-  if (increment) {
-    bucket.count += 1;
-    buckets.set(key, bucket);
-  }
-  return { limited: false, retryAfterSec: 0 };
 }
 
 function challengeSecret(): string | null {
@@ -82,52 +91,77 @@ async function staffResponse(member: StaffMember) {
   return response;
 }
 
+function lockoutResponse(retryAfterSec: number) {
+  return NextResponse.json(
+    { success: false, message: "محاولات كثيرة، حاول بعد قليل" },
+    { status: 429, headers: { "Retry-After": String(retryAfterSec) } }
+  );
+}
+
 export async function POST(request: Request) {
   try {
     const ip = clientIp(request);
-    const blocked = rateLimit(ip, false);
-    if (blocked.limited) {
-      return NextResponse.json(
-        { success: false, message: "محاولات كثيرة، حاول بعد قليل" },
-        { status: 429, headers: { "Retry-After": String(blocked.retryAfterSec) } }
-      );
-    }
-
     const body = await request.json();
     const bound = await resolveBoundTenant(request);
     const tenantSlug = (bound || (typeof body.tenantSlug === "string" ? body.tenantSlug : ""))
       .trim()
       .toLowerCase();
+    const phone = typeof body.phone === "string" ? body.phone : "";
     const step = typeof body.step === "string" ? body.step : "pin";
+    const attemptKey = lockKey(ip, tenantSlug, phone);
+
+    if (step !== "pin") {
+      const locked = defaultPinLockout.check(attemptKey);
+      if (locked.locked) return lockoutResponse(locked.retryAfterSec);
+    }
 
     if (step === "pin") {
-      const result = await Promise.race([
-        loginStaffByPin(tenantSlug, body.phone || "", body.pin || ""),
-        new Promise<{ error: string }>((resolve) =>
-          setTimeout(() => resolve({ error: "انتهت مهلة الاتصال بقاعدة البيانات" }), 8000)
-        ),
-      ]);
-      if (result.error || !("member" in result) || !result.member) {
-        rateLimit(ip, true);
-        return NextResponse.json({ success: false, message: result.error || INVALID }, { status: 401 });
+      const outcome = await evaluateStaffPinLogin({
+        ip,
+        tenantSlug,
+        phone,
+        pin: typeof body.pin === "string" ? body.pin : "",
+        verifyPin: async (input: { tenantSlug: string; phone: string; pin: string }) => {
+          const result = await Promise.race([
+            loginStaffByPin(input.tenantSlug, input.phone, input.pin),
+            new Promise<{ error: string; unavailable: true }>((resolve) =>
+              setTimeout(
+                () => resolve({ error: "انتهت مهلة الاتصال بقاعدة البيانات", unavailable: true }),
+                8000
+              )
+            ),
+          ]);
+          if (result.unavailable) {
+            return { unavailable: true, status: 503, message: result.error };
+          }
+          if (!("member" in result) || !result.member) return { ok: false };
+          return { ok: true, member: result.member };
+        },
+      });
+      if (outcome.status !== 200 || !outcome.member) {
+        return NextResponse.json(outcome.body ?? { success: false, message: INVALID }, {
+          status: outcome.status,
+          headers: outcome.headers,
+        });
       }
-      if (bound && result.member.tenantSlug.toLowerCase() !== bound) {
+      if (bound && outcome.member.tenantSlug.toLowerCase() !== bound) {
         return NextResponse.json({ success: false, message: "هذا النطاق مخصص لمنشأة أخرى" }, { status: 403 });
       }
-      return staffResponse(result.member);
+      return staffResponse(outcome.member);
     }
 
     if (step === "passkey-challenge") {
       const loaded = await loadStaffForLogin(tenantSlug, body.phone || "");
       if (loaded.error || !loaded.member) {
-        rateLimit(ip, true);
+        const after = defaultPinLockout.recordFailure(attemptKey);
+        if (after.locked) return lockoutResponse(after.retryAfterSec);
         return NextResponse.json({ success: false, message: loaded.error || INVALID }, { status: 401 });
       }
       if (bound && loaded.member.tenantSlug.toLowerCase() !== bound) {
         return NextResponse.json({ success: false, message: "هذا النطاق مخصص لمنشأة أخرى" }, { status: 403 });
       }
 
-      const db = getTenantDb();
+      const db = getServiceRoleDb();
       if (!db) {
         return NextResponse.json({ success: false, message: "قاعدة البيانات غير مهيأة" }, { status: 503 });
       }
@@ -166,7 +200,8 @@ export async function POST(request: Request) {
     if (step === "passkey-verify") {
       const loaded = await loadStaffForLogin(tenantSlug, body.phone || "");
       if (loaded.error || !loaded.member) {
-        rateLimit(ip, true);
+        const after = defaultPinLockout.recordFailure(attemptKey);
+        if (after.locked) return lockoutResponse(after.retryAfterSec);
         return NextResponse.json({ success: false, message: loaded.error || INVALID }, { status: 401 });
       }
       if (bound && loaded.member.tenantSlug.toLowerCase() !== bound) {
@@ -197,14 +232,15 @@ export async function POST(request: Request) {
 
       const expected = signChallenge(challenge, Number(expiresAt), loaded.member.id);
       if (!expected || !safeEqual(expected, challengeSignature)) {
-        rateLimit(ip, true);
+        const after = defaultPinLockout.recordFailure(attemptKey);
+        if (after.locked) return lockoutResponse(after.retryAfterSec);
         return NextResponse.json({ success: false, message: "تحدي غير صالح" }, { status: 400 });
       }
       if (Date.now() > Number(expiresAt)) {
         return NextResponse.json({ success: false, message: "انتهت صلاحية التحدي" }, { status: 400 });
       }
 
-      const db = getTenantDb();
+      const db = getServiceRoleDb();
       if (!db) {
         return NextResponse.json({ success: false, message: "قاعدة البيانات غير مهيأة" }, { status: 503 });
       }
@@ -217,7 +253,8 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (!device?.public_key) {
-        rateLimit(ip, true);
+        const after = defaultPinLockout.recordFailure(attemptKey);
+        if (after.locked) return lockoutResponse(after.retryAfterSec);
         return NextResponse.json({ success: false, message: "الجهاز غير مسجّل" }, { status: 400 });
       }
 
@@ -228,9 +265,11 @@ export async function POST(request: Request) {
       verify.update(verifyData);
       const valid = verify.verify(pem, Buffer.from(signature, "base64"));
       if (!valid) {
-        rateLimit(ip, true);
+        const after = defaultPinLockout.recordFailure(attemptKey);
+        if (after.locked) return lockoutResponse(after.retryAfterSec);
         return NextResponse.json({ success: false, message: "فشل التحقق البيومتري" }, { status: 401 });
       }
+      defaultPinLockout.clear(attemptKey);
 
       return staffResponse(loaded.member);
     }

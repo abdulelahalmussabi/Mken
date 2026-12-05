@@ -8,7 +8,12 @@ import { isSlotFree } from "@/lib/mken/slots";
  */
 
 export const APPOINTMENT_STATUSES = ["pending", "confirmed", "cancelled"] as const;
-export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
+export type AppointmentStatus =
+  | (typeof APPOINTMENT_STATUSES)[number]
+  | "started"
+  | "completed";
+
+const STORED_STATUSES = new Set<string>([...APPOINTMENT_STATUSES, "started", "completed"]);
 
 export const PAYMENT_STATUSES = ["unpaid", "paid", "refunded"] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
@@ -84,7 +89,7 @@ function toAppointment(row: AppointmentRow): Appointment {
     stayUnit: row.stay_unit || "",
     stayBooking: row.stay_booking === true,
     checkOutTime: row.check_out_time || "",
-    status: (APPOINTMENT_STATUSES as readonly string[]).includes(row.status || "")
+    status: STORED_STATUSES.has(row.status || "")
       ? (row.status as AppointmentStatus)
       : "pending",
     createdAt: row.created_at || null,
@@ -119,8 +124,18 @@ export async function fetchAppointmentsForStaff(
   staffId: string,
   activities: string[]
 ): Promise<{ appointments?: Appointment[]; error?: string }> {
-  const { appointments, error } = await fetchAppointments(tenantSlug);
-  if (error || !appointments) return { error };
+  const db = getServiceRoleDb();
+  if (!db) return { error: "قاعدة البيانات غير مهيأة على الخادم (SUPABASE_SERVICE_ROLE_KEY)" };
+
+  const { data, error } = await db
+    .from("mken_appointments")
+    .select("*")
+    .eq("tenant_slug", tenantSlug)
+    .order("date", { ascending: true })
+    .order("time", { ascending: true });
+
+  if (error) return { error: error.message };
+  const appointments = (data as AppointmentRow[]).map(toAppointment);
 
   const allowed = new Set(activities);
   const scoped = appointments.filter((item) => {
@@ -134,6 +149,34 @@ export async function fetchAppointmentsForStaff(
   });
 
   return { appointments: scoped };
+}
+
+const STAFF_TASK_STATUSES = new Set(["pending", "started", "completed", "confirmed", "cancelled"]);
+
+/** Staff task update. Caller must pass the session staff id and tenant, never the body. */
+export async function updateStaffAppointmentStatus(
+  tenantSlug: string,
+  staffId: string,
+  id: string,
+  status: string
+): Promise<{ appointment?: Appointment; error?: string; notFound?: boolean }> {
+  const db = getServiceRoleDb();
+  if (!db) return { error: "قاعدة البيانات غير مهيأة على الخادم (SUPABASE_SERVICE_ROLE_KEY)" };
+  if (!STAFF_TASK_STATUSES.has(status)) return { error: "حالة غير صحيحة" };
+
+  const { data, error } = await db
+    .from("mken_appointments")
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("tenant_slug", tenantSlug)
+    .eq("staff_id", staffId)
+    .select("*");
+
+  if (error) return { error: error.message };
+  if (!data?.length) {
+    return { error: "الموعد غير موجود أو غير مسند لهذا الموظف", notFound: true };
+  }
+  return { appointment: toAppointment(data[0] as AppointmentRow) };
 }
 
 export async function updateAppointment(

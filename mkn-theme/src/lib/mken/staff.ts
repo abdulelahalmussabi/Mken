@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
-import { getTenantDb } from "@/lib/mken/tenant";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getServiceRoleDb, getTenantDb } from "@/lib/mken/tenant";
 
 /**
  * Staff in `mken_staff`, with an optional many-to-many link table
@@ -89,12 +90,10 @@ export function hashPin(pin: string): string {
 }
 
 /** The activity link table is optional, so failures degrade to "no links". */
-async function fetchActivityLinks(
+async function fetchActivityLinksFrom(
+  db: SupabaseClient,
   tenantSlug: string
 ): Promise<Record<string, string[]>> {
-  const db = getTenantDb();
-  if (!db) return {};
-
   const { data, error } = await db
     .from("mken_staff_activities")
     .select("staff_id, activity_id")
@@ -108,6 +107,14 @@ async function fetchActivityLinks(
     map[row.staff_id].push(row.activity_id);
   }
   return map;
+}
+
+async function fetchActivityLinks(
+  tenantSlug: string
+): Promise<Record<string, string[]>> {
+  const db = getTenantDb();
+  if (!db) return {};
+  return fetchActivityLinksFrom(db, tenantSlug);
 }
 
 export async function fetchStaff(
@@ -334,18 +341,63 @@ function digits(value: string): string {
   return (value || "").replace(/\D/g, "");
 }
 
+function rpcStaffMember(data: unknown): Record<string, unknown> | null {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const row = data as Record<string, unknown>;
+  if (row.success !== true || typeof row.id !== "string" || !row.id) return null;
+  return row;
+}
+
+/**
+ * Verifies a staff PIN with the service role. The browser must not call
+ * `verify_staff_pin`. The RPC is tried first (same contract as the old portal);
+ * a missing function, or a phone-format miss, falls back to a tenant-scoped
+ * hash compare on `mken_staff` so the Next portal keeps accepting 05… / +966.
+ */
 export async function loginStaffByPin(
   tenantSlug: string,
   phone: string,
   pin: string
-): Promise<{ member?: StaffMember; error?: string }> {
-  const db = getTenantDb();
-  if (!db) return { error: "قاعدة البيانات غير مهيأة على الخادم" };
+): Promise<{ member?: StaffMember; error?: string; unavailable?: boolean }> {
+  const db = getServiceRoleDb();
+  if (!db) {
+    return {
+      error: "قاعدة البيانات غير مهيأة على الخادم (SUPABASE_SERVICE_ROLE_KEY)",
+      unavailable: true,
+    };
+  }
 
   const slug = tenantSlug.trim().toLowerCase();
   const rawPhone = phone.trim();
   if (!slug || !rawPhone || !pin.trim()) {
     return { error: "أدخل معرف المنشأة والجوال والرمز" };
+  }
+
+  const pinHash = hashPin(pin);
+  const rpc = await db.rpc("verify_staff_pin", {
+    p_tenant: slug,
+    p_phone: rawPhone,
+    p_pin_hash: pinHash,
+  });
+
+  const rpcRow = !rpc.error ? rpcStaffMember(rpc.data) : null;
+  if (rpcRow) {
+    const links = await fetchActivityLinksFrom(db, slug);
+    const id = String(rpcRow.id);
+    return {
+      member: toMember(
+        {
+          id,
+          tenant_slug: String(rpcRow.tenantSlug || rpcRow.tenant_slug || slug),
+          name: String(rpcRow.name || ""),
+          phone: String(rpcRow.phone || rawPhone),
+          role: typeof rpcRow.role === "string" ? rpcRow.role : "technician",
+          status: "active",
+        },
+        links[id] || [],
+        true
+      ),
+    };
   }
 
   const { data, error } = await db
@@ -354,7 +406,7 @@ export async function loginStaffByPin(
     .eq("tenant_slug", slug)
     .eq("status", "active");
 
-  if (error) return { error: error.message };
+  if (error) return { error: "تعذّر التحقق من رمز الموظف", unavailable: true };
 
   const wanted = digits(rawPhone);
   const row = ((data as StaffRow[]) || []).find((item) => {
@@ -362,12 +414,11 @@ export async function loginStaffByPin(
     return stored === rawPhone || digits(stored) === wanted;
   });
 
-  if (!row?.pin_code) return { error: "بيانات الدخول غير صحيحة أو الحساب غير نشط" };
-  if (!safePinEqual(row.pin_code, hashPin(pin))) {
+  if (!row?.pin_code || !safePinEqual(row.pin_code, pinHash)) {
     return { error: "بيانات الدخول غير صحيحة أو الحساب غير نشط" };
   }
 
-  const links = await fetchActivityLinks(slug);
+  const links = await fetchActivityLinksFrom(db, slug);
   return { member: toMember(row, links[row.id] || [], true) };
 }
 
@@ -382,8 +433,8 @@ export async function loadStaffForLogin(
   tenantSlug: string,
   phone: string
 ): Promise<{ member?: StaffMember; error?: string }> {
-  const db = getTenantDb();
-  if (!db) return { error: "قاعدة البيانات غير مهيأة على الخادم" };
+  const db = getServiceRoleDb();
+  if (!db) return { error: "قاعدة البيانات غير مهيأة على الخادم (SUPABASE_SERVICE_ROLE_KEY)" };
 
   const slug = tenantSlug.trim().toLowerCase();
   const rawPhone = phone.trim();
@@ -402,6 +453,6 @@ export async function loadStaffForLogin(
   });
 
   if (!row) return { error: "الموظف غير موجود أو غير نشط" };
-  const links = await fetchActivityLinks(slug);
+  const links = await fetchActivityLinksFrom(db, slug);
   return { member: toMember(row, links[row.id] || [], Boolean(row.pin_code)) };
 }
