@@ -106,7 +106,7 @@ async function executePdplAnonymization(tenantSlug = 'default', retentionDays = 
 /**
  * معالج الـ HTTP والكرون
  */
-module.exports = async function handler(req, res) {
+async function handler(req, res) {
   const { rejectCron } = require('./_lib/cron-auth');
   if (rejectCron(req, res)) return;
 
@@ -130,7 +130,57 @@ module.exports = async function handler(req, res) {
     reports: reports,
     executed_at: new Date().toISOString()
   });
-};
+}
 
+/**
+ * App Router entry. Auth matches cron-auth.js: missing CRON_SECRET is 500, a bad token is 401.
+ */
+async function runFromWebRequest(request) {
+  const { cronAuthFailure } = require('./_lib/cron-auth');
+  const authorization = request && request.headers && typeof request.headers.get === 'function'
+    ? (request.headers.get('authorization') || '')
+    : '';
+  const failure = cronAuthFailure({ authorization: authorization });
+  if (failure) return failure;
+
+  const url = new URL(request.url);
+  const params = Object.fromEntries(url.searchParams.entries());
+  let body = {};
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    const text = await request.text();
+    if (text) {
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed;
+      } catch (_err) {
+        body = {};
+      }
+    }
+  }
+
+  let statusCode = 200;
+  let payload = null;
+  const res = {
+    status(code) { statusCode = code; return this; },
+    setHeader() { return this; },
+    json(data) { payload = data; return this; }
+  };
+
+  await handler({
+    method: request.method,
+    url: url.pathname + url.search,
+    query: Object.keys(params).length ? params : null,
+    body: body,
+    headers: { authorization: authorization }
+  }, res);
+
+  if (payload == null) {
+    return { status: statusCode || 500, body: { success: false, message: 'PDPL anonymization failed' } };
+  }
+  return { status: statusCode, body: payload };
+}
+
+module.exports = handler;
 module.exports.executePdplAnonymization = executePdplAnonymization;
+module.exports.runFromWebRequest = runFromWebRequest;
 module.exports.localPdplAuditLog = localPdplAuditLog;
