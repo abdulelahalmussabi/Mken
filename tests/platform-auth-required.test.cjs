@@ -2,6 +2,11 @@
 
 const assert = require('assert');
 const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { pathToFileURL } = require('node:url');
+const { registerHooks } = require('node:module');
 
 [
   'SUPABASE_URL',
@@ -58,7 +63,76 @@ async function expectUnauthenticated(name, handler, url) {
   assert.strictEqual(res.body && res.body.code, 'AUTH_REQUIRED', name);
 }
 
+function cronRouteFile(cronPath) {
+  const rel = String(cronPath || '').replace(/^\//, '');
+  return path.join(__dirname, '..', 'mkn-theme', 'src', 'app', rel, 'route.ts');
+}
+
+const NEXT_SERVER_STUB = [
+  'export const NextResponse = {',
+  '  json(body, init) {',
+  '    const status = init && init.status ? init.status : 200;',
+  '    return new Response(JSON.stringify(body), {',
+  '      status: status,',
+  '      headers: { "content-type": "application/json; charset=utf-8" }',
+  '    });',
+  '  }',
+  '};',
+  ''
+].join('\n');
+
+let pdplRoutePromise = null;
+function loadPdplRoute() {
+  if (!pdplRoutePromise) {
+    const stub = path.join(os.tmpdir(), 'mken-next-server-stub-' + process.pid + '.mjs');
+    fs.writeFileSync(stub, NEXT_SERVER_STUB);
+    registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (specifier === 'next/server') {
+          return { url: pathToFileURL(stub).href, shortCircuit: true };
+        }
+        return nextResolve(specifier, context);
+      }
+    });
+    const file = cronRouteFile('/api/cron-queue-pdpl');
+    pdplRoutePromise = import(pathToFileURL(file).href);
+  }
+  return pdplRoutePromise;
+}
+
+function cronRequest(method, authorization, extra) {
+  const headers = new Headers();
+  if (authorization) headers.set('authorization', authorization);
+  const init = { method: method, headers: headers };
+  if (extra && extra.body != null) {
+    headers.set('content-type', 'application/json');
+    init.body = JSON.stringify(extra.body);
+  }
+  return new Request('http://localhost/api/cron-queue-pdpl', init);
+}
+
+async function assertCronDenied(routeFn, method, authorization, expectedStatus) {
+  const res = await routeFn(cronRequest(method, authorization));
+  const body = await res.json();
+  assert.strictEqual(res.status, expectedStatus, method + ' ' + res.status + ' ' + JSON.stringify(body));
+  assert.ok(body && body.success === false);
+  assert.ok(!String(JSON.stringify(body)).includes('<html'), 'cron must not return the Next not-found page');
+  return body;
+}
+
 async function run() {
+  const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'mkn-theme', 'vercel.json'), 'utf8'));
+  assert.ok(Array.isArray(vercel.crons) && vercel.crons.length, 'vercel.json crons missing');
+  vercel.crons.forEach(function (cron) {
+    const file = cronRouteFile(cron.path);
+    assert.ok(fs.existsSync(file), 'missing Next route for cron ' + cron.path + ' (' + file + ')');
+    const src = fs.readFileSync(file, 'utf8');
+    assert.ok(src.includes('cronAuthFailure'), cron.path + ' must use cronAuthFailure');
+    assert.ok(/export\s+(async\s+function|const)\s+GET\b/.test(src), cron.path + ' must export GET');
+  });
+  const pdplSrc = fs.readFileSync(cronRouteFile('/api/cron-queue-pdpl'), 'utf8');
+  assert.ok(pdplSrc.includes('cron-queue-pdpl'), 'PDPL route must invoke cron-queue-pdpl');
+  assert.ok(/export\s+(async\s+function|const)\s+POST\b/.test(pdplSrc), 'PDPL route must export POST');
   await expectUnauthenticated('erp-reports', erp, '/api/v1/erp-reports');
   await expectUnauthenticated('procurement', procurement, '/api/v1/procurement');
   await expectUnauthenticated('governance', governance, '/api/v1/governance');
@@ -85,6 +159,11 @@ async function run() {
   assert.strictEqual(missing.status, 500);
   assert.ok(String(missing.body.error).includes('CRON_SECRET'));
 
+  const pdplRoute = await loadPdplRoute();
+  const missingRoute = await assertCronDenied(pdplRoute.GET, 'GET', '', 500);
+  assert.ok(String(missingRoute.error).includes('CRON_SECRET'));
+  await assertCronDenied(pdplRoute.POST, 'POST', '', 500);
+
   const notifyRes = mockRes();
   await cronNotify({ method: 'GET', url: '/api/cron-queue-notify', headers: {}, query: {} }, notifyRes);
   assert.strictEqual(notifyRes.statusCode, 500, JSON.stringify(notifyRes.body));
@@ -105,6 +184,26 @@ async function run() {
   process.env.CRON_SECRET = 'cron-' + crypto.randomBytes(16).toString('hex');
   const wrong = cronAuthFailure({ authorization: 'Bearer nope' });
   assert.strictEqual(wrong.status, 401);
+  const deniedRoute = await assertCronDenied(pdplRoute.GET, 'GET', '', 401);
+  assert.strictEqual(deniedRoute.error, 'Unauthorized');
+  await assertCronDenied(pdplRoute.GET, 'GET', 'Bearer nope', 401);
+  await assertCronDenied(pdplRoute.POST, 'POST', '', 401);
+
+  const allowed = await pdplRoute.GET(cronRequest('GET', 'Bearer ' + process.env.CRON_SECRET));
+  const allowedBody = await allowed.json();
+  assert.strictEqual(allowed.status, 200, JSON.stringify(allowedBody));
+  assert.strictEqual(allowedBody.ok, true);
+  assert.ok(allowedBody.reports_count >= 1, JSON.stringify(allowedBody));
+
+  const posted = await pdplRoute.POST(cronRequest('POST', 'Bearer ' + process.env.CRON_SECRET, {
+    body: { tenant: 'cafe-chain', days: 15 }
+  }));
+  const postedBody = await posted.json();
+  assert.strictEqual(posted.status, 200, JSON.stringify(postedBody));
+  assert.strictEqual(postedBody.ok, true);
+  assert.strictEqual(postedBody.retention_period_days, 15);
+  assert.strictEqual(postedBody.reports_count, 1);
+  assert.strictEqual(postedBody.reports[0].tenant, 'cafe-chain');
   const notifyDenied = mockRes();
   await cronNotify({
     method: 'GET',
