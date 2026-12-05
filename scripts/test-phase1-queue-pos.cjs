@@ -199,11 +199,11 @@ async function main() {
   // =========================================================================
   const getTicketHandler = require('../mkn-theme/src/server/platform/pos/get-ticket-details');
 
-  await runAsyncTest('3.1 رفض استعلام بدون معرّفات (Validation Error)', async () => {
+  await runAsyncTest('3.1 رفض استعلام بلا مصادقة', async () => {
     const req = { method: 'GET', url: '/api/v1/pos/get-ticket-details', query: {}, headers: {} };
     const res = createMockRes();
     await getTicketHandler(req, res);
-    assert.strictEqual(res.statusCode, 400);
+    assert.strictEqual(res.statusCode, 401);
   });
 
   // =========================================================================

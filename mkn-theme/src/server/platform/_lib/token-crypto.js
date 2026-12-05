@@ -19,17 +19,12 @@ const IV_LENGTH = 12; // 96-bit recommended for GCM
  * اشتقاق مفتاح تشفير بطول 32 بايت (256 بت)
  */
 function getEncryptionKey() {
-  const secret =
-    process.env.TOKEN_ENCRYPTION_KEY ||
-    process.env.ENCRYPTION_KEY ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.GOOGLE_CLIENT_SECRET;
-
-  if (!secret || !String(secret).trim()) {
+  const secret = String(process.env.TOKEN_ENCRYPTION_KEY || process.env.ENCRYPTION_KEY || '').trim();
+  if (!secret) {
     throw new Error('TOKEN_ENCRYPTION_KEY غير مهيّأ في البيئة');
   }
 
-  return crypto.createHash('sha256').update(String(secret)).digest();
+  return crypto.createHash('sha256').update(secret).digest();
 }
 
 /**

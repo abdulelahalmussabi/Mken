@@ -18,7 +18,11 @@ const BASE = 'http://127.0.0.1:' + PORT;
 const HOST = 'demo.mken.live';
 const PHONE = '0550001122';
 const NAME = 'عميل تجربة الطابور';
-const E2E_DEMO_PASS = crypto.randomBytes(12).toString('hex');
+const E2E_DEMO_PASSWORD = (process.env.E2E_DEMO_PASSWORD || process.env.DEMO_ADMIN_PASSWORD || '').trim();
+if (!E2E_DEMO_PASSWORD) {
+  console.error('MISSING_ENV: E2E_DEMO_PASSWORD or DEMO_ADMIN_PASSWORD is required. Refusing a hardcoded demo@mken.live password.');
+  process.exit(1);
+}
 const E2E_SESSION_SECRET = crypto.randomBytes(24).toString('hex');
 const E2E_ADMIN_PIN = crypto.randomBytes(8).toString('hex');
 const E2E_QUEUE_STAFF_SECRET = crypto.randomBytes(24).toString('hex');
@@ -32,7 +36,7 @@ function childEnv() {
     ADMIN_PIN: E2E_ADMIN_PIN,
     ADMIN_SESSION_SECRET: E2E_SESSION_SECRET,
     QUEUE_STAFF_SECRET: E2E_QUEUE_STAFF_SECRET,
-    ADMIN_SEED_PASSWORDS: JSON.stringify({ demo: E2E_DEMO_PASS })
+    ADMIN_SEED_PASSWORDS: JSON.stringify({ demo: E2E_DEMO_PASSWORD })
   });
   Object.keys(env).forEach(function (key) {
     if (
@@ -142,14 +146,21 @@ async function main() {
     });
     assert.strictEqual(badLogin.status, 401, JSON.stringify(badLogin.body));
 
-    const login = await fetch(BASE + '/api/v1/auth/admin-login', {
+    const legacyEmailLogin = await api('/api/v1/auth/admin-login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: { email: 'demo@mken.live', password: E2E_DEMO_PASSWORD }
+    });
+    assert.strictEqual(legacyEmailLogin.status, 410, JSON.stringify(legacyEmailLogin.body));
+
+    const login = await fetch(BASE + '/api/admin/login', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         'x-forwarded-host': HOST,
         origin: 'https://' + HOST
       },
-      body: JSON.stringify({ email: 'demo@mken.live', password: E2E_DEMO_PASS })
+      body: JSON.stringify({ email: 'demo@mken.live', password: E2E_DEMO_PASSWORD })
     });
     const loginBody = await login.json();
     assert.strictEqual(login.status, 200, JSON.stringify(loginBody));

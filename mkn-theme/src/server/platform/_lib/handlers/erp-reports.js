@@ -8,6 +8,7 @@
 const { createClient } = require('@supabase/supabase-js');
 const sbEnv = require('../supabase-env');
 const { handleCors } = require('../cors');
+const { requireTenantAuth } = require('../require-tenant-auth');
 
 module.exports = async function handler(req, res) {
   if (handleCors && res.setHeader) {
@@ -15,9 +16,12 @@ module.exports = async function handler(req, res) {
     if (handled) return;
   }
 
+  const auth = requireTenantAuth(req, res);
+  if (!auth) return;
+  const tenantSlug = auth.tenantId;
+
   const url = new URL(req.url, 'http://localhost');
   const action = req.query.action || url.searchParams.get('action') || (req.body && req.body.action) || 'sales-cogs-margin';
-  const tenantSlug = req.query.tenant_slug || (req.body && req.body.tenant_slug) || 'default';
 
   const supabaseUrl = sbEnv.getSupabaseUrl();
   const serviceKey = sbEnv.getSupabaseServiceKey();

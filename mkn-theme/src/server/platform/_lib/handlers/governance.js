@@ -4,6 +4,7 @@ const { createClient } = require('@supabase/supabase-js');
 const sbEnv = require('../supabase-env');
 const { handleCors } = require('../cors');
 const auditEngine = require('../audit-governance-engine');
+const { requireTenantAuth } = require('../require-tenant-auth');
 
 // ذاكرة تخزين مؤقتة للمحاكاة واختبارات البيئة المحلية
 const inMemoryAuditStore = {
@@ -17,6 +18,10 @@ module.exports = async function handler(req, res) {
     const handled = await handleCors(req, res);
     if (handled) return;
   }
+
+  const auth = requireTenantAuth(req, res);
+  if (!auth) return;
+  const tenantId = auth.tenantId;
 
   const url = new URL(req.url, 'http://localhost');
   const action =
@@ -48,8 +53,7 @@ module.exports = async function handler(req, res) {
         resourceType,
         resourceId,
         status = 'SUCCESS',
-        details = {},
-        tenantSlug = 'default'
+        details = {}
       } = req.body || {};
 
       if (!actorId || !actionName || !resourceType) {
@@ -63,7 +67,7 @@ module.exports = async function handler(req, res) {
         const { data: lastRecord } = await supabase
           .from('mken_immutable_audit_logs')
           .select('record_hash')
-          .eq('tenant_slug', tenantSlug)
+          .eq('tenant_slug', tenantId)
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
@@ -82,14 +86,14 @@ module.exports = async function handler(req, res) {
         resource_type: resourceType,
         resource_id: resourceId,
         status: status,
-        tenant_slug: tenantSlug,
+        tenant_slug: tenantId,
         created_at: nowIso
       };
 
       const recordHash = auditEngine.computeAuditRecordHash(prevHash, recordPayload);
 
       const logRow = {
-        tenant_slug: tenantSlug,
+        tenant_slug: tenantId,
         actor_id: actorId,
         actor_email: actorEmail || null,
         actor_role: actorRole,
@@ -133,8 +137,7 @@ module.exports = async function handler(req, res) {
         actorRole = 'viewer',
         resourceType = 'customers',
         rowCount = 0,
-        purpose = 'تقرير أعمال دوري',
-        tenantSlug = 'default'
+        purpose = 'تقرير أعمال دوري'
       } = req.body || {};
 
       if (!actorId) {
@@ -156,12 +159,12 @@ module.exports = async function handler(req, res) {
           resource_type: resourceType,
           resource_id: 'export_attempt',
           status: 'BLOCKED',
-          tenant_slug: tenantSlug,
+          tenant_slug: tenantId,
           created_at: nowIso
         });
 
         const blockedLog = {
-          tenant_slug: tenantSlug,
+          tenant_slug: tenantId,
           actor_id: actorId,
           actor_email: actorEmail || null,
           actor_role: actorRole,
@@ -192,7 +195,7 @@ module.exports = async function handler(req, res) {
       }
 
       // توليد علامة مائية رقمية للملف
-      const watermark = auditEngine.generateExportWatermark(actorId, actorEmail, tenantSlug);
+      const watermark = auditEngine.generateExportWatermark(actorId, actorEmail, tenantId);
 
       // تسجيل عملية التصدير المصرح بها في سجل التدقيق المحصن
       const exportHash = auditEngine.computeAuditRecordHash(prevHash, {
@@ -202,12 +205,12 @@ module.exports = async function handler(req, res) {
         resource_type: resourceType,
         resource_id: watermark.watermarkId,
         status: 'SUCCESS',
-        tenant_slug: tenantSlug,
+        tenant_slug: tenantId,
         created_at: nowIso
       });
 
       const exportLog = {
-        tenant_slug: tenantSlug,
+        tenant_slug: tenantId,
         actor_id: actorId,
         actor_email: actorEmail || null,
         actor_role: actorRole,
@@ -246,7 +249,6 @@ module.exports = async function handler(req, res) {
 
       const {
         customerPhone,
-        tenantSlug = 'default',
         requestedBy = 'customer_direct_request',
         reason = 'ممارسة حق النسيان بموجب المادة 5 من نظام حماية البيانات الشخصية'
       } = req.body || {};
@@ -273,7 +275,7 @@ module.exports = async function handler(req, res) {
             notes: '[تم إتلاف الملاحظات الشخصية بموجب نظام حماية البيانات الشخصية]',
             updated_at: nowIso
           })
-          .eq('tenant_slug', tenantSlug)
+          .eq('tenant_slug', tenantId)
           .eq('phone', customerPhone)
           .select('id');
 
@@ -288,7 +290,7 @@ module.exports = async function handler(req, res) {
             location_address: 'حي معفى الهوية - الرياض',
             updated_at: nowIso
           })
-          .eq('tenant_slug', tenantSlug)
+          .eq('tenant_slug', tenantId)
           .eq('phone', customerPhone)
           .select('id');
 
@@ -296,7 +298,7 @@ module.exports = async function handler(req, res) {
 
         // تسجيل طلب الإتلاف والتعمية في جدول الحوكمة
         await supabase.from('mken_data_erasure_requests').insert({
-          tenant_slug: tenantSlug,
+          tenant_slug: tenantId,
           customer_phone: customerPhone,
           customer_name: 'معفى الهوية',
           request_reason: reason,
@@ -325,7 +327,7 @@ module.exports = async function handler(req, res) {
         resource_type: 'customer_pii',
         resource_id: alias,
         status: 'SUCCESS',
-        tenant_slug: tenantSlug,
+        tenant_slug: tenantId,
         created_at: nowIso
       });
 
@@ -345,19 +347,20 @@ module.exports = async function handler(req, res) {
     // 4. التحقق من سلامة السلسلة التشفيرية لسجلات التدقيق (Verify Ledger Integrity)
     // =========================================================================
     if (action === 'verify-ledger') {
-      const tenantSlug = req.query.tenant || url.searchParams.get('tenant') || 'default';
       let records = [];
 
       if (supabase) {
         const { data: dbRecords } = await supabase
           .from('mken_immutable_audit_logs')
           .select('*')
-          .eq('tenant_slug', tenantSlug)
+          .eq('tenant_slug', tenantId)
           .order('created_at', { ascending: true })
           .limit(100);
         records = dbRecords || [];
       } else {
-        records = inMemoryAuditStore.logs;
+        records = inMemoryAuditStore.logs.filter(function (row) {
+          return row && row.tenant_slug === tenantId;
+        });
       }
 
       const check = auditEngine.verifyAuditChainIntegrity(records);

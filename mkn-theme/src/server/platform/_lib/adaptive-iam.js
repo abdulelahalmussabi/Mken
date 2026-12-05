@@ -8,11 +8,13 @@
  */
 
 const crypto = require('crypto');
-const sbEnv = require('./supabase-env');
 
 // مفتاح التوقيع السري الداخلي المشتق لتوليد روابط الصلاحية الموقعة (Capability Tokens)
 function getSecretPepper() {
-  const s = sbEnv.getSupabaseServiceKey() || process.env.SUPABASE_SERVICE_ROLE_KEY || 'MKEN_SAUDI_SECURE_CAPABILITY_PEPPER_2026';
+  const s = String(process.env.CAPABILITY_TOKEN_SECRET || '').trim();
+  if (!s) {
+    throw new Error('CAPABILITY_TOKEN_SECRET غير مهيّأ في البيئة');
+  }
   return crypto.createHash('sha256').update('MKEN_ADAPTIVE_IAM_PEPPER:' + s).digest();
 }
 

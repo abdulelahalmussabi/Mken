@@ -1,6 +1,10 @@
 'use strict';
 
 const assert = require('assert');
+const crypto = require('crypto');
+if (!String(process.env.DISPATCH_SIGNING_SECRET || '').trim()) {
+  process.env.DISPATCH_SIGNING_SECRET = crypto.randomBytes(32).toString('hex');
+}
 const fieldGeoEngine = require('../mkn-theme/src/server/platform/_lib/field-geo-engine');
 const dispatchHandler = require('../mkn-theme/src/server/platform/_lib/handlers/dispatch');
 

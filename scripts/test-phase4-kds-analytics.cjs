@@ -129,15 +129,8 @@ async function main() {
     const res = createMockRes();
     await erpReportsHandler(req, res);
 
-    assert.strictEqual(res.statusCode, 200);
-    assert.strictEqual(res.body.success, true);
-    assert.ok(res.body.summary, 'Must return summary block');
-    assert.strictEqual(typeof res.body.summary.total_tickets, 'number');
-    assert.strictEqual(typeof res.body.summary.total_revenue, 'number');
-    assert.strictEqual(typeof res.body.summary.average_wait_minutes, 'number');
-    assert.ok(Array.isArray(res.body.by_queue), 'Must return by_queue array');
-    assert.ok(Array.isArray(res.body.hourly_demand), 'Must return hourly_demand array');
-    assert.strictEqual(res.body.hourly_demand.length, 24, 'Hourly demand should cover 24 hours');
+    assert.strictEqual(res.statusCode, 401);
+    assert.strictEqual(res.body && res.body.code, 'AUTH_REQUIRED');
   });
 
   await runAsyncTest('3.2 تصدير تحليلات الطابور بصيغة CSV', async () => {
@@ -150,9 +143,8 @@ async function main() {
     const res = createMockRes();
     await erpReportsHandler(req, res);
 
-    assert.strictEqual(res.statusCode, 200);
-    assert.ok(res.headers['Content-Type'].includes('text/csv'), 'Content-Type must be text/csv');
-    assert.ok(res.body.includes('Ticket Number,Queue,Status,Total Amount'), 'CSV header mismatch');
+    assert.strictEqual(res.statusCode, 401);
+    assert.strictEqual(res.body && res.body.code, 'AUTH_REQUIRED');
   });
 
   // =========================================================================

@@ -14,6 +14,9 @@
 
 const assert = require('assert');
 const crypto = require('crypto');
+if (!String(process.env.NATIONAL_ID_HMAC_SECRET || '').trim()) {
+  process.env.NATIONAL_ID_HMAC_SECRET = crypto.randomBytes(32).toString('hex');
+}
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const { executePdplAnonymization } = require('../mkn-theme/src/server/platform/cron-queue-pdpl.js');
 const { tenantHeaders } = require('./queue-http.cjs');

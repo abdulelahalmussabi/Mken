@@ -40,6 +40,9 @@ const LEGACY_HIS_FALLBACK = 'mken-his-webhook-' + 'sync-key';
 const LEGACY_PREVIEW_FALLBACK = 'mken-' + 'preview';
 const LEGACY_ADS_FALLBACK = 'mken-' + 'ads';
 const LEGACY_GBP_FALLBACK = 'mken-gbp-' + 'oauth';
+const LEGACY_NATIONAL_ID_HMAC = 'mken-national-id-' + 'pdpl-hmac-2026';
+const LEGACY_DISPATCH_SECRET = 'mken_dispatch_' + 'secret_key_2026';
+const LEGACY_CAPABILITY_PEPPER = 'MKEN_SAUDI_SECURE_' + 'CAPABILITY_PEPPER_2026';
 
 const RULES = [
   {
@@ -63,7 +66,10 @@ const RULES = [
         LEGACY_HMAC_FALLBACK,
         LEGACY_TOKEN_FALLBACK,
         LEGACY_OAUTH_FALLBACK,
-        LEGACY_HIS_FALLBACK
+        LEGACY_HIS_FALLBACK,
+        LEGACY_NATIONAL_ID_HMAC,
+        LEGACY_DISPATCH_SECRET,
+        LEGACY_CAPABILITY_PEPPER
       ].join('|')})|['"\`](?:${[
         LEGACY_PREVIEW_FALLBACK,
         LEGACY_ADS_FALLBACK,
@@ -73,7 +79,7 @@ const RULES = [
   },
   {
     name: 'Hardcoded Env Secret Fallback',
-    regex: /process\.env\.(?:ADMIN_PIN|MKEN_ADMIN_PASSWORD|REWAQ_ADMIN_PASSWORD|MAHROUSA_ADMIN_PASSWORD|QUEUE_STAFF_SECRET|ADMIN_SESSION_SECRET|SESSION_SECRET|LICENSE_PRIVATE_KEY|LICENSE_PUBLIC_KEY|MKEN_LICENSE_PRIVATE_KEY|MKEN_LICENSE_PUBLIC_KEY|LICENSE_HMAC_SECRET|TOKEN_ENCRYPTION_KEY|HIS_WEBHOOK_API_KEY)[^\n;]*\|\|\s*['"`][^'"`]+['"`]/
+    regex: /process\.env\.(?:ADMIN_PIN|MKEN_ADMIN_PASSWORD|REWAQ_ADMIN_PASSWORD|MAHROUSA_ADMIN_PASSWORD|DEMO_ADMIN_PASSWORD|QUEUE_STAFF_SECRET|ADMIN_SESSION_SECRET|SESSION_SECRET|LICENSE_PRIVATE_KEY|LICENSE_PUBLIC_KEY|MKEN_LICENSE_PRIVATE_KEY|MKEN_LICENSE_PUBLIC_KEY|LICENSE_HMAC_SECRET|TOKEN_ENCRYPTION_KEY|HIS_WEBHOOK_API_KEY|NATIONAL_ID_HMAC_SECRET|DISPATCH_SIGNING_SECRET|CAPABILITY_TOKEN_SECRET|CRON_SECRET)[^\n;]*\|\|\s*['"`][^'"`]+['"`]/
   },
   {
     name: 'Hardcoded Password Assignment',
@@ -92,6 +98,7 @@ function collectFiles(dirAbs, out) {
     if (ent.name.startsWith('.env') && ent.name !== '.env.example' && ent.name !== '.env.onprem.example') continue;
     const full = path.join(dirAbs, ent.name);
     if (ent.isDirectory()) {
+      if (ent.name === 'node_modules' || ent.name === '.next') continue;
       collectFiles(full, out);
     } else if (ent.name !== 'package-lock.json' && (SCAN_EXTS.has(path.extname(ent.name).toLowerCase()) || ent.name.startsWith('.env.'))) {
       out.push(full);

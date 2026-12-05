@@ -64,6 +64,7 @@ jobs:
         node tests/queue-concurrency.test.cjs
         node tests/queue-hall-policy.test.cjs
         node tests/queue-day-rollover.test.cjs
+        node tests/platform-auth-required.test.cjs
 
     - name: Prove legacy and queue URLs resolve in mkn
       run: node scripts/verify-api-routes.cjs

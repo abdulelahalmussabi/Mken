@@ -753,7 +753,10 @@ function checkPrayerStatus(cityName, minuteOfDay, isFriday = false) {
 function hashNationalId(raw) {
   const clean = String(raw || '').trim().replace(/\D/g, '');
   if (!clean) return null;
-  const secret = process.env.NATIONAL_ID_HMAC_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || 'mken-national-id-pdpl-hmac-2026';
+  const secret = String(process.env.NATIONAL_ID_HMAC_SECRET || '').trim();
+  if (!secret) {
+    throw new Error('NATIONAL_ID_HMAC_SECRET غير مهيّأ في البيئة');
+  }
   return crypto.createHmac('sha256', secret).update(clean).digest('hex');
 }
 

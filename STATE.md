@@ -1,20 +1,18 @@
 # STATE.md — الحالة الحية
 
-- **آخر تحديث:** 2026-12-02
-- **الفرع النشط:** `fix/launch-security-blockers` (متفرع من `master` دون دمجه أو تعديله)
-- **الحالة:** جاهز لمراجعة PR وتنفيذ التدوير اليدوي للأسرار والهجرات المعلقة
+- **آخر تحديث:** 2026-12-05
+- **الفرع النشط:** `fix/launch-security-blockers` (أُعيد تأسيسه على أحدث `origin/master`، دون دمج)
+- **الحالة:** جاهز لمراجعة PR. لا تُشغَّل الهجرات ولا يُغيَّر شيء في Vercel/Supabase من هذا الفرع.
 
 ## ما أُنجز أمنياً
-- حذف كلمة المرور المسرّبة، `ADMIN_PIN` الافتراضي، وكل القيم الاحتياطية في الكود والسكربتات والاختبارات و`docker-compose` (قراءة إلزامية من env).
-- حذف المفتاح الخاص الثابت للتراخيص وتوحيد `LICENSE_PRIVATE_KEY` / `LICENSE_PUBLIC_KEY` دون fallback، وإزالة fallback توقيع الموظفين (`QUEUE_STAFF_SECRET`) والتشفير وOAuth.
-- إضافة فحص CI للأسرار الثابتة: `scripts/check-no-hardcoded-secrets.cjs` (`npm run test:secrets` وفي `smoke-test.yml`).
-- مراجعة وإصلاح `db/queue-pos-link-schema.sql` (`order_id TEXT` و`pg_advisory_xact_lock` و`FORCE RLS`) واقتراح `db/migrations/2026-12-01-security-hardening-invoker-and-grants.sql` (دون تشغيل).
+- عزل الطابور من المضيف أو الجلسة فقط؛ لا يوجد fallback إلى `querySlug` / `?tenant=`.
+- مصادقة إلزامية على `/api/v1/erp-reports` و`/api/v1/procurement` و`/api/v1/governance` و`/api/v1/pos/get-ticket-details` (جلسة `resolveTenantScope` أو `TENANT_API_KEYS`). بلا مصادقة = 401، وكل استعلام مقيّد بـ `tenant_id` المستدعى.
+- كل مسارات الكرون تُرجع 500 إذا غاب `CRON_SECRET`، ولا تتخطى التحقق (بما فيها `x-vercel-cron`).
+- إزالة الأسرار الثابتة وfallback مفاتيح HMAC/التشفير/التراخيص. غياب المتغير المطلوب يرمي خطأ واضحاً.
+- `db/queue-pos-link-schema.sql`: `order_id TEXT` ليطابق `mken_orders.id` في `scripts/setup-db.sql` (تعديل الملف فقط، دون تشغيل).
+- فحص `scripts/check-no-hardcoded-secrets.cjs` داخل `npm run test:secrets` و`smoke-test.yml`، ويتخطى `node_modules` و`.next`.
 
 ## مطلوب يدوياً قبل الإطلاق
-1. إضافة/تحديث في Vercel: `ADMIN_SESSION_SECRET`، `QUEUE_STAFF_SECRET`، وتوليد زوج `LICENSE_PRIVATE_KEY` / `LICENSE_PUBLIC_KEY` جديد (المفتاح السابق مكشوف في سجل Git)، ومتغيرات `*_ADMIN_PASSWORD` عند استخدام سكربتات الزرع.
-2. تغيير كلمات مرور الحسابات المزروعة: `admin`، `almahrusa`، `almahrosa`، `almasabi`، `rewa`، `rewaq`، `demo` (ورمز PIN `almahrusa` و`rewaq`).
-3. مراجعة وتشغيل الهجرات المعلقة ثم `2026-12-01-security-hardening-invoker-and-grants.sql`.
-
-## آخر تحقق (2026-12-02)
-- `check-no-hardcoded-secrets.cjs` / `tsc --noEmit` / `next build --webpack` / `verify-api-routes.cjs` / `test-license-sign.cjs` / `queue-enterprise-licensing` / `queue-mkn-e2e.cjs (start)`: نجحت.
-- `test:queue`: نجح 11 اختباراً، تخطي 2 لغياب `pg` محلياً، وفشل `queue-tenant-isolation:94` بسبب تعديل مسبق غير مُثبت (`querySlug` في `queue-guard.js`).
+1. ضبط المتغيرات في Vercel (الأسماء فقط): `ADMIN_SESSION_SECRET`، `QUEUE_STAFF_SECRET`، `CRON_SECRET`، `TOKEN_ENCRYPTION_KEY`، `NATIONAL_ID_HMAC_SECRET`، `DISPATCH_SIGNING_SECRET`، `CAPABILITY_TOKEN_SECRET`، `LICENSE_PRIVATE_KEY`، `LICENSE_PUBLIC_KEY`، `LICENSE_HMAC_SECRET`، و`TENANT_API_KEYS` عند استخدام مفتاح API. كلمات زرع الحسابات عند تشغيل السكربتات: `MKEN_ADMIN_PASSWORD`، `MAHROUSA_ADMIN_PASSWORD`، `ALMASABI_ADMIN_PASSWORD`، `DEMO_ADMIN_PASSWORD`، `REWAQ_ADMIN_PASSWORD`، `REWAQ_STAFF_PIN` أو `ADMIN_PIN`. اختبار e2e: `E2E_DEMO_PASSWORD` أو `DEMO_ADMIN_PASSWORD`.
+2. تدوير المفتاح الخاص للتراخيص لأن القيمة السابقة ظهرت في سجل Git، وتغيير كلمات الحسابات المزروعة: `admin`، `almahrusa`، `almahrosa`، `almasabi`، `rewa`، `rewaq`، `demo`.
+3. مراجعة ثم تشغيل الهجرات المعلقة يدوياً، ومنها `db/migrations/2026-12-01-security-hardening-invoker-and-grants.sql`، وتطبيق `order_id TEXT` في `db/queue-pos-link-schema.sql` إذا كان العمود ما زال بغير نوع النص على القاعدة الحية.

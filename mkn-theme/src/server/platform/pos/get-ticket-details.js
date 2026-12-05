@@ -9,6 +9,7 @@ const { createClient } = require('@supabase/supabase-js');
 const sbEnv = require('../_lib/supabase-env');
 const { handleCors } = require('../_lib/cors');
 const queueResolver = require('../_lib/queue-resolver');
+const { requireTenantAuth } = require('../_lib/require-tenant-auth');
 
 module.exports = async function handler(req, res) {
   if (handleCors && res.setHeader) {
@@ -16,10 +17,12 @@ module.exports = async function handler(req, res) {
     if (handled) return;
   }
 
+  const auth = requireTenantAuth(req, res);
+  if (!auth) return;
+  const tenantSlug = auth.tenantId;
+
   const query = req.query || {};
   const body = req.body || {};
-
-  const tenantSlug = String(query.tenant || body.tenant || query.tenantSlug || body.tenantSlug || 'default').trim().toLowerCase();
   const ticketId = query.ticket_id || body.ticket_id || null;
   const ticketNumber = query.ticket_number || body.ticket_number || null;
   const ticketDate = query.ticket_date || body.ticket_date || new Date().toISOString().slice(0, 10);
