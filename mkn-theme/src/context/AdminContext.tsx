@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { usePathname } from "next/navigation";
 import type { ClientRecord } from "@/types/database";
 import type { OccasionId } from "@/context/OccasionContext";
 import {
@@ -77,9 +78,13 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [clientsLoading, setClientsLoading] = useState(true);
 
   const sessionGen = React.useRef(0);
+  const pathname = usePathname() || "";
+  const needsAdminSession = pathname.startsWith("/admin") || pathname.startsWith("/dashboard/themes");
+  const authLoadingForPath = needsAdminSession && authLoading;
 
-  // Hydrate the session from the signed cookie
+  // Public pages do not probe the admin session. /admin and the themes redirect do.
   useEffect(() => {
+    if (!needsAdminSession) return;
     const gen = sessionGen.current;
     fetch("/api/admin/session")
       .then((res) => res.json())
@@ -98,7 +103,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .finally(() => {
         if (sessionGen.current === gen) setAuthLoading(false);
       });
-  }, []);
+  }, [needsAdminSession]);
 
   // Directory is admin-only. Visitors never receive or cache the full tenant list.
   useEffect(() => {
@@ -109,14 +114,21 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     if (authLoading) return;
+    let cancelled = false;
     if (!session) {
-      setClients([]);
-      setClientsLoading(false);
-      return;
+      Promise.resolve().then(() => {
+        if (cancelled) return;
+        setClients([]);
+        setClientsLoading(false);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
 
-    let cancelled = false;
-    setClientsLoading(true);
+    Promise.resolve().then(() => {
+      if (!cancelled) setClientsLoading(true);
+    });
     fetch("/api/clients")
       .then((res) => res.json())
       .then((data) => {
@@ -363,7 +375,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     <AdminContext.Provider
       value={{
         session: scopedSession,
-        authLoading,
+        authLoading: authLoadingForPath,
         isAdmin,
         isSuperAdmin,
         loginAdmin,

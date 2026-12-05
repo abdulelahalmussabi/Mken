@@ -6,14 +6,16 @@ import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useApp } from "@/context/AppContext";
+import { signUpMerchant } from "@/lib/auth/email-auth";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { UserPlus, User, Mail, Lock, Phone, AlertCircle, Loader2 } from "lucide-react";
+import { UserPlus, User, Mail, Lock, Phone, AlertCircle, Loader2, Building2 } from "lucide-react";
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
 
 const registerSchema = z.object({
   full_name: z.string().min(3, { message: "الاسم الكامل يجب أن يتكون من 3 حروف على الأقل" }),
+  business_name: z.string().min(2, { message: "اسم النشاط التجاري يجب أن يتكون من حرفين على الأقل" }),
   email: z.string().email({ message: "يرجى إدخال بريد إلكتروني صحيح" }),
   password: z.string().min(6, { message: "كلمة المرور يجب أن تكون 6 أحرف أو أرقام على الأقل" }),
   phone: z
@@ -25,7 +27,8 @@ type RegisterFormValues = z.infer<typeof registerSchema>;
 
 export default function RegisterPage() {
   const [authError, setAuthError] = useState<string | null>(null);
-  const { loginMockUser, showToast } = useApp();
+  const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
+  const { showToast } = useApp();
   const router = useRouter();
 
   const {
@@ -38,13 +41,29 @@ export default function RegisterPage() {
 
   const onSubmit = async (data: RegisterFormValues) => {
     setAuthError(null);
+    setConfirmMessage(null);
     try {
-      await new Promise((r) => setTimeout(r, 800));
-      loginMockUser(data.email, data.full_name, data.phone);
+      const result = await signUpMerchant({
+        email: data.email,
+        password: data.password,
+        fullName: data.full_name,
+        phone: data.phone,
+        businessName: data.business_name,
+        origin: window.location.origin,
+      });
+      if (!result.ok) {
+        setAuthError(result.message);
+        return;
+      }
+      if (result.needsConfirmation) {
+        setConfirmMessage(result.message);
+        showToast(result.message, "info");
+        return;
+      }
       showToast("تم إنشاء حسابك بنجاح! أهلاً بك في منصة مكّن.", "success");
       router.push("/dashboard");
     } catch {
-      setAuthError("حدث خطأ أثناء إنشاء الحساب. قد يكون البريد مستخدماً سابقاً.");
+      setAuthError("تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.");
     }
   };
 
@@ -80,6 +99,12 @@ export default function RegisterPage() {
             </div>
           )}
 
+          {confirmMessage && (
+            <div className="p-3.5 bg-emerald-950/60 border border-emerald-800/80 rounded-xl text-emerald-200 text-xs leading-relaxed">
+              {confirmMessage}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
               <label htmlFor="full_name" className="block text-xs font-bold text-muted mb-1 flex items-center gap-1.5">
@@ -98,6 +123,27 @@ export default function RegisterPage() {
                 <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
                   <AlertCircle className="w-3.5 h-3.5" />
                   {errors.full_name.message}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="business_name" className="block text-xs font-bold text-muted mb-1 flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-orange-400" />
+                اسم النشاط التجاري
+              </label>
+              <input
+                id="business_name"
+                type="text"
+                placeholder="مثال: متجر النخبة"
+                {...register("business_name")}
+                disabled={isSubmitting}
+                className="w-full px-4 py-3 bg-background border border-line rounded-xl text-foreground placeholder-muted focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm"
+              />
+              {errors.business_name && (
+                <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  {errors.business_name.message}
                 </p>
               )}
             </div>

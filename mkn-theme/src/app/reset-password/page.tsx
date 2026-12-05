@@ -19,10 +19,12 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import {
+  PASSWORD_RESET_TIMEOUT_MS,
   RECOVERY_TARGET_STORAGE_KEY,
   completeRecoverySessionFromUrl,
   resolveRecoveryLoginTarget,
   updateRecoveredPassword,
+  withTimeout,
   type RecoveryLoginTarget,
 } from "@/lib/auth/password-recovery";
 
@@ -95,7 +97,10 @@ export default function ResetPasswordPage() {
       }
     });
 
-    void completeRecoverySessionFromUrl(window.location.search, window.location.hash)
+    void withTimeout(
+      completeRecoverySessionFromUrl(window.location.search, window.location.hash),
+      PASSWORD_RESET_TIMEOUT_MS
+    )
       .then((res) => {
         if (cancelled) return;
         if (res.ready) {
@@ -121,7 +126,7 @@ export default function ResetPasswordPage() {
       })
       .catch(() => {
         if (!cancelled) {
-          setVerifyError("تعذّر التحقق من رابط إعادة تعيين كلمة المرور.");
+          setVerifyError("تعذّر التحقق من رابط إعادة تعيين كلمة المرور. اطلب رابطاً جديداً.");
           setStatus("invalid");
         }
       });
@@ -135,13 +140,18 @@ export default function ResetPasswordPage() {
 
   const onSubmit = async (data: ResetFormValues) => {
     setSubmitError(null);
-    const result = await updateRecoveredPassword(data.password);
-    if (!result.ok) {
-      setSubmitError(result.error || "تعذّر تحديث كلمة المرور.");
-      return;
+    try {
+      const result = await withTimeout(updateRecoveredPassword(data.password), PASSWORD_RESET_TIMEOUT_MS);
+      if (!result.ok) {
+        setSubmitError(result.error || "تعذّر تحديث كلمة المرور.");
+        return;
+      }
+      setStatus("success");
+    } catch {
+      setSubmitError("تعذّر تحديث كلمة المرور. حاول مرة أخرى أو اطلب رابطاً جديداً.");
+    } finally {
+      // The async handler has settled, so the submit button leaves "جاري التحديث...".
     }
-
-    setStatus("success");
   };
 
   const secondaryTarget: RecoveryLoginTarget = loginTarget === "/admin/login" ? "/login" : "/admin/login";

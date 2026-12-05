@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { usePathname, useRouter } from "next/navigation";
@@ -20,28 +20,49 @@ import {
   ChevronLeft,
   Palette,
   UsersRound,
+  Loader2,
 } from "lucide-react";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const { user, logout } = useApp();
+  const { user, authReady, logout, ownedTenants } = useApp();
   const pathname = usePathname();
   const router = useRouter();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-  if (!user) {
-    if (typeof window !== "undefined") {
-      router.push("/login");
-    }
-    return null;
+  useEffect(() => {
+    if (!authReady || user) return;
+    router.replace("/login");
+  }, [authReady, user, router]);
+
+  if (!authReady || !user) {
+    return (
+      <div className="min-h-screen flex flex-col bg-theme-main text-foreground font-sans">
+        <Navbar />
+        <main className="flex-1 flex items-center justify-center gap-2 text-sm text-muted">
+          <Loader2 className="w-5 h-5 animate-spin" />
+          جاري التحقق من الجلسة…
+        </main>
+      </div>
+    );
   }
 
   const sidebarLinks: { name: string; href: Route; icon: typeof LayoutDashboard }[] = [
     { name: "نظرة عامة", href: "/dashboard", icon: LayoutDashboard },
     { name: "طلبات الأنشطة التجارية", href: "/dashboard/requests", icon: Store },
     { name: "الطابور", href: "/queue" as Route, icon: UsersRound },
-    { name: "موقع المحروسة للشقق المفروشة 🏢", href: "/subscriber/almahrusa" as Route, icon: Store },
-    { name: "صفحة حجز المواعيد 📅", href: "/book?tenant=almahrusa" as Route, icon: Palette },
+    ...ownedTenants.flatMap((tenant) => [
+      {
+        name: `موقع ${tenant.name}`,
+        href: `/subscriber/${tenant.slug}` as Route,
+        icon: Store,
+      },
+      {
+        name: `حجز ${tenant.name}`,
+        href: `/book?tenant=${tenant.slug}` as Route,
+        icon: Palette,
+      },
+    ]),
     { name: "مركز الرسائل", href: "/dashboard/messages", icon: MessageSquare },
     { name: "الملف الشخصي", href: "/dashboard/profile", icon: User },
   ];

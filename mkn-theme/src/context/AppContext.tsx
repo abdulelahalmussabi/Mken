@@ -1,162 +1,97 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Order, Message, Profile } from "@/types/database";
+import { profileFromAuthUser } from "@/lib/auth/visitor-oauth";
 import {
-  isLegacyMockVisitor,
-  profileFromAuthUser,
-} from "@/lib/auth/visitor-oauth";
+  groupMessages,
+  mapMessageRow,
+  mapOrderRow,
+  mapOwnedTenant,
+  messagesStorageKey,
+  ordersStorageKey,
+  purgeLegacyMerchantStorage,
+  readJsonStorage,
+  writeJsonStorage,
+  type OwnedTenantLink,
+} from "@/lib/merchant/portal-data";
 
 interface AppContextType {
   user: Profile | null;
+  authReady: boolean;
+  portalLoading: boolean;
   setUser: (user: Profile | null) => void;
   orders: Order[];
+  ownedTenants: OwnedTenantLink[];
   addOrder: (storeName: string, mapsUrl: string, notes?: string) => Promise<Order>;
   getOrderById: (id: string) => Order | undefined;
-  messages: Record<string, Message[]>; // order_id -> Message[]
+  messages: Record<string, Message[]>;
   addMessage: (orderId: string, content: string) => Promise<Message>;
   addContactMessage: (name: string, email: string, message: string) => Promise<void>;
   logout: () => void;
-  loginMockUser: (email: string, fullName?: string, phone?: string) => void;
   toast: { message: string; type: "success" | "error" | "info" } | null;
   showToast: (message: string, type?: "success" | "error" | "info") => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-// Initial Mock User
-const INITIAL_USER: Profile = {
-  id: "usr-sa-101",
-  full_name: "عبدالرحمن الشمري",
-  phone: "0551234567",
-  created_at: new Date().toISOString(),
-};
-
-// Initial Mock Orders
-const INITIAL_ORDERS: Order[] = [
-  {
-    id: "ord-8801",
-    user_id: "usr-sa-101",
-    store_name: "مخبز ومحمصة الأجواد - العليا، الرياض",
-    maps_url: "https://maps.app.goo.gl/example123456789",
-    notes: "نحتاج تحسين الظهور في الخرائط لمصطلح 'أفضل مخبز حساوي بالرياض'.",
-    status: "in_progress",
-    created_at: new Date(Date.now() - 86400000 * 3).toISOString(),
-    user_name: "عبدالرحمن الشمري",
-  },
-  {
-    id: "ord-8802",
-    user_id: "usr-sa-101",
-    store_name: "مغسلة السحاب الأوتوماتيكية - حي الصفا، جدة",
-    maps_url: "https://maps.app.goo.gl/example987654321",
-    notes: "تركيز على تحسين التقييمات وإزالة البلاغات الوهمية.",
-    status: "pending",
-    created_at: new Date(Date.now() - 86400000 * 1).toISOString(),
-    user_name: "عبدالرحمن الشمري",
-  },
-  {
-    id: "ord-8803",
-    user_id: "usr-sa-101",
-    store_name: "مطبخ وتجهيزات المذاق التراثي - الخبر",
-    maps_url: "https://maps.google.com/?q=26.217,50.197",
-    notes: "تم إكمال تحسين الكلمات المفتاحية وربط حساب خرائط قوقل بنجاح.",
-    status: "completed",
-    created_at: new Date(Date.now() - 86400000 * 10).toISOString(),
-    user_name: "عبدالرحمن الشمري",
-  },
-];
-
-// Initial Messages
-const INITIAL_MESSAGES: Record<string, Message[]> = {
-  "ord-8801": [
-    {
-      id: "msg-101",
-      order_id: "ord-8801",
-      sender_id: "usr-sa-101",
-      sender_name: "عبدالرحمن الشمري",
-      content: "أهلاً بفريق مكّن، متى يتوقع بدء تحسين موقع المحل على الخريطة؟",
-      created_at: new Date(Date.now() - 86400000 * 2.5).toISOString(),
-    },
-    {
-      id: "msg-102",
-      order_id: "ord-8801",
-      sender_id: "admin-team",
-      sender_name: "فريق الدعم والتحسين (مكّن)",
-      content: "أهلاً بك أستاذ عبدالرحمن! قمنا بدراسة الكلمات المفتاحية لمحيط حي العليا، وسنبدأ اليوم بإضافة البيانات المحسّنة وصور المحل.",
-      created_at: new Date(Date.now() - 86400000 * 2).toISOString(),
-    },
-    {
-      id: "msg-103",
-      order_id: "ord-8801",
-      sender_id: "usr-sa-101",
-      sender_name: "عبدالرحمن الشمري",
-      content: "ممتاز جداً! أضفت أيضاً صوراً جديدة للواجهة في الملاحظات.",
-      created_at: new Date(Date.now() - 86400000 * 1).toISOString(),
-    },
-  ],
-  "ord-8802": [
-    {
-      id: "msg-201",
-      order_id: "ord-8802",
-      sender_id: "usr-sa-101",
-      sender_name: "عبدالرحمن الشمري",
-      content: "السلام عليكم، تم تقديم الطلب لمغسلة جدة، يرجى التأكيد.",
-      created_at: new Date(Date.now() - 86400000 * 1).toISOString(),
-    },
-  ],
-};
+async function browserSupabase() {
+  const { supabase } = await import("@/lib/supabase/client");
+  return supabase;
+}
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Lazy initial state avoiding set-state-in-effect
-  const [user, setUser] = useState<Profile | null>(() => {
-    if (typeof window === "undefined") return null;
-    try {
-      const savedUser = localStorage.getItem("mkn_user");
-      if (!savedUser) return null;
-      const parsed = JSON.parse(savedUser) as Profile;
-      return isLegacyMockVisitor(parsed) ? null : parsed;
-    } catch {
-      return null;
-    }
-  });
-
-  const [orders, setOrders] = useState<Order[]>(() => {
-    if (typeof window === "undefined") return INITIAL_ORDERS;
-    try {
-      const savedOrders = localStorage.getItem("mkn_orders");
-      return savedOrders ? JSON.parse(savedOrders) : INITIAL_ORDERS;
-    } catch {
-      return INITIAL_ORDERS;
-    }
-  });
-
-  const [messages, setMessages] = useState<Record<string, Message[]>>(() => {
-    if (typeof window === "undefined") return INITIAL_MESSAGES;
-    try {
-      const savedMessages = localStorage.getItem("mkn_messages");
-      return savedMessages ? JSON.parse(savedMessages) : INITIAL_MESSAGES;
-    } catch {
-      return INITIAL_MESSAGES;
-    }
-  });
-
+  const router = useRouter();
+  const [user, setUser] = useState<Profile | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [messages, setMessages] = useState<Record<string, Message[]>>({});
+  const [ownedTenants, setOwnedTenants] = useState<OwnedTenantLink[]>([]);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" } | null>(null);
+  const userId = user?.id || "";
+  const viewerName = user?.full_name || "";
+  const [portalUserId, setPortalUserId] = useState("");
+  if (portalUserId !== userId) {
+    setPortalUserId(userId);
+    setPortalLoading(Boolean(userId));
+    if (!userId) {
+      setOrders([]);
+      setMessages({});
+      setOwnedTenants([]);
+    }
+  }
 
   useEffect(() => {
+    purgeLegacyMerchantStorage();
     let cancelled = false;
     let unsubscribe: (() => void) | undefined;
-    void import("@/lib/supabase/client")
-      .then(async ({ supabase }) => {
-        const { data } = await supabase.auth.getSession();
+
+    void browserSupabase()
+      .then((supabase) => {
         if (cancelled) return;
-        if (data.session?.user) setUser(profileFromAuthUser(data.session.user));
-        const sub = supabase.auth.onAuthStateChange((event, session) => {
-          if (session?.user) setUser(profileFromAuthUser(session.user));
-          else if (event === "SIGNED_OUT") setUser(null);
+        const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+          if (cancelled) return;
+          setUser(session?.user ? profileFromAuthUser(session.user) : null);
+          setAuthReady(true);
         });
-        unsubscribe = () => sub.data.subscription.unsubscribe();
+        unsubscribe = () => sub.subscription.unsubscribe();
+        return supabase.auth.getSession();
       })
-      .catch(() => undefined);
+      .then((result) => {
+        if (cancelled || !result) return;
+        const sessionUser = result.data.session?.user;
+        setUser(sessionUser ? profileFromAuthUser(sessionUser) : null);
+        setAuthReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setUser(null);
+          setAuthReady(true);
+        }
+      });
+
     return () => {
       cancelled = true;
       unsubscribe?.();
@@ -164,118 +99,224 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   useEffect(() => {
-    if (user && !isLegacyMockVisitor(user)) localStorage.setItem("mkn_user", JSON.stringify(user));
-    else localStorage.removeItem("mkn_user");
-  }, [user]);
+    if (!userId) {
+      return;
+    }
 
-  useEffect(() => {
-    if (orders.length > 0) localStorage.setItem("mkn_orders", JSON.stringify(orders));
-  }, [orders]);
+    let cancelled = false;
 
-  useEffect(() => {
-    if (Object.keys(messages).length > 0) localStorage.setItem("mkn_messages", JSON.stringify(messages));
-  }, [messages]);
+    void (async () => {
+      try {
+        const supabase = await browserSupabase();
+        const { data: orderRows, error: orderError } = await supabase
+          .from("orders")
+          .select("id,user_id,store_name,maps_url,notes,status,created_at")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false });
+        if (orderError) throw orderError;
+
+        const nextOrders = (orderRows || [])
+          .map((row) => mapOrderRow(row as Record<string, unknown>))
+          .filter((row): row is Order => Boolean(row))
+          .filter((row) => row.user_id === userId);
+
+        const ids = nextOrders.map((order) => order.id);
+        let nextMessages: Record<string, Message[]> = {};
+        if (ids.length > 0) {
+          const { data: messageRows, error: messageError } = await supabase
+            .from("messages")
+            .select("id,order_id,sender_id,content,created_at")
+            .in("order_id", ids)
+            .order("created_at", { ascending: true });
+          if (messageError) throw messageError;
+          const mapped = (messageRows || [])
+            .map((row) => mapMessageRow(row as Record<string, unknown>, userId, viewerName))
+            .filter((row): row is Message => Boolean(row));
+          nextMessages = groupMessages(mapped);
+        }
+
+        let nextTenants: OwnedTenantLink[] = [];
+        const { data: tenantRows, error: tenantError } = await supabase
+          .from("mken_saas_clients")
+          .select("tenant_slug,slug,business_name,name")
+          .eq("owner_id", userId);
+        if (!tenantError && Array.isArray(tenantRows)) {
+          const seen = new Set<string>();
+          nextTenants = tenantRows
+            .map((row) => mapOwnedTenant(row))
+            .filter((row): row is OwnedTenantLink => {
+              if (!row || seen.has(row.slug)) return false;
+              seen.add(row.slug);
+              return true;
+            });
+        }
+
+        if (cancelled) return;
+        setOrders(nextOrders);
+        setMessages(nextMessages);
+        setOwnedTenants(nextTenants);
+        writeJsonStorage(ordersStorageKey(userId), nextOrders);
+        writeJsonStorage(messagesStorageKey(userId), nextMessages);
+      } catch {
+        if (cancelled) return;
+        const cachedOrders = readJsonStorage<unknown[]>(ordersStorageKey(userId), [])
+          .map((row) => mapOrderRow(row as Record<string, unknown>))
+          .filter((row): row is Order => Boolean(row))
+          .filter((row) => row.user_id === userId);
+        const cachedMessages = readJsonStorage<Record<string, Message[]>>(messagesStorageKey(userId), {});
+        setOrders(cachedOrders);
+        setMessages(cachedMessages && typeof cachedMessages === "object" ? cachedMessages : {});
+        setOwnedTenants([]);
+      } finally {
+        if (!cancelled) setPortalLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, viewerName]);
 
   const showToast = (message: string, type: "success" | "error" | "info" = "success") => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
   };
 
-  const loginMockUser = (email: string, fullName?: string, phone?: string) => {
-    // Email form remains local until password auth is wired. Google/Apple use
-    // Supabase Auth and must not mint mkn_admin_session — see P-07.
-    const newUser: Profile = {
-      id: user?.id || `usr-${Date.now().toString().slice(-4)}`,
-      full_name: fullName || email.split("@")[0],
-      phone: phone || "0500000000",
-      email,
-      provider: "email",
-      created_at: new Date().toISOString(),
-    };
-    setUser(newUser);
-    showToast(`مرحباً بك ${newUser.full_name}! تم تسجيل الدخول بنجاح.`, "success");
-  };
-
   const logout = () => {
     setUser(null);
-    localStorage.removeItem("mkn_user");
-    void import("@/lib/supabase/client")
-      .then(({ supabase }) => supabase.auth.signOut())
+    setOrders([]);
+    setMessages({});
+    setOwnedTenants([]);
+    purgeLegacyMerchantStorage();
+    void browserSupabase()
+      .then((supabase) => supabase.auth.signOut())
       .catch(() => undefined);
     showToast("تم تسجيل الخروج بنجاح.", "info");
+    router.replace("/login");
   };
 
   const addOrder = async (storeName: string, mapsUrl: string, notes?: string): Promise<Order> => {
-    const newOrder: Order = {
-      id: `ord-${Math.floor(1000 + Math.random() * 9000)}`,
-      user_id: user?.id || "usr-sa-101",
-      store_name: storeName,
-      maps_url: mapsUrl,
-      notes: notes || "",
-      status: "pending",
-      created_at: new Date().toISOString(),
-      user_name: user?.full_name || "عميل مكّن",
-    };
+    const current = user;
+    if (!current) {
+      const message = "يرجى تسجيل الدخول قبل إرسال الطلب.";
+      showToast(message, "error");
+      throw new Error(message);
+    }
 
-    setOrders((prev) => [newOrder, ...prev]);
-    showToast("تم إرسال طلبك بنجاح! سيتم مراجعته من قبل فريق التحسين.", "success");
-    return newOrder;
+    try {
+      const supabase = await browserSupabase();
+      const { data, error } = await supabase
+        .from("orders")
+        .insert({
+          user_id: current.id,
+          store_name: storeName,
+          maps_url: mapsUrl,
+          notes: notes || null,
+          status: "pending",
+        })
+        .select("id,user_id,store_name,maps_url,notes,status,created_at")
+        .single();
+      if (error || !data) throw error || new Error("insert-failed");
+      const created = mapOrderRow({ ...(data as Record<string, unknown>), user_name: current.full_name });
+      if (!created) throw new Error("insert-invalid");
+      setOrders((prev) => {
+        const next = [created, ...prev.filter((order) => order.id !== created.id)];
+        writeJsonStorage(ordersStorageKey(current.id), next);
+        return next;
+      });
+      showToast("تم إرسال طلبك بنجاح! سيتم مراجعته من قبل فريق التحسين.", "success");
+      return created;
+    } catch {
+      const message = "تعذّر حفظ الطلب. تأكد من تسجيل الدخول ثم أعد المحاولة.";
+      showToast(message, "error");
+      throw new Error(message);
+    }
   };
 
-  const getOrderById = (id: string) => {
-    return orders.find((o) => o.id === id);
-  };
+  const getOrderById = (id: string) => orders.find((order) => order.id === id);
 
   const addMessage = async (orderId: string, content: string): Promise<Message> => {
-    const newMsg: Message = {
-      id: `msg-${Date.now()}`,
-      order_id: orderId,
-      sender_id: user?.id || "usr-sa-101",
-      sender_name: user?.full_name || "أنت",
-      content,
-      created_at: new Date().toISOString(),
-    };
+    const current = user;
+    if (!current) {
+      const message = "يرجى تسجيل الدخول قبل إرسال الرسالة.";
+      showToast(message, "error");
+      throw new Error(message);
+    }
+    const order = orders.find((item) => item.id === orderId && item.user_id === current.id);
+    if (!order) {
+      const message = "لا يمكن إرسال رسالة على طلب لا يخص حسابك.";
+      showToast(message, "error");
+      throw new Error(message);
+    }
 
-    setMessages((prev) => ({
-      ...prev,
-      [orderId]: [...(prev[orderId] || []), newMsg],
-    }));
-
-    setTimeout(() => {
-      const adminReply: Message = {
-        id: `msg-admin-${Date.now()}`,
-        order_id: orderId,
-        sender_id: "admin-team",
-        sender_name: "فريق العمل (مكّن)",
-        content: "تم استلام استفسارك وسيتم الرد عليك في أقرب وقت.",
-        created_at: new Date().toISOString(),
-      };
-      setMessages((prev) => ({
-        ...prev,
-        [orderId]: [...(prev[orderId] || []), adminReply],
-      }));
-    }, 2500);
-
-    return newMsg;
+    try {
+      const supabase = await browserSupabase();
+      const { data, error } = await supabase
+        .from("messages")
+        .insert({
+          order_id: orderId,
+          sender_id: current.id,
+          content,
+        })
+        .select("id,order_id,sender_id,content,created_at")
+        .single();
+      if (error || !data) throw error || new Error("insert-failed");
+      const created = mapMessageRow(data as Record<string, unknown>, current.id, current.full_name);
+      if (!created) throw new Error("insert-invalid");
+      setMessages((prev) => {
+        const next = {
+          ...prev,
+          [orderId]: [...(prev[orderId] || []), created],
+        };
+        writeJsonStorage(messagesStorageKey(current.id), next);
+        return next;
+      });
+      return created;
+    } catch {
+      const message = "تعذّر إرسال الرسالة. حاول مرة أخرى.";
+      showToast(message, "error");
+      throw new Error(message);
+    }
   };
 
-  const addContactMessage = async (_name: string, _email: string, _message: string) => {
-    showToast("تم إرسال رسالتك بنجاح! سيتواصل معك فريق مكّن قريبًا.", "success");
+  const addContactMessage = async (name: string, email: string, message: string) => {
+    let res: Response;
+    try {
+      res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, message }),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      const failure = "تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.";
+      showToast(failure, "error");
+      throw new Error(failure);
+    }
+    const data = (await res.json().catch(() => ({}))) as { success?: boolean; message?: string };
+    if (!res.ok || !data.success) {
+      const failure = data.message || "تعذّر إرسال الرسالة. حاول مرة أخرى.";
+      showToast(failure, "error");
+      throw new Error(failure);
+    }
+    showToast(data.message || "تم استلام رسالتك وسنرد عليك قريباً.", "success");
   };
 
   return (
     <AppContext.Provider
       value={{
         user,
+        authReady,
+        portalLoading,
         setUser,
         orders,
+        ownedTenants,
         addOrder,
         getOrderById,
         messages,
         addMessage,
         addContactMessage,
         logout,
-        loginMockUser,
         toast,
         showToast,
       }}

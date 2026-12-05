@@ -5,6 +5,7 @@ export interface Profile {
   full_name: string;
   phone?: string;
   email?: string;
+  business_name?: string;
   provider?: string;
   created_at: string;
 }

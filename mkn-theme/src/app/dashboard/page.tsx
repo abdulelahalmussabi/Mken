@@ -20,10 +20,12 @@ import {
 } from "lucide-react";
 
 export default function DashboardOverviewPage() {
-  const { user, orders, messages } = useApp();
+  const { user, authReady, portalLoading, orders, messages } = useApp();
   const { activeOccasion, occasionDetails, openModal } = useOccasion();
 
-  if (!user) return null;
+  if (!authReady || !user) {
+    return <DashboardLayout>{null}</DashboardLayout>;
+  }
 
   const totalOrders = orders.length;
   const inProgressCount = orders.filter((o) => o.status === "in_progress").length;
@@ -159,14 +161,16 @@ export default function DashboardOverviewPage() {
             </Link>
           </div>
 
-          {orders.length === 0 ? (
+          {portalLoading ? (
+            <p className="text-center py-8 text-muted text-xs">جاري تحميل طلباتك…</p>
+          ) : orders.length === 0 ? (
             <div className="text-center py-8 space-y-2 text-muted text-xs">
-              <p>لا توجد طلبات بعد.</p>
+              <p>لم تقدّم أي طلب بعد. ابدأ بطلب تحسين ظهور نشاطك على خرائط Google.</p>
               <Link
                 href="/dashboard/requests"
                 className="inline-block text-amber-600 dark:text-amber-400 font-bold hover:underline"
               >
-                انقر لتقديم طلب جديد
+                قدّم طلبك الأول
               </Link>
             </div>
           ) : (
