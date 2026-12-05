@@ -76,36 +76,21 @@
   // --- Session Management ---
   function saveSession(session) {
     currentSession = session;
-    localStorage.setItem('mken_mken_staff_session', JSON.stringify(session));
-  }
-
-  function loadSession() {
-    try {
-      var raw = localStorage.getItem('mken_mken_staff_session');
-      currentSession = raw ? JSON.parse(raw) : null;
-    } catch (e) {
-      currentSession = null;
-    }
-    return currentSession;
+    try { localStorage.removeItem('mken_mken_staff_session'); } catch (e) { /* display only */ }
   }
 
   function clearSession() {
     currentSession = null;
-    localStorage.removeItem('mken_mken_staff_session');
+    try { localStorage.removeItem('mken_mken_staff_session'); } catch (e) { /* ignore */ }
   }
 
-  function sha256(message) {
-    if (!message) return Promise.resolve('');
-    var msgBuffer = new TextEncoder().encode(message);
-    return crypto.subtle.digest('SHA-256', msgBuffer).then(function (hashBuffer) {
-      var hashArray = Array.from(new Uint8Array(hashBuffer));
-      return hashArray.map(function (b) {
-        return ('00' + b.toString(16)).slice(-2);
-      }).join('');
+  function readJson(res) {
+    return res.json().catch(function () { return {}; }).then(function (data) {
+      return { res: res, data: data || {} };
     });
   }
 
-  // --- Normal Login (Tenant + Phone + PIN) ---
+  // PIN is checked on the server. The browser never calls verify_staff_pin.
   function handleNormalLogin(e) {
     e.preventDefault();
     var tenant = document.getElementById('loginTenant').value.trim();
@@ -114,38 +99,25 @@
 
     if (!tenant || !phone || !pin) return;
 
-    if (!window.MkenSupabaseDb || !window.MkenSupabaseDb.isConfigured()) {
-      toast('Supabase غير مهيأ محلياً. لا يمكن التحقق من الفنيين.', 'error');
-      return;
-    }
-
-    var client = window.MkenSupabaseDb.getClient();
-    
-    sha256(pin).then(function (hashedPin) {
-      return client
-        .rpc('verify_staff_pin', {
-          p_tenant: tenant,
-          p_phone: phone,
-          p_pin_hash: hashedPin
-        });
+    fetch('/api/staff/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ step: 'pin', tenantSlug: tenant, phone: phone, pin: pin })
     })
-    .then(function (res) {
-      if (res.error) throw res.error;
-      var result = res.data;
-      if (!result || !result.success) {
-        toast('بيانات الدخول غير صحيحة أو حساب الفني غير نشط.', 'error');
+    .then(readJson)
+    .then(function (out) {
+      if (out.res.status === 429) {
+        toast(out.data.message || 'محاولات كثيرة، حاول بعد قليل', 'error');
         return;
       }
-
-      var session = {
-        id: result.id,
-        name: result.name,
-        role: result.role,
-        phone: result.phone,
-        tenantSlug: result.tenantSlug
-      };
-
-      saveSession(session);
+      if (!out.res.ok || !out.data.success || !out.data.staff) {
+        toast(out.data.message || 'بيانات الدخول غير صحيحة أو حساب الفني غير نشط.', 'error');
+        return;
+      }
+      saveSession(out.data.staff);
+      if (phone) localStorage.setItem('mken_mken_staff_registered_phone', phone);
+      if (tenant) localStorage.setItem('mken_mken_staff_registered_tenant', tenant);
       toast('تم تسجيل الدخول بنجاح! مالي بالمهام.');
       showDashboard();
     })
@@ -164,17 +136,21 @@
 
     toast('جاري تحضير الجهاز للتوثيق البيومتري...', 'warning');
 
-    fetch('/api/v1/auth/register-challenge', {
+    fetch('/api/staff/me/passkey', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        staffId: currentSession.id,
-        staffPhone: currentSession.phone
-      })
+      body: JSON.stringify({ step: 'enroll-challenge' })
     })
-    .then(function (res) {
-      if (!res.ok) throw new Error('فشل توليد التحدي من السيرفر');
-      return res.json();
+    .then(readJson)
+    .then(function (out) {
+      if (out.res.status === 401) {
+        clearSession();
+        showLogin();
+        throw new Error('الجلسة منتهية، يرجى تسجيل الدخول');
+      }
+      if (!out.res.ok || !out.data.success) throw new Error(out.data.message || 'فشل توليد التحدي من السيرفر');
+      return out.data;
     })
     .then(function (options) {
       // Reconstruct WebAuthn options
@@ -211,7 +187,7 @@
           }
 
           var payload = {
-            staffId: currentSession.id,
+            step: 'enroll-verify',
             deviceName: navigator.userAgent.indexOf('iPhone') !== -1 ? 'iPhone' : (navigator.userAgent.indexOf('Android') !== -1 ? 'Android' : 'PC-Windows'),
             credentialId: bufferToBase64url(credential.rawId),
             publicKeyDer: publicKeyDer,
@@ -220,15 +196,16 @@
             challengeSignature: options.challengeSignature
           };
 
-          return fetch('/api/v1/auth/register-verify', {
+          return fetch('/api/staff/me/passkey', {
             method: 'POST',
+            credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
           });
         });
     })
     .then(function (res) {
-      if (!res.ok) return res.json().then(function (err) { throw new Error(err.error || 'فشل توثيق البصمة'); });
+      if (!res.ok) return res.json().then(function (err) { throw new Error(err.message || err.error || 'فشل توثيق البصمة'); });
       return res.json();
     })
     .then(function (result) {
@@ -256,14 +233,16 @@
 
     toast('جاري فحص البصمة والتحقق من جهازك المعتمد...', 'warning');
 
-    fetch('/api/v1/auth/login-challenge', {
+    fetch('/api/staff/login', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tenantSlug: tenant, phone: phone })
+      body: JSON.stringify({ step: 'passkey-challenge', tenantSlug: tenant, phone: phone })
     })
-    .then(function (res) {
-      if (!res.ok) return res.json().then(function (err) { throw new Error(err.error || 'فشل التحدي'); });
-      return res.json();
+    .then(readJson)
+    .then(function (out) {
+      if (!out.res.ok || !out.data.success) throw new Error(out.data.message || out.data.error || 'فشل التحدي');
+      return out.data;
     })
     .then(function (options) {
       var getOptions = {
@@ -294,16 +273,19 @@
             challengeSignature: options.challengeSignature
           };
 
-          return fetch('/api/v1/auth/login-verify', {
+          payload.step = 'passkey-verify';
+          return fetch('/api/staff/login', {
             method: 'POST',
+            credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
           });
         });
     })
-    .then(function (res) {
-      if (!res.ok) return res.json().then(function (err) { throw new Error(err.error || 'بصمة غير صالحة'); });
-      return res.json();
+    .then(readJson)
+    .then(function (out) {
+      if (!out.res.ok || !out.data.success) throw new Error(out.data.message || out.data.error || 'بصمة غير صالحة');
+      return out.data;
     })
     .then(function (result) {
       saveSession(result.staff);
@@ -316,17 +298,37 @@
   }
 
   // --- Task Dashboard logic ---
+  function mapApiTask(item) {
+    return {
+      id: item.id,
+      service_id: item.serviceId || item.service_id || '',
+      date: item.date || '',
+      time: item.time || '',
+      status: item.status || 'pending',
+      phone: item.phone || '',
+      customer_name: item.customerName || item.customer_name || '',
+      district: item.district || '',
+      location_address: item.locationAddress || item.location_address || '',
+      notes: item.notes || ''
+    };
+  }
+
   function loadTasks() {
     if (!currentSession) return;
     tasksList.innerHTML = '<div class="loading-spinner">جاري تحميل مهامك اليومية...</div>';
 
-    var client = window.MkenSupabaseDb.getClient();
-    client
-      .rpc('get_staff_appointments', { p_staff_id: currentSession.id })
-      .order('date', { ascending: true })
-      .then(function (res) {
-        if (res.error) throw res.error;
-        renderTasks(res.data || []);
+    fetch('/api/staff/me/appointments', { credentials: 'same-origin' })
+      .then(readJson)
+      .then(function (out) {
+        if (out.res.status === 401) {
+          clearSession();
+          showLogin();
+          toast('الجلسة منتهية، يرجى تسجيل الدخول', 'error');
+          return;
+        }
+        if (!out.res.ok) throw new Error(out.data.message || 'فشل تحميل المهام');
+        if (out.data.staff) currentSession = out.data.staff;
+        renderTasks((out.data.appointments || []).map(mapApiTask));
       })
       .catch(function (err) {
         tasksList.innerHTML = '<p class="admin-hint" style="text-align:center; padding:20px; color:#c0392b;">فشل تحميل المهام: ' + err.message + '</p>';
@@ -370,7 +372,7 @@
         statusBadge = '<span class="task-status-badge status-badge--pending">بالانتظار ⏳</span>';
       }
 
-      var phoneStr = task.phone.replace(/\D/g, '');
+      var phoneStr = String(task.phone || '').replace(/\D/g, '');
       var waMsg = `مرحباً ${task.customer_name}، معك الفني المسؤول (${currentSession.name}) من طرف المنشأة. أنا في طريقي إليك لتنفيذ خدمة ${task.service_id}.`;
       var waLink = 'https://wa.me/' + phoneStr + '?text=' + encodeURIComponent(waMsg);
 
@@ -431,20 +433,23 @@
   }
 
   function updateTaskStatus(id, newStatus) {
-    if (!window.MkenSupabaseDb || !window.MkenSupabaseDb.isConfigured()) return;
-    toast('جاري تحديث حالة المهمة سحابياً...', 'warning');
+    toast('جاري تحديث حالة المهمة...', 'warning');
 
-    var client = window.MkenSupabaseDb.getClient();
-    client
-      .rpc('update_staff_appointment_status', {
-        p_appointment_id: id,
-        p_staff_id: currentSession.id,
-        p_new_status: newStatus
-      })
-      .then(function (res) {
-        if (res.error) throw res.error;
-        if (!res.data || !res.data.success) {
-          throw new Error(res.data ? res.data.error : 'فشل تحديث الحالة');
+    fetch('/api/staff/me/appointments/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: newStatus })
+    })
+      .then(readJson)
+      .then(function (out) {
+        if (out.res.status === 401) {
+          clearSession();
+          showLogin();
+          throw new Error('الجلسة منتهية، يرجى تسجيل الدخول');
+        }
+        if (!out.res.ok || !out.data.success) {
+          throw new Error(out.data.message || 'فشل تحديث الحالة');
         }
         toast('تم تحديث حالة الموعد بنجاح');
         loadTasks();
@@ -491,19 +496,28 @@
   }
 
   function handleLogout() {
-    clearSession();
-    showLogin();
+    fetch('/api/staff/session', { method: 'DELETE', credentials: 'same-origin' })
+      .finally(function () {
+        clearSession();
+        showLogin();
+      });
   }
 
   function initPage() {
-    // Force PWA config init
     store.init().then(function () {
-      var session = loadSession();
-      if (session && window.MkenSupabaseDb && window.MkenSupabaseDb.isConfigured()) {
-        showDashboard();
-      } else {
-        showLogin();
-      }
+      return fetch('/api/staff/session', { credentials: 'same-origin' })
+        .then(readJson)
+        .then(function (out) {
+          clearSession();
+          if (out.res.ok && out.data.session) {
+            currentSession = out.data.session;
+            showDashboard();
+          } else {
+            showLogin();
+          }
+        });
+    }).catch(function () {
+      showLogin();
     });
 
     if (loginForm) loginForm.addEventListener('submit', handleNormalLogin);

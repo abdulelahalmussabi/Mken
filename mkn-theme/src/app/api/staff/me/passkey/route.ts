@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from "crypto";
 import { NextResponse } from "next/server";
 import { readStaffSession, safeEqual } from "@/lib/auth/session";
-import { getTenantDb } from "@/lib/mken/tenant";
+import { getServiceRoleDb } from "@/lib/mken/tenant";
 
 function challengeSecret(): string | null {
   const secret = process.env.ADMIN_SESSION_SECRET;
@@ -45,7 +45,7 @@ export async function GET() {
   const { session, response } = await requireStaff();
   if (!session || response) return response;
 
-  const db = getTenantDb();
+  const db = getServiceRoleDb();
   if (!db) {
     return NextResponse.json({ success: false, message: "قاعدة البيانات غير مهيأة" }, { status: 503 });
   }
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
   const { session, response } = await requireStaff();
   if (!session || response) return response;
 
-  const db = getTenantDb();
+  const db = getServiceRoleDb();
   if (!db) {
     return NextResponse.json({ success: false, message: "قاعدة البيانات غير مهيأة" }, { status: 503 });
   }

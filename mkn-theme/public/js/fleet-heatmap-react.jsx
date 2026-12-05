@@ -74,15 +74,12 @@ export default function FleetHeatmapEngine({ tenantId, n8nWebhookUrl }) {
   async function fetchZoneDeficitData() {
     setLoading(true);
     try {
-      if (window.supabase) {
-        const { data, error } = await window.supabase.rpc('get_zone_fleet_deficit', {
-          p_tenant_id: tenantId
-        });
-        if (error) throw error;
-        setZones(data && data.length > 0 ? data : MOCK_ZONES);
-      } else {
-        setZones(MOCK_ZONES);
-      }
+      // TODO(security): get_zone_fleet_deficit is not on the live database and must
+      // not be called from the browser with the anon key. When the function exists,
+      // read it from a service-role route such as GET /api/fleet/zone-deficit.
+      // Until then the heatmap stays on the local mock zones and the build is unchanged.
+      void tenantId;
+      setZones(MOCK_ZONES);
     } catch (err) {
       console.warn('Fallback to mock zone deficit data:', err);
       setZones(MOCK_ZONES);

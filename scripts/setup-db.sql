@@ -474,8 +474,8 @@ BEGIN
     END IF;
 END;
 $$ LANGUAGE plpgsql;
-GRANT EXECUTE ON FUNCTION verify_staff_pin(text, text, text) TO anon;
-GRANT EXECUTE ON FUNCTION verify_staff_pin(text, text, text) TO authenticated;
+REVOKE ALL ON FUNCTION verify_staff_pin(text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION verify_staff_pin(text, text, text) TO service_role;
 
 -- =====================================================================
 -- Migration: add activity_id column to mken_whatsapp_logs for per-activity
