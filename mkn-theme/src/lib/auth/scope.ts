@@ -1,4 +1,5 @@
 import { readAdminSession, type AdminSession } from "@/lib/auth/session";
+import { salesScopedRequestAllowed } from "@/lib/mken/admin-landing";
 import { CROSS_TENANT_HOST, resolveBoundTenant } from "@/lib/mken/bound-host";
 import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
 
@@ -12,6 +13,13 @@ export async function resolveTenantScope(
 ): Promise<{ slug?: string; session?: AdminSession; status?: number; message?: string }> {
   const session = await readAdminSession();
   if (!session) return { status: 401, message: "الجلسة منتهية، يرجى تسجيل الدخول" };
+
+  if (session.access === "sales") {
+    const url = new URL(request.url);
+    if (!salesScopedRequestAllowed(url.pathname, request.method)) {
+      return { status: 403, message: "هذه الصلاحية للبيع والفواتير فقط" };
+    }
+  }
 
   const bound = await resolveBoundTenant(request);
   if (bound) {

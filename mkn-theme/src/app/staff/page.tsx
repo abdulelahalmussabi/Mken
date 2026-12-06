@@ -113,6 +113,8 @@ export default function StaffHomePage() {
     router.replace("/staff/login");
   };
 
+  const canSell = staff?.activities?.includes("sales");
+
   const enrollPasskey = async () => {
     if (!passkeyReady) {
       setPasskeyMessage("الدخول البيومتري غير مدعوم في هذا المتصفح.");
@@ -225,6 +227,14 @@ export default function StaffHomePage() {
       </header>
 
       <main className="max-w-3xl mx-auto px-4 py-8 space-y-6">
+        {canSell && (
+          <a
+            href="/admin/sales"
+            className="flex min-h-14 items-center justify-center rounded-2xl bg-amber-500 text-base font-black text-slate-950"
+          >
+            البيع والفواتير
+          </a>
+        )}
         <section className="p-5 rounded-3xl bg-slate-900 border border-slate-800 space-y-2">
           <p className="text-xs text-slate-400 flex items-center gap-1 justify-end">
             {ROLE_LABELS[(staff?.role as StaffRole) || "technician"] || staff?.role}

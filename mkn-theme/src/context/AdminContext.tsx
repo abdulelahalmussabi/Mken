@@ -20,6 +20,7 @@ export interface AdminSession {
   email: string;
   role: AdminRole;
   clientSlug?: string;
+  access?: "sales";
 }
 
 interface AdminContextType {

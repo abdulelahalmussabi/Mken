@@ -7,32 +7,7 @@ import type { Route } from "next";
 import { useAdmin } from "@/context/AdminContext";
 import { Shield, Eye, EyeOff, LogIn, ArrowRight } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
-import { clientAdminHome } from "@/lib/mken/saas";
-
-function adminReturnPath(role: "super" | "client" | null | undefined, invoicesOpen: boolean): string {
-  const home = role === "client" ? clientAdminHome(invoicesOpen) : "/admin";
-  if (typeof window === "undefined") return home;
-  const search = new URLSearchParams(window.location.search);
-  const from = search.get("from") || "";
-  if (role === "client" && !invoicesOpen && (from === "/admin/sales" || from.startsWith("/admin/sales?"))) {
-    return home;
-  }
-  if (from.startsWith("/admin") && !from.startsWith("/admin/login")) {
-    search.delete("from");
-    const query = search.toString();
-    return query ? `${from}?${query}` : from;
-  }
-  if (search.get("google_connect")) {
-    const next = new URLSearchParams();
-    next.set("google_connect", search.get("google_connect") || "");
-    const desc = search.get("error_desc");
-    if (desc) next.set("error_desc", desc);
-    const tenant = search.get("tenant") || search.get("client");
-    if (tenant) next.set("client", tenant);
-    return `/admin/ads/local-seo?${next.toString()}`;
-  }
-  return home;
-}
+import { adminReturnPath } from "@/lib/mken/admin-landing";
 
 export default function AdminLoginPage() {
   const { loginAdmin, isAdmin, session, saas } = useAdmin();
@@ -46,7 +21,7 @@ export default function AdminLoginPage() {
 
   React.useEffect(() => {
     if (isAdmin) {
-      router.push(adminReturnPath(session?.role, saas.hasInvoices) as Route);
+      router.push(adminReturnPath(session?.role, saas.hasInvoices, window.location.search) as Route);
     }
   }, [isAdmin, session, saas.hasInvoices, router]);
 
@@ -63,7 +38,7 @@ export default function AdminLoginPage() {
         return;
       }
 
-      const next = adminReturnPath(result.role, result.hasInvoices === true);
+      const next = adminReturnPath(result.role, result.hasInvoices === true, window.location.search);
       window.location.assign(next);
     } catch {
       setError("تعذّر الاتصال بالخادم");

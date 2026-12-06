@@ -306,7 +306,7 @@
       qrBlock = 
         '<div style="display: flex; flex-direction: column; align-items: center; justify-content: center; margin-top: 15px;">' +
         '  <img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=' + encodeURIComponent(qrBase64) + '" style="width: 110px; height: 110px;" />' +
-        '  <div style="font-size: 0.65rem; color: #27ae60; font-weight: bold; margin-top: 5px; text-align: center;">🧾 فاتورة مبسطة معتمدة ضريبياً</div>' +
+        '  <div style="font-size: 0.65rem; font-weight: bold; margin-top: 5px; text-align: center;">فاتورة ضريبية مبسطة</div>' +
         '</div>';
     }
 
@@ -345,7 +345,7 @@
       '    <div style="font-size: 0.7rem; line-height: 1.3; max-width: 60%; color: #333;">' +
       '      <strong>شكراً لزيارتكم!</strong>' +
       '      <div>يسعدنا التعامل معكم دائماً.</div>' +
-      '      <div>فاتورة إلكترونية معتمدة</div>' +
+      '      <div>فاتورة ضريبية مبسطة</div>' +
       '    </div>' + qrBlock +
       '  </div>' +
       '</div>'
@@ -453,7 +453,7 @@
       '    </div>' +
       '  </div>' +
       '  <div style="margin-top: 40px; border-top: 1px solid #ddd; padding-top: 15px; font-size: 0.75rem; text-align: center; color: #777;">' +
-      '    تخضع هذه الفاتورة لكافة اشتراطات هيئة الزكاة والضريبة والجمارك بالمملكة العربية السعودية (لائحة الفوترة الإلكترونية المرحلة الثانية).' +
+      '    فاتورة ضريبية مبسطة.' +
       '  </div>' +
       '</div>'
     );

@@ -51,14 +51,14 @@ export default function StaffLoginPage() {
     fetch("/api/staff/session", { signal: AbortSignal.timeout(8000) })
       .then((res) => res.json())
       .then((data) => {
-        if (data.session?.id) window.location.assign("/staff");
+        if (data.session?.id) window.location.assign(data.redirect || "/staff");
       })
       .catch(() => {});
   }, []);
 
-  const afterLogin = (ok: boolean, message?: string) => {
+  const afterLogin = (ok: boolean, message?: string, redirect?: string) => {
     if (ok) {
-      window.location.assign("/staff");
+      window.location.assign(redirect || "/staff");
       return;
     }
     setError(message || "تعذّر تسجيل الدخول");
@@ -77,7 +77,7 @@ export default function StaffLoginPage() {
         signal: AbortSignal.timeout(15000),
       });
       const data = await res.json();
-      afterLogin(res.ok && data.success, data.message);
+      afterLogin(res.ok && data.success, data.message, data.redirect);
     } catch (err) {
       const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
       afterLogin(false, timedOut ? "انتهت مهلة الاتصال بالخادم، حاول مرة أخرى" : "تعذّر الاتصال بالخادم");
@@ -140,7 +140,7 @@ export default function StaffLoginPage() {
         }),
       });
       const data = await verifyRes.json();
-      afterLogin(verifyRes.ok && data.success, data.message);
+      afterLogin(verifyRes.ok && data.success, data.message, data.redirect);
     } catch (err) {
       afterLogin(false, err instanceof Error ? err.message : "فشل التحقق البيومتري");
     }

@@ -4,10 +4,13 @@ import { NextResponse } from "next/server";
 import { getServiceRoleDb } from "@/lib/mken/tenant";
 import { loadStaffForLogin, loginStaffByPin, type StaffMember } from "@/lib/mken/staff";
 import {
+  applySessionCookie,
   applyStaffCookie,
+  createSessionToken,
   createStaffSessionToken,
   safeEqual,
 } from "@/lib/auth/session";
+import { staffHasSalesAccess, staffHomePath } from "@/lib/mken/admin-landing";
 import { resolveBoundTenant } from "@/lib/mken/bound-host";
 
 const require = createRequire(import.meta.url);
@@ -78,6 +81,7 @@ async function staffResponse(member: StaffMember) {
   }
   const response = NextResponse.json({
     success: true,
+    redirect: staffHomePath(member.activities),
     staff: {
       id: member.id,
       name: member.name,
@@ -88,6 +92,15 @@ async function staffResponse(member: StaffMember) {
     },
   });
   applyStaffCookie(response, token);
+  if (staffHasSalesAccess(member.activities)) {
+    const adminToken = await createSessionToken({
+      email: member.phone || `staff:${member.id}`,
+      role: "client",
+      clientSlug: member.tenantSlug,
+      access: "sales",
+    });
+    if (adminToken) await applySessionCookie(response, adminToken);
+  }
   return response;
 }
 
