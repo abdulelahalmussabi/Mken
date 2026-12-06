@@ -143,8 +143,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     {
       title: "الإعدادات والتهيئة",
       links: [
-        { name: "إعدادات المنشأة", href: "/admin/settings" as Route, icon: Building2 },
-        { name: "إعدادات العميل", href: "/admin/client" as Route, icon: LayoutDashboard },
+        { name: "الهوية والتواصل", href: "/admin/settings" as Route, icon: Building2 },
+        { name: "إعدادات المنشأة", href: "/admin/client" as Route, icon: LayoutDashboard },
         { name: "الاشتراك والفوترة", href: "/admin/billing" as Route, icon: CreditCard },
       ],
     },
@@ -170,7 +170,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             >
               {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <Link href={isSuperAdmin ? "/admin" : saas.hasInvoices ? "/admin/sales" : "/admin/client"} className="flex items-center gap-2">
+            <Link href={isSuperAdmin ? "/admin" : "/admin/sales"} className="flex items-center gap-2">
               <PlatformMark
                 className="w-9 h-9"
                 fallback={

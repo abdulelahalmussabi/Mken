@@ -25,7 +25,7 @@ export const SAAS_TIERS: Record<"basic" | "growth" | "unlimited", SaasFeatures> 
     name: "الباقة الأساسية",
     hasWhatsApp: false,
     hasCommerce: false,
-    hasInvoices: false,
+    hasInvoices: true,
     hasCustomDomain: false,
   },
   growth: {
@@ -33,7 +33,7 @@ export const SAAS_TIERS: Record<"basic" | "growth" | "unlimited", SaasFeatures> 
     name: "الباقة المتقدمة",
     hasWhatsApp: true,
     hasCommerce: true,
-    hasInvoices: false,
+    hasInvoices: true,
     hasCustomDomain: false,
   },
   unlimited: {
@@ -103,10 +103,14 @@ function withExplicitFlags(
 }
 
 /**
- * Growth (and an active trial) may carry explicit `customFeatures` such as
- * invoices during the 14-day trial. Those extras stop once the subscription
- * phase is `expired` (including after the 7-day grace). The tier matrix itself
- * is unchanged: an expired growth trial keeps growth, and does not gain invoices.
+ * Invoices and inventory are included on every tier (basic, growth, unlimited,
+ * paid, and trial). A `custom` package keeps them unless `customFeatures.hasInvoices`
+ * is explicitly `false`.
+ *
+ * Expiry and suspension (`expired` phase, including hard statuses like
+ * `suspended`) do not remove invoices. They also do not grant WhatsApp,
+ * commerce, or a custom domain beyond the tier matrix: extra `customFeatures`
+ * flags other than invoices are applied only while the phase is not expired.
  */
 export function saasFeaturesFromConfig(
   config: SaasConfigSlice | null | undefined,
@@ -128,7 +132,7 @@ export function saasFeaturesFromConfig(
       name: "باقة مخصصة",
       hasWhatsApp: !!custom.hasWhatsApp,
       hasCommerce: !!custom.hasCommerce,
-      hasInvoices: !!custom.hasInvoices,
+      hasInvoices: custom.hasInvoices !== false,
       hasCustomDomain: addonDomain,
     };
   }
@@ -146,8 +150,8 @@ export function saasFeaturesFromConfig(
     status || end ? evaluateSubscriptionState(status || "active", end).phase : "active";
   const trialStatus = status.toLowerCase() === "trial" || (sub.status || "").toLowerCase() === "trial";
   const honorExtras = phase !== "expired" && tier !== "unlimited" && (tier === "growth" || trialStatus);
-  if (!honorExtras) return base;
-  return withExplicitFlags(base, sub.customFeatures);
+  const withExtras = honorExtras ? withExplicitFlags(base, sub.customFeatures) : base;
+  return { ...withExtras, hasInvoices: true };
 }
 
 export function geoGridMonthlyCredits(tier: SaasTierId): number {
@@ -177,7 +181,7 @@ export function adGenerateDailyLimit(tier: SaasTierId): number {
 export const SAAS_FEATURE_MESSAGES = {
   whatsapp: "سجل واتساب غير متاح في باقتك الحالية. يتطلب الباقة المتقدمة أو أعلى.",
   commerce: "المتجر الإلكتروني يتطلب الباقة المتقدمة 🌟",
-  invoices: "الفواتير والمخزون يتطلبان الباقة الاحترافية.",
+  invoices: "الفواتير والمخزون غير مضمّنتين في هذه الباقة المخصصة.",
   customDomain: "الدومين الخاص إضافة سنوية تُفعَّل من خيارات الاشتراك.",
   geoGrid: "نفدت أرصدة فحص الرانك لهذا الشهر. رقِّ الباقة أو انتظر بداية الشهر التالي.",
   adGenerate: "بلغت حد توليد الإعلانات لهذا اليوم. رقِّ الباقة أو عُد غداً.",

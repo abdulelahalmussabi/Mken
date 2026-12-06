@@ -8,11 +8,8 @@ import { useAdmin } from "@/context/AdminContext";
 import { Shield, Eye, EyeOff, LogIn, ArrowRight } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
 
-function adminReturnPath(
-  role: "super" | "client" | null | undefined,
-  hasInvoices?: boolean
-): string {
-  const home = role === "client" ? (hasInvoices ? "/admin/sales" : "/admin/client") : "/admin";
+function adminReturnPath(role: "super" | "client" | null | undefined): string {
+  const home = role === "client" ? "/admin/sales" : "/admin";
   if (typeof window === "undefined") return home;
   const search = new URLSearchParams(window.location.search);
   const from = search.get("from") || "";
@@ -34,7 +31,7 @@ function adminReturnPath(
 }
 
 export default function AdminLoginPage() {
-  const { loginAdmin, isAdmin, session, saas } = useAdmin();
+  const { loginAdmin, isAdmin, session } = useAdmin();
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -45,9 +42,9 @@ export default function AdminLoginPage() {
 
   React.useEffect(() => {
     if (isAdmin) {
-      router.push(adminReturnPath(session?.role, saas.hasInvoices) as Route);
+      router.push(adminReturnPath(session?.role) as Route);
     }
-  }, [isAdmin, session, saas.hasInvoices, router]);
+  }, [isAdmin, session, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,7 +59,7 @@ export default function AdminLoginPage() {
         return;
       }
 
-      const next = adminReturnPath(result.role, result.hasInvoices);
+      const next = adminReturnPath(result.role);
       window.location.assign(next);
     } catch {
       setError("تعذّر الاتصال بالخادم");

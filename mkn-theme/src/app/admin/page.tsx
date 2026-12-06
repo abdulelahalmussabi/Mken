@@ -84,7 +84,7 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (session?.role === "client") router.replace("/admin/client");
+    if (session?.role === "client") router.replace("/admin/sales");
   }, [authLoading, session, router]);
 
   if (session?.role === "client") return null;

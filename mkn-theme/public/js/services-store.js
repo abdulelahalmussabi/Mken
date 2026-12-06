@@ -1222,8 +1222,8 @@
       priceYear: 990,
       hasWhatsApp: false,
       hasCommerce: false,
-      hasInvoices: false,
-      features: ['صفحات الهوية والأنشطة', 'حجز المواعيد الأساسي', 'مزامنة موقع الخريطة']
+      hasInvoices: true,
+      features: ['صفحات الهوية والأنشطة', 'حجز المواعيد الأساسي', 'مزامنة موقع الخريطة', 'الفواتير والمخزون']
     },
     'growth': {
       id: 'growth',
@@ -1233,8 +1233,8 @@
       priceYear: 2990,
       hasWhatsApp: true,
       hasCommerce: true,
-      hasInvoices: false,
-      features: ['المتجر الإلكتروني (Commerce)', 'أتمتة واتساب CRM وإرسال التذكيرات', 'إدارة المواعيد وحالة الدفع']
+      hasInvoices: true,
+      features: ['المتجر الإلكتروني (Commerce)', 'أتمتة واتساب CRM وإرسال التذكيرات', 'إدارة المواعيد وحالة الدفع', 'الفواتير والمخزون']
     },
     'unlimited': {
       id: 'unlimited',
