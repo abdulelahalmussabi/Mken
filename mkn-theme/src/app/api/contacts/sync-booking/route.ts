@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { upsertCustomerFromBooking } from "@/lib/mken/customer-directory";
 import { notifyCustomerContacts } from "@/lib/mken/google-contacts";
 import { getServiceRoleDb } from "@/lib/mken/tenant";
 
@@ -49,10 +50,16 @@ export async function POST(request: Request) {
   const row = data as { customer_name?: string | null; phone?: string | null; tenant_slug?: string | null };
   if ((row.tenant_slug || "").toLowerCase() !== tenant) return NextResponse.json({ ok: true });
   try {
+    await upsertCustomerFromBooking(db, {
+      tenantSlug: tenant,
+      name: row.customer_name || "",
+      phone: row.phone || "",
+    });
     notifyCustomerContacts({
       tenantSlug: tenant,
       name: row.customer_name || "",
       phone: row.phone || "",
+      preserveExistingName: true,
     });
   } catch {
     /* booking already stored */

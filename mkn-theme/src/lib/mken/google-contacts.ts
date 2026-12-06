@@ -1,18 +1,26 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { after } from "next/server";
 import {
   CONTACTS_GROUP_NAME,
+  backfillOutcome,
   chunkList,
   contactsForExport,
   googlePersonBody,
   isMissingSchemaError,
   isRetryableGoogleStatus,
+  isRunningStale,
   normalizeSaudiE164,
   phoneLookupVariants,
   toPublicContactsStatus,
   type ContactsSyncPublicStatus,
   type ExportCustomer,
 } from "@/lib/mken/contact-format";
-import { findOrCreateCustomer, loadCustomerForTenant } from "@/lib/mken/customer-directory";
+import {
+  backfillCustomersFromAppointments,
+  countTenantCustomers,
+  findOrCreateCustomer,
+  loadCustomerForTenant,
+} from "@/lib/mken/customer-directory";
 import {
   encodeScopedOAuthState,
   googleTokenError,
@@ -28,6 +36,24 @@ const SYNC_TABLE = "mken_google_contacts_sync";
 const LOG_TABLE = "mken_google_contacts_sync_log";
 const BATCH_SIZE = 50;
 const BATCH_PAUSE_MS = 1200;
+/** Stays under the route maxDuration of 300s, including one in-flight Google call. */
+const SYNC_BUDGET_MS = 210_000;
+const GOOGLE_FETCH_TIMEOUT_MS = 12_000;
+const syncDeadline = new AsyncLocalStorage<number>();
+
+function pastSyncDeadline(): boolean {
+  const at = syncDeadline.getStore() || 0;
+  return at > 0 && Date.now() > at;
+}
+
+function skipReasonMessage(reason: string): string {
+  if (reason === "migration") return "جدول مزامنة جهات الاتصال غير مُنشأ. طبّق ترحيل قاعدة البيانات.";
+  if (reason === "column") return "عمود google_contact_resource_name غير موجود. طبّق ترحيل قاعدة البيانات.";
+  if (reason === "token") return "تعذّر تجديد توكن جهات الاتصال";
+  if (reason === "group") return "تعذّر تجهيز مجموعة عملاء مكّن";
+  if (reason === "db") return "قاعدة البيانات غير مهيأة على الخادم";
+  return reason.slice(0, 300);
+}
 
 type SyncRow = {
   tenant_slug: string;
@@ -41,6 +67,7 @@ type SyncRow = {
   last_error?: string | null;
   sync_status?: string | null;
   consent_accepted_at?: string | null;
+  updated_at?: string | null;
 };
 
 type Db = NonNullable<ReturnType<typeof getServiceRoleDb>>;
@@ -69,15 +96,17 @@ export function buildContactsAuthUrl(
 }
 
 function scheduleAfterResponse(task: () => Promise<void>): void {
-  const run = () => {
-    void Promise.resolve()
-      .then(task)
-      .catch(() => undefined);
+  const run = async () => {
+    try {
+      await task();
+    } catch {
+      /* the task records its own terminal status */
+    }
   };
   try {
-    after(run);
+    after(() => run());
   } catch {
-    run();
+    void run();
   }
 }
 
@@ -104,16 +133,27 @@ async function googleJson(
   init?: RequestInit,
   attempt = 0
 ): Promise<{ ok: boolean; status: number; json: Record<string, unknown> }> {
+  if (pastSyncDeadline()) {
+    return { ok: false, status: 408, json: { error: { message: "انتهت مهلة المزامنة" } } };
+  }
   const headers = new Headers(init?.headers);
   headers.set("Authorization", `Bearer ${token}`);
   if (init?.body) headers.set("Content-Type", "application/json");
-  const res = await fetch(url, { ...init, headers });
-  if (isRetryableGoogleStatus(res.status) && attempt < 5) {
+  const budgetLeft = syncDeadline.getStore() ? Math.max(1000, (syncDeadline.getStore() || 0) - Date.now()) : GOOGLE_FETCH_TIMEOUT_MS;
+  const timeout = Math.min(GOOGLE_FETCH_TIMEOUT_MS, budgetLeft);
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(timeout) });
+  } catch {
+    return { ok: false, status: 408, json: { error: { message: "انتهت مهلة طلب جوجل" } } };
+  }
+  if (isRetryableGoogleStatus(res.status) && attempt < 5 && !pastSyncDeadline()) {
     const retryAfter = Number(res.headers.get("retry-after"));
-    const wait =
+    const backoff =
       Number.isFinite(retryAfter) && retryAfter > 0
         ? retryAfter * 1000
         : Math.min(15000, 500 * 2 ** attempt) + Math.floor(Math.random() * 250);
+    const wait = Math.min(8000, backoff);
     await sleep(wait);
     return googleJson(token, url, init, attempt + 1);
   }
@@ -135,7 +175,8 @@ async function logSync(
   customerId: string | null,
   action: string,
   ok: boolean,
-  message: string
+  message: string,
+  options?: { updateStatus?: boolean }
 ): Promise<void> {
   const db = getServiceRoleDb();
   if (!db) return;
@@ -151,7 +192,7 @@ async function logSync(
   if (inserted.error && !isMissingSchemaError(inserted.error)) {
     /* keep going; the settings row still records the latest error */
   }
-  if (!ok) {
+  if (!ok && options?.updateStatus !== false) {
     await db
       .from(SYNC_TABLE)
       .update({ last_error: text, sync_status: "error", last_sync_at: now, updated_at: now })
@@ -276,6 +317,10 @@ async function listConnectionPhones(token: string): Promise<{ map: Map<string, s
   let pageToken = "";
   let ok = true;
   for (let page = 0; page < 20; page += 1) {
+    if (pastSyncDeadline()) {
+      ok = false;
+      break;
+    }
     const url = new URL("https://people.googleapis.com/v1/people/me/connections");
     url.searchParams.set("personFields", "phoneNumbers,metadata");
     url.searchParams.set("pageSize", "1000");
@@ -430,27 +475,35 @@ async function upsertOneContact(
 
 async function prepareSync(
   slug: string
-): Promise<{ db: Db; token: string; group: string; row: SyncRow } | { skip: string } | null> {
+): Promise<{ db: Db; token: string; group: string; row: SyncRow } | { skip: string; detail?: string } | null> {
   const db = getServiceRoleDb();
   if (!db) return null;
   const loaded = await loadSyncRow(db, slug);
   if (loaded.missing) return { skip: "migration" };
   if (loaded.error) return { skip: loaded.error };
   const row = loaded.row;
-  if (!row?.enabled || !row.refresh_token) return { skip: "disabled" };
+  if (!row?.enabled) return { skip: "disabled" };
+  if (!row.refresh_token) {
+    const detail = "حساب جهات اتصال جوجل غير مربوط";
+    await logSync(slug, null, "sync", false, detail);
+    return { skip: "token", detail };
+  }
   if (!(await resourceColumnReady(db, slug))) {
-    await logSync(slug, null, "sync", false, "عمود google_contact_resource_name غير موجود. طبّق ترحيل قاعدة البيانات.");
-    return { skip: "column" };
+    const detail = "عمود google_contact_resource_name غير موجود. طبّق ترحيل قاعدة البيانات.";
+    await logSync(slug, null, "sync", false, detail);
+    return { skip: "column", detail };
   }
   const token = await freshAccessToken(db, slug, row);
   if (!token.token) {
-    await logSync(slug, null, "sync", false, token.error || "تعذّر تجديد توكن جهات الاتصال");
-    return { skip: "token" };
+    const detail = token.error || "تعذّر تجديد توكن جهات الاتصال";
+    await logSync(slug, null, "sync", false, detail);
+    return { skip: "token", detail };
   }
   const group = await ensureGroup(token.token, row.group_resource_name || null);
   if (!group.resourceName) {
-    await logSync(slug, null, "sync", false, group.error || "تعذّر تجهيز مجموعة عملاء مكّن");
-    return { skip: "group" };
+    const detail = group.error || "تعذّر تجهيز مجموعة عملاء مكّن";
+    await logSync(slug, null, "sync", false, detail);
+    return { skip: "group", detail };
   }
   if (group.resourceName !== row.group_resource_name) {
     await db.from(SYNC_TABLE).update({ group_resource_name: group.resourceName, updated_at: new Date().toISOString() }).eq("tenant_slug", slug);
@@ -486,7 +539,7 @@ async function syncPreparedCustomer(
   const now = new Date().toISOString();
   await prepared.db
     .from(SYNC_TABLE)
-    .update({ sync_status: "ok", last_error: null, last_sync_at: now, updated_at: now })
+    .update({ sync_status: "done", last_error: null, last_sync_at: now, updated_at: now })
     .eq("tenant_slug", slug);
 }
 
@@ -496,6 +549,7 @@ export function notifyCustomerContacts(input: {
   phone: string;
   email?: string | null;
   customerId?: string | null;
+  preserveExistingName?: boolean;
 }): void {
   const slug = input.tenantSlug.trim().toLowerCase();
   if (!slug || !normalizeSaudiE164(input.phone)) return;
@@ -509,6 +563,7 @@ export function notifyCustomerContacts(input: {
         phone: input.phone,
         email: input.email,
         id: input.customerId,
+        preserveExistingName: input.preserveExistingName,
       });
       if (!saved) return;
       const prepared = await prepareSync(slug);
@@ -559,14 +614,62 @@ async function loadCustomersWithResources(db: Db, slug: string): Promise<ExportC
 
 export async function backfillTenantContacts(slug: string): Promise<void> {
   const key = slug.trim().toLowerCase();
-  const started = Date.now();
+  await syncDeadline.run(Date.now() + SYNC_BUDGET_MS, () => runBackfill(key));
+}
+
+async function finalizeBackfill(slug: string, outcome: "done" | "partial" | "error", lastError: string | null): Promise<void> {
+  const db = getServiceRoleDb();
+  if (!db) return;
+  const loaded = await loadSyncRow(db, slug);
+  if (loaded.missing || !loaded.row) return;
+  const now = new Date().toISOString();
+  if (loaded.row.enabled === false) {
+    if (loaded.row.sync_status === "running") {
+      await db.from(SYNC_TABLE).update({ sync_status: "idle", updated_at: now }).eq("tenant_slug", slug);
+    }
+    return;
+  }
+  await db
+    .from(SYNC_TABLE)
+    .update({
+      sync_status: outcome,
+      last_error: lastError ? lastError.slice(0, 300) : null,
+      last_sync_at: now,
+      updated_at: now,
+    })
+    .eq("tenant_slug", slug);
+}
+
+async function runBackfill(key: string): Promise<void> {
+  let outcome: "done" | "partial" | "error" = "done";
+  let lastError: string | null = null;
+  let seedError: string | null = null;
   try {
+    const seeded = await backfillCustomersFromAppointments(key);
+    if (seeded.error) {
+      seedError = seeded.error;
+      await logSync(key, null, "backfill", false, seedError, { updateStatus: false });
+    }
     const prepared = await prepareSync(key);
-    if (!prepared || "skip" in prepared) return;
+    if (!prepared || "skip" in prepared) {
+      const reason = !prepared ? "db" : prepared.skip;
+      if (reason !== "disabled") {
+        outcome = "error";
+        lastError = (prepared && prepared.detail) || skipReasonMessage(reason);
+        const alreadyLogged = reason === "column" || reason === "token" || reason === "group";
+        if (!alreadyLogged) await logSync(key, null, "backfill", false, lastError, { updateStatus: false });
+      }
+      return;
+    }
     const now = new Date().toISOString();
     await prepared.db.from(SYNC_TABLE).update({ sync_status: "running", last_error: null, updated_at: now }).eq("tenant_slug", key);
     const rows = await loadCustomersWithResources(prepared.db, key);
     const { contacts } = contactsForExport(rows, key, { scope: "all" });
+    if (!contacts.length) {
+      outcome = seedError ? "partial" : "done";
+      lastError = seedError;
+      return;
+    }
     const listed = await listConnectionPhones(prepared.token);
     const googlePhones = listed.map;
     let failures = 0;
@@ -593,23 +696,17 @@ export async function backfillTenantContacts(slug: string): Promise<void> {
       const saved = await saveResourceName(prepared.db, key, id, resourceName, phone);
       if (!saved) {
         failures += 1;
-        await logSync(key, id, "backfill", false, "تعذّر حفظ معرّف جهة الاتصال");
+        await logSync(key, id, "backfill", false, "تعذّر حفظ معرّف جهة الاتصال", { updateStatus: false });
         return;
       }
       touched.push(resourceName);
     };
 
     for (const chunk of chunkList(knownContacts, BATCH_SIZE)) {
-      if (Date.now() - started > 240_000) {
-        await prepared.db
-          .from(SYNC_TABLE)
-          .update({
-            sync_status: "partial",
-            last_error: "اكتملت دفعة. اضغط إعادة المزامنة لإكمال الباقي.",
-            last_sync_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          })
-          .eq("tenant_slug", key);
+      if (pastSyncDeadline()) {
+        if (touched.length) await addToGroup(prepared.token, prepared.group, touched);
+        outcome = "partial";
+        lastError = "اكتملت دفعة. اضغط إعادة المزامنة لإكمال الباقي.";
         return;
       }
       const url = new URL("https://people.googleapis.com/v1/people:batchGet");
@@ -624,7 +721,8 @@ export async function backfillTenantContacts(slug: string): Promise<void> {
             contact.id,
             "backfill",
             false,
-            peopleErrorMessage(got.status, got.json as { error?: { message?: string; status?: string } })
+            peopleErrorMessage(got.status, got.json as { error?: { message?: string; status?: string } }),
+            { updateStatus: false }
           );
         }
         await sleep(BATCH_PAUSE_MS);
@@ -674,7 +772,8 @@ export async function backfillTenantContacts(slug: string): Promise<void> {
               contact.id,
               "backfill",
               false,
-              peopleErrorMessage(status, updated.json as { error?: { message?: string; status?: string } })
+              peopleErrorMessage(status, updated.json as { error?: { message?: string; status?: string } }),
+              { updateStatus: false }
             );
             continue;
           }
@@ -685,20 +784,20 @@ export async function backfillTenantContacts(slug: string): Promise<void> {
     }
 
     for (const chunk of chunkList(freshContacts, BATCH_SIZE)) {
-      if (Date.now() - started > 240_000) {
-        await prepared.db
-          .from(SYNC_TABLE)
-          .update({
-            sync_status: "partial",
-            last_error: "اكتملت دفعة. اضغط إعادة المزامنة لإكمال الباقي.",
-            last_sync_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          })
-          .eq("tenant_slug", key);
+      if (pastSyncDeadline()) {
+        if (touched.length) await addToGroup(prepared.token, prepared.group, touched);
+        outcome = "partial";
+        lastError = "اكتملت دفعة. اضغط إعادة المزامنة لإكمال الباقي.";
         return;
       }
       if (!listed.ok) {
         for (const contact of chunk) {
+          if (pastSyncDeadline()) {
+            if (touched.length) await addToGroup(prepared.token, prepared.group, touched);
+            outcome = "partial";
+            lastError = "اكتملت دفعة. اضغط إعادة المزامنة لإكمال الباقي.";
+            return;
+          }
           const result = await upsertOneContact(
             prepared.token,
             prepared.group,
@@ -708,7 +807,7 @@ export async function backfillTenantContacts(slug: string): Promise<void> {
           );
           if (result.error || !result.resourceName) {
             failures += 1;
-            await logSync(key, contact.id, "backfill", false, result.error || "تعذّرت مزامنة العميل");
+            await logSync(key, contact.id, "backfill", false, result.error || "تعذّرت مزامنة العميل", { updateStatus: false });
             continue;
           }
           await remember(contact.id, contact.phone, result.resourceName);
@@ -743,7 +842,8 @@ export async function backfillTenantContacts(slug: string): Promise<void> {
               contact.id,
               "backfill",
               false,
-              peopleErrorMessage(status, created.json as { error?: { message?: string; status?: string } })
+              peopleErrorMessage(status, created.json as { error?: { message?: string; status?: string } }),
+              { updateStatus: false }
             );
             continue;
           }
@@ -753,28 +853,43 @@ export async function backfillTenantContacts(slug: string): Promise<void> {
       await sleep(BATCH_PAUSE_MS);
     }
     if (touched.length) await addToGroup(prepared.token, prepared.group, touched);
-    await prepared.db
-      .from(SYNC_TABLE)
-      .update({
-        sync_status: failures ? "error" : "ok",
-        last_sync_at: new Date().toISOString(),
-        last_error: failures ? `تعذّرت مزامنة ${failures} من العملاء. راجع السجل.` : null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("tenant_slug", key);
+    outcome = backfillOutcome({
+      contacts: contacts.length,
+      failures,
+      synced: touched.length,
+      timedOut: false,
+    });
+    lastError =
+      outcome === "done" ? null : `تعذّرت مزامنة ${failures} من العملاء. راجع السجل.`;
+    if (outcome === "done" && seedError) {
+      outcome = "partial";
+      lastError = seedError;
+    }
   } catch (error) {
-    const message = error instanceof Error ? error.message : "توقفت المزامنة";
-    await logSync(key, null, "backfill", false, message);
+    outcome = "error";
+    lastError = error instanceof Error ? error.message : "توقفت المزامنة";
+    try {
+      await logSync(key, null, "backfill", false, lastError, { updateStatus: false });
+    } catch {
+      /* the finally block still closes the row */
+    }
+  } finally {
+    try {
+      await finalizeBackfill(key, outcome, lastError);
+    } catch {
+      /* a stuck running row becomes stale after 10 minutes */
+    }
   }
 }
 
 export async function fetchContactsSyncStatus(slug: string): Promise<ContactsSyncPublicStatus> {
+  const counts = await countTenantCustomers(slug);
   const db = getServiceRoleDb();
   if (!db) {
-    return toPublicContactsStatus(null, false);
+    return { ...toPublicContactsStatus(null, false), ...counts };
   }
   const loaded = await loadSyncRow(db, slug);
-  if (loaded.missing) return toPublicContactsStatus(null, false);
+  if (loaded.missing) return { ...toPublicContactsStatus(null, false), ...counts };
   const recent = await db
     .from(LOG_TABLE)
     .select("created_at, customer_id, error_message")
@@ -791,7 +906,7 @@ export async function fetchContactsSyncStatus(slug: string): Promise<ContactsSyn
           message: (row.error_message || "").slice(0, 300),
         })
       );
-  return toPublicContactsStatus(loaded.row, true, recentErrors);
+  return { ...toPublicContactsStatus(loaded.row, true, recentErrors), ...counts };
 }
 
 export async function completeContactsOAuth(slug: string, code: string): Promise<{ error?: string }> {
@@ -904,12 +1019,20 @@ export async function setContactsSyncEnabled(
   if (!consent && !loaded.row.consent_accepted_at) {
     return { error: "يلزم الموافقة على مشاركة البيانات قبل تفعيل المزامنة", status: 400 };
   }
+  if (
+    loaded.row.enabled &&
+    loaded.row.sync_status === "running" &&
+    !isRunningStale(loaded.row.sync_status, loaded.row.updated_at)
+  ) {
+    return {};
+  }
   const now = new Date().toISOString();
   const { error } = await db
     .from(SYNC_TABLE)
     .update({
       enabled: true,
       sync_status: "running",
+      last_error: null,
       consent_accepted_at: loaded.row.consent_accepted_at || now,
       updated_at: now,
     })
@@ -957,4 +1080,29 @@ export async function queueCustomerTouch(slug: string, customerId: string): Prom
 
 export function queueBackfill(slug: string): void {
   scheduleAfterResponse(() => backfillTenantContacts(slug));
+}
+
+export async function requestContactsBackfill(slug: string): Promise<{ error?: string; status?: number }> {
+  const key = slug.trim().toLowerCase();
+  const db = getServiceRoleDb();
+  if (!db) return { error: "قاعدة البيانات غير مهيأة على الخادم", status: 503 };
+  const loaded = await loadSyncRow(db, key);
+  if (loaded.missing) {
+    return { error: "المزامنة غير متاحة حتى يُطبَّق ترحيل قاعدة البيانات", status: 409 };
+  }
+  if (loaded.error) return { error: loaded.error, status: 500 };
+  if (!loaded.row?.enabled || !loaded.row.refresh_token) {
+    return { error: "فعّل المزامنة واربط حساب جهات اتصال جوجل أولاً", status: 400 };
+  }
+  if (loaded.row.sync_status === "running" && !isRunningStale(loaded.row.sync_status, loaded.row.updated_at)) {
+    return { error: "المزامنة جارية الآن. إن توقفت أكثر من 10 دقائق يمكنك إعادتها.", status: 409 };
+  }
+  const now = new Date().toISOString();
+  const { error } = await db
+    .from(SYNC_TABLE)
+    .update({ sync_status: "running", last_error: null, updated_at: now })
+    .eq("tenant_slug", key);
+  if (error) return { error: "تعذّر بدء المزامنة", status: 500 };
+  scheduleAfterResponse(() => backfillTenantContacts(key));
+  return {};
 }

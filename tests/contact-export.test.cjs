@@ -135,9 +135,55 @@ function run() {
   assert.ok(person.updateMask.includes('names'));
   assert.ok(!JSON.stringify(person).includes('token'));
 
+  assert.equal(fmt.preferredCustomerName('محمد', 'سارة', true), 'محمد');
+  assert.equal(fmt.preferredCustomerName('عميل', 'سارة', true), 'سارة');
+  assert.equal(fmt.preferredCustomerName('', 'سارة', true), 'سارة');
+  assert.equal(fmt.preferredCustomerName('محمد', 'سارة', false), 'سارة');
+
+  const almahrusa = fmt.customersFromAppointments([
+    { tenantSlug: 'almahrusa', customerName: '', phone: '0551111111', createdAt: '2026-12-06T00:00:00.000Z' },
+    { tenantSlug: 'almahrusa', customerName: 'أحمد', phone: '966551111111', createdAt: '2026-12-01T00:00:00.000Z' },
+    { tenantSlug: 'almahrusa', customerName: 'سارة', phone: '0551111111', createdAt: '2026-12-05T00:00:00.000Z' },
+    { tenantSlug: 'almahrusa', customerName: 'نورة', phone: '0553333333', createdAt: '2026-12-04T00:00:00.000Z' },
+    { tenantSlug: 'other', customerName: 'خالد', phone: '0552222222', createdAt: '2026-12-06T00:00:00.000Z' },
+    { tenantSlug: 'almahrusa', customerName: '', phone: '0554444444', createdAt: '2026-12-02T00:00:00.000Z' },
+    { tenantSlug: 'almahrusa', customerName: 'بدون', phone: '123', createdAt: '2026-12-06T00:00:00.000Z' },
+  ], 'almahrusa');
+  assert.equal(almahrusa.length, 3);
+  const byPhone = Object.fromEntries(almahrusa.map((row) => [row.phone, row.name]));
+  assert.equal(byPhone['+966551111111'], 'سارة');
+  assert.equal(byPhone['+966553333333'], 'نورة');
+  assert.equal(byPhone['+966554444444'], 'عميل');
+  assert.equal(fmt.customersFromAppointments(almahrusa, 'almahrusa').length, fmt.customersFromAppointments([
+    ...almahrusa.map((row) => ({ tenantSlug: 'almahrusa', customerName: row.name, phone: row.phone, createdAt: '2026-12-06T00:00:00.000Z' })),
+  ], 'almahrusa').length);
+
+  const now = Date.parse('2026-12-06T12:00:00.000Z');
+  assert.equal(fmt.isRunningStale('running', '2026-12-06T11:49:00.000Z', now), true);
+  assert.equal(fmt.isRunningStale('running', '2026-12-06T11:51:00.000Z', now), false);
+  assert.equal(fmt.isRunningStale('running', new Date(now - 10 * 60 * 1000).toISOString(), now), true);
+  assert.equal(fmt.isRunningStale('done', '2026-12-06T10:00:00.000Z', now), false);
+  assert.equal(fmt.isRunningStale('running', null, now), true);
+  const staleStatus = fmt.toPublicContactsStatus({
+    enabled: true,
+    refresh_token: 'secret-refresh-token',
+    sync_status: 'running',
+    updated_at: '2020-01-01T00:00:00.000Z',
+  }, true);
+  assert.equal(staleStatus.stale, true);
+  assert.equal(staleStatus.status, 'running');
+  assert.ok(!JSON.stringify(staleStatus).includes('secret-refresh-token'));
+  assert.equal(fmt.backfillOutcome({ contacts: 0, failures: 0, synced: 0, timedOut: false }), 'done');
+  assert.equal(fmt.backfillOutcome({ contacts: 4, failures: 0, synced: 4, timedOut: false }), 'done');
+  assert.equal(fmt.backfillOutcome({ contacts: 4, failures: 1, synced: 3, timedOut: false }), 'partial');
+  assert.equal(fmt.backfillOutcome({ contacts: 4, failures: 4, synced: 0, timedOut: false }), 'error');
+  assert.equal(fmt.backfillOutcome({ contacts: 4, failures: 0, synced: 1, timedOut: true }), 'partial');
+
   const exportRoute = read('mkn-theme/src/app/api/contacts/export/route.ts');
   assert.ok(exportRoute.includes('resolveTenantScope'));
   assert.ok(exportRoute.includes('.eq("tenant_slug", slug)') || exportRoute.includes('scope.slug'));
+  assert.ok(exportRoute.includes('backfillCustomersFromAppointments(scope.slug)'));
+  assert.ok(exportRoute.indexOf('backfillCustomersFromAppointments') < exportRoute.indexOf('listTenantCustomerRows'));
   assert.ok(exportRoute.includes('listTenantCustomerRows(scope.slug'));
   assert.ok(!exportRoute.includes('searchParams.get("tenant")'));
   assert.ok(!exportRoute.includes('refresh_token'));
@@ -149,12 +195,19 @@ function run() {
 
   const contactsRoute = read('mkn-theme/src/app/api/google-contacts/route.ts');
   assert.ok(contactsRoute.includes('resolveTenantScope'));
+  assert.ok(contactsRoute.includes('export const maxDuration = 300'));
+  assert.ok(contactsRoute.includes('requestContactsBackfill'));
   assert.ok(!contactsRoute.includes('refresh_token'));
   assert.ok(!contactsRoute.includes('access_token'));
+
+  const callbackRoute = read('mkn-theme/src/app/api/google-contacts/callback/route.ts');
+  assert.ok(callbackRoute.includes('export const maxDuration = 300'));
 
   const bookingRoute = read('mkn-theme/src/app/api/contacts/sync-booking/route.ts');
   assert.ok(bookingRoute.includes('.eq("tenant_slug", tenant)'));
   assert.ok(bookingRoute.includes('.eq("id", appointmentId)'));
+  assert.ok(bookingRoute.includes('upsertCustomerFromBooking'));
+  assert.ok(bookingRoute.includes('preserveExistingName: true'));
   assert.ok(!bookingRoute.includes('body.customerName'));
   assert.ok(!bookingRoute.includes('body.phone'));
   assert.ok(!bookingRoute.includes('body.name'));
@@ -167,6 +220,29 @@ function run() {
   assert.ok(contactsLib.includes('batchUpdateContacts'));
   assert.ok(contactsLib.includes('revokeGoogleOAuthToken'));
   assert.ok(!contactsLib.includes('include_granted_scopes'));
+  assert.ok(contactsLib.includes('backfillCustomersFromAppointments'));
+  assert.ok(contactsLib.includes('const SYNC_BUDGET_MS = 210_000'));
+  assert.ok(contactsLib.includes('finally'));
+  assert.ok(contactsLib.includes('finalizeBackfill'));
+  assert.ok(contactsLib.includes('after(() => run())'));
+  assert.ok(contactsLib.includes('isRunningStale'));
+  const backfillAt = contactsLib.indexOf('backfillCustomersFromAppointments(key)');
+  const prepareAt = contactsLib.indexOf('const prepared = await prepareSync(key)');
+  assert.ok(backfillAt > 0 && prepareAt > backfillAt);
+
+  const appointments = read('mkn-theme/src/lib/mken/appointments.ts');
+  assert.ok(appointments.includes('upsertCustomerFromBooking'));
+  assert.ok(appointments.includes('preserveExistingName: true'));
+
+  const settings = read('mkn-theme/src/components/GoogleContactsSettings.tsx');
+  assert.ok(settings.includes('customerCount'));
+  assert.ok(settings.includes('syncedCount'));
+  assert.ok(settings.includes('إعادة المزامنة'));
+  assert.ok(settings.includes('stale'));
+
+  const bookingTools = read('mkn-theme/src/server/platform/_lib/whatsapp-booking-tools.js');
+  assert.ok(bookingTools.includes("from('mken_customers')"));
+  assert.ok(bookingTools.includes('rememberBookingCustomer'));
 
   const gbp = read('mkn-theme/src/lib/mken/gbp.ts');
   assert.ok(gbp.includes('https://www.googleapis.com/auth/business.manage'));

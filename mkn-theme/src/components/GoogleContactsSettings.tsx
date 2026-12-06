@@ -17,6 +17,9 @@ type SyncStatus = {
   lastError: string | null;
   consentAcceptedAt: string | null;
   recentErrors: SyncError[];
+  customerCount?: number;
+  syncedCount?: number;
+  stale?: boolean;
   message?: string;
 };
 
@@ -24,6 +27,7 @@ const STATUS_LABEL: Record<string, string> = {
   idle: "متوقفة",
   running: "تجري المزامنة",
   ok: "آخر مزامنة نجحت",
+  done: "آخر مزامنة اكتملت",
   error: "آخر مزامنة فيها أخطاء",
   partial: "مزامنة جزئية",
   disconnected: "مفصول",
@@ -75,10 +79,11 @@ export default function GoogleContactsSettings({ tenant, query }: { tenant: stri
   }, [searchParams, showToast]);
 
   useEffect(() => {
+    if (status?.stale) return;
     if (status?.status !== "running" && status?.status !== "partial") return;
     const timer = window.setInterval(() => void load(), 4000);
     return () => window.clearInterval(timer);
-  }, [load, status?.status]);
+  }, [load, status?.status, status?.stale]);
 
   async function post(action: string, extra?: Record<string, unknown>) {
     setBusy(true);
@@ -110,6 +115,7 @@ export default function GoogleContactsSettings({ tenant, query }: { tenant: stri
   }
 
   const blocked = !status?.migrationApplied;
+  const syncing = Boolean(status?.status === "running" && !status?.stale);
 
   return (
     <section className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-lg space-y-4">
@@ -157,8 +163,11 @@ export default function GoogleContactsSettings({ tenant, query }: { tenant: stri
             </button>
             <span className="text-xs font-bold text-slate-200">مزامنة العملاء مع جهات اتصال جوجل</span>
           </div>
+          <p className="text-xs text-slate-300">
+            العملاء: {status?.customerCount ?? 0} · المتزامنون مع جوجل: {status?.syncedCount ?? 0}
+          </p>
           <p className="text-xs text-slate-400">
-            الحالة: {STATUS_LABEL[status?.status || "idle"] || status?.status}
+            الحالة: {status?.stale ? "المزامنة السابقة توقفت" : STATUS_LABEL[status?.status || "idle"] || status?.status}
             {status?.connected ? " · الحساب مربوط" : " · غير مربوط"}
             {status?.lastSyncAt ? ` · آخر مزامنة ${new Date(status.lastSyncAt).toLocaleString("ar-SA")}` : ""}
           </p>
@@ -187,11 +196,11 @@ export default function GoogleContactsSettings({ tenant, query }: { tenant: stri
             {status?.connected && status.enabled && (
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || syncing}
                 onClick={() => void post("retry")}
                 className="px-4 py-2 rounded-xl bg-slate-800 text-slate-100 text-xs font-bold disabled:opacity-50"
               >
-                إعادة المزامنة
+                {syncing ? "تجري المزامنة" : "إعادة المزامنة"}
               </button>
             )}
             {status?.connected && (
