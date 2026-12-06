@@ -16,9 +16,18 @@ export type InvoicePaymentStatus = (typeof INVOICE_PAYMENT_STATUSES)[number];
 export interface InvoiceItem {
   title?: string;
   serviceTitle?: string;
+  name?: string;
+  itemId?: string;
   quantity?: number;
   price?: number;
   total?: number;
+}
+
+export interface StockWarning {
+  itemId?: string;
+  name?: string;
+  requested: number;
+  available: number;
 }
 
 interface ZatcaMeta {
@@ -27,6 +36,11 @@ interface ZatcaMeta {
   zatcaUuid?: string | null;
   zatcaXmlHash?: string | null;
   zatcaQrCode?: string | null;
+  sellerName?: string | null;
+  vatNumber?: string | null;
+  invoiceNumber?: string | null;
+  vatRate?: number | null;
+  stockWarnings?: StockWarning[] | null;
 }
 
 export interface Invoice {
@@ -48,6 +62,11 @@ export interface Invoice {
   zatcaStatus: string | null;
   zatcaUuid: string | null;
   zatcaQrCode: string | null;
+  sellerName: string | null;
+  vatNumber: string | null;
+  invoiceNumber: string | null;
+  vatRate: number | null;
+  stockWarnings: StockWarning[];
 }
 
 interface InvoiceRow {
@@ -116,7 +135,16 @@ function toInvoice(row: InvoiceRow): Invoice {
     zatcaStatus: meta?.zatcaStatus || null,
     zatcaUuid: meta?.zatcaUuid || null,
     zatcaQrCode: meta?.zatcaQrCode || null,
+    sellerName: meta?.sellerName || null,
+    vatNumber: meta?.vatNumber || null,
+    invoiceNumber: meta?.invoiceNumber || null,
+    vatRate: meta?.vatRate == null ? null : Number(meta.vatRate),
+    stockWarnings: Array.isArray(meta?.stockWarnings) ? meta.stockWarnings : [],
   };
+}
+
+export function mapInvoiceRow(row: InvoiceRow): Invoice {
+  return toInvoice(row);
 }
 
 export interface InvoiceTotals {

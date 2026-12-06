@@ -226,6 +226,28 @@ export async function deleteInventoryItem(
   return { deleted: true };
 }
 
+export async function importInventoryRows(
+  tenantSlug: string,
+  rows: InventoryUpdate[]
+): Promise<{ created: InventoryItem[]; errors: { name?: string; message: string }[] }> {
+  const created: InventoryItem[] = [];
+  const errors: { name?: string; message: string }[] = [];
+  for (const row of rows) {
+    const invalid = validateInventory(row, true);
+    if (invalid) {
+      errors.push({ name: row.name, message: invalid });
+      continue;
+    }
+    const result = await createInventoryItem(tenantSlug, row);
+    if (result.error || !result.item) {
+      errors.push({ name: row.name, message: result.error || "تعذّر إضافة الصنف" });
+      continue;
+    }
+    created.push(result.item);
+  }
+  return { created, errors };
+}
+
 export function parseInventoryBody(body: Record<string, unknown>): InventoryUpdate | string {
   const update: InventoryUpdate = {};
 

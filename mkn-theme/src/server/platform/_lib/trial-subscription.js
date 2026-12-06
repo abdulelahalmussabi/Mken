@@ -130,6 +130,7 @@ function buildTrialTenantConfig(opts) {
       tier: 'growth',
       status: 'trial',
       trialDays: TRIAL_DAYS,
+      trialEndsAt: opts.trialEndsAt || null,
       customFeatures: {
         hasBooking: true,
         hasCommerce: activities.indexOf('commerce') !== -1,

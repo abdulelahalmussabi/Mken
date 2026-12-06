@@ -134,7 +134,7 @@ export async function proxy(request: NextRequest) {
     const locked = lockBoundTenant(url, pathname, tenant);
     if (locked) return locked;
     if (PLATFORM_ADMIN_PATHS.has(pathname) || pathname.startsWith("/admin/licenses/")) {
-      url.pathname = "/admin/client";
+      url.pathname = "/admin/sales";
       url.search = "";
       return NextResponse.redirect(url);
     }
@@ -145,7 +145,7 @@ export async function proxy(request: NextRequest) {
     url.pathname = url.searchParams.has("google_connect")
       ? "/admin/ads/local-seo"
       : tenant
-        ? "/admin/client"
+        ? "/admin/sales"
         : "/admin";
     if (tenant) url.searchParams.set("client", tenant);
     return NextResponse.redirect(url);

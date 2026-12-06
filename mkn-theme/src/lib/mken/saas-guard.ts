@@ -1,7 +1,7 @@
 import { resolveTenantScope } from "@/lib/auth/scope";
 import type { AdminSession } from "@/lib/auth/session";
 import { evaluateSubscriptionState, type SubscriptionNotice } from "@/lib/mken/subscription-state";
-import { fetchTenantRow } from "@/lib/mken/tenant";
+import { fetchTenantRow, getTenantDb, TENANT_TABLE } from "@/lib/mken/tenant";
 import {
   saasFeaturesFromConfig,
   SAAS_FEATURE_MESSAGES,
@@ -10,13 +10,39 @@ import {
   type SaasFeatures,
 } from "@/lib/mken/saas";
 
+async function featuresForSlug(slug: string): Promise<SaasFeatures> {
+  const row = await fetchTenantRow(slug);
+  let status = row?.subscription_status ?? null;
+  let end = row?.subscription_end ?? null;
+  const db = getTenantDb();
+  if (db) {
+    const extra = await db
+      .from(TENANT_TABLE)
+      .select("subscription_status, subscription_end")
+      .eq("tenant_slug", slug)
+      .maybeSingle();
+    if (!extra.error && extra.data) {
+      const data = extra.data as {
+        subscription_status?: string | null;
+        subscription_end?: string | null;
+      };
+      status = data.subscription_status ?? status;
+      end = data.subscription_end ?? end;
+    }
+  }
+  return saasFeaturesFromConfig(row?.config_data, {
+    slug,
+    subscriptionStatus: status,
+    subscriptionEnd: end,
+  });
+}
+
 export type SaasGateFeature = "whatsapp" | "commerce" | "invoices";
 
 export async function featuresForSession(session: AdminSession): Promise<SaasFeatures> {
   if (session.role === "super") return SAAS_FEATURES_UNLIMITED;
   if (!session.clientSlug) return SAAS_FEATURES_LOCKED;
-  const row = await fetchTenantRow(session.clientSlug);
-  return saasFeaturesFromConfig(row?.config_data, { slug: session.clientSlug });
+  return featuresForSlug(session.clientSlug);
 }
 
 export async function subscriptionNoticeForSession(
@@ -33,8 +59,7 @@ export async function tenantSaasFeatures(
   session?: AdminSession | null
 ): Promise<SaasFeatures> {
   if (session?.role === "super") return SAAS_FEATURES_UNLIMITED;
-  const row = await fetchTenantRow(slug);
-  return saasFeaturesFromConfig(row?.config_data, { slug, superAdmin: false });
+  return featuresForSlug(slug);
 }
 
 export async function gatedTenantScope(request: Request, feature: SaasGateFeature) {

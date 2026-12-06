@@ -31,7 +31,7 @@ interface AdminContextType {
   loginAdmin: (
     email: string,
     password: string
-  ) => Promise<{ success: boolean; message: string; role?: AdminRole; clientSlug?: string }>;
+  ) => Promise<{ success: boolean; message: string; role?: AdminRole; clientSlug?: string; hasInvoices?: boolean }>;
   logoutAdmin: () => Promise<void>;
   saas: SaasFeatures;
   subscriptionNotice: SubscriptionNotice | null;
@@ -173,7 +173,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     async (
       email: string,
       password: string
-    ): Promise<{ success: boolean; message: string; role?: AdminRole; clientSlug?: string }> => {
+    ): Promise<{ success: boolean; message: string; role?: AdminRole; clientSlug?: string; hasInvoices?: boolean }> => {
       try {
         const res = await fetch("/api/admin/login", {
           method: "POST",
@@ -198,6 +198,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           message: data.message,
           role: data.role,
           clientSlug: data.clientSlug,
+          hasInvoices: data.features?.hasInvoices === true,
         };
       } catch (err) {
         const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");

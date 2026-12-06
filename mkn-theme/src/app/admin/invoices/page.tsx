@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import type { Route } from "next";
 import SaasUpgradeNotice from "@/components/SaasUpgradeNotice";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
@@ -12,6 +14,13 @@ import {
   type InvoiceTotals,
 } from "@/lib/mken/invoices";
 import {
+  a4InvoiceHtml,
+  printSaleDocument,
+  printableFromInvoice,
+  thermalInvoiceHtml,
+  whatsAppInvoiceUrl,
+} from "@/lib/mken/sale-math";
+import {
   Receipt,
   RefreshCw,
   Search,
@@ -19,6 +28,9 @@ import {
   User,
   Phone,
   FileText,
+  Printer,
+  MessageCircle,
+  Plus,
 } from "lucide-react";
 
 type Filter = "all" | "invoice" | "estimate" | "unpaid";
@@ -162,6 +174,7 @@ export default function AdminInvoicesPage() {
       <div className="space-y-6 text-right">
         <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={load}
@@ -171,6 +184,14 @@ export default function AdminInvoicesPage() {
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               تحديث
             </button>
+            <Link
+              href={(isSuperAdmin && tenant ? `/admin/sales?client=${encodeURIComponent(tenant)}` : "/admin/sales") as Route}
+              className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              فاتورة جديدة
+            </Link>
+            </div>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-violet-500/10 border border-violet-500/30 text-violet-300 text-xs font-bold">
               <Receipt className="w-3.5 h-3.5" />
               <span>الفواتير</span>
@@ -333,7 +354,7 @@ export default function AdminInvoicesPage() {
                         </span>
                         <span className="flex items-center gap-1.5">
                           <strong className="text-amber-400">× {item.quantity ?? 1}</strong>
-                          {item.title || item.serviceTitle || "بند"}
+                          {item.name || item.title || item.serviceTitle || "بند"}
                         </span>
                       </li>
                     ))}
@@ -341,6 +362,32 @@ export default function AdminInvoicesPage() {
                 )}
 
                 <div className="flex items-end justify-between gap-4 flex-wrap pt-3 border-t border-slate-800">
+                  <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => printSaleDocument(thermalInvoiceHtml(printableFromInvoice(invoice)), "80mm")}
+                    className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-slate-800 px-3 text-xs font-bold"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    80مم
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => printSaleDocument(a4InvoiceHtml(printableFromInvoice(invoice)), "a4")}
+                    className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-slate-800 px-3 text-xs font-bold"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    A4
+                  </button>
+                  <a
+                    href={whatsAppInvoiceUrl(printableFromInvoice(invoice))}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    واتساب
+                  </a>
                   <select
                     value={invoice.paymentStatus}
                     disabled={busyId === invoice.id}
@@ -355,6 +402,7 @@ export default function AdminInvoicesPage() {
                       </option>
                     ))}
                   </select>
+                  </div>
 
                   <div className="text-right space-y-0.5 text-xs text-slate-400">
                     <p>

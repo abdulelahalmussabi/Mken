@@ -4,6 +4,8 @@
  * this file is safe for client components.
  */
 
+import { evaluateSubscriptionState } from "@/lib/mken/subscription-state";
+
 export const COMMERCE_ACTIVITY_ID = "commerce";
 
 export type SaasTierId = "basic" | "growth" | "unlimited" | "custom";
@@ -55,6 +57,10 @@ const PLATFORM_SLUGS = new Set(["admin", "mken", "default"]);
 export interface SaasConfigSlice {
   subscription?: {
     tier?: string;
+    status?: string;
+    /** ISO end of a trial. Column `subscription_end` wins when the caller passes it. */
+    trialEndsAt?: string | null;
+    endsAt?: string | null;
     customFeatures?: {
       hasBooking?: boolean;
       hasWhatsApp?: boolean;
@@ -72,9 +78,39 @@ export interface SaasConfigSlice {
   };
 }
 
+export interface SaasFeatureOptions {
+  slug?: string;
+  superAdmin?: boolean;
+  /** Row `subscription_status`. Overrides `config.subscription.status` when set. */
+  subscriptionStatus?: string | null;
+  /** Row `subscription_end`. Overrides dates stored inside config when set. */
+  subscriptionEnd?: string | null;
+}
+
+function withExplicitFlags(
+  base: SaasFeatures,
+  custom: NonNullable<SaasConfigSlice["subscription"]>["customFeatures"]
+): SaasFeatures {
+  if (!custom) return base;
+  return {
+    ...base,
+    hasWhatsApp: typeof custom.hasWhatsApp === "boolean" ? custom.hasWhatsApp : base.hasWhatsApp,
+    hasCommerce: typeof custom.hasCommerce === "boolean" ? custom.hasCommerce : base.hasCommerce,
+    hasInvoices: typeof custom.hasInvoices === "boolean" ? custom.hasInvoices : base.hasInvoices,
+    hasCustomDomain:
+      typeof custom.hasCustomDomain === "boolean" ? custom.hasCustomDomain : base.hasCustomDomain,
+  };
+}
+
+/**
+ * Growth (and an active trial) may carry explicit `customFeatures` such as
+ * invoices during the 14-day trial. Those extras stop once the subscription
+ * phase is `expired` (including after the 7-day grace). The tier matrix itself
+ * is unchanged: an expired growth trial keeps growth, and does not gain invoices.
+ */
 export function saasFeaturesFromConfig(
   config: SaasConfigSlice | null | undefined,
-  opts: { slug?: string; superAdmin?: boolean } = {}
+  opts: SaasFeatureOptions = {}
 ): SaasFeatures {
   const slug = (opts.slug || "").toLowerCase();
   if (opts.superAdmin || PLATFORM_SLUGS.has(slug)) return SAAS_FEATURES_UNLIMITED;
@@ -97,9 +133,21 @@ export function saasFeaturesFromConfig(
     };
   }
 
-  if (tier === "growth") return { ...SAAS_TIERS.growth, hasCustomDomain: addonDomain };
-  if (tier === "unlimited") return { ...SAAS_TIERS.unlimited, hasCustomDomain: addonDomain };
-  return { ...SAAS_TIERS.basic, hasCustomDomain: addonDomain };
+  const base: SaasFeatures =
+    tier === "growth"
+      ? { ...SAAS_TIERS.growth, hasCustomDomain: addonDomain }
+      : tier === "unlimited"
+        ? { ...SAAS_TIERS.unlimited, hasCustomDomain: addonDomain }
+        : { ...SAAS_TIERS.basic, hasCustomDomain: addonDomain };
+
+  const status = (opts.subscriptionStatus ?? sub.status ?? "").trim();
+  const end = (opts.subscriptionEnd ?? sub.trialEndsAt ?? sub.endsAt ?? "") || null;
+  const phase =
+    status || end ? evaluateSubscriptionState(status || "active", end).phase : "active";
+  const trialStatus = status.toLowerCase() === "trial" || (sub.status || "").toLowerCase() === "trial";
+  const honorExtras = phase !== "expired" && tier !== "unlimited" && (tier === "growth" || trialStatus);
+  if (!honorExtras) return base;
+  return withExplicitFlags(base, sub.customFeatures);
 }
 
 export function geoGridMonthlyCredits(tier: SaasTierId): number {
