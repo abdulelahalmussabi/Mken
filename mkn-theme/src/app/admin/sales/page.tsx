@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
+import { useSearchParams } from "next/navigation";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import type { InventoryItem } from "@/lib/mken/inventory";
@@ -57,6 +58,7 @@ function withParams(path: string, baseQuery: string, extra?: Record<string, stri
 
 export default function AdminSalesPage() {
   const { session, isSuperAdmin, clients, saas } = useAdmin();
+  const searchParams = useSearchParams();
   const { showToast } = useApp();
   const [selectedTenant, setSelectedTenant] = useState("");
   const [products, setProducts] = useState<InventoryItem[]>([]);
@@ -101,7 +103,7 @@ export default function AdminSalesPage() {
       setCustomerId(draft?.customerId || "");
       setCustomerName(draft?.customerName || "");
       setCustomerPhone(draft?.customerPhone || "");
-      setWalkIn(draft ? draft.walkIn : true);
+      setWalkIn(searchParams.get("customer") === "new" ? false : draft ? draft.walkIn : true);
       setDiscountMode(draft?.discountMode || "amount");
       setDiscountValue(draft?.discountValue || "");
       setPaymentMethod(
@@ -116,7 +118,7 @@ export default function AdminSalesPage() {
       /* private mode */
     }
     setLoadedTenant(tenant);
-  }, [tenant]);
+  }, [tenant, searchParams]);
 
   useEffect(() => {
     if (loadedTenant !== tenant || !tenant || issued) return;

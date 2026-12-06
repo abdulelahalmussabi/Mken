@@ -34,6 +34,10 @@ export default function AdminCustomersPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newPhone, setNewPhone] = useState("");
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  const showAdd = searchParams.get("add") === "1";
 
   useEffect(() => {
     if (isSuperAdmin && !selectedTenant && clients.length) setSelectedTenant(clients[0].slug);
@@ -93,6 +97,42 @@ export default function AdminCustomersPage() {
     link.click();
     link.remove();
     URL.revokeObjectURL(objectUrl);
+  }
+
+  async function createCustomer(event: React.FormEvent) {
+    event.preventDefault();
+    if (!tenant) return;
+    const name = newName.trim();
+    if (!name) {
+      showToast("أدخل اسم العميل", "error");
+      return;
+    }
+    setSavingCustomer(true);
+    try {
+      const res = await fetch(`/api/customers${query}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, phone: newPhone.trim() }),
+      });
+      const body = (await res.json()) as { success?: boolean; message?: string };
+      if (!res.ok || !body.success) {
+        showToast(body.message || "تعذّر حفظ العميل", "error");
+        return;
+      }
+      setNewName("");
+      setNewPhone("");
+      showToast("تم إضافة العميل");
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("add");
+      const qs = params.toString();
+      router.replace((qs ? `/admin/customers?${qs}` : "/admin/customers") as Route);
+      await load();
+    } catch {
+      showToast("تعذّر الاتصال بالخادم", "error");
+    } finally {
+      setSavingCustomer(false);
+    }
   }
 
   async function onExport() {
@@ -167,6 +207,37 @@ export default function AdminCustomersPage() {
           {exportable} رقم قابل للتصدير بصيغة +966
           {lastExportAt ? ` · آخر تصدير ${new Date(lastExportAt).toLocaleString("ar-SA")}` : " · لم يُصدَّر من قبل"}
         </p>
+        {showAdd && (
+          <form onSubmit={(event) => void createCustomer(event)} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]" aria-label="إضافة عميل">
+            <label className="text-xs font-bold text-slate-300" htmlFor="add-customer-name">
+              اسم العميل
+              <input
+                id="add-customer-name"
+                value={newName}
+                onChange={(event) => setNewName(event.target.value)}
+                className="mt-1 min-h-12 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 text-base text-white"
+                autoFocus
+              />
+            </label>
+            <label className="text-xs font-bold text-slate-300" htmlFor="add-customer-phone">
+              الجوال
+              <input
+                id="add-customer-phone"
+                value={newPhone}
+                onChange={(event) => setNewPhone(event.target.value)}
+                inputMode="tel"
+                className="mt-1 min-h-12 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 text-base text-white"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={savingCustomer}
+              className="min-h-12 self-end rounded-xl bg-amber-500 px-4 text-sm font-black text-slate-950 disabled:opacity-50"
+            >
+              {savingCustomer ? "جارٍ الحفظ…" : "حفظ العميل"}
+            </button>
+          </form>
+        )}
       </div>
 
       {error && <p className="text-sm text-rose-300">{error}</p>}

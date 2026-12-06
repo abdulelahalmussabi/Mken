@@ -68,6 +68,7 @@ const SALES_API: { prefix: string; methods: readonly string[] }[] = [
   { prefix: "/api/services", methods: ["GET"] },
   { prefix: "/api/admin/billing", methods: ["GET", "POST"] },
   { prefix: "/api/admin/session", methods: ["GET", "DELETE"] },
+  { prefix: "/api/merchant/dashboard", methods: ["GET"] },
 ];
 
 /** Cashier sessions may sell, reprint, renew, and nothing else. */
@@ -84,6 +85,8 @@ export function salesScopedPageAllowed(pathname: string): boolean {
   return (
     pathname === "/admin/sales" ||
     pathname.startsWith("/admin/sales/") ||
+    pathname === "/admin/home" ||
+    pathname.startsWith("/admin/home/") ||
     pathname === "/admin/invoices" ||
     pathname.startsWith("/admin/invoices/") ||
     pathname === "/admin/billing" ||
