@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
 import { applyDocumentIcon, brandIconPath } from "@/lib/mken/logo-crop";
+import { clientAdminHome } from "@/lib/mken/saas";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { session, authLoading, isSuperAdmin, logoutAdmin, saas, subscriptionNotice, clients } = useAdmin();
@@ -170,7 +171,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             >
               {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <Link href={isSuperAdmin ? "/admin" : "/admin/sales"} className="flex items-center gap-2">
+            <Link href={isSuperAdmin ? "/admin" : clientAdminHome(saas.hasInvoices)} className="flex items-center gap-2">
               <PlatformMark
                 className="w-9 h-9"
                 fallback={

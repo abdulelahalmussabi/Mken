@@ -8,6 +8,7 @@ import { useApp } from "@/context/AppContext";
 import { SAUDI_OCCASIONS } from "@/context/OccasionContext";
 import type { ClientRecord } from "@/types/database";
 import { BrandLogoUploader } from "@/components/BrandLogoUploader";
+import { clientAdminHome } from "@/lib/mken/saas";
 import {
   Palette,
   Globe,
@@ -59,6 +60,7 @@ export default function AdminDashboardPage() {
     session,
     authLoading,
     isSuperAdmin,
+    saas,
     globalTheme,
     platformLogo,
     setGlobalTheme,
@@ -84,8 +86,8 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     if (authLoading) return;
-    if (session?.role === "client") router.replace("/admin/sales");
-  }, [authLoading, session, router]);
+    if (session?.role === "client") router.replace(clientAdminHome(saas.hasInvoices));
+  }, [authLoading, session, saas.hasInvoices, router]);
 
   if (session?.role === "client") return null;
 

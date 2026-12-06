@@ -102,16 +102,40 @@ function withExplicitFlags(
   };
 }
 
+const HARD_STOP_STATUSES = new Set([
+  "expired",
+  "suspended",
+  "cancelled",
+  "canceled",
+  "disabled",
+  "inactive",
+]);
+
+/** Arabic 403 shown when issuing or editing invoices is blocked by the subscription. */
+export const INVOICE_RENEW_MESSAGE = "انتهى اشتراكك، جدّده لإصدار الفواتير";
+
 /**
- * Invoices and inventory are included on every tier (basic, growth, unlimited,
- * paid, and trial). A `custom` package keeps them unless `customFeatures.hasInvoices`
- * is explicitly `false`.
- *
- * Expiry and suspension (`expired` phase, including hard statuses like
- * `suspended`) do not remove invoices. They also do not grant WhatsApp,
- * commerce, or a custom domain beyond the tier matrix: extra `customFeatures`
- * flags other than invoices are applied only while the phase is not expired.
+ * Invoices stay on for every tier, including `custom`, while the subscription
+ * phase is not `expired` and the status is not a hard stop. After the grace
+ * period, or when status is suspended, cancelled, expired, disabled, or
+ * inactive, `hasInvoices` is false. WhatsApp, commerce, and custom domain are
+ * not opened by this rule.
  */
+export function invoicesOpenForSubscription(
+  status: string | null | undefined,
+  end: string | null | undefined
+): boolean {
+  const normalized = (status || "").trim().toLowerCase();
+  if (HARD_STOP_STATUSES.has(normalized)) return false;
+  if (!normalized && !end) return true;
+  return evaluateSubscriptionState(normalized || "active", end || null).phase !== "expired";
+}
+
+/** Client landing: sales while invoices are open, billing when the subscription blocks them. */
+export function clientAdminHome(invoicesOpen: boolean): "/admin/sales" | "/admin/billing" {
+  return invoicesOpen ? "/admin/sales" : "/admin/billing";
+}
+
 export function saasFeaturesFromConfig(
   config: SaasConfigSlice | null | undefined,
   opts: SaasFeatureOptions = {}
@@ -120,7 +144,11 @@ export function saasFeaturesFromConfig(
   if (opts.superAdmin || PLATFORM_SLUGS.has(slug)) return SAAS_FEATURES_UNLIMITED;
 
   const sub = config?.subscription;
-  if (!sub) return SAAS_FEATURES_UNLIMITED;
+  const status = (opts.subscriptionStatus ?? sub?.status ?? "").trim();
+  const end = (opts.subscriptionEnd ?? sub?.trialEndsAt ?? sub?.endsAt ?? "") || null;
+  const invoicesOpen = invoicesOpenForSubscription(status, end);
+
+  if (!sub) return { ...SAAS_FEATURES_UNLIMITED, hasInvoices: invoicesOpen };
 
   const tier = (sub.tier || "basic").toLowerCase();
   const addonDomain = !!sub?.customFeatures?.hasCustomDomain;
@@ -132,7 +160,7 @@ export function saasFeaturesFromConfig(
       name: "باقة مخصصة",
       hasWhatsApp: !!custom.hasWhatsApp,
       hasCommerce: !!custom.hasCommerce,
-      hasInvoices: custom.hasInvoices !== false,
+      hasInvoices: invoicesOpen,
       hasCustomDomain: addonDomain,
     };
   }
@@ -144,14 +172,11 @@ export function saasFeaturesFromConfig(
         ? { ...SAAS_TIERS.unlimited, hasCustomDomain: addonDomain }
         : { ...SAAS_TIERS.basic, hasCustomDomain: addonDomain };
 
-  const status = (opts.subscriptionStatus ?? sub.status ?? "").trim();
-  const end = (opts.subscriptionEnd ?? sub.trialEndsAt ?? sub.endsAt ?? "") || null;
-  const phase =
-    status || end ? evaluateSubscriptionState(status || "active", end).phase : "active";
+  const phase = status || end ? evaluateSubscriptionState(status || "active", end).phase : "active";
   const trialStatus = status.toLowerCase() === "trial" || (sub.status || "").toLowerCase() === "trial";
   const honorExtras = phase !== "expired" && tier !== "unlimited" && (tier === "growth" || trialStatus);
   const withExtras = honorExtras ? withExplicitFlags(base, sub.customFeatures) : base;
-  return { ...withExtras, hasInvoices: true };
+  return { ...withExtras, hasInvoices: invoicesOpen };
 }
 
 export function geoGridMonthlyCredits(tier: SaasTierId): number {
@@ -181,7 +206,7 @@ export function adGenerateDailyLimit(tier: SaasTierId): number {
 export const SAAS_FEATURE_MESSAGES = {
   whatsapp: "سجل واتساب غير متاح في باقتك الحالية. يتطلب الباقة المتقدمة أو أعلى.",
   commerce: "المتجر الإلكتروني يتطلب الباقة المتقدمة 🌟",
-  invoices: "الفواتير والمخزون غير مضمّنتين في هذه الباقة المخصصة.",
+  invoices: INVOICE_RENEW_MESSAGE,
   customDomain: "الدومين الخاص إضافة سنوية تُفعَّل من خيارات الاشتراك.",
   geoGrid: "نفدت أرصدة فحص الرانك لهذا الشهر. رقِّ الباقة أو انتظر بداية الشهر التالي.",
   adGenerate: "بلغت حد توليد الإعلانات لهذا اليوم. رقِّ الباقة أو عُد غداً.",

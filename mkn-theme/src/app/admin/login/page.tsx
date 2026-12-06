@@ -7,12 +7,16 @@ import type { Route } from "next";
 import { useAdmin } from "@/context/AdminContext";
 import { Shield, Eye, EyeOff, LogIn, ArrowRight } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
+import { clientAdminHome } from "@/lib/mken/saas";
 
-function adminReturnPath(role: "super" | "client" | null | undefined): string {
-  const home = role === "client" ? "/admin/sales" : "/admin";
+function adminReturnPath(role: "super" | "client" | null | undefined, invoicesOpen: boolean): string {
+  const home = role === "client" ? clientAdminHome(invoicesOpen) : "/admin";
   if (typeof window === "undefined") return home;
   const search = new URLSearchParams(window.location.search);
   const from = search.get("from") || "";
+  if (role === "client" && !invoicesOpen && (from === "/admin/sales" || from.startsWith("/admin/sales?"))) {
+    return home;
+  }
   if (from.startsWith("/admin") && !from.startsWith("/admin/login")) {
     search.delete("from");
     const query = search.toString();
@@ -31,7 +35,7 @@ function adminReturnPath(role: "super" | "client" | null | undefined): string {
 }
 
 export default function AdminLoginPage() {
-  const { loginAdmin, isAdmin, session } = useAdmin();
+  const { loginAdmin, isAdmin, session, saas } = useAdmin();
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -42,9 +46,9 @@ export default function AdminLoginPage() {
 
   React.useEffect(() => {
     if (isAdmin) {
-      router.push(adminReturnPath(session?.role) as Route);
+      router.push(adminReturnPath(session?.role, saas.hasInvoices) as Route);
     }
-  }, [isAdmin, session, router]);
+  }, [isAdmin, session, saas.hasInvoices, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +63,7 @@ export default function AdminLoginPage() {
         return;
       }
 
-      const next = adminReturnPath(result.role);
+      const next = adminReturnPath(result.role, result.hasInvoices === true);
       window.location.assign(next);
     } catch {
       setError("تعذّر الاتصال بالخادم");
