@@ -10,12 +10,16 @@ import { useStorefront, type StorefrontServiceOption } from "@/components/storef
 import { ServiceCard } from "@/components/storefront/StorefrontSitePage";
 import { WhatsappCta } from "@/components/social/NeonSocialIcons";
 import { isAdLive, liveAds, type SecondaryAd } from "@/lib/mken/appearance";
+import dynamic from "next/dynamic";
 import { CalendarCheck, Clock, MapPin, Sparkles, Star } from "lucide-react";
-import { motion } from "framer-motion";
-import { TenantLocationSection } from "@/components/storefront/TenantLocationSection";
-import { TenantStatsStrip } from "@/components/storefront/AnimatedStatValue";
+import { SizedHeroImage } from "@/components/storefront/SizedHeroImage";
 
-const ONEPLUS_EASE = [0.16, 1, 0.3, 1] as const;
+const TenantLocationSection = dynamic(
+  () => import("@/components/storefront/TenantLocationSection").then((mod) => mod.TenantLocationSection)
+);
+const TenantStatsStrip = dynamic(
+  () => import("@/components/storefront/AnimatedStatValue").then((mod) => mod.TenantStatsStrip)
+);
 
 function adToServiceOption(ad: SecondaryAd): StorefrontServiceOption {
   return {
@@ -155,12 +159,7 @@ export default function SubscriberStorefrontPage() {
         />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            <motion.div
-              initial={{ opacity: 0, y: 25 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, ease: ONEPLUS_EASE }}
-              className="lg:col-span-7 space-y-6 text-right"
-            >
+            <div className="lg:col-span-7 space-y-6 text-right">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/80 dark:bg-[#141417]/80 backdrop-blur-xl border border-slate-200/80 dark:border-white/10 text-slate-800 dark:text-zinc-200 text-xs font-bold shadow-xs">
                 <Sparkles className="w-4 h-4 text-amber-500" />
                 <span>{heroKicker}</span>
@@ -235,13 +234,8 @@ export default function SubscriberStorefrontPage() {
                 </Link>
                 {whatsappHref ? <WhatsappCta href={whatsappHref} size="lg" /> : null}
               </div>
-            </motion.div>
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 25 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ duration: 0.7, delay: 0.1, ease: ONEPLUS_EASE }}
-              className="lg:col-span-5"
-            >
+            </div>
+            <div className="lg:col-span-5">
               <div
                 onMouseMove={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
@@ -265,7 +259,7 @@ export default function SubscriberStorefrontPage() {
                 ) : videoUrl ? (
                   <video src={videoUrl} className="w-full h-64 object-cover rounded-2xl" controls poster={storeInfo.heroImage} />
                 ) : storeInfo.heroImage ? (
-                  <img src={storeInfo.heroImage} alt={storeInfo.name} className="w-full h-64 object-cover rounded-2xl" />
+                  <SizedHeroImage src={storeInfo.heroImage} alt={storeInfo.name} priority />
                 ) : null}
                 <div className="space-y-3 text-right p-2 relative z-10">
                   <div className="flex items-center justify-between flex-wrap gap-2">
@@ -287,7 +281,7 @@ export default function SubscriberStorefrontPage() {
                   <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">{storeInfo.subtitle || storeInfo.tagline}</p>
                 </div>
               </div>
-            </motion.div>
+            </div>
           </div>
         </div>
       </section>
@@ -316,14 +310,8 @@ export default function SubscriberStorefrontPage() {
           </div>
           {secondaryAds.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-8">
-              {secondaryAds.map((ad, idx) => (
-                <motion.div
-                  key={ad.id}
-                  initial={{ opacity: 0, y: 30 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{ duration: 0.6, delay: idx * 0.1, ease: ONEPLUS_EASE }}
-                >
+              {secondaryAds.map((ad) => (
+                <div key={ad.id}>
                   <ServiceCard
                     srv={adToServiceOption(ad)}
                     accentColor={accentColor}
@@ -331,20 +319,14 @@ export default function SubscriberStorefrontPage() {
                     bookLabel={ad.ctaLabel || "احجز هذه الخدمة الآن"}
                     onBook={() => openBooking(adToServiceOption(ad))}
                   />
-                </motion.div>
+                </div>
               ))}
             </div>
           ) : null}
           {gridServices.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {gridServices.map((srv, idx) => (
-                <motion.div
-                  key={srv.id}
-                  initial={{ opacity: 0, y: 30 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{ duration: 0.6, delay: idx * 0.1, ease: ONEPLUS_EASE }}
-                >
+              {gridServices.map((srv) => (
+                <div key={srv.id}>
                   <ServiceCard
                     srv={srv}
                     accentColor={accentColor}
@@ -352,7 +334,7 @@ export default function SubscriberStorefrontPage() {
                     detailsHref={servicesPageOn ? `${href("services")}` : undefined}
                     onBook={() => openBooking(srv)}
                   />
-                </motion.div>
+                </div>
               ))}
             </div>
           ) : null}

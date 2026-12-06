@@ -1,6 +1,9 @@
 import { randomBytes, sign as ecdsaSign, timingSafeEqual, verify as ecdsaVerify } from "crypto";
 import { getTenantDb } from "@/lib/mken/tenant";
 import { sendOutboundWhatsapp } from "@/lib/mken/whatsapp";
+import { LICENSE_PLAN_PRICES } from "@/lib/mken/public-prices";
+
+export { LICENSE_PLAN_PRICES };
 
 export const LICENSE_PLANS = ["Lite", "Pro", "Business"] as const;
 export type LicensePlan = (typeof LICENSE_PLANS)[number];
@@ -12,12 +15,6 @@ export const LICENSE_STATUSES = ["active", "suspended", "revoked"] as const;
 export type LicenseStatus = (typeof LICENSE_STATUSES)[number];
 
 const PLAN_DEVICES: Record<LicensePlan, number> = { Lite: 1, Pro: 3, Business: 25 };
-
-export const LICENSE_PLAN_PRICES: Record<LicensePlan, { annual: number; perpetual: number; maxDevices: number; label: string }> = {
-  Lite: { annual: 399, perpetual: 750, maxDevices: 1, label: "Lite" },
-  Pro: { annual: 899, perpetual: 2200, maxDevices: 3, label: "Pro" },
-  Business: { annual: 1800, perpetual: 5000, maxDevices: 25, label: "Business" },
-};
 
 export function licensePriceFor(plan: string, billingCycle: string): number {
   const def = LICENSE_PLAN_PRICES[(LICENSE_PLANS as readonly string[]).includes(plan) ? (plan as LicensePlan) : "Lite"];

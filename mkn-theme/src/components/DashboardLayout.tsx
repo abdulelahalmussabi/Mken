@@ -47,20 +47,24 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     );
   }
 
-  const sidebarLinks: { name: string; href: Route; icon: typeof LayoutDashboard }[] = [
+  const sidebarLinks: { name: string; href: string; icon: typeof LayoutDashboard }[] = [
     { name: "نظرة عامة", href: "/dashboard", icon: LayoutDashboard },
     { name: "طلبات الأنشطة التجارية", href: "/dashboard/requests", icon: Store },
-    { name: "الطابور", href: "/queue" as Route, icon: UsersRound },
     ...ownedTenants.flatMap((tenant) => [
       {
         name: `موقع ${tenant.name}`,
-        href: `/subscriber/${tenant.slug}` as Route,
+        href: `/subscriber/${tenant.slug}`,
         icon: Store,
       },
       {
         name: `حجز ${tenant.name}`,
-        href: `/book?tenant=${tenant.slug}` as Route,
+        href: `/book?tenant=${tenant.slug}`,
         icon: Palette,
+      },
+      {
+        name: `طابور ${tenant.name}`,
+        href: `/queue.html?tenant=${encodeURIComponent(tenant.slug)}`,
+        icon: UsersRound,
       },
     ]),
     { name: "مركز الرسائل", href: "/dashboard/messages", icon: MessageSquare },
@@ -117,22 +121,35 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 {sidebarLinks.map((item) => {
                   const Icon = item.icon;
                   const isActive = pathname === item.href;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMobileSidebarOpen(false)}
-                      className={`flex items-center justify-between px-4 py-3 rounded-2xl text-xs font-bold transition-all ${
-                        isActive
-                          ? "bg-gradient-to-r from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/20"
-                          : "text-slate-600 dark:text-slate-400 hover:text-emerald-500 dark:hover:text-emerald-400 hover:bg-surface-2"
-                      }`}
-                    >
+                  const className = `flex items-center justify-between px-4 py-3 rounded-2xl text-xs font-bold transition-all ${
+                    isActive
+                      ? "bg-gradient-to-r from-emerald-500 to-emerald-600 text-white shadow-lg shadow-emerald-500/20"
+                      : "text-slate-700 dark:text-zinc-300 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-surface-2"
+                  }`;
+                  const inner = (
+                    <>
                       <div className="flex items-center gap-3">
                         <Icon className="w-4 h-4" />
                         <span>{item.name}</span>
                       </div>
                       <ChevronLeft className="w-3.5 h-3.5 opacity-60" />
+                    </>
+                  );
+                  if (item.href.includes("queue.html")) {
+                    return (
+                      <a key={item.href} href={item.href} onClick={() => setMobileSidebarOpen(false)} className={className}>
+                        {inner}
+                      </a>
+                    );
+                  }
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href as Route}
+                      onClick={() => setMobileSidebarOpen(false)}
+                      className={className}
+                    >
+                      {inner}
                     </Link>
                   );
                 })}

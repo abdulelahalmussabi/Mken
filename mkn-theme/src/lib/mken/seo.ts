@@ -5,6 +5,7 @@ import { applyAlmahrusaDefaults } from "@/lib/mken/almahrusa-content";
 import { applyRewaqDefaults } from "@/lib/mken/rewaq-content";
 import { applyRewaDefaults } from "@/lib/mken/rewa-content";
 import { brandIconPath, isUsableLogoSrc, publicBrandSrc } from "@/lib/mken/logo-crop";
+import { publicStoreName } from "@/lib/mken/public-name";
 import { fetchTenantRow, isPlatformSlug, toClientRecord } from "@/lib/mken/tenant";
 import type { StorefrontClient } from "@/types/database";
 
@@ -18,12 +19,46 @@ export const SITE_DEFAULT_DESCRIPTION =
 
 export const noIndexRobots: Metadata["robots"] = { index: false, follow: false };
 
+const CANONICAL_WWW = "https://www.mken.live";
+
+/** Apex mken.live 308s to www. Canonicals, robots, and the sitemap use www. */
 export function siteOrigin(): string {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "");
-  if (explicit) return explicit;
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim().replace(/\/$/, "");
-  if (vercel) return `https://${vercel}`;
-  return "https://mken.live";
+  const raw = explicit || (vercel ? `https://${vercel.replace(/^https?:\/\//, "")}` : CANONICAL_WWW);
+  try {
+    const url = new URL(raw.includes("://") ? raw : `https://${raw}`);
+    if (url.hostname === "mken.live") url.hostname = "www.mken.live";
+    return url.origin;
+  } catch {
+    return CANONICAL_WWW;
+  }
+}
+
+export async function tenantCanonicalOrigin(slug: string): Promise<string> {
+  try {
+    return (await tenantWebsiteUrl(slug)).replace(/\/$/, "");
+  } catch {
+    return `https://${slug}.mken.live`;
+  }
+}
+
+export function marketingPageMeta(path: string, title: string, description: string): Metadata {
+  const url = `${siteOrigin()}${path === "/" ? "" : path}`;
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: {
+      title,
+      description,
+      url,
+      locale: "ar_SA",
+      type: "website",
+      siteName: SITE_NAME,
+    },
+    twitter: { card: "summary", title, description },
+  };
 }
 
 export function siteMetadataBase(): URL {
@@ -75,11 +110,12 @@ export function tenantPageMetadata(
   path: string,
   kind: "storefront" | "book" | "about" | "services" | "work" | "contact" = "storefront"
 ): Metadata {
-  const title = (PAGE_TITLES[kind] || PAGE_TITLES.storefront)(client.name);
+  const name = publicStoreName(client.slug, client.name);
+  const title = (PAGE_TITLES[kind] || PAGE_TITLES.storefront)(name);
   const description =
     client.subtitle ||
     client.tagline ||
-    `${client.name}${client.location ? ` — ${client.location}` : ""}`;
+    `${name}${client.location ? ` — ${client.location}` : ""}`;
   const icon = brandIconPath(client.slug);
   const images = client.heroImage
     ? [{ url: client.heroImage }]
@@ -88,11 +124,11 @@ export function tenantPageMetadata(
       : [{ url: PLATFORM_ICON }];
 
   const localizedKeywords = [
-    client.name,
-    client.location ? `${client.name} ${client.location}` : "",
-    client.location ? `خدمات ${client.name} في ${client.location}` : "",
-    `حجز ${client.name}`,
-    `عروض ${client.name}`,
+    name,
+    client.location ? `${name} ${client.location}` : "",
+    client.location ? `خدمات ${name} في ${client.location}` : "",
+    `حجز ${name}`,
+    `عروض ${name}`,
     client.tagline || "",
     client.subtitle || "",
     "حجز أونلاين",
@@ -100,7 +136,7 @@ export function tenantPageMetadata(
   ].filter(Boolean);
 
   return {
-    title,
+    title: { absolute: `${title} | ${SITE_NAME}` },
     description,
     keywords: localizedKeywords,
     icons: brandMetadataIcons(client.slug),

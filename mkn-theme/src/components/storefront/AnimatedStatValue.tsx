@@ -120,8 +120,8 @@ export function AnimatedStatValue({
     return (
       <motion.span
         ref={ref}
-        initial={{ opacity: 0, y: 16 }}
-        animate={inView ? { opacity: 1, y: 0 } : { opacity: 0, y: 16 }}
+        initial={{ opacity: 1, y: 0 }}
+        animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: ONEPLUS_EASE }}
         className={`inline-block ${className}`}
       >
@@ -169,7 +169,7 @@ export function TenantStatCard({ item, accentColor }: TenantStatCardProps) {
   return (
     <motion.div
       variants={{
-        hidden: { opacity: 0, y: 28 },
+        hidden: { opacity: 1, y: 0 },
         visible: {
           opacity: 1,
           y: 0,
@@ -244,7 +244,7 @@ export function TenantStatsStrip({
     <section className={`py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${className}`}>
       <motion.div
         variants={{
-          hidden: { opacity: 0 },
+          hidden: { opacity: 1 },
           visible: {
             opacity: 1,
             transition: {
@@ -253,7 +253,7 @@ export function TenantStatsStrip({
             },
           },
         }}
-        initial="hidden"
+        initial="visible"
         whileInView="visible"
         viewport={{ once: true, amount: 0.2 }}
         className={gridClass}

@@ -10,7 +10,7 @@ export default function Footer() {
   const { activeOccasion, occasionDetails, openModal } = useOccasion();
 
   return (
-    <footer className="bg-[#09090B] border-t border-white/10 pt-16 pb-12 text-zinc-400 text-sm relative overflow-hidden">
+    <footer className="bg-[#09090B] border-t border-white/10 pt-16 pb-12 text-zinc-300 text-sm relative overflow-hidden">
       {/* Subtle Frosted Noise Texture */}
       <div className="absolute inset-0 frosted-noise pointer-events-none opacity-40 -z-10" />
 
@@ -41,7 +41,7 @@ export default function Footer() {
               />
               <span className="font-extrabold text-2xl text-foreground">مكّن</span>
             </Link>
-            <p className="text-slate-600 dark:text-muted text-sm leading-relaxed">
+            <p className="text-zinc-300 text-sm leading-relaxed">
               المنصة السعودية المتخصصة في تمكين الأنشطة التجارية والمتاجر المحلية من التصدر في نتائج البحث الموقعي وخرائط Google.
             </p>
             <div className={`flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full w-fit border ${occasionDetails.badgeBg}`}>
@@ -52,7 +52,7 @@ export default function Footer() {
 
           {/* Quick Links */}
           <div className="space-y-4">
-            <h4 className="text-foreground font-bold text-base">روابط سريعة</h4>
+            <h2 className="text-zinc-50 font-bold text-base">روابط سريعة</h2>
             <ul className="space-y-2.5">
               <li>
                 <Link href="/" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
@@ -79,8 +79,18 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/dashboard" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
+                <Link href="/dashboard" className="hover:text-emerald-300 transition-colors">
                   لوحة تحكم الطلبات
+                </Link>
+              </li>
+              <li>
+                <Link href="/pricing" className="hover:text-emerald-300 transition-colors">
+                  الأسعار
+                </Link>
+              </li>
+              <li>
+                <Link href="/help" className="hover:text-emerald-300 transition-colors">
+                  المساعدة
                 </Link>
               </li>
             </ul>
@@ -88,8 +98,8 @@ export default function Footer() {
 
           {/* Services Scope */}
           <div className="space-y-4">
-            <h4 className="text-foreground font-bold text-base">خدماتنا في المناسبات</h4>
-            <ul className="space-y-2.5 text-xs leading-relaxed text-muted">
+            <h2 className="text-zinc-50 font-bold text-base">خدماتنا في المناسبات</h2>
+            <ul className="space-y-2.5 text-xs leading-relaxed text-zinc-300">
               <li className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: activeOccasion === "none" ? "var(--primary-accent)" : occasionDetails.accentColor }}></span>
                 تحسين وتأكيد نشاطك على خرائط Google
@@ -111,27 +121,31 @@ export default function Footer() {
 
           {/* Contact Details */}
           <div className="space-y-4">
-            <h4 className="text-foreground font-bold text-base">تواصل معنا</h4>
-            <div className="space-y-3 text-xs">
+            <h2 className="text-zinc-50 font-bold text-base">تواصل معنا</h2>
+            <div className="space-y-3 text-xs text-zinc-200">
               <div className="flex items-center gap-2.5">
-                <MapPin className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>المملكة العربية السعودية - الرياض / جدة / الخبر</span>
+                <MapPin className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden />
+                <span>المملكة العربية السعودية</span>
               </div>
-              <div className="flex items-center gap-2.5 dir-ltr justify-end">
-                <span>+966 55 123 4567</span>
-                <Phone className="w-4 h-4 text-emerald-400 shrink-0" />
-              </div>
-              <div className="flex items-center gap-2.5">
-                <Mail className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>support@mkn-seo.sa</span>
-              </div>
+              <a href="tel:+966543530333" className="flex items-center gap-2.5 hover:text-emerald-300">
+                <Phone className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden />
+                <span dir="ltr">+966 54 353 0333</span>
+              </a>
+              <a href="https://wa.me/966543530333" className="flex items-center gap-2.5 hover:text-emerald-300">
+                <Phone className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden />
+                <span>واتساب <span dir="ltr">+966 54 353 0333</span></span>
+              </a>
+              <a href="mailto:info@mken.live" className="flex items-center gap-2.5 hover:text-emerald-300">
+                <Mail className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden />
+                <span>info@mken.live</span>
+              </a>
             </div>
           </div>
         </div>
 
         {/* Neon Social Media Strip */}
         <div className="py-6 border-t border-line flex flex-col items-center justify-center gap-3">
-          <p className="text-xs font-bold text-muted">تابع منصة مكّن عبر قنوات التواصل الرسمية</p>
+          <p className="text-xs font-bold text-zinc-200">تابع منصة مكّن عبر قنوات التواصل الرسمية</p>
           <NeonSocialRow
             socialLinks={{
               x: "https://x.com/mkenalkhayal",
@@ -146,17 +160,17 @@ export default function Footer() {
         </div>
 
         {/* Bottom Bar */}
-        <div className="pt-6 border-t border-line flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted">
+        <div className="pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-300">
           <p className="flex items-center gap-1">
             <span>© {new Date().getFullYear()} منصة مكّن. صُمم بحب للمملكة العربية السعودية</span>
             <Heart className="w-3.5 h-3.5 text-rose-500 inline fill-rose-500" />
           </p>
           <div className="flex items-center gap-4">
-            <a href="https://mken.live/privacy" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
+            <a href="https://www.mken.live/privacy" className="hover:text-emerald-300 transition-colors">
               سياسة الخصوصية
             </a>
             <span>•</span>
-            <a href="https://mken.live/terms" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
+            <a href="https://www.mken.live/terms" className="hover:text-emerald-300 transition-colors">
               شروط الخدمة
             </a>
             <span>•</span>

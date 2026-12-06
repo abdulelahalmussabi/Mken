@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import { Suspense } from "react";
-import { Cairo, IBM_Plex_Sans_Arabic, Plus_Jakarta_Sans } from "next/font/google";
+import { Cairo } from "next/font/google";
 import { headers } from "next/headers";
 import "./globals.css";
 import { AppProvider } from "@/context/AppContext";
@@ -9,9 +9,7 @@ import { AdminProvider } from "@/context/AdminContext";
 import { ColorSchemeProvider } from "@/context/ColorSchemeContext";
 import { OccasionProvider } from "@/context/OccasionContext";
 import { OccasionBanner } from "@/components/occasions/OccasionBanner";
-import { OccasionParticleCanvas } from "@/components/occasions/OccasionParticleCanvas";
-import { OccasionShowcaseModal } from "@/components/occasions/OccasionShowcaseModal";
-import { OccasionFloatingButton } from "@/components/occasions/OccasionFloatingButton";
+import { DeferredOccasionEffects } from "@/components/occasions/DeferredOccasionEffects";
 import Toast from "@/components/Toast";
 import { hostnameFromHeaders } from "@/lib/mken/bound-host";
 import { boundTenantFromHostname } from "@/lib/mken/tenant-host";
@@ -27,19 +25,8 @@ import {
 const cairo = Cairo({
   variable: "--font-cairo",
   subsets: ["arabic", "latin"],
-  weight: ["400", "500", "600", "700", "800"],
-});
-
-const ibmPlexArabic = IBM_Plex_Sans_Arabic({
-  variable: "--font-ibm-plex-arabic",
-  subsets: ["arabic"],
-  weight: ["300", "400", "500", "600", "700"],
-});
-
-const plusJakartaSans = Plus_Jakarta_Sans({
-  variable: "--font-display-number",
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
+  weight: ["400", "700", "800"],
+  display: "swap",
 });
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -61,14 +48,14 @@ export async function generateMetadata(): Promise<Metadata> {
       "ظهور محلي",
       "مناسبات سعودية",
     ],
-    authors: [{ name: SITE_NAME, url: "https://mken.live" }],
+    authors: [{ name: SITE_NAME, url: "https://www.mken.live" }],
     openGraph: {
       type: "website",
       locale: "ar_SA",
       siteName: SITE_NAME,
       title: SITE_DEFAULT_TITLE,
       description: SITE_DEFAULT_DESCRIPTION,
-      url: "/",
+      url: "https://www.mken.live/",
       images: [{ url: PLATFORM_ICON }],
     },
     twitter: {
@@ -90,7 +77,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ar" dir="rtl" data-scheme="dark" suppressHydrationWarning className={`${cairo.variable} ${ibmPlexArabic.variable} ${plusJakartaSans.variable} h-full antialiased`}>
+    <html lang="ar" dir="rtl" data-scheme="dark" suppressHydrationWarning className={`${cairo.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans bg-theme-main text-foreground selection:bg-emerald-500 selection:text-white transition-colors duration-500">
         <Script id="mken-kill-legacy-sw" strategy="beforeInteractive">
           {`(function(){if(!("serviceWorker"in navigator))return;navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()});});if(window.caches){caches.keys().then(function(k){k.forEach(function(n){caches.delete(n)})})}})();`}
@@ -104,10 +91,8 @@ export default function RootLayout({
               <Suspense fallback={null}>
                 <OccasionProvider>
                   <OccasionBanner />
-                  <OccasionParticleCanvas />
                   {children}
-                  <OccasionFloatingButton />
-                  <OccasionShowcaseModal />
+                  <DeferredOccasionEffects />
                   <Toast />
                 </OccasionProvider>
               </Suspense>

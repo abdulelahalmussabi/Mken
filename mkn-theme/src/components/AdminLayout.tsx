@@ -73,7 +73,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const operationsLinks = [
     { name: "المواعيد والتقويم", href: "/admin/appointments" as Route, icon: CalendarDays },
-    { name: "الطابور", href: "/queue" as Route, icon: UsersRound },
+    ...(activeClient
+      ? [{
+          name: "الطابور",
+          href: `/queue.html?tenant=${encodeURIComponent(activeClient)}` as Route,
+          icon: UsersRound,
+        }]
+      : []),
     { name: "الطلبات الواردة", href: "/admin/orders" as Route, icon: Inbox },
     { name: "الخدمات والكتالوج", href: "/admin/services" as Route, icon: LayoutGrid },
     { name: "الرسائل والواتساب", href: "/admin/messages" as Route, icon: MessageCircle, feature: "whatsapp" as const },
@@ -238,16 +244,28 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                         : path === "/admin"
                           ? pathname === "/admin"
                           : pathname === path || (path !== "/" && pathname.startsWith(`${path}/`));
+                      const className = `flex items-center justify-between px-4 py-3 rounded-2xl text-xs font-bold transition-all ${
+                        isActive
+                          ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-500/20"
+                          : "text-slate-400 hover:text-emerald-400 hover:bg-slate-800/60"
+                      }`;
+                      if (String(item.href).includes("queue.html")) {
+                        return (
+                          <a key={item.href} href={String(item.href)} onClick={() => setSidebarOpen(false)} className={className}>
+                            <div className="flex items-center gap-3">
+                              <Icon className="w-4 h-4" />
+                              <span>{item.name}</span>
+                            </div>
+                            <ChevronLeft className="w-3.5 h-3.5 opacity-50" />
+                          </a>
+                        );
+                      }
                       return (
                         <Link
                           key={item.href}
                           href={withAdminClientHref(item.href, activeClient) as Route}
                           onClick={() => setSidebarOpen(false)}
-                          className={`flex items-center justify-between px-4 py-3 rounded-2xl text-xs font-bold transition-all ${
-                            isActive
-                              ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-500/20"
-                              : "text-slate-400 hover:text-emerald-400 hover:bg-slate-800/60"
-                          }`}
+                          className={className}
                         >
                           <div className="flex items-center gap-3">
                             <Icon className="w-4 h-4" />

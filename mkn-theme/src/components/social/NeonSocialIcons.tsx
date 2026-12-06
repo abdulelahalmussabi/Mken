@@ -564,6 +564,7 @@ export function WhatsappCta({
         target="_blank"
         rel="noopener noreferrer"
         title="تواصل معنا عبر واتساب"
+        aria-label={label}
         className={`fixed bottom-5 left-5 z-50 w-14 h-14 rounded-2xl inline-flex items-center justify-center border shadow-2xl transition hover:-translate-y-0.5 hover:scale-105 ${className}`}
         style={{ borderColor: WA.borderGlow, backgroundColor: "rgba(6, 32, 20, 0.94)" }}
       >
@@ -578,6 +579,7 @@ export function WhatsappCta({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
+      aria-label={label}
       className={`inline-flex items-center justify-center font-bold border shadow-md transition hover:-translate-y-0.5 ${pad} ${className}`}
       style={{
         borderColor: WA.borderGlow,

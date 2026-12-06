@@ -72,7 +72,7 @@ export default function AdminLoginPage() {
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 rounded-full bg-amber-500/5 blur-3xl pointer-events-none" />
       <div className="absolute bottom-1/4 right-1/4 w-64 h-64 rounded-full bg-orange-500/5 blur-3xl pointer-events-none" />
 
-      <div className="w-full max-w-md space-y-8 relative z-10">
+      <main className="w-full max-w-md space-y-8 relative z-10">
         {/* Header */}
         <div className="text-center space-y-4">
           <div className="inline-flex items-center justify-center mx-auto">
@@ -98,7 +98,7 @@ export default function AdminLoginPage() {
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Email */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">
+              <label htmlFor="admin-email" className="block text-xs font-bold text-slate-300">
                 البريد الإلكتروني
               </label>
               <input
@@ -117,7 +117,7 @@ export default function AdminLoginPage() {
             {/* Password */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-bold text-slate-300">
+                <label htmlFor="admin-password" className="block text-xs font-bold text-slate-300">
                   كلمة المرور
                 </label>
                 <Link
@@ -142,6 +142,7 @@ export default function AdminLoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPass(!showPass)}
+                  aria-label={showPass ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors"
                 >
                   {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -192,7 +193,7 @@ export default function AdminLoginPage() {
             العودة للموقع
           </Link>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

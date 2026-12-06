@@ -233,7 +233,7 @@ export default function RegisterPage() {
 
           <div className="pt-4 border-t border-line text-center text-xs text-muted">
             لديك حساب بالفعل؟{" "}
-            <Link href="/login" className="text-orange-400 font-bold hover:underline">
+            <Link href="/login" className="text-orange-800 dark:text-orange-200 font-bold hover:underline">
               تسجيل الدخول
             </Link>
           </div>
