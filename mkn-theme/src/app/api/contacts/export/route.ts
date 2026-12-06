@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { resolveTenantScope } from "@/lib/auth/scope";
 import { toGoogleContactsCsv, toVCard } from "@/lib/mken/contact-format";
 import {
+  backfillCustomersFromAppointments,
   exportableContacts,
   listTenantCustomerRows,
   markLastExportAt,
@@ -52,6 +53,11 @@ export async function GET(request: Request) {
       );
     }
     since = stamp.at;
+  }
+
+  const seeded = await backfillCustomersFromAppointments(scope.slug);
+  if (seeded.error) {
+    return NextResponse.json({ success: false, message: seeded.error }, { status: 500 });
   }
 
   const listed = await listTenantCustomerRows(scope.slug, {

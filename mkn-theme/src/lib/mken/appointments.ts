@@ -1,3 +1,4 @@
+import { upsertCustomerFromBooking } from "@/lib/mken/customer-directory";
 import { notifyCustomerContacts } from "@/lib/mken/google-contacts";
 import { getServiceRoleDb, getTenantDb } from "@/lib/mken/tenant";
 import { isSlotFree } from "@/lib/mken/slots";
@@ -330,12 +331,29 @@ export async function createPublicAppointment(
     .eq("id", id)
     .eq("tenant_slug", tenantSlug)
     .maybeSingle();
-  if (existing.data) return { appointment: toAppointment(existing.data as AppointmentRow) };
+  if (existing.data) {
+    const current = existing.data as AppointmentRow;
+    try {
+      await upsertCustomerFromBooking(db, {
+        tenantSlug,
+        name: current.customer_name || customerName,
+        phone: current.phone || phone,
+      });
+    } catch {
+      /* a customer-directory failure must not fail the booking */
+    }
+    return { appointment: toAppointment(current) };
+  }
 
   const { data, error } = await db.from("mken_appointments").insert(row).select("*").single();
   if (error) return { error: error.message };
   try {
-    notifyCustomerContacts({ tenantSlug, name: customerName, phone });
+    await upsertCustomerFromBooking(db, { tenantSlug, name: customerName, phone });
+  } catch {
+    /* a customer-directory failure must not fail the booking */
+  }
+  try {
+    notifyCustomerContacts({ tenantSlug, name: customerName, phone, preserveExistingName: true });
   } catch {
     /* a contacts failure must not fail the booking */
   }

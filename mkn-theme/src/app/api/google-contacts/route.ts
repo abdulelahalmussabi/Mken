@@ -4,12 +4,12 @@ import {
   beginContactsConnect,
   disconnectContacts,
   fetchContactsSyncStatus,
-  queueBackfill,
   queueCustomerTouch,
+  requestContactsBackfill,
   setContactsSyncEnabled,
 } from "@/lib/mken/google-contacts";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 function hostFrom(request: Request): string {
   return request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
@@ -69,20 +69,10 @@ export async function POST(request: Request) {
   }
 
   if (action === "retry") {
-    const status = await fetchContactsSyncStatus(scope.slug);
-    if (!status.migrationApplied) {
-      return NextResponse.json(
-        { success: false, message: "المزامنة غير متاحة حتى يُطبَّق ترحيل قاعدة البيانات" },
-        { status: 409 }
-      );
+    const result = await requestContactsBackfill(scope.slug);
+    if (result.error) {
+      return NextResponse.json({ success: false, message: result.error }, { status: result.status || 400 });
     }
-    if (!status.connected || !status.enabled) {
-      return NextResponse.json(
-        { success: false, message: "فعّل المزامنة واربط حساب جهات اتصال جوجل أولاً" },
-        { status: 400 }
-      );
-    }
-    queueBackfill(scope.slug);
     return NextResponse.json({ success: true, tenant: scope.slug, queued: true });
   }
 

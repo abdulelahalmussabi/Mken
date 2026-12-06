@@ -32,7 +32,20 @@ export interface ContactsSyncPublicStatus {
   lastError: string | null;
   consentAcceptedAt: string | null;
   recentErrors: { at: string; customerId: string | null; message: string }[];
+  customerCount: number;
+  syncedCount: number;
+  stale: boolean;
   message?: string;
+}
+
+/** A sync left on `running` longer than the function can still be alive. */
+export const STALE_RUNNING_MS = 10 * 60 * 1000;
+
+export interface AppointmentCustomerSource {
+  tenantSlug?: string | null;
+  customerName?: string | null;
+  phone?: string | null;
+  createdAt?: string | null;
 }
 
 const GOOGLE_CSV_HEADERS = [
@@ -99,6 +112,75 @@ export function phoneLookupVariants(raw: string | null | undefined): string[] {
   set.add(national);
   set.add(`00${e164.slice(1)}`);
   return [...set];
+}
+
+export function preferredCustomerName(
+  existing: string | null | undefined,
+  incoming: string | null | undefined,
+  preserveExisting: boolean
+): string {
+  const current = (existing || "").trim().slice(0, 120);
+  const next = (incoming || "").trim().slice(0, 120);
+  if (!preserveExisting) return next || current || "عميل";
+  if (current && current !== "عميل") return current;
+  if (next && next !== "عميل") return next;
+  return current || next || "عميل";
+}
+
+/** One customer per normalized Saudi phone. The newest non-empty name wins. */
+export function customersFromAppointments(
+  rows: AppointmentCustomerSource[],
+  tenantSlug: string
+): { phone: string; name: string }[] {
+  const slug = tenantSlug.trim().toLowerCase();
+  if (!slug) return [];
+  const sorted = rows
+    .filter((row) => {
+      const rowSlug = (row.tenantSlug || "").trim().toLowerCase();
+      return !rowSlug || rowSlug === slug;
+    })
+    .slice()
+    .sort((a, b) => {
+      const at = a.createdAt ? Date.parse(a.createdAt) : Number.NaN;
+      const bt = b.createdAt ? Date.parse(b.createdAt) : Number.NaN;
+      return (Number.isFinite(bt) ? bt : 0) - (Number.isFinite(at) ? at : 0);
+    });
+  const names = new Map<string, string>();
+  const phones: string[] = [];
+  for (const row of sorted) {
+    const phone = normalizeSaudiE164(row.phone);
+    if (!phone) continue;
+    if (!names.has(phone)) {
+      names.set(phone, "");
+      phones.push(phone);
+    }
+    const name = (row.customerName || "").trim().slice(0, 120);
+    if (name && !names.get(phone)) names.set(phone, name);
+  }
+  return phones.map((phone) => ({ phone, name: names.get(phone) || "عميل" }));
+}
+
+export function isRunningStale(
+  status: string | null | undefined,
+  updatedAt: string | null | undefined,
+  now = Date.now()
+): boolean {
+  if ((status || "") !== "running") return false;
+  const at = updatedAt ? Date.parse(updatedAt) : Number.NaN;
+  if (!Number.isFinite(at)) return true;
+  return now - at >= STALE_RUNNING_MS;
+}
+
+export function backfillOutcome(input: {
+  contacts: number;
+  failures: number;
+  synced: number;
+  timedOut: boolean;
+}): "done" | "partial" | "error" {
+  if (input.timedOut) return "partial";
+  if (input.contacts <= 0 || input.failures <= 0) return "done";
+  if (input.synced > 0) return "partial";
+  return "error";
 }
 
 export function onlyTenant<T extends { tenantSlug?: string | null }>(rows: T[], tenantSlug: string): T[] {
@@ -261,10 +343,12 @@ export function toPublicContactsStatus(
     last_export_at?: string | null;
     last_error?: string | null;
     consent_accepted_at?: string | null;
+    updated_at?: string | null;
   } | null,
   migrationApplied: boolean,
   recentErrors: ContactsSyncPublicStatus["recentErrors"] = []
 ): ContactsSyncPublicStatus {
+  const stale = Boolean(migrationApplied && isRunningStale(row?.sync_status, row?.updated_at));
   return {
     migrationApplied,
     enabled: Boolean(migrationApplied && row?.enabled),
@@ -275,8 +359,13 @@ export function toPublicContactsStatus(
     lastError: row?.last_error || null,
     consentAcceptedAt: row?.consent_accepted_at || null,
     recentErrors,
-    message: migrationApplied
-      ? undefined
-      : "ترحيل قاعدة البيانات لم يُطبَّق بعد. تصدير جهات الاتصال يعمل، والمزامنة تتوقف حتى يُشغَّل ملف الترحيل.",
+    customerCount: 0,
+    syncedCount: 0,
+    stale,
+    message: !migrationApplied
+      ? "ترحيل قاعدة البيانات لم يُطبَّق بعد. تصدير جهات الاتصال يعمل، والمزامنة تتوقف حتى يُشغَّل ملف الترحيل."
+      : stale
+        ? "المزامنة السابقة توقفت منذ أكثر من 10 دقائق. اضغط إعادة المزامنة."
+        : undefined,
   };
 }

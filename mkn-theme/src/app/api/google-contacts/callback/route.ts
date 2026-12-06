@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { completeContactsOAuth } from "@/lib/mken/google-contacts";
 import { gbpReturnHost, parseScopedOAuthState } from "@/lib/mken/google-oauth";
 
+export const maxDuration = 300;
+
 function settingsRedirect(
   request: Request,
   slug: string,
