@@ -6,6 +6,7 @@ import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { SAAS_FEATURE_MESSAGES } from "@/lib/mken/saas";
 import type { InventoryItem, InventoryTotals } from "@/lib/mken/inventory";
+import { parseInventoryCsv, type InventoryCsvRow } from "@/lib/mken/inventory-csv";
 import {
   Package,
   RefreshCw,
@@ -47,6 +48,9 @@ export default function AdminInventoryPage() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [qtyDraft, setQtyDraft] = useState<Record<string, string>>({});
+  const [csvRows, setCsvRows] = useState<InventoryCsvRow[]>([]);
+  const [csvError, setCsvError] = useState("");
+  const [importing, setImporting] = useState(false);
 
   const tenant = isSuperAdmin ? selectedTenant : session?.clientSlug || "";
   const query = isSuperAdmin && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
@@ -166,6 +170,57 @@ export default function AdminInventoryPage() {
       showToast("تعذّر الاتصال بالخادم", "error");
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const onCsvFile = async (file: File | undefined) => {
+    setCsvError("");
+    setCsvRows([]);
+    if (!file) return;
+    const text = await file.text();
+    const parsed = parseInventoryCsv(text);
+    if (parsed.error) {
+      setCsvError(parsed.error);
+      return;
+    }
+    setCsvRows(parsed.rows);
+  };
+
+  const importCsv = async () => {
+    const valid = csvRows.filter((row) => row.errors.length === 0);
+    if (!valid.length) {
+      showToast("لا توجد صفوف صالحة للاستيراد", "error");
+      return;
+    }
+    setImporting(true);
+    try {
+      const res = await fetch(`/api/inventory/import${query}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rows: valid.map((row) => ({
+            name: row.name,
+            sku: row.sku,
+            barcode: row.barcode,
+            cost: row.cost,
+            price: row.price,
+            qty: row.qty,
+            lowStock: row.lowStock,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.message || "تعذّر الاستيراد", "error");
+        return;
+      }
+      showToast(`تم استيراد ${data.created} صنفاً`, "success");
+      setCsvRows([]);
+      await load();
+    } catch {
+      showToast("تعذّر الاتصال بالخادم", "error");
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -305,62 +360,136 @@ export default function AdminInventoryPage() {
           </div>
         )}
 
+        <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
+          <h2 className="text-sm font-bold text-white">استيراد CSV</h2>
+          <p className="text-[11px] text-slate-400">
+            الأعمدة: name, sku, barcode, cost, price, qty, low_stock
+          </p>
+          <label className="block text-xs font-bold text-slate-300">
+            ملف الأصناف
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(event) => void onCsvFile(event.target.files?.[0])}
+              className="mt-1 block w-full text-xs text-slate-300"
+            />
+          </label>
+          {csvError && <p className="text-xs text-rose-300">{csvError}</p>}
+          {csvRows.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-right">
+                <thead>
+                  <tr className="text-slate-400">
+                    <th className="p-2">الاسم</th>
+                    <th className="p-2">رمز الصنف (SKU)</th>
+                    <th className="p-2">الباركود</th>
+                    <th className="p-2">التكلفة</th>
+                    <th className="p-2">السعر</th>
+                    <th className="p-2">الكمية</th>
+                    <th className="p-2">التحقق</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {csvRows.slice(0, 20).map((row) => (
+                    <tr key={row.line} className="border-t border-slate-800">
+                      <td className="p-2">{row.name || "—"}</td>
+                      <td className="p-2" dir="ltr">{row.sku}</td>
+                      <td className="p-2" dir="ltr">{row.barcode}</td>
+                      <td className="p-2">{row.cost}</td>
+                      <td className="p-2">{row.price}</td>
+                      <td className="p-2">{row.qty}</td>
+                      <td className={`p-2 ${row.errors.length ? "text-rose-300" : "text-emerald-300"}`}>
+                        {row.errors.length ? row.errors.join("، ") : "صالح"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <button
+                type="button"
+                onClick={importCsv}
+                disabled={importing || csvRows.every((row) => row.errors.length > 0)}
+                className="mt-3 px-4 py-2 bg-amber-500 text-slate-950 text-xs font-bold rounded-xl disabled:opacity-50"
+              >
+                {importing ? "جارٍ الاستيراد…" : "تأكيد الاستيراد"}
+              </button>
+            </div>
+          )}
+        </div>
+
         {showForm && (
           <div className="p-6 rounded-3xl bg-slate-900/80 border border-amber-500/30 space-y-4">
             <h2 className="text-sm font-bold text-amber-300">صنف جديد</h2>
+            <p className="text-[11px] text-slate-400">
+              الوحدة (قطعة / كجم / لتر) غير موجودة في جدول المخزون الحالي، لذلك لا يُحفظ حقل الوحدة.
+            </p>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              <input
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="اسم الصنف *"
-                className="px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
-              />
-              <input
-                value={form.sku}
-                onChange={(e) => setForm({ ...form, sku: e.target.value })}
-                placeholder="SKU"
-                dir="ltr"
-                className="px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-left focus:outline-none focus:border-amber-500"
-              />
-              <input
-                value={form.barcode}
-                onChange={(e) => setForm({ ...form, barcode: e.target.value })}
-                placeholder="الباركود"
-                dir="ltr"
-                className="px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-left focus:outline-none focus:border-amber-500"
-              />
-              <input
-                value={form.costPrice}
-                onChange={(e) => setForm({ ...form, costPrice: e.target.value })}
-                placeholder="سعر التكلفة"
-                type="number"
-                min={0}
-                className="px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
-              />
-              <input
-                value={form.sellPrice}
-                onChange={(e) => setForm({ ...form, sellPrice: e.target.value })}
-                placeholder="سعر البيع"
-                type="number"
-                min={0}
-                className="px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
-              />
-              <input
-                value={form.quantity}
-                onChange={(e) => setForm({ ...form, quantity: e.target.value })}
-                placeholder="الكمية"
-                type="number"
-                min={0}
-                className="px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
-              />
-              <input
-                value={form.minStockAlert}
-                onChange={(e) => setForm({ ...form, minStockAlert: e.target.value })}
-                placeholder="حد تنبيه النقص"
-                type="number"
-                min={0}
-                className="px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
-              />
+              <label className="text-xs font-bold text-slate-300">
+                اسم الصنف
+                <input
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                />
+              </label>
+              <label className="text-xs font-bold text-slate-300">
+                رمز الصنف (SKU)
+                <input
+                  value={form.sku}
+                  onChange={(e) => setForm({ ...form, sku: e.target.value })}
+                  dir="ltr"
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-left focus:outline-none focus:border-amber-500"
+                />
+              </label>
+              <label className="text-xs font-bold text-slate-300">
+                الباركود
+                <input
+                  value={form.barcode}
+                  onChange={(e) => setForm({ ...form, barcode: e.target.value })}
+                  dir="ltr"
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-left focus:outline-none focus:border-amber-500"
+                />
+              </label>
+              <label className="text-xs font-bold text-slate-300">
+                سعر التكلفة
+                <input
+                  value={form.costPrice}
+                  onChange={(e) => setForm({ ...form, costPrice: e.target.value })}
+                  type="number"
+                  min={0}
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                />
+              </label>
+              <label className="text-xs font-bold text-slate-300">
+                سعر البيع
+                <input
+                  value={form.sellPrice}
+                  onChange={(e) => setForm({ ...form, sellPrice: e.target.value })}
+                  type="number"
+                  min={0}
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                />
+              </label>
+              <label className="text-xs font-bold text-slate-300">
+                الكمية
+                <input
+                  value={form.quantity}
+                  onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                  type="number"
+                  min={0}
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                />
+              </label>
+              <label className="text-xs font-bold text-slate-300">
+                حد تنبيه النقص
+                <input
+                  value={form.minStockAlert}
+                  onChange={(e) => setForm({ ...form, minStockAlert: e.target.value })}
+                  type="number"
+                  min={0}
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                />
+              </label>
             </div>
             <div className="flex items-center gap-2 justify-end">
               <button
@@ -440,7 +569,7 @@ export default function AdminInventoryPage() {
                     <div className="flex items-center gap-3 text-xs text-slate-500 justify-end flex-wrap">
                       {item.sku && (
                         <span className="font-mono" dir="ltr">
-                          SKU: {item.sku}
+                          رمز الصنف (SKU): {item.sku}
                         </span>
                       )}
                       {item.barcode && (

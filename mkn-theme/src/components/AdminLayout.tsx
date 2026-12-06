@@ -18,6 +18,7 @@ import {
   LogOut,
   MessageCircle,
   Receipt,
+  ShoppingCart,
   UsersRound,
   Package,
   KeyRound,
@@ -72,6 +73,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   const operationsLinks = [
+    { name: "المبيعات", href: "/admin/sales" as Route, icon: ShoppingCart, feature: "invoices" as const },
     { name: "المواعيد والتقويم", href: "/admin/appointments" as Route, icon: CalendarDays },
     { name: "الطابور", href: "/queue" as Route, icon: UsersRound },
     { name: "الطلبات الواردة", href: "/admin/orders" as Route, icon: Inbox },
@@ -162,7 +164,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             >
               {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <Link href={isSuperAdmin ? "/admin" : "/admin/client"} className="flex items-center gap-2">
+            <Link href={isSuperAdmin ? "/admin" : saas.hasInvoices ? "/admin/sales" : "/admin/client"} className="flex items-center gap-2">
               <PlatformMark
                 className="w-9 h-9"
                 fallback={

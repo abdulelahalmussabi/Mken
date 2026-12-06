@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import DashboardLayout from "@/components/DashboardLayout";
 import { useApp } from "@/context/AppContext";
@@ -20,8 +20,28 @@ import {
 } from "lucide-react";
 
 export default function DashboardOverviewPage() {
-  const { user, authReady, portalLoading, orders, messages } = useApp();
+  const { user, authReady, portalLoading, orders, messages, ownedTenants } = useApp();
   const { activeOccasion, occasionDetails, openModal } = useOccasion();
+  const [startingTrial, setStartingTrial] = useState(false);
+  const [trialError, setTrialError] = useState("");
+
+  const startTrial = async () => {
+    setStartingTrial(true);
+    setTrialError("");
+    try {
+      const res = await fetch("/api/merchant/start-trial", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setTrialError(data.message || "تعذّر إنشاء المتجر");
+        setStartingTrial(false);
+        return;
+      }
+      window.location.assign(data.redirect || "/admin/sales");
+    } catch {
+      setTrialError("تعذّر الاتصال بالخادم");
+      setStartingTrial(false);
+    }
+  };
 
   if (!authReady || !user) {
     return <DashboardLayout>{null}</DashboardLayout>;
@@ -105,6 +125,24 @@ export default function DashboardOverviewPage() {
             </div>
           )}
         </div>
+
+        {!portalLoading && ownedTenants.length === 0 && (
+          <div className="p-6 rounded-3xl border border-amber-500/40 bg-amber-500/10 space-y-3">
+            <h2 className="text-lg font-black text-foreground">متجرك لم يُنشأ بعد</h2>
+            <p className="text-sm text-muted">
+              بعد تأكيد البريد يمكنك فتح تجربة مجانية لمدة 14 يوماً تشمل الفواتير والمخزون.
+            </p>
+            {trialError && <p className="text-sm text-rose-500">{trialError}</p>}
+            <button
+              type="button"
+              onClick={startTrial}
+              disabled={startingTrial}
+              className="min-h-12 px-5 rounded-2xl bg-amber-500 text-slate-950 font-black text-sm disabled:opacity-60"
+            >
+              {startingTrial ? "جارٍ إنشاء المتجر…" : "أنشئ متجرك وابدأ التجربة المجانية 14 يوم"}
+            </button>
+          </div>
+        )}
 
         {/* Summary Metric Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

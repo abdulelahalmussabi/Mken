@@ -7,6 +7,8 @@ import {
   summarize,
   validateInventory,
 } from "@/lib/mken/inventory";
+import { fetchTenantRow } from "@/lib/mken/tenant";
+import { vatRateFromConfig } from "@/lib/mken/sale-math";
 
 export async function GET(request: Request) {
   const scope = await gatedTenantScope(request, "invoices");
@@ -21,11 +23,13 @@ export async function GET(request: Request) {
   if (error || !items) {
     return NextResponse.json({ success: false, message: error }, { status: 500 });
   }
+  const tenant = await fetchTenantRow(scope.slug);
 
   return NextResponse.json({
     success: true,
     tenant: scope.slug,
     tableMissing: tableMissing || false,
+    vatRate: vatRateFromConfig(tenant?.config_data),
     totals: summarize(items),
     items,
   });

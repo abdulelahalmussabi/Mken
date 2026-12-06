@@ -979,6 +979,7 @@ async function handleRegisterTrial(req, res) {
     businessName: businessName.trim(),
     phone: phone.trim(),
     activityId: activityId || 'tech-digital',
+    trialEndsAt: trialEnd.toISOString(),
   });
 
   const insertObj = {

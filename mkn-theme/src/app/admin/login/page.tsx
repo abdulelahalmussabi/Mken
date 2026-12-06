@@ -8,8 +8,12 @@ import { useAdmin } from "@/context/AdminContext";
 import { Shield, Eye, EyeOff, LogIn, ArrowRight } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
 
-function adminReturnPath(role: "super" | "client" | null | undefined): string {
-  if (typeof window === "undefined") return role === "client" ? "/admin/client" : "/admin";
+function adminReturnPath(
+  role: "super" | "client" | null | undefined,
+  hasInvoices?: boolean
+): string {
+  const home = role === "client" ? (hasInvoices ? "/admin/sales" : "/admin/client") : "/admin";
+  if (typeof window === "undefined") return home;
   const search = new URLSearchParams(window.location.search);
   const from = search.get("from") || "";
   if (from.startsWith("/admin") && !from.startsWith("/admin/login")) {
@@ -26,11 +30,11 @@ function adminReturnPath(role: "super" | "client" | null | undefined): string {
     if (tenant) next.set("client", tenant);
     return `/admin/ads/local-seo?${next.toString()}`;
   }
-  return role === "client" ? "/admin/client" : "/admin";
+  return home;
 }
 
 export default function AdminLoginPage() {
-  const { loginAdmin, isAdmin, session } = useAdmin();
+  const { loginAdmin, isAdmin, session, saas } = useAdmin();
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -41,9 +45,9 @@ export default function AdminLoginPage() {
 
   React.useEffect(() => {
     if (isAdmin) {
-      router.push(adminReturnPath(session?.role) as Route);
+      router.push(adminReturnPath(session?.role, saas.hasInvoices) as Route);
     }
-  }, [isAdmin, session, router]);
+  }, [isAdmin, session, saas.hasInvoices, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,7 +62,7 @@ export default function AdminLoginPage() {
         return;
       }
 
-      const next = adminReturnPath(result.role);
+      const next = adminReturnPath(result.role, result.hasInvoices);
       window.location.assign(next);
     } catch {
       setError("تعذّر الاتصال بالخادم");
