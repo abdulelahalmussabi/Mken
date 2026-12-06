@@ -15,6 +15,7 @@ import {
   type StaffStatus,
 } from "@/lib/mken/staff";
 import { ACTIVITIES } from "@/lib/mken/catalog";
+import { SALES_PERMISSION } from "@/lib/mken/admin-landing";
 import {
   UsersRound,
   RefreshCw,
@@ -92,6 +93,7 @@ export default function AdminStaffPage() {
 
   const activityTitle = useMemo(() => {
     const map = new Map(ACTIVITIES.map((a) => [a.id, a.title]));
+    map.set(SALES_PERMISSION, "البيع والفواتير");
     return (id: string) => map.get(id) || id;
   }, []);
 
@@ -334,6 +336,16 @@ export default function AdminStaffPage() {
                 ))}
               </select>
             </div>
+
+            <label className="flex items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-100">
+              <input
+                type="checkbox"
+                checked={form.activities.includes(SALES_PERMISSION)}
+                onChange={() => toggleActivity(SALES_PERMISSION)}
+                className="h-5 w-5"
+              />
+              <span>صلاحية البيع والفواتير — بعد الدخول يفتح شاشة الفاتورة</span>
+            </label>
 
             <div className="space-y-2">
               <p className="text-xs font-bold text-slate-400">الأنشطة المرتبطة</p>

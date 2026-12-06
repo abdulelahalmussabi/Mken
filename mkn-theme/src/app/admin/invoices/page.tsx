@@ -10,7 +10,6 @@ import {
   INVOICE_PAYMENT_STATUSES,
   type Invoice,
   type InvoicePaymentStatus,
-  type InvoiceTotals,
 } from "@/lib/mken/invoices";
 import {
   a4InvoiceHtml,
@@ -20,16 +19,21 @@ import {
   whatsAppInvoiceUrl,
 } from "@/lib/mken/sale-math";
 import {
+  createdInPeriod,
+  roundMoney,
+  type SalePeriod,
+} from "@/lib/mken/sale-math";
+import {
   Receipt,
   RefreshCw,
   Search,
-  ShieldCheck,
   User,
   Phone,
   FileText,
   Printer,
   MessageCircle,
   Plus,
+  ArrowRight,
 } from "lucide-react";
 
 type Filter = "all" | "invoice" | "estimate" | "unpaid";
@@ -39,6 +43,13 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "invoice", label: "فواتير" },
   { id: "estimate", label: "عروض سعر" },
   { id: "unpaid", label: "غير مدفوعة" },
+];
+
+const PERIODS: { id: SalePeriod; label: string }[] = [
+  { id: "today", label: "اليوم" },
+  { id: "week", label: "هذا الأسبوع" },
+  { id: "month", label: "هذا الشهر" },
+  { id: "all", label: "كل المدة" },
 ];
 
 const PAYMENT_LABELS: Record<InvoicePaymentStatus, string> = {
@@ -67,10 +78,11 @@ export default function AdminInvoicesPage() {
 
   const [selectedTenant, setSelectedTenant] = useState("");
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [totals, setTotals] = useState<InvoiceTotals | null>(null);
   const [tableMissing, setTableMissing] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
+  const [period, setPeriod] = useState<SalePeriod>("today");
   const [search, setSearch] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -93,11 +105,9 @@ export default function AdminInvoicesPage() {
 
       if (!res.ok || !data.success) {
         setInvoices([]);
-        setTotals(null);
         setError(data.message || "تعذّر تحميل الفواتير");
       } else {
         setInvoices(data.invoices || []);
-        setTotals(data.totals || null);
         setTableMissing(Boolean(data.tableMissing));
       }
     } catch {
@@ -143,23 +153,35 @@ export default function AdminInvoicesPage() {
       if (filter === "unpaid" && (invoice.type !== "invoice" || invoice.paymentStatus === "paid")) {
         return false;
       }
+      if (!createdInPeriod(invoice.createdAt, period)) return false;
       if (!term) return true;
       return (
         invoice.customerName.includes(term) ||
         invoice.customerPhone.includes(term) ||
-        invoice.id.includes(term)
+        invoice.id.includes(term) ||
+        (invoice.invoiceNumber || "").includes(term)
       );
     });
-  }, [invoices, filter, search]);
+  }, [invoices, filter, search, period]);
 
-  const cards = totals
-    ? [
-        { label: "الإيرادات المحصّلة", value: money(totals.revenue) },
-        { label: "مبالغ مستحقة", value: money(totals.outstanding) },
-        { label: "ضريبة القيمة المضافة", value: money(totals.tax) },
-        { label: "فواتير مُبلّغة لهيئة الزكاة", value: `${totals.zatcaReported} / ${totals.invoices}` },
-      ]
-    : [];
+  const periodInvoices = useMemo(
+    () => invoices.filter((invoice) => invoice.type === "invoice" && createdInPeriod(invoice.createdAt, period)),
+    [invoices, period]
+  );
+  const periodTotals = useMemo(() => {
+    const subtotal = roundMoney(periodInvoices.reduce((sum, invoice) => sum + invoice.subtotal, 0));
+    const tax = roundMoney(periodInvoices.reduce((sum, invoice) => sum + invoice.taxAmount, 0));
+    const total = roundMoney(periodInvoices.reduce((sum, invoice) => sum + invoice.totalAmount, 0));
+    return { count: periodInvoices.length, subtotal, tax, total };
+  }, [periodInvoices]);
+  const opened = invoices.find((invoice) => invoice.id === openId) || null;
+
+  const cards = [
+    { label: "عدد فواتير الفترة", value: String(periodTotals.count) },
+    { label: "قبل الضريبة", value: money(periodTotals.subtotal) },
+    { label: "ضريبة القيمة المضافة", value: money(periodTotals.tax) },
+    { label: "إجمالي الفترة", value: money(periodTotals.total) },
+  ];
 
   return (
     <>
@@ -228,12 +250,28 @@ export default function AdminInvoicesPage() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                aria-label="ابحث برقم الفاتورة أو اسم العميل أو الجوال"
                 placeholder="ابحث باسم العميل أو الجوال أو رقم الفاتورة"
                 className="w-full px-4 py-2.5 pr-10 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
               />
               <Search className="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2" />
             </div>
             <div className="flex items-center gap-1.5 flex-wrap">
+              {PERIODS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={period === item.id}
+                  onClick={() => setPeriod(item.id)}
+                  className={`min-h-11 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                    period === item.id
+                      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+                      : "bg-slate-800/60 border-slate-700 text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
               {FILTERS.map((item) => (
                 <button
                   key={item.id}
@@ -256,13 +294,12 @@ export default function AdminInvoicesPage() {
           <div className="p-5 rounded-3xl bg-amber-950/20 border border-amber-800/40 text-amber-200 text-xs font-bold space-y-1 text-right">
             <p>جدول الفواتير غير مُنشأ في قاعدة البيانات لهذا المشروع.</p>
             <p className="font-normal text-amber-300/80">
-              نفّذ القسم الخاص بـ mken_invoices من scripts/setup-db.sql لتفعيل الفوترة وربطها
-              بهيئة الزكاة والضريبة.
+              نفّذ القسم الخاص بـ mken_invoices من scripts/setup-db.sql لتفعيل حفظ الفواتير.
             </p>
           </div>
         )}
 
-        {totals && !tableMissing && (
+        {!tableMissing && !loading && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {cards.map((card) => (
               <div
@@ -274,6 +311,81 @@ export default function AdminInvoicesPage() {
               </div>
             ))}
           </div>
+        )}
+
+        {opened && (
+          <article className="space-y-4 rounded-3xl border border-slate-800 bg-slate-900 p-5 text-right">
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setOpenId(null)}
+                className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-slate-800 px-3 text-xs font-bold"
+              >
+                <ArrowRight className="h-4 w-4" />
+                رجوع للقائمة
+              </button>
+              <h2 className="text-lg font-black text-white">تفاصيل الفاتورة</h2>
+            </div>
+            <p className="text-sm text-slate-300">
+              {opened.type === "estimate" ? "عرض سعر" : "فاتورة ضريبية مبسطة"} · {opened.invoiceNumber || opened.id}
+            </p>
+            <p className="text-sm text-white">{opened.customerName || "عميل نقدي"}</p>
+            {opened.customerPhone && (
+              <p className="font-mono text-sm text-slate-400" dir="ltr">{opened.customerPhone}</p>
+            )}
+            <ul className="space-y-2 rounded-2xl border border-slate-800 bg-slate-950 p-3 text-sm">
+              {opened.items.map((item, index) => (
+                <li key={index} className="flex items-center justify-between gap-3">
+                  <span>{item.total != null ? money(Number(item.total)) : ""}</span>
+                  <span>
+                    {item.name || item.title || item.serviceTitle || "بند"} × {item.quantity ?? 1}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="space-y-1 text-sm text-slate-300">
+              <p className="flex justify-between"><span>{money(opened.subtotal)}</span><span>قبل الخصم</span></p>
+              {opened.discount > 0 && (
+                <p className="flex justify-between"><span>{money(opened.discount)}</span><span>الخصم</span></p>
+              )}
+              <p className="flex justify-between"><span>{money(opened.taxAmount)}</span><span>ضريبة القيمة المضافة</span></p>
+              <p className="flex justify-between text-lg font-black text-white"><span>{money(opened.totalAmount)}</span><span>الإجمالي</span></p>
+            </div>
+            {opened.zatcaQrCode && (
+              <img
+                alt="رمز الفاتورة الضريبية"
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(opened.zatcaQrCode)}`}
+                className="mx-auto h-32 w-32"
+              />
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => printSaleDocument(thermalInvoiceHtml(printableFromInvoice(opened)), "80mm")}
+                className="inline-flex min-h-12 items-center justify-center gap-1 rounded-xl bg-slate-800 text-xs font-bold"
+              >
+                <Printer className="h-4 w-4" />
+                طباعة 80مم
+              </button>
+              <button
+                type="button"
+                onClick={() => printSaleDocument(a4InvoiceHtml(printableFromInvoice(opened)), "a4")}
+                className="inline-flex min-h-12 items-center justify-center gap-1 rounded-xl bg-slate-800 text-xs font-bold"
+              >
+                <Printer className="h-4 w-4" />
+                طباعة A4
+              </button>
+              <a
+                href={whatsAppInvoiceUrl(printableFromInvoice(opened))}
+                target="_blank"
+                rel="noreferrer"
+                className="col-span-2 inline-flex min-h-12 items-center justify-center gap-1 rounded-xl bg-emerald-700 text-xs font-bold text-white"
+              >
+                <MessageCircle className="h-4 w-4" />
+                مشاركة عبر واتساب
+              </a>
+            </div>
+          </article>
         )}
 
         {loading ? (
@@ -289,7 +401,7 @@ export default function AdminInvoicesPage() {
           <div className="p-6 rounded-3xl bg-rose-950/30 border border-rose-800/50 text-rose-300 text-sm font-bold text-center">
             {error}
           </div>
-        ) : visible.length === 0 ? (
+        ) : opened ? null : visible.length === 0 ? (
           <div className="p-12 rounded-3xl bg-slate-900/60 border border-slate-800 text-center space-y-2">
             <Receipt className="w-10 h-10 text-slate-600 mx-auto" />
             <p className="text-slate-400 text-sm font-bold">
@@ -320,15 +432,13 @@ export default function AdminInvoicesPage() {
                       <FileText className="w-3 h-3" />
                       {invoice.type === "estimate" ? "عرض سعر" : "فاتورة ضريبية مبسطة"}
                     </span>
-                    {invoice.zatcaStatus && (
-                      <span
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full border text-[11px] font-bold bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                        title={invoice.zatcaUuid || undefined}
-                      >
-                        <ShieldCheck className="w-3 h-3" />
-                        {invoice.zatcaStatus}
-                      </span>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setOpenId(invoice.id)}
+                      className="min-h-10 rounded-full border border-slate-700 px-3 text-[11px] font-bold text-slate-200"
+                    >
+                      التفاصيل
+                    </button>
                   </div>
 
                   <div className="space-y-1">

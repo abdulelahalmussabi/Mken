@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
 import { applyDocumentIcon, brandIconPath } from "@/lib/mken/logo-crop";
+import { salesScopedPageAllowed } from "@/lib/mken/admin-landing";
 import { clientAdminHome } from "@/lib/mken/saas";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -65,6 +66,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
   }, [authLoading, session, router, isLogin, pathname]);
 
+  React.useEffect(() => {
+    if (authLoading || !session || session.access !== "sales") return;
+    if (!salesScopedPageAllowed(pathname)) router.replace("/admin/sales");
+  }, [authLoading, session, pathname, router]);
+
   if (isLogin) return <>{children}</>;
   if (authLoading || !session) {
     return (
@@ -75,7 +81,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   const operationsLinks = [
-    { name: "المبيعات", href: "/admin/sales" as Route, icon: ShoppingCart, feature: "invoices" as const },
+    { name: "البيع والفواتير", href: "/admin/sales" as Route, icon: ShoppingCart, feature: "invoices" as const },
     { name: "سجل العملاء", href: "/admin/customers" as Route, icon: Contact },
     { name: "المواعيد والتقويم", href: "/admin/appointments" as Route, icon: CalendarDays },
     ...(activeClient
@@ -94,7 +100,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   ].filter((link) => {
     if (isSuperAdmin || !link.feature) return true;
     if (link.feature === "whatsapp") return saas.hasWhatsApp;
-    if (link.feature === "invoices") return saas.hasInvoices;
+    if (link.feature === "invoices") {
+      const href = String(link.href);
+      if (href === "/admin/sales" || href === "/admin/invoices") return true;
+      return saas.hasInvoices;
+    }
     return true;
   });
 
@@ -154,6 +164,31 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   ];
 
   const groups = isSuperAdmin ? superAdminGroups : clientAdminGroups;
+  const salesOnly = session.access === "sales";
+  const visibleGroups = salesOnly
+    ? [
+        {
+          title: "البيع",
+          links: [
+            ...operationsLinks.filter((link) => {
+              const href = String(link.href);
+              return href === "/admin/sales" || href === "/admin/invoices";
+            }),
+            { name: "الاشتراك والفوترة", href: "/admin/billing" as Route, icon: CreditCard },
+          ],
+        },
+      ]
+    : groups;
+  const invoicesLocked = !isSuperAdmin && !saas.hasInvoices;
+  const newInvoiceHref = (
+    invoicesLocked ? "/admin/billing" : withAdminClientHref("/admin/sales", activeClient)
+  ) as Route;
+  const showNewInvoice = pathname !== "/admin/sales";
+  const mobileLinks = [
+    { name: "البيع والفواتير", href: withAdminClientHref("/admin/sales", activeClient) as Route },
+    { name: "الفواتير", href: withAdminClientHref("/admin/invoices", activeClient) as Route },
+    { name: "الاشتراك", href: withAdminClientHref("/admin/billing", activeClient) as Route },
+  ];
 
   const handleLogout = async () => {
     await logoutAdmin();
@@ -236,7 +271,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
               {/* Nav Links */}
               <nav className="space-y-4">
-                {groups.map((group) => (
+                {visibleGroups.map((group) => (
                   <div key={group.title} className="space-y-1">
                     <p className="px-4 pt-1 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                       {group.title}
@@ -297,7 +332,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </aside>
 
           {/* Main Content */}
-          <section className="lg:col-span-9 space-y-6">
+          <section className="lg:col-span-9 space-y-6 pb-36 lg:pb-0">
             {!isSuperAdmin &&
               subscriptionNotice &&
               (subscriptionNotice.phase === "grace" || subscriptionNotice.phase === "pre_expiry") && (
@@ -343,6 +378,36 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </section>
         </div>
       </div>
+
+      {showNewInvoice && (
+        <Link
+          href={newInvoiceHref}
+          className="fixed bottom-24 left-4 z-40 inline-flex min-h-14 items-center justify-center rounded-full bg-amber-500 px-5 text-sm font-black text-slate-950 shadow-xl shadow-amber-500/30 lg:bottom-6"
+        >
+          {invoicesLocked ? "تجديد الاشتراك" : "فاتورة جديدة"}
+        </Link>
+      )}
+
+      <nav
+        aria-label="تنقل البيع"
+        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-800 bg-slate-950/95 backdrop-blur lg:hidden"
+      >
+        {mobileLinks.map((item) => {
+          const path = String(item.href).split("?")[0];
+          const active = pathname === path;
+          return (
+            <Link
+              key={item.name}
+              href={item.href}
+              className={`flex min-h-16 flex-1 items-center justify-center px-2 text-center text-xs font-black ${
+                active ? "text-amber-300" : "text-slate-400"
+              }`}
+            >
+              {item.name}
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }

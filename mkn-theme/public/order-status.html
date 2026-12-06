@@ -98,7 +98,7 @@
     <div id="boxLoading" class="status-card" style="text-align: center;">
       <div class="spinner"></div>
       <h2 style="margin-top: 15px;">جاري تأكيد السداد وإصدار الفاتورة الضريبية...</h2>
-      <p style="color: #64748b; font-size: 0.95rem;">يتم الآن التحقق الآمن مع البنك وإصدار وثيقة الفاتورة المعتمدة. فضلاً انتظر ثوانٍ معدودة.</p>
+      <p style="color: #64748b; font-size: 0.95rem;">يتم الآن التحقق الآمن مع البنك. فضلاً انتظر ثوانٍ معدودة.</p>
     </div>
 
     <!-- صندوق نجاح الطلب والفاتورة الضريبية المبسطة ZATCA -->
@@ -285,7 +285,7 @@
         if (btnWa) {
           btnWa.onclick = function () {
             var brandName = (store && store.getBrand ? store.getBrand().name : '') || 'منصة مكّن';
-            var msg = '🧾 *فاتورة ضريبية مبسطة معتمدة*\n' +
+            var msg = '🧾 *فاتورة ضريبية مبسطة*\n' +
               'المتجر: ' + brandName + '\n' +
               'رقم الطلب: ' + (order.orderId || order.sessionId) + '\n' +
               'المجموع شامل الضريبة (15%): ' + Number(order.totalAmount || 0).toFixed(2) + ' ر.س\n' +

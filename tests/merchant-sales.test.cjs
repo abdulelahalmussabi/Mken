@@ -187,8 +187,66 @@ function run() {
   });
   assert.equal(parsed.walkIn, true);
   assert.equal(parsed.customerName, 'عميل نقدي');
+  assert.equal(parsed.discountAmount, 0);
   assert.equal(typeof sale.parseSaleBody({ items: [], paymentMethod: 'cash' }), 'string');
   assert.equal(typeof sale.parseSaleBody({ items: [{ name: 'س', qty: 1, unitPrice: 1 }], paymentMethod: 'cheque' }), 'string');
+
+  const percent = sale.parseSaleBody({
+    items: [{ name: 'شاي', qty: 2, unitPrice: 10 }],
+    paymentMethod: 'card',
+    discount: { type: 'percent', value: 10 },
+  });
+  assert.equal(percent.discountPercent, 10);
+  const percentTotals = sale.computeSaleTotals(percent.lines, 0.15, sale.discountAmountForSubtotal(20, 0, 10));
+  assert.equal(percentTotals.discount, 2);
+  assert.equal(percentTotals.taxAmount, 2.7);
+  assert.equal(percentTotals.totalAmount, 20.7);
+
+  const splitBody = sale.parseSaleBody({
+    items: [{ name: 'شاي', qty: 1, unitPrice: 10 }],
+    paymentMethod: 'split',
+    split: { cash: 5, card: 6.5, transfer: 0 },
+  });
+  const splitTotals = sale.computeSaleTotals(splitBody.lines, 0.15, 0);
+  assert.equal(splitTotals.totalAmount, 11.5);
+  assert.equal(sale.splitMatchesTotal(splitBody.split, splitTotals.totalAmount), true);
+  assert.equal(sale.splitMatchesTotal(splitBody.split, 10), false);
+  assert.equal(typeof sale.parseSaleBody({
+    items: [{ name: 'س', qty: 1, unitPrice: 1 }],
+    paymentMethod: 'split',
+  }), 'string');
+
+  const now = new Date('2026-12-06T12:00:00+03:00');
+  assert.equal(sale.createdInPeriod('2026-12-06T08:00:00+03:00', 'today', now), true);
+  assert.equal(sale.createdInPeriod('2026-12-05T22:00:00+03:00', 'today', now), false);
+  assert.equal(sale.createdInPeriod('2026-12-05T10:00:00+03:00', 'week', now), true);
+  assert.equal(sale.createdInPeriod('2026-12-04T10:00:00+03:00', 'week', now), false);
+  assert.equal(sale.createdInPeriod('2026-12-01T10:00:00+03:00', 'month', now), true);
+  assert.equal(sale.createdInPeriod('2026-11-30T10:00:00+03:00', 'month', now), false);
+
+  const draft = sale.parsePosDraft(JSON.stringify({
+    cart: [{ key: 'a', name: 'شاي', qty: 2, unitPrice: 10 }],
+    walkIn: true,
+    paymentMethod: 'cash',
+    discountMode: 'amount',
+    discountValue: '1',
+  }));
+  assert.equal(draft.cart.length, 1);
+  assert.equal(draft.cart[0].qty, 2);
+  assert.equal(sale.posDraftKey('Shop'), 'mken-pos-draft:shop');
+  assert.equal(sale.parsePosDraft('not-json'), null);
+
+  const landing = loadTs('mkn-theme/src/lib/mken/admin-landing.ts');
+  assert.equal(landing.adminReturnPath('client', true, ''), '/admin/sales');
+  assert.equal(landing.adminReturnPath('client', true, 'from=/admin'), '/admin/sales');
+  assert.equal(landing.adminReturnPath('client', false, 'from=/admin/sales'), '/admin/billing');
+  assert.equal(landing.adminReturnPath('client', true, 'from=/admin/settings'), '/admin/settings');
+  assert.equal(landing.staffHomePath(['sales']), '/admin/sales');
+  assert.equal(landing.staffHomePath(['storefront']), '/staff');
+  assert.equal(landing.salesScopedRequestAllowed('/api/invoices', 'POST'), true);
+  assert.equal(landing.salesScopedRequestAllowed('/api/settings', 'GET'), false);
+  assert.equal(landing.salesScopedPageAllowed('/admin/sales'), true);
+  assert.equal(landing.salesScopedPageAllowed('/admin/theme'), false);
 
   const qr = sale.zatcaPhase1Tlv({
     sellerName: 'متجر',
@@ -243,13 +301,18 @@ function run() {
   assert.ok(invoicesRoute.includes('createPosSale'));
   assert.ok(read('mkn-theme/src/app/admin/sales/page.tsx').includes('إصدار الفاتورة'));
   const loginPage = read('mkn-theme/src/app/admin/login/page.tsx');
-  assert.ok(loginPage.includes('clientAdminHome'));
+  assert.ok(loginPage.includes('adminReturnPath'));
   assert.ok(read('mkn-theme/src/app/admin/page.tsx').includes('clientAdminHome(saas.hasInvoices)'));
   assert.ok(read('mkn-theme/src/components/AdminLayout.tsx').includes('clientAdminHome(saas.hasInvoices)'));
   assert.ok(read('mkn-theme/src/app/api/invoices/route.ts').includes('read: true'));
   assert.ok(read('mkn-theme/src/app/admin/sales/page.tsx').includes('INVOICE_RENEW_MESSAGE'));
   assert.ok(!read('mkn-theme/src/app/admin/sales/page.tsx').includes('router.replace'));
-  assert.ok(read('mkn-theme/src/components/AdminLayout.tsx').includes('المبيعات'));
+  assert.ok(read('mkn-theme/src/components/AdminLayout.tsx').includes('البيع والفواتير'));
+  assert.ok(read('mkn-theme/src/components/AdminLayout.tsx').includes('فاتورة جديدة'));
+  assert.ok(read('mkn-theme/public/manifest.webmanifest').includes('/admin/sales'));
+  assert.ok(read('mkn-theme/src/app/admin/sales/page.tsx').includes('posDraftKey'));
+  assert.ok(!read('mkn-theme/src/app/admin/sales/page.tsx').includes('المرحلة'));
+  assert.ok(!read('mkn-theme/src/app/admin/invoices/page.tsx').includes('هيئة الزكاة'));
   assert.ok(read('mkn-theme/src/app/dashboard/page.tsx').includes('أنشئ متجرك وابدأ التجربة المجانية 14 يوم'));
   assert.ok(read('mkn-theme/src/app/admin/inventory/page.tsx').includes('رمز الصنف (SKU)'));
   assert.ok(read('mkn-theme/src/proxy.ts').includes('"/admin/sales"'));

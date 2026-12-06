@@ -248,8 +248,8 @@ export default function AdsCampaignsPage() {
       }
       showToast(
         platform === "google_ads"
-          ? "حُفظت الحملة ومطابقة نظامياً لـ ZATCA وموثوق. انشرها على جوجل من القائمة أدناه."
-          : "حُفظت الحملة ومطابقة نظامياً لـ ZATCA وموثوق. انشرها على ميتا من القائمة أدناه.",
+          ? "حُفظت الحملة. انشرها على جوجل من القائمة أدناه."
+          : "حُفظت الحملة. انشرها على ميتا من القائمة أدناه.",
         "success"
       );
       setCreative(null);
@@ -802,7 +802,7 @@ export default function AdsCampaignsPage() {
             </div>
             <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1.5 rounded-lg border border-emerald-500/20">
               <FileText className="w-3.5 h-3.5" />
-              <span>فاتورة إلكترونية ZATCA المرحلة 2</span>
+              <span>المبلغ يشمل ضريبة القيمة المضافة 15%</span>
             </div>
           </div>
         </div>

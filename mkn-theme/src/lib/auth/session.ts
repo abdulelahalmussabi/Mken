@@ -19,6 +19,8 @@ export interface AdminSession {
   email: string;
   role: AdminRole;
   clientSlug?: string;
+  /** Present only for a staff cashier. Full admins omit it. */
+  access?: "sales";
 }
 
 interface SessionPayload extends AdminSession {
@@ -116,7 +118,12 @@ export async function verifySessionToken(token: string): Promise<AdminSession | 
     if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
     if (payload.role !== "super" && payload.role !== "client") return null;
     if (!payload.email) return null;
-    return { email: payload.email, role: payload.role, clientSlug: payload.clientSlug };
+    return {
+      email: payload.email,
+      role: payload.role,
+      clientSlug: payload.clientSlug,
+      ...(payload.access === "sales" ? { access: "sales" as const } : {}),
+    };
   } catch {
     return null;
   }

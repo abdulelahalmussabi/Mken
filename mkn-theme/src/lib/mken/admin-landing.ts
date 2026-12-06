@@ -1,0 +1,94 @@
+import { clientAdminHome } from "@/lib/mken/saas";
+
+/** Stored on `mken_staff_activities.activity_id`. Not a catalog service. */
+export const SALES_PERMISSION = "sales";
+
+export function staffHasSalesAccess(activities: readonly string[] | null | undefined): boolean {
+  return !!activities?.includes(SALES_PERMISSION);
+}
+
+export function staffHomePath(activities: readonly string[] | null | undefined): "/admin/sales" | "/staff" {
+  return staffHasSalesAccess(activities) ? "/admin/sales" : "/staff";
+}
+
+/**
+ * Where a password login should land.
+ * A missing `from`, or `from=/admin`, is the default and opens sales for a
+ * tenant admin (billing when invoices are locked). A deeper `/admin/...`
+ * return path is kept. Google connect still wins when there is no deep link.
+ */
+export function adminReturnPath(
+  role: "super" | "client" | null | undefined,
+  invoicesOpen: boolean,
+  search: string
+): string {
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const home = role === "client" ? clientAdminHome(invoicesOpen) : "/admin";
+  const from = params.get("from") || "";
+  const fromPath = from.split("?")[0];
+
+  if (
+    role === "client" &&
+    !invoicesOpen &&
+    (fromPath === "/admin/sales" || from.startsWith("/admin/sales?"))
+  ) {
+    return home;
+  }
+
+  const fromIsDefault =
+    !from ||
+    fromPath === "/admin" ||
+    fromPath === "/admin/" ||
+    fromPath === "/admin/login" ||
+    fromPath.startsWith("/admin/login/");
+
+  if (!fromIsDefault && from.startsWith("/admin") && !from.startsWith("/admin/login")) {
+    params.delete("from");
+    const query = params.toString();
+    return query ? `${from}?${query}` : from;
+  }
+
+  if (params.get("google_connect")) {
+    const next = new URLSearchParams();
+    next.set("google_connect", params.get("google_connect") || "");
+    const desc = params.get("error_desc");
+    if (desc) next.set("error_desc", desc);
+    const tenant = params.get("tenant") || params.get("client");
+    if (tenant) next.set("client", tenant);
+    return `/admin/ads/local-seo?${next.toString()}`;
+  }
+
+  return home;
+}
+
+const SALES_API: { prefix: string; methods: readonly string[] }[] = [
+  { prefix: "/api/invoices", methods: ["GET", "POST", "PATCH"] },
+  { prefix: "/api/inventory", methods: ["GET"] },
+  { prefix: "/api/customers", methods: ["GET", "POST"] },
+  { prefix: "/api/services", methods: ["GET"] },
+  { prefix: "/api/admin/billing", methods: ["GET", "POST"] },
+  { prefix: "/api/admin/session", methods: ["GET", "DELETE"] },
+];
+
+/** Cashier sessions may sell, reprint, renew, and nothing else. */
+export function salesScopedRequestAllowed(pathname: string, method: string): boolean {
+  const path = pathname.split("?")[0];
+  const verb = method.toUpperCase();
+  return SALES_API.some(
+    (rule) =>
+      (path === rule.prefix || path.startsWith(`${rule.prefix}/`)) && rule.methods.includes(verb)
+  );
+}
+
+export function salesScopedPageAllowed(pathname: string): boolean {
+  return (
+    pathname === "/admin/sales" ||
+    pathname.startsWith("/admin/sales/") ||
+    pathname === "/admin/invoices" ||
+    pathname.startsWith("/admin/invoices/") ||
+    pathname === "/admin/billing" ||
+    pathname.startsWith("/admin/billing/") ||
+    pathname === "/admin/login" ||
+    pathname.startsWith("/admin/login/")
+  );
+}

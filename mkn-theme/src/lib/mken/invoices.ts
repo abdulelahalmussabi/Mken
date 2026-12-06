@@ -41,6 +41,7 @@ interface ZatcaMeta {
   invoiceNumber?: string | null;
   vatRate?: number | null;
   stockWarnings?: StockWarning[] | null;
+  paymentSplit?: { cash: number; card: number; transfer: number } | null;
 }
 
 export interface Invoice {
@@ -67,6 +68,7 @@ export interface Invoice {
   invoiceNumber: string | null;
   vatRate: number | null;
   stockWarnings: StockWarning[];
+  paymentSplit: { cash: number; card: number; transfer: number } | null;
 }
 
 interface InvoiceRow {
@@ -98,6 +100,17 @@ function parseItems(raw: InvoiceRow["items"]): (InvoiceItem | ZatcaMeta)[] {
     }
   }
   return raw;
+}
+
+function splitFromMeta(
+  value: ZatcaMeta["paymentSplit"]
+): { cash: number; card: number; transfer: number } | null {
+  if (!value) return null;
+  const cash = Number(value.cash);
+  const card = Number(value.card);
+  const transfer = Number(value.transfer);
+  if (![cash, card, transfer].every((n) => Number.isFinite(n) && n >= 0)) return null;
+  return { cash, card, transfer };
 }
 
 function isZatcaMeta(entry: InvoiceItem | ZatcaMeta): entry is ZatcaMeta {
@@ -140,6 +153,7 @@ function toInvoice(row: InvoiceRow): Invoice {
     invoiceNumber: meta?.invoiceNumber || null,
     vatRate: meta?.vatRate == null ? null : Number(meta.vatRate),
     stockWarnings: Array.isArray(meta?.stockWarnings) ? meta.stockWarnings : [],
+    paymentSplit: splitFromMeta(meta?.paymentSplit),
   };
 }
 

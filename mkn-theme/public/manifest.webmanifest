@@ -9,6 +9,21 @@
   "orientation": "any",
   "background_color": "#faf8f5",
   "theme_color": "#1a1a2e",
+  "shortcuts": [
+    {
+      "name": "فاتورة جديدة",
+      "short_name": "بيع",
+      "description": "فتح شاشة البيع وإصدار فاتورة",
+      "url": "/admin/sales",
+      "icons": [
+        {
+          "src": "assets/logo.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ],
   "icons": [
     {
       "src": "assets/logo.svg",

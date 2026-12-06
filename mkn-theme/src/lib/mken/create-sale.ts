@@ -5,12 +5,15 @@ import { getServiceRoleDb } from "@/lib/mken/tenant";
 import { mapInvoiceRow, type Invoice, type InvoiceItem, type StockWarning } from "@/lib/mken/invoices";
 import {
   computeSaleTotals,
+  discountAmountForSubtotal,
   formatInvoiceNumber,
   invoiceIdForTenant,
   parseSaleBody,
   sellerFromConfig,
+  splitMatchesTotal,
   vatRateFromConfig,
   zatcaPhase1Tlv,
+  type PaymentSplit,
   type SaleLineInput,
 } from "@/lib/mken/sale-math";
 
@@ -78,6 +81,7 @@ function withMeta(
     invoiceNumber: string;
     vatRate: number;
     warnings: StockWarning[];
+    paymentSplit?: PaymentSplit | null;
   }
 ) {
   return [
@@ -91,6 +95,7 @@ function withMeta(
       invoiceNumber: meta.invoiceNumber,
       vatRate: meta.vatRate,
       stockWarnings: meta.warnings,
+      ...(meta.paymentSplit ? { paymentSplit: meta.paymentSplit } : {}),
     },
   ];
 }
@@ -185,11 +190,12 @@ async function ensureCustomer(
   slug: string,
   name: string,
   phone: string,
-  walkIn: boolean
+  walkIn: boolean,
+  customerId?: string
 ): Promise<string | null> {
   if (walkIn) return null;
   try {
-    const saved = await findOrCreateCustomer(db, { tenantSlug: slug, name, phone });
+    const saved = await findOrCreateCustomer(db, { tenantSlug: slug, name, phone, id: customerId || null });
     return saved?.id || null;
   } catch {
     return null;
@@ -272,7 +278,18 @@ export async function createPosSale(
     ...line,
     name: line.name || (line.inventoryItemId ? catalog.get(line.inventoryItemId)?.name : "") || "بند",
   }));
-  const totals = computeSaleTotals(namedLines, vatRate, 0);
+  const preview = computeSaleTotals(namedLines, vatRate, 0);
+  const appliedDiscount = discountAmountForSubtotal(
+    preview.subtotal,
+    parsed.discountAmount,
+    parsed.discountPercent
+  );
+  const totals = computeSaleTotals(namedLines, vatRate, appliedDiscount);
+  if (parsed.paymentMethod === "split") {
+    if (!parsed.split || !splitMatchesTotal(parsed.split, totals.totalAmount)) {
+      return { error: "مبالغ التقسيم لا تطابق الإجمالي", status: 400 };
+    }
+  }
   const preWarnings: StockWarning[] = [];
   for (const line of stock) {
     if (line.available < line.qty) {
@@ -293,7 +310,14 @@ export async function createPosSale(
     };
   }
 
-  const customerId = await ensureCustomer(db, slug, parsed.customerName, parsed.customerPhone, parsed.walkIn);
+  const customerId = await ensureCustomer(
+    db,
+    slug,
+    parsed.customerName,
+    parsed.customerPhone,
+    parsed.walkIn,
+    parsed.customerId
+  );
   const stockPayload = stock
     .filter((line) => parsed.stockPolicy === "warn" ? line.available >= line.qty : true)
     .map((line) => ({ item_id: line.itemId, qty: line.qty }));
@@ -338,6 +362,7 @@ export async function createPosSale(
       invoiceNumber,
       vatRate,
       warnings: namedWarnings,
+      paymentSplit: parsed.split,
     });
     await db
       .from("mken_invoices")
@@ -379,7 +404,7 @@ async function fallbackSale(
   db: NonNullable<ReturnType<typeof getServiceRoleDb>>,
   input: {
     slug: string;
-    parsed: { customerName: string; customerPhone: string; paymentMethod: string; stockPolicy: "reject" | "warn" };
+    parsed: { customerName: string; customerPhone: string; paymentMethod: string; stockPolicy: "reject" | "warn"; split: PaymentSplit | null };
     totals: { items: { name: string; qty: number; unitPrice: number; lineTotal: number; inventoryItemId?: string }[]; subtotal: number; discount: number; taxAmount: number; totalAmount: number };
     stock: StockLine[];
     seller: { sellerName: string; vatNumber: string };
@@ -432,6 +457,7 @@ async function fallbackSale(
     invoiceNumber,
     vatRate: input.vatRate,
     warnings,
+    paymentSplit: input.parsed.split,
   });
 
   for (let attempt = 0; attempt < 3; attempt++) {
