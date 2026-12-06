@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
 import { StorefrontFrame } from "@/components/storefront/StorefrontFrame";
+import { PersistHead } from "@/components/seo/PersistHead";
+import { publicStoreName } from "@/lib/mken/public-name";
 import {
+  SITE_DEFAULT_DESCRIPTION,
+  SITE_DEFAULT_TITLE,
+  SITE_NAME,
   loadStorefrontSeo,
   localBusinessJsonLd,
   noIndexRobots,
+  tenantCanonicalOrigin,
   tenantPageMetadata,
 } from "@/lib/mken/seo";
 
@@ -18,14 +24,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!client) {
     return { title: "المنشأة غير موجودة", robots: noIndexRobots };
   }
+  const origin = await tenantCanonicalOrigin(client.slug);
+  const name = publicStoreName(client.slug, client.name);
   if (client.claimStatus === "unclaimed" || client.claimStatus === "pending") {
     return {
-      ...tenantPageMetadata(client, `/subscriber/${client.slug}`),
+      ...tenantPageMetadata(client, origin),
       robots: noIndexRobots,
-      title: `معاينة غير مفهرسة — ${client.name}`,
+      title: { absolute: `معاينة غير مفهرسة — ${name} | ${SITE_NAME}` },
     };
   }
-  return tenantPageMetadata(client, `/subscriber/${client.slug}`);
+  return tenantPageMetadata(client, origin);
 }
 
 export default async function SubscriberLayout({ children, params }: Props) {
@@ -36,8 +44,28 @@ export default async function SubscriberLayout({ children, params }: Props) {
       ? await localBusinessJsonLd(client)
       : null;
 
+  const name = client ? publicStoreName(client.slug, client.name) : "";
+  const origin = client ? await tenantCanonicalOrigin(client.slug) : "";
+  const description = client?.subtitle || client?.tagline || (name ? name : "");
+  const unclaimed = client?.claimStatus === "unclaimed" || client?.claimStatus === "pending";
+
   return (
     <>
+      {client && name && description ? (
+        <PersistHead
+          title={unclaimed ? `معاينة غير مفهرسة — ${name} | ${SITE_NAME}` : `${name} | ${SITE_NAME}`}
+          description={description}
+          canonical={origin}
+          replaceTitles={[SITE_DEFAULT_TITLE, client.slug, `${client.slug} | ${SITE_NAME}`, "demo", `demo | ${SITE_NAME}`]}
+          replaceDescriptions={[SITE_DEFAULT_DESCRIPTION]}
+          replaceCanonicals={[
+            "https://mken.live",
+            "https://www.mken.live",
+            `https://mken.live/subscriber/${client.slug}`,
+            `https://www.mken.live/subscriber/${client.slug}`,
+          ]}
+        />
+      ) : null}
       {jsonLd ? (
         <script
           type="application/ld+json"

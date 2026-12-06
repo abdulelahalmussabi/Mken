@@ -3,6 +3,7 @@ import { DEFAULT_CLIENTS } from "@/data/default-clients";
 import type { ClientRecord, ClientType, SocialLinks } from "@/types/database";
 import { isStaleSeedLogo, logoValidationError, publicBrandSrc } from "@/lib/mken/logo-crop";
 import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
+import { publicHeroSrc, publicStoreName } from "@/lib/mken/public-name";
 
 /**
  * Bridge to the existing مكّن tenant model: one row per tenant in
@@ -394,7 +395,12 @@ export function toClientRecord(row: TenantRow): ClientRecord {
   const seed = DEFAULT_CLIENTS.find((client) => client.slug === row.tenant_slug);
   const customThemes = customThemesFromConfig(config, row.tenant_slug);
 
-  const resolvedBusinessName = brand.name || row.business_name || seed?.name || row.tenant_slug;
+  const resolvedBusinessName = publicStoreName(
+    row.tenant_slug,
+    brand.name,
+    row.business_name,
+    seed?.name
+  );
   const rawLoc = config.locationConfig || seed?.locationConfig;
   const fallbackLat = config.serviceArea?.center?.lat ?? seed?.locationConfig?.primaryLocation?.latitude;
   const fallbackLng = config.serviceArea?.center?.lng ?? seed?.locationConfig?.primaryLocation?.longitude;
@@ -433,7 +439,7 @@ export function toClientRecord(row: TenantRow): ClientRecord {
 
   return {
     slug: row.tenant_slug,
-    name: brand.name || row.business_name || seed?.name || row.tenant_slug,
+    name: resolvedBusinessName,
     tagline: brand.tagline || seed?.tagline || "",
     subtitle: config.subtitle || brand.description || seed?.subtitle || "",
     type: toClientType(config.featuredActivity),
@@ -443,7 +449,7 @@ export function toClientRecord(row: TenantRow): ClientRecord {
     location: config.location || config.serviceArea?.city || "",
     rating: config.rating || "",
     reviewsCount: config.reviewsCount || "",
-    heroImage: config.heroImage || "",
+    heroImage: publicHeroSrc(row.tenant_slug, config.heroImage || seed?.heroImage || ""),
     logo:
       typeof brand.logo === "string" && brand.logo.trim()
         ? brand.logo

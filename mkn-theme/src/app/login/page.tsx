@@ -121,7 +121,7 @@ export default function LoginPage() {
                 </label>
                 <Link
                   href="/forgot-password"
-                  className="text-xs text-amber-400 hover:underline font-medium"
+                  className="text-xs text-amber-800 dark:text-amber-200 hover:underline font-medium"
                 >
                   نسيت كلمة المرور؟
                 </Link>
@@ -164,7 +164,7 @@ export default function LoginPage() {
 
           <div className="pt-4 border-t border-line text-center text-xs text-muted">
             ليس لديك حساب بعد؟{" "}
-            <Link href="/register" className="text-amber-400 font-bold hover:underline">
+            <Link href="/register" className="text-amber-800 dark:text-amber-200 font-bold hover:underline">
               إنشاء حساب جديد
             </Link>
           </div>

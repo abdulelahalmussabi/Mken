@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useAdmin } from "@/context/AdminContext";
 import type { ReactNode } from "react";
 import { isUsableLogoSrc } from "@/lib/mken/logo-crop";
@@ -15,9 +16,19 @@ export function BrandCutout({
 }) {
   return (
     <span className={`${className} inline-flex items-center justify-center shrink-0 bg-transparent`}>
-      {/* data URLs and tenant CDNs are not in next/image remotePatterns */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={alt} className="brand-cutout max-h-full w-auto max-w-full" />
+      {src.startsWith("/brand/") || src.startsWith("/assets/") ? (
+        <Image
+          src={src}
+          alt={alt}
+          width={64}
+          height={64}
+          className="brand-cutout max-h-full w-auto max-w-full h-auto"
+        />
+      ) : (
+        // data URLs and tenant CDNs are not in next/image remotePatterns
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={alt} width={64} height={64} className="brand-cutout max-h-full w-auto max-w-full" />
+      )}
     </span>
   );
 }

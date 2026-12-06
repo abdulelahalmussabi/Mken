@@ -42,6 +42,35 @@ declare global {
   }
 }
 
+function readableOn(hex: string): string {
+  const raw = hex.trim().replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(raw)) return "#ffffff";
+  const channel = (pair: string) => {
+    const value = parseInt(pair, 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance =
+    0.2126 * channel(raw.slice(0, 2)) +
+    0.7152 * channel(raw.slice(2, 4)) +
+    0.0722 * channel(raw.slice(4, 6));
+  return luminance > 0.42 ? "#09090B" : "#ffffff";
+}
+
+function BookingSkeleton() {
+  return (
+    <div className="min-h-screen bg-background" aria-busy="true" aria-live="polite">
+      <header className="h-20 border-b border-line" />
+      <main className="max-w-4xl mx-auto px-4 py-10 space-y-8">
+        <div className="h-24 rounded-2xl bg-surface border border-line" />
+        <div className="min-h-[16rem] rounded-3xl bg-surface border border-line" />
+        <div className="min-h-[12rem] rounded-3xl bg-surface border border-line" />
+        <div className="min-h-[18rem] rounded-3xl bg-surface border border-line" />
+        <div className="h-14 rounded-2xl bg-surface border border-line" />
+      </main>
+    </div>
+  );
+}
+
 function BookAppointmentContent() {
   const searchParams = useSearchParams();
   const { currentSlug, occasionDetails } = useOccasion();
@@ -331,7 +360,7 @@ function BookAppointmentContent() {
       <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-line">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 min-w-0">
-            <Link href={tenantHome} className="flex items-center gap-3 group min-w-0">
+            <Link href={tenantHome} aria-label={`الصفحة الرئيسية لـ ${tenantName}`} className="flex items-center gap-3 group min-w-0">
               {isUsableLogoSrc(tenantLogo) ? (
                 <BrandCutout src={tenantLogo} alt={tenantName} className="h-11 sm:h-12 max-w-[4.75rem]" />
               ) : (
@@ -359,6 +388,7 @@ function BookAppointmentContent() {
           <div className="flex items-center gap-3 shrink-0">
             <Link
               href={tenantHome}
+              aria-label="موقع المنشأة"
               className="px-4 py-2 bg-surface hover:bg-surface-2 text-foreground border border-line text-xs font-bold rounded-xl transition flex items-center gap-1.5"
             >
               <Building2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
@@ -416,9 +446,9 @@ function BookAppointmentContent() {
               اختر الخدمة أو جناح الإقامة المطلوب *
             </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-h-32">
               {catalogServices.length === 0 ? (
-                <p className="text-sm text-muted">لا توجد خدمات معزولة لهذه المنشأة بعد.</p>
+                <p className="text-sm text-slate-700 dark:text-zinc-300 min-h-16">لا توجد خدمات متاحة للحجز حالياً.</p>
               ) : (
                 catalogServices.map((srv) => {
                 const isSelected = selectedService?.id === srv.id;
@@ -456,9 +486,10 @@ function BookAppointmentContent() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
-                <label className="block text-xs font-bold text-muted mb-1.5">تاريخ الحجز أو الوصول *</label>
+                <label htmlFor="booking-date" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">تاريخ الحجز أو الوصول *</label>
                 <div className="relative">
                   <input
+                    id="booking-date"
                     type="date"
                     required
                     value={selectedDate}
@@ -469,8 +500,9 @@ function BookAppointmentContent() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-muted mb-1.5">وقت الحجز المفصل *</label>
+                <label htmlFor="booking-time" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">وقت الحجز المفصل *</label>
                 <select
+                  id="booking-time"
                   value={selectedTime}
                   onChange={(e) => setSelectedTime(e.target.value)}
                   className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground focus:outline-none focus:border-amber-500"
@@ -496,8 +528,9 @@ function BookAppointmentContent() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
-                <label className="block text-xs font-bold text-muted mb-1.5">الاسم الثلاثي *</label>
+                <label htmlFor="booking-name" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">الاسم الثلاثي *</label>
                 <input
+                  id="booking-name"
                   type="text"
                   required
                   value={clientName}
@@ -508,8 +541,9 @@ function BookAppointmentContent() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-muted mb-1.5">رقم الجوال (الواتساب) *</label>
+                <label htmlFor="booking-phone" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">رقم الجوال (الواتساب) *</label>
                 <input
+                  id="booking-phone"
                   type="tel"
                   required
                   value={clientPhone}
@@ -521,8 +555,9 @@ function BookAppointmentContent() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-muted mb-1.5">ملاحظات أو طلبات خاصة (اختياري)</label>
+              <label htmlFor="booking-notes" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">ملاحظات أو طلبات خاصة (اختياري)</label>
               <textarea
+                id="booking-notes"
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
@@ -569,8 +604,8 @@ function BookAppointmentContent() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full py-4 text-slate-950 font-black text-base rounded-2xl shadow-xl transition-transform hover:scale-102 flex items-center justify-center gap-2 disabled:opacity-60"
-              style={{ backgroundColor: occasionDetails.accentColor }}
+              className="w-full min-h-14 py-4 font-black text-base rounded-2xl shadow-xl flex items-center justify-center gap-2 disabled:opacity-60"
+              style={{ backgroundColor: occasionDetails.accentColor, color: readableOn(occasionDetails.accentColor) }}
             >
               <Send className="w-5 h-5" />
               {isSubmitting ? "جاري حفظ الحجز..." : `تأكيد حجز الموعد في ${tenantName}`}
@@ -586,14 +621,7 @@ function BookAppointmentContent() {
 export default function BookAppointmentPage() {
   return (
     <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-background text-foreground">
-          <div className="flex items-center gap-3 text-amber-400 font-bold">
-            <Loader2 className="w-6 h-6 animate-spin" />
-            <span>جاري تحميل نظام حجز المواعيد للمشتركين...</span>
-          </div>
-        </div>
-      }
+      fallback={<BookingSkeleton />}
     >
       <BookAppointmentContent />
     </Suspense>

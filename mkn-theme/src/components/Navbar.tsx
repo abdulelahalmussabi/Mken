@@ -25,7 +25,7 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
-  const { user, logout } = useApp();
+  const { user, logout, ownedTenants } = useApp();
   const { isAdmin } = useAdmin();
   const { activeOccasion, occasionDetails } = useOccasion();
   const pathname = usePathname();
@@ -77,7 +77,7 @@ export default function Navbar() {
               />
             </span>
             <span className="text-[10px] font-medium text-muted -mt-1 tracking-wide">
-              Local SEO Saudi
+              ظهور محلي في السعودية
             </span>
           </div>
         </Link>
@@ -147,14 +147,17 @@ export default function Navbar() {
                       <LayoutDashboard className="w-4 h-4" />
                       لوحة التحكم والطلبات
                     </Link>
-                    <Link
-                      href={"/queue" as Route}
-                      onClick={() => setUserDropdownOpen(false)}
-                      className="flex items-center gap-2.5 px-3 py-2 text-sm text-muted hover:text-emerald-400 hover:bg-surface-2 rounded-xl transition-all"
-                    >
-                      <UsersRound className="w-4 h-4 text-emerald-400" />
-                      الطابور والكاونترات
-                    </Link>
+                    {ownedTenants.map((tenant) => (
+                      <a
+                        key={tenant.slug}
+                        href={`/queue.html?tenant=${encodeURIComponent(tenant.slug)}`}
+                        onClick={() => setUserDropdownOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 text-sm text-muted hover:text-emerald-400 hover:bg-surface-2 rounded-xl transition-all"
+                      >
+                        <UsersRound className="w-4 h-4 text-emerald-400" />
+                        طابور {tenant.name}
+                      </a>
+                    ))}
                     <button
                       onClick={() => {
                         setUserDropdownOpen(false);
@@ -243,14 +246,17 @@ export default function Navbar() {
                   <LayoutDashboard className="w-4 h-4" />
                   لوحة تحكم العميل
                 </Link>
-                <Link
-                  href={"/queue" as Route}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-center gap-2 w-full py-2.5 bg-surface border border-line text-foreground hover:text-emerald-400 font-bold rounded-xl transition-colors"
-                >
-                  <UsersRound className="w-4 h-4 text-emerald-400" />
-                  الطابور والكاونترات
-                </Link>
+                {ownedTenants.map((tenant) => (
+                  <a
+                    key={tenant.slug}
+                    href={`/queue.html?tenant=${encodeURIComponent(tenant.slug)}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center justify-center gap-2 w-full py-2.5 bg-surface border border-line text-foreground hover:text-emerald-400 font-bold rounded-xl transition-colors"
+                  >
+                    <UsersRound className="w-4 h-4 text-emerald-400" />
+                    طابور {tenant.name}
+                  </a>
+                ))}
                 <button
                   onClick={() => {
                     setMobileMenuOpen(false);

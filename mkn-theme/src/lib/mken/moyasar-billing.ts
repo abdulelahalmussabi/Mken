@@ -3,15 +3,10 @@ import { safeEqual } from "@/lib/auth/session";
 import { TENANT_TABLE } from "@/lib/mken/tenant";
 import { sendOutboundWhatsapp } from "@/lib/mken/whatsapp";
 import { stripLifecycleReminderTags } from "@/lib/mken/subscription-state";
+import { SAAS_BILLING_PLANS, type SaaSPlanMonths } from "@/lib/mken/public-prices";
 
-export const SAAS_BILLING_PLANS = [
-  { months: 1 as const, label: "شهري (شهر واحد)", priceSar: 99 },
-  { months: 3 as const, label: "ربع سنوي (3 أشهر)", priceSar: 249 },
-  { months: 6 as const, label: "نصف سنوي (6 أشهر)", priceSar: 449 },
-  { months: 12 as const, label: "سنوي (12 شهراً)", priceSar: 799 },
-] as const;
-
-export type SaaSPlanMonths = (typeof SAAS_BILLING_PLANS)[number]["months"];
+export { SAAS_BILLING_PLANS };
+export type { SaaSPlanMonths };
 
 export type MoyasarPaymentSource = {
   type?: string;

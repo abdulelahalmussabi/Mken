@@ -4,7 +4,7 @@ import { publicSupabaseEnv } from "@/lib/supabase/public-env";
 export type RecoveryLoginTarget = "/login" | "/admin/login";
 
 export const RECOVERY_TARGET_STORAGE_KEY = "mkn_pw_reset_target";
-export const PASSWORD_RESET_TIMEOUT_MS = 12_000;
+export const PASSWORD_RESET_TIMEOUT_MS = 4_500;
 export const NEUTRAL_RESET_MESSAGE =
   "إذا كان البريد مسجلاً ستصلك رسالة لإعادة تعيين كلمة المرور. راجع صندوق الوارد والبريد غير الهام.";
 

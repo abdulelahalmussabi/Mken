@@ -25,6 +25,7 @@ import type {
   StorefrontKind,
 } from "@/types/database";
 import { DEFAULT_CLIENTS } from "@/data/default-clients";
+import { publicHeroSrc, publicStoreName } from "@/lib/mken/public-name";
 import { ColorSchemeToggle } from "@/components/ColorSchemeToggle";
 import { BrandCutout } from "@/components/PlatformMark";
 import { useColorScheme } from "@/context/ColorSchemeContext";
@@ -721,7 +722,7 @@ export function StorefrontFrame({
 
   const storeInfo = storeClient
     ? {
-        name: storeClient.name,
+        name: publicStoreName(slug, storeClient.name),
         tagline: storeClient.tagline || (isCommerce ? "اطلب وتوصيل" : "احجز دون انتظار"),
         subtitle: storeClient.subtitle || "",
         location: storeClient.location || "المملكة العربية السعودية",
@@ -729,11 +730,10 @@ export function StorefrontFrame({
         whatsapp: storeClient.whatsapp || "",
         rating: storeClient.rating || "",
         reviewsCount: storeClient.reviewsCount || "",
-        heroImage:
-          appearance?.ads?.primary?.image ||
-          storeClient.heroImage ||
-          catalog?.services[0]?.image ||
-          "",
+        heroImage: publicHeroSrc(
+          slug,
+          appearance?.ads?.primary?.image || storeClient.heroImage || catalog?.services[0]?.image || ""
+        ),
         logo: storeClient.logo || "",
         demoNotice: storeClient.demoNotice || `صفحة ${storeClient.name} على منصة مكّن`,
         discountEnabled: storeClient.discountEnabled,
@@ -948,7 +948,7 @@ export function StorefrontFrame({
               ))}
               <Link
                 href={bookHref as Route}
-                className="px-3.5 py-1.5 text-xs font-bold text-amber-500 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 rounded-full transition flex items-center gap-1"
+                className="px-3.5 py-1.5 text-xs font-bold text-amber-950 dark:text-amber-100 bg-amber-100 dark:bg-amber-950/40 hover:bg-amber-200 border border-amber-300 dark:border-amber-700 rounded-full transition flex items-center gap-1"
               >
                 <CalendarCheck className="w-3.5 h-3.5" />
                 حجز موعد أونلاين
@@ -965,6 +965,7 @@ export function StorefrontFrame({
                     type="button"
                     onClick={logout}
                     className="p-2 rounded-xl bg-surface border border-line text-muted hover:text-foreground cursor-pointer"
+                    aria-label="تسجيل الخروج"
                     title="تسجيل الخروج"
                   >
                     <LogOut className="w-4 h-4" />
@@ -1015,7 +1016,7 @@ export function StorefrontFrame({
             <button
               type="button"
               onClick={() => openBooking()}
-              className="px-6 py-3 text-slate-950 font-extrabold text-sm rounded-2xl shadow-lg flex items-center gap-2"
+              className="px-6 py-3 text-white font-extrabold text-sm rounded-2xl shadow-lg flex items-center gap-2"
               style={{ backgroundColor: accentColor }}
             >
               <CalendarCheck className="w-4 h-4" />

@@ -226,6 +226,26 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(url);
   }
 
+  // Platform-only aliases. Tenant hosts keep /contact as the facility page.
+  if (!tenant) {
+    const alias = pathname.replace(/\/+$/, "") || "/";
+    if (alias === "/faq" || alias === "/contact") {
+      url.pathname = "/help";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+    if (alias === "/plans" || alias === "/subscribe") {
+      url.pathname = "/pricing";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+    if (alias === "/signup") {
+      url.pathname = "/register";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+  }
+
   if (pathname.toLowerCase().endsWith(".html")) {
     return NextResponse.next();
   }
