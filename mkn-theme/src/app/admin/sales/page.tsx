@@ -1,14 +1,13 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { Route } from "next";
-import SaasUpgradeNotice from "@/components/SaasUpgradeNotice";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import type { InventoryItem } from "@/lib/mken/inventory";
 import type { Invoice } from "@/lib/mken/invoices";
-import { SAAS_FEATURE_MESSAGES } from "@/lib/mken/saas";
+import { INVOICE_RENEW_MESSAGE } from "@/lib/mken/saas";
 import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
@@ -35,7 +34,6 @@ const money = (value: number) => `${value.toLocaleString("ar-SA", { minimumFract
 export default function AdminSalesPage() {
   const { session, isSuperAdmin, clients, saas } = useAdmin();
   const { showToast } = useApp();
-  const router = useRouter();
   const [selectedTenant, setSelectedTenant] = useState("");
   const [products, setProducts] = useState<InventoryItem[]>([]);
   const [search, setSearch] = useState("");
@@ -52,10 +50,6 @@ export default function AdminSalesPage() {
 
   const tenant = isSuperAdmin ? selectedTenant : session?.clientSlug || "";
   const query = isSuperAdmin && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
-
-  useEffect(() => {
-    if (!isSuperAdmin && !saas.hasInvoices) router.replace("/admin/client" as Route);
-  }, [isSuperAdmin, saas.hasInvoices, router]);
 
   useEffect(() => {
     if (isSuperAdmin && !selectedTenant && clients.length) setSelectedTenant(clients[0].slug);
@@ -197,7 +191,18 @@ export default function AdminSalesPage() {
   const printable = issued ? printableFromInvoice(issued) : null;
 
   if (!isSuperAdmin && !saas.hasInvoices) {
-    return <SaasUpgradeNotice title="المبيعات غير متاحة" message={SAAS_FEATURE_MESSAGES.invoices} />;
+    return (
+      <div className="mx-auto max-w-lg space-y-4 rounded-3xl border border-amber-500/40 bg-slate-900 p-6 text-right">
+        <h1 className="text-2xl font-black text-white">الاشتراك متوقف</h1>
+        <p className="text-sm leading-relaxed text-slate-300">{INVOICE_RENEW_MESSAGE}</p>
+        <Link
+          href={"/admin/billing" as Route}
+          className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-amber-500 px-5 text-sm font-black text-slate-950"
+        >
+          تجديد الاشتراك
+        </Link>
+      </div>
+    );
   }
 
   if (issued && printable) {

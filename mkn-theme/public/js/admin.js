@@ -1188,13 +1188,13 @@
 
     var hasWhatsApp = tier === 'growth' || tier === 'unlimited';
     var hasCommerce = tier === 'growth' || tier === 'unlimited';
-    var hasInvoices = tier === 'unlimited';
+    var hasInvoices = tier === 'basic' || tier === 'growth' || tier === 'unlimited';
 
     if (config.subscription && tier === 'custom') {
       var customFeatures = config.subscription.customFeatures || {};
       hasWhatsApp = !!customFeatures.hasWhatsApp;
       hasCommerce = !!customFeatures.hasCommerce;
-      hasInvoices = !!customFeatures.hasInvoices;
+      hasInvoices = customFeatures.hasInvoices !== false;
     }
 
     // Tabs selection

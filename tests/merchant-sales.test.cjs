@@ -91,8 +91,9 @@ function run() {
     subscriptionStatus: 'trial',
     subscriptionEnd: past,
   });
-  assert.equal(expired.hasInvoices, false, 'expired trial does not keep the invoice extra');
+  assert.equal(expired.hasInvoices, false, 'expired trial blocks new invoices');
   assert.equal(expired.hasWhatsApp, true, 'growth matrix stays');
+  assert.equal(expired.hasCustomDomain, false, 'expiry does not grant a custom domain');
   assert.equal(expired.tier, 'growth');
 
   const graceTrial = saas.saasFeaturesFromConfig(config, {
@@ -109,11 +110,27 @@ function run() {
   });
   assert.equal(hardExpired.hasInvoices, false);
 
+  const suspendedBasic = saas.saasFeaturesFromConfig(
+    { subscription: { tier: 'basic', status: 'suspended', customFeatures: { hasWhatsApp: true, hasCommerce: true } } },
+    { slug: 'almahrusa', subscriptionStatus: 'suspended', subscriptionEnd: future }
+  );
+  assert.equal(suspendedBasic.hasInvoices, false, 'suspended basic is blocked');
+  assert.equal(suspendedBasic.hasWhatsApp, false, 'suspension does not open WhatsApp');
+  assert.equal(suspendedBasic.hasCommerce, false, 'suspension does not open commerce');
+
+  const paidBasic = saas.saasFeaturesFromConfig(
+    { subscription: { tier: 'basic', status: 'active' } },
+    { slug: 'almahrusa', subscriptionStatus: 'active' }
+  );
+  assert.equal(paidBasic.hasInvoices, true, 'basic tier includes invoices');
+  assert.equal(paidBasic.hasWhatsApp, false);
+  assert.equal(paidBasic.hasCommerce, false);
+
   const paidGrowth = saas.saasFeaturesFromConfig(
     { subscription: { tier: 'growth', status: 'active' } },
     { slug: 'shop', subscriptionStatus: 'active' }
   );
-  assert.equal(paidGrowth.hasInvoices, false, 'growth without the flag stays locked');
+  assert.equal(paidGrowth.hasInvoices, true, 'growth includes invoices without a custom flag');
 
   const flaggedGrowth = saas.saasFeaturesFromConfig(
     { subscription: { tier: 'growth', status: 'active', customFeatures: { hasInvoices: true } } },
@@ -125,6 +142,29 @@ function run() {
     saas.saasFeaturesFromConfig({ subscription: { tier: 'unlimited' } }, { slug: 'pro' }).hasInvoices,
     true
   );
+  assert.equal(
+    saas.saasFeaturesFromConfig({ subscription: { tier: 'custom' } }, { slug: 'bespoke' }).hasInvoices,
+    true,
+    'custom includes invoices unless explicitly disabled'
+  );
+  assert.equal(
+    saas.saasFeaturesFromConfig(
+      { subscription: { tier: 'custom', customFeatures: { hasInvoices: false, hasWhatsApp: true } } },
+      { slug: 'bespoke', subscriptionStatus: 'active', subscriptionEnd: future }
+    ).hasInvoices,
+    true,
+    'an active custom tier is not opted out of invoices'
+  );
+  assert.equal(
+    saas.saasFeaturesFromConfig(
+      { subscription: { tier: 'custom', customFeatures: { hasInvoices: true } } },
+      { slug: 'bespoke', subscriptionStatus: 'cancelled' }
+    ).hasInvoices,
+    false
+  );
+  assert.equal(saas.clientAdminHome(true), '/admin/sales');
+  assert.equal(saas.clientAdminHome(false), '/admin/billing');
+  assert.equal(saas.INVOICE_RENEW_MESSAGE, 'انتهى اشتراكك، جدّده لإصدار الفواتير');
 
   const totals = sale.computeSaleTotals(
     [{ name: 'شاي', qty: 2, unitPrice: 10 }],
@@ -202,7 +242,13 @@ function run() {
   assert.ok(invoicesRoute.includes('export async function POST'));
   assert.ok(invoicesRoute.includes('createPosSale'));
   assert.ok(read('mkn-theme/src/app/admin/sales/page.tsx').includes('إصدار الفاتورة'));
-  assert.ok(read('mkn-theme/src/app/admin/login/page.tsx').includes('/admin/sales'));
+  const loginPage = read('mkn-theme/src/app/admin/login/page.tsx');
+  assert.ok(loginPage.includes('clientAdminHome'));
+  assert.ok(read('mkn-theme/src/app/admin/page.tsx').includes('clientAdminHome(saas.hasInvoices)'));
+  assert.ok(read('mkn-theme/src/components/AdminLayout.tsx').includes('clientAdminHome(saas.hasInvoices)'));
+  assert.ok(read('mkn-theme/src/app/api/invoices/route.ts').includes('read: true'));
+  assert.ok(read('mkn-theme/src/app/admin/sales/page.tsx').includes('INVOICE_RENEW_MESSAGE'));
+  assert.ok(!read('mkn-theme/src/app/admin/sales/page.tsx').includes('router.replace'));
   assert.ok(read('mkn-theme/src/components/AdminLayout.tsx').includes('المبيعات'));
   assert.ok(read('mkn-theme/src/app/dashboard/page.tsx').includes('أنشئ متجرك وابدأ التجربة المجانية 14 يوم'));
   assert.ok(read('mkn-theme/src/app/admin/inventory/page.tsx').includes('رمز الصنف (SKU)'));

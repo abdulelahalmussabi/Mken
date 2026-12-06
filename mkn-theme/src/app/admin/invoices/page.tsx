@@ -3,10 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
-import SaasUpgradeNotice from "@/components/SaasUpgradeNotice";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
-import { SAAS_FEATURE_MESSAGES } from "@/lib/mken/saas";
+import { INVOICE_RENEW_MESSAGE } from "@/lib/mken/saas";
 import {
   INVOICE_PAYMENT_STATUSES,
   type Invoice,
@@ -85,10 +84,6 @@ export default function AdminInvoicesPage() {
 
   const load = useCallback(async () => {
     if (!tenant) return;
-    if (!isSuperAdmin && !saas.hasInvoices) {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     setError("");
 
@@ -110,7 +105,7 @@ export default function AdminInvoicesPage() {
     } finally {
       setLoading(false);
     }
-  }, [tenant, query, isSuperAdmin, saas.hasInvoices]);
+  }, [tenant, query]);
 
   useEffect(() => {
     load();
@@ -168,10 +163,15 @@ export default function AdminInvoicesPage() {
 
   return (
     <>
-      {!isSuperAdmin && !saas.hasInvoices ? (
-        <SaasUpgradeNotice title="الفواتير غير متاحة" message={SAAS_FEATURE_MESSAGES.invoices} />
-      ) : (
       <div className="space-y-6 text-right">
+        {!isSuperAdmin && !saas.hasInvoices && (
+          <div className="rounded-3xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-100">
+            {INVOICE_RENEW_MESSAGE}{" "}
+            <Link href={"/admin/billing" as Route} className="font-black text-amber-300 underline">
+              تجديد الاشتراك
+            </Link>
+          </div>
+        )}
         <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-2">
@@ -185,11 +185,17 @@ export default function AdminInvoicesPage() {
               تحديث
             </button>
             <Link
-              href={(isSuperAdmin && tenant ? `/admin/sales?client=${encodeURIComponent(tenant)}` : "/admin/sales") as Route}
+              href={
+                (!isSuperAdmin && !saas.hasInvoices
+                  ? "/admin/billing"
+                  : isSuperAdmin && tenant
+                    ? `/admin/sales?client=${encodeURIComponent(tenant)}`
+                    : "/admin/sales") as Route
+              }
               className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl"
             >
               <Plus className="w-3.5 h-3.5" />
-              فاتورة جديدة
+              {!isSuperAdmin && !saas.hasInvoices ? "تجديد الاشتراك" : "فاتورة جديدة"}
             </Link>
             </div>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-violet-500/10 border border-violet-500/30 text-violet-300 text-xs font-bold">
@@ -390,7 +396,7 @@ export default function AdminInvoicesPage() {
                   </a>
                   <select
                     value={invoice.paymentStatus}
-                    disabled={busyId === invoice.id}
+                    disabled={busyId === invoice.id || (!isSuperAdmin && !saas.hasInvoices)}
                     onChange={(e) =>
                       changePayment(invoice.id, e.target.value as InvoicePaymentStatus)
                     }
@@ -426,7 +432,6 @@ export default function AdminInvoicesPage() {
           </div>
         )}
       </div>
-      )}
     </>
   );
 }

@@ -62,9 +62,16 @@ export async function tenantSaasFeatures(
   return featuresForSlug(slug);
 }
 
-export async function gatedTenantScope(request: Request, feature: SaasGateFeature) {
+export async function gatedTenantScope(
+  request: Request,
+  feature: SaasGateFeature,
+  opts: { read?: boolean } = {}
+) {
   const scope = await resolveTenantScope(request);
   if (!scope.slug) return scope;
+
+  // Past invoices stay readable after expiry. Issuing and edits do not.
+  if (feature === "invoices" && opts.read) return scope;
 
   const features = await tenantSaasFeatures(scope.slug, scope.session);
   const allowed =

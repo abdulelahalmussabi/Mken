@@ -7,15 +7,16 @@ import type { Route } from "next";
 import { useAdmin } from "@/context/AdminContext";
 import { Shield, Eye, EyeOff, LogIn, ArrowRight } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
+import { clientAdminHome } from "@/lib/mken/saas";
 
-function adminReturnPath(
-  role: "super" | "client" | null | undefined,
-  hasInvoices?: boolean
-): string {
-  const home = role === "client" ? (hasInvoices ? "/admin/sales" : "/admin/client") : "/admin";
+function adminReturnPath(role: "super" | "client" | null | undefined, invoicesOpen: boolean): string {
+  const home = role === "client" ? clientAdminHome(invoicesOpen) : "/admin";
   if (typeof window === "undefined") return home;
   const search = new URLSearchParams(window.location.search);
   const from = search.get("from") || "";
+  if (role === "client" && !invoicesOpen && (from === "/admin/sales" || from.startsWith("/admin/sales?"))) {
+    return home;
+  }
   if (from.startsWith("/admin") && !from.startsWith("/admin/login")) {
     search.delete("from");
     const query = search.toString();
@@ -62,7 +63,7 @@ export default function AdminLoginPage() {
         return;
       }
 
-      const next = adminReturnPath(result.role, result.hasInvoices);
+      const next = adminReturnPath(result.role, result.hasInvoices === true);
       window.location.assign(next);
     } catch {
       setError("تعذّر الاتصال بالخادم");

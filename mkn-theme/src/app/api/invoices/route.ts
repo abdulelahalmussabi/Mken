@@ -4,7 +4,7 @@ import { createPosSale } from "@/lib/mken/create-sale";
 import { fetchInvoices, summarize } from "@/lib/mken/invoices";
 
 export async function GET(request: Request) {
-  const scope = await gatedTenantScope(request, "invoices");
+  const scope = await gatedTenantScope(request, "invoices", { read: true });
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },
