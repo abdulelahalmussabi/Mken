@@ -1,3 +1,4 @@
+import { notifyCustomerContacts } from "@/lib/mken/google-contacts";
 import { getServiceRoleDb, getTenantDb } from "@/lib/mken/tenant";
 import { isSlotFree } from "@/lib/mken/slots";
 
@@ -333,5 +334,10 @@ export async function createPublicAppointment(
 
   const { data, error } = await db.from("mken_appointments").insert(row).select("*").single();
   if (error) return { error: error.message };
+  try {
+    notifyCustomerContacts({ tenantSlug, name: customerName, phone });
+  } catch {
+    /* a contacts failure must not fail the booking */
+  }
   return { appointment: toAppointment(data as AppointmentRow) };
 }

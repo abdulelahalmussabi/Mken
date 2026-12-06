@@ -30,6 +30,7 @@ import {
   Truck,
   Check,
 } from "lucide-react";
+import GoogleContactsSettings from "@/components/GoogleContactsSettings";
 
 const SAUDI_MAJOR_CITIES = [
   "الرياض",
@@ -407,6 +408,8 @@ export default function AdminSettingsPage() {
             </div>
           )}
         </div>
+
+        <GoogleContactsSettings tenant={tenant} query={query} />
 
         {loading ? (
           <div className="space-y-4">
