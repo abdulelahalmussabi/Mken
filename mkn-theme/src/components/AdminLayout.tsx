@@ -31,6 +31,7 @@ import {
   Megaphone,
   CreditCard,
   AlertTriangle,
+  Contact,
 } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
 import { applyDocumentIcon, brandIconPath } from "@/lib/mken/logo-crop";
@@ -75,6 +76,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const operationsLinks = [
     { name: "المبيعات", href: "/admin/sales" as Route, icon: ShoppingCart, feature: "invoices" as const },
+    { name: "سجل العملاء", href: "/admin/customers" as Route, icon: Contact },
     { name: "المواعيد والتقويم", href: "/admin/appointments" as Route, icon: CalendarDays },
     ...(activeClient
       ? [{

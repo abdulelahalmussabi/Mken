@@ -1,4 +1,6 @@
 import { createRequire } from "node:module";
+import { findOrCreateCustomer } from "@/lib/mken/customer-directory";
+import { notifyCustomerContacts } from "@/lib/mken/google-contacts";
 import { getServiceRoleDb } from "@/lib/mken/tenant";
 import { mapInvoiceRow, type Invoice, type InvoiceItem, type StockWarning } from "@/lib/mken/invoices";
 import {
@@ -186,18 +188,21 @@ async function ensureCustomer(
   walkIn: boolean
 ): Promise<string | null> {
   if (walkIn) return null;
-  const id = `cus_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  const now = new Date().toISOString();
-  const { error } = await db.from("mken_customers").insert({
-    id,
-    tenant_slug: slug,
-    name,
-    phone: phone || null,
-    created_at: now,
-    updated_at: now,
-  });
-  if (error) return null;
-  return id;
+  try {
+    const saved = await findOrCreateCustomer(db, { tenantSlug: slug, name, phone });
+    return saved?.id || null;
+  } catch {
+    return null;
+  }
+}
+
+function queueContactSync(slug: string, customerId: string | null, name: string, phone: string) {
+  if (!customerId || !phone) return;
+  try {
+    notifyCustomerContacts({ tenantSlug: slug, customerId, name, phone });
+  } catch {
+    /* a contacts failure must not fail the sale */
+  }
 }
 
 async function restoreStock(
@@ -342,6 +347,7 @@ export async function createPosSale(
     const finalRow = await db.from("mken_invoices").select("*").eq("id", payload.invoice_id).eq("tenant_slug", slug).maybeSingle();
     const invoice = mapInvoiceRow((finalRow.data || created.data) as Parameters<typeof mapInvoiceRow>[0]);
     queueZatcaPhase2(invoice, slug, config);
+    queueContactSync(slug, customerId, parsed.customerName, parsed.customerPhone);
     return { invoice, warnings: namedWarnings };
   }
 
@@ -452,6 +458,7 @@ async function fallbackSale(
     if (!inserted.error && inserted.data?.[0]) {
       const invoice = mapInvoiceRow(inserted.data[0] as Parameters<typeof mapInvoiceRow>[0]);
       queueZatcaPhase2(invoice, input.slug, input.config);
+      queueContactSync(input.slug, input.customerId, input.parsed.customerName, input.parsed.customerPhone);
       return { invoice, warnings };
     }
     if (inserted.error?.code === "23505") {

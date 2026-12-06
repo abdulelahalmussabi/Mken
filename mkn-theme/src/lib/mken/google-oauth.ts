@@ -70,6 +70,37 @@ export function encodeGbpOAuthState(slug: string, returnHost: string): string {
   return Buffer.from(`${payload}|${sig}`).toString("base64url");
 }
 
+export function encodeScopedOAuthState(purpose: string, slug: string, returnHost: string): string {
+  const exp = String(Date.now() + 20 * 60 * 1000);
+  const host = gbpReturnHost(returnHost, slug);
+  const payload = `${purpose}|${slug.trim().toLowerCase()}|${host}|${exp}`;
+  const sig = createHmac("sha256", oauthStateSecret()).update(payload).digest("hex").slice(0, 32);
+  return Buffer.from(`${payload}|${sig}`).toString("base64url");
+}
+
+export function parseScopedOAuthState(
+  state: string,
+  purpose: string
+): { slug?: string; returnHost?: string; error?: string } {
+  const raw = (state || "").trim();
+  if (!raw) return { error: "حالة الربط ناقصة" };
+  try {
+    const decoded = Buffer.from(raw, "base64url").toString("utf8");
+    const [gotPurpose, slug, returnHost, exp, sig] = decoded.split("|");
+    if (!gotPurpose || !slug || !returnHost || !exp || !sig) return { error: "حالة الربط غير صالحة" };
+    if (gotPurpose !== purpose) return { error: "حالة الربط غير صالحة" };
+    if (Number(exp) < Date.now()) return { error: "انتهت صلاحية طلب الربط. أعد المحاولة." };
+    const expected = createHmac("sha256", oauthStateSecret())
+      .update(`${gotPurpose}|${slug}|${returnHost}|${exp}`)
+      .digest("hex")
+      .slice(0, 32);
+    if (expected !== sig) return { error: "حالة الربط غير صالحة" };
+    return { slug: slug.toLowerCase(), returnHost: gbpReturnHost(returnHost, slug) };
+  } catch {
+    return { error: "حالة الربط غير صالحة" };
+  }
+}
+
 export function parseGbpOAuthState(state: string): { slug?: string; returnHost?: string; error?: string } {
   const raw = (state || "").trim();
   if (!raw) return { error: "حالة الربط ناقصة" };

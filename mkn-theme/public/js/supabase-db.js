@@ -466,6 +466,16 @@
     };
   }
 
+  function pingBookingContactsSync(slug, appointmentId) {
+    if (!slug || !appointmentId || typeof fetch !== 'function') return;
+    fetch('/api/contacts/sync-booking', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tenant: slug, appointmentId: appointmentId })
+    }).catch(function () {});
+  }
+
   function saveAppointment(apt, tenantSlug, isFromSyncQueue) {
     var slug = tenantSlug || apt.tenantSlug || 'default';
     updateLocalCacheArray('mken_appointments_cache_' + slug, apt);
@@ -512,6 +522,7 @@
       })
       .then(function (res) {
         if (res.error) throw res.error;
+        pingBookingContactsSync(slug, apt && apt.id);
         return apt;
       })
       .catch(function (err) {

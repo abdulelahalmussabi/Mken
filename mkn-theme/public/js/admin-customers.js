@@ -11,6 +11,7 @@
   var customerModal = document.getElementById('customerModal');
   var customerForm = document.getElementById('customerForm');
   var addNewCustomerBtn = document.getElementById('addNewCustomerBtn');
+  var exportContactsBtn = document.getElementById('exportContactsBtn');
   var customerModalCancel = document.getElementById('customerModalCancel');
   var customerLedgerCloseBtn = document.getElementById('customerLedgerCloseBtn');
 
@@ -222,6 +223,20 @@
       });
     }
 
+    if (exportContactsBtn) {
+      exportContactsBtn.addEventListener('click', function () {
+        var scopeEl = document.getElementById('exportContactsScope');
+        var scope = scopeEl && scopeEl.value === 'since' ? 'since' : 'all';
+        var slug = store.getCurrentTenantSlug() || '';
+        exportContactsBtn.disabled = true;
+        downloadContactsFile('vcf', scope, slug, false)
+          .then(function () { return downloadContactsFile('csv', scope, slug, true); })
+          .then(function () { toast('تم تنزيل ملف vCard وملف CSV'); })
+          .catch(function (err) { toast(err && err.message ? err.message : 'تعذّر التصدير', 'error'); })
+          .then(function () { exportContactsBtn.disabled = false; });
+      });
+    }
+
     if (customerModalCancel) {
       customerModalCancel.addEventListener('click', closeCustomerModal);
     }
@@ -253,6 +268,7 @@
           window.MkenSupabaseDb.saveCustomer(customer, tenantSlug)
             .then(function (savedCustomer) {
               toast(isNew ? 'تم إضافة العميل بنجاح' : 'تم تحديث بيانات العميل بنجاح');
+              pingCustomerSync(tenantSlug, id);
               closeCustomerModal();
               loadCustomers().then(function () {
                 if (isNew && currentCallback) {
@@ -293,6 +309,38 @@
         }
       });
     }
+  }
+
+  function downloadContactsFile(format, scope, slug, mark) {
+    var url = '/api/contacts/export?format=' + format + '&scope=' + scope + '&client=' + encodeURIComponent(slug || '');
+    if (mark) url += '&mark=1';
+    return fetch(url, { credentials: 'same-origin' }).then(function (res) {
+      if (!res.ok) {
+        return res.json().then(function (data) {
+          throw new Error((data && data.message) || 'تعذّر التصدير');
+        });
+      }
+      return res.blob().then(function (blob) {
+        var link = document.createElement('a');
+        var objectUrl = URL.createObjectURL(blob);
+        link.href = objectUrl;
+        link.download = format === 'csv' ? 'عملاء-مكّن.csv' : 'عملاء-مكّن.vcf';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(objectUrl);
+      });
+    });
+  }
+
+  function pingCustomerSync(slug, customerId) {
+    if (!slug || !customerId || typeof fetch !== 'function') return;
+    fetch('/api/google-contacts?client=' + encodeURIComponent(slug), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'touch', customerId: customerId })
+    }).catch(function () {});
   }
 
   function refresh() {

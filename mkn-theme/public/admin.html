@@ -1481,9 +1481,18 @@
               <p class="admin-hint">تسجيل بيانات العملاء، ومتابعة سجلات المبيعات، ومراقبة حسابات المديونيات والمدفوعات الآجلة.</p>
             </div>
             <div class="admin-booking-header__actions">
+              <button type="button" id="exportContactsBtn" class="btn btn--outline">تصدير جهات الاتصال</button>
               <button type="button" id="addNewCustomerBtn" class="btn btn--primary">+ إضافة عميل جديد</button>
             </div>
           </div>
+          <div style="margin-top: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+            <label for="exportContactsScope" class="admin-hint" style="margin: 0;">نطاق التصدير</label>
+            <select id="exportContactsScope" class="admin-input" style="max-width: 220px;">
+              <option value="all">كل العملاء</option>
+              <option value="since">الجدد منذ آخر تصدير</option>
+            </select>
+          </div>
+          <p class="admin-hint" style="margin-top: 8px;">لاستيراد الملف في جهات اتصال جوجل: افتح contacts.google.com ثم استيراد واختر ملف CSV. على الآيفون: افتح ملف vCard من تطبيق الملفات واختر إضافة كل جهات الاتصال. تظهر الأسماء العربية وأرقام +966 كمعرّف متصل بعد مزامنة الهاتف.</p>
 
           <div style="overflow-x: auto; margin-top: 15px;">
             <table class="admin-table" style="width: 100%; border-collapse: collapse; text-align: right; background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius);">
