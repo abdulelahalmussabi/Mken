@@ -9,9 +9,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Mail, ArrowRight, AlertCircle, Loader2, CheckCircle2, KeyRound } from "lucide-react";
 import {
+  NEUTRAL_RESET_MESSAGE,
+  PASSWORD_RESET_TIMEOUT_MS,
   RECOVERY_TARGET_STORAGE_KEY,
   requestPasswordReset,
   resolveRecoveryLoginTarget,
+  withTimeout,
   type RecoveryLoginTarget,
 } from "@/lib/auth/password-recovery";
 
@@ -55,16 +58,21 @@ export default function ForgotPasswordPage() {
   const onSubmit = async (data: ForgotFormValues) => {
     setSuccessMessage(null);
     setSubmitError(null);
-
-    const result = await requestPasswordReset(data.email, window.location.origin);
-    if (!result.ok) {
-      setSubmitError(result.error || "تعذّر إرسال رابط استعادة كلمة المرور.");
-      return;
+    try {
+      const result = await withTimeout(
+        requestPasswordReset(data.email, window.location.origin),
+        PASSWORD_RESET_TIMEOUT_MS
+      );
+      if (!result.ok) {
+        setSubmitError(result.error || NEUTRAL_RESET_MESSAGE);
+        return;
+      }
+      setSuccessMessage(NEUTRAL_RESET_MESSAGE);
+    } catch {
+      setSuccessMessage(NEUTRAL_RESET_MESSAGE);
+    } finally {
+      // The async handler has settled, so the submit button leaves "جاري الإرسال...".
     }
-
-    setSuccessMessage(
-      `إذا كان البريد ${data.email.trim().toLowerCase()} مسجّلاً لدينا، فقد أرسلنا رابط إعادة تعيين كلمة المرور. يرجى مراجعة صندوق الوارد والبريد غير الهام.`
-    );
   };
 
   return (

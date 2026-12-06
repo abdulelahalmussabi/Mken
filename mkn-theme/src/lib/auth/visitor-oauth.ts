@@ -24,6 +24,8 @@ export function profileFromAuthUser(user: User): Profile {
     (typeof meta.phone_number === "string" && meta.phone_number.trim()) ||
     user.phone ||
     "";
+  const businessName =
+    (typeof meta.business_name === "string" && meta.business_name.trim()) || "";
   const provider =
     (typeof user.app_metadata?.provider === "string" && user.app_metadata.provider) || "oauth";
   return {
@@ -31,6 +33,7 @@ export function profileFromAuthUser(user: User): Profile {
     full_name: fullName,
     phone: phone || undefined,
     email: user.email || undefined,
+    business_name: businessName || undefined,
     provider,
     created_at: user.created_at,
   };

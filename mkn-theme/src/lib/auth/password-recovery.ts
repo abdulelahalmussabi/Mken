@@ -4,6 +4,26 @@ import { publicSupabaseEnv } from "@/lib/supabase/public-env";
 export type RecoveryLoginTarget = "/login" | "/admin/login";
 
 export const RECOVERY_TARGET_STORAGE_KEY = "mkn_pw_reset_target";
+export const PASSWORD_RESET_TIMEOUT_MS = 12_000;
+export const NEUTRAL_RESET_MESSAGE =
+  "إذا كان البريد مسجلاً ستصلك رسالة لإعادة تعيين كلمة المرور. راجع صندوق الوارد والبريد غير الهام.";
+
+/** Reject when a Supabase call never settles so the form can leave its loading state. */
+export function withTimeout<T>(promise: Promise<T>, ms = PASSWORD_RESET_TIMEOUT_MS): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("timeout")), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
+}
 
 export type RecoveryUrlState = {
   code: string | null;
@@ -109,13 +129,18 @@ export async function requestPasswordReset(
   }
 
   const redirectTo = buildPasswordResetRedirectUrl(origin);
-  const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, { redirectTo });
-  if (error) {
-    const lower = error.message.toLowerCase();
-    // Avoid disclosing whether an email exists unless a transport/rate-limit error occurred.
-    if (!lower.includes("user not found")) {
-      return { ok: false, error: mapRecoveryErrorMessage(error.message, "request") };
+  try {
+    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, { redirectTo });
+    if (error) {
+      const lower = error.message.toLowerCase();
+      // Avoid disclosing whether an email exists unless a transport/rate-limit error occurred.
+      if (!lower.includes("user not found")) {
+        return { ok: false, error: mapRecoveryErrorMessage(error.message, "request") };
+      }
     }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "";
+    return { ok: false, error: mapRecoveryErrorMessage(message || "network", "request") };
   }
 
   return { ok: true };

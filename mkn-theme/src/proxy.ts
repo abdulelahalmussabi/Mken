@@ -172,10 +172,13 @@ export async function proxy(request: NextRequest) {
   }
   const isAdminLogin = pathname === "/admin/login" || pathname.startsWith("/admin/login/");
   const isAdminApiLogin = pathname === "/api/admin/login";
+  // GET /api/admin/session reports "no session" as 200. The route itself does not
+  // grant admin access. Other /api/admin/* calls stay behind the admin cookie.
+  const isAdminSessionRead = pathname === "/api/admin/session" && request.method === "GET";
   const isAdminPage = pathname === "/admin" || pathname.startsWith("/admin/");
   const isAdminApi = pathname === "/api/admin" || pathname.startsWith("/api/admin/");
 
-  if ((isAdminPage && !isAdminLogin) || (isAdminApi && !isAdminApiLogin)) {
+  if ((isAdminPage && !isAdminLogin) || (isAdminApi && !isAdminApiLogin && !isAdminSessionRead)) {
     if (!hasAdminCookie(request)) {
       if (isAdminApi) {
         return NextResponse.json(

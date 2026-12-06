@@ -7,23 +7,28 @@ import { useApp } from "@/context/AppContext";
 import { MessageSquare, Store, ChevronLeft, Send, ArrowRight, User } from "lucide-react";
 
 export default function MessagesHubPage() {
-  const { user, orders, messages, addMessage } = useApp();
-  const [selectedOrderId, setSelectedOrderId] = useState<string>(orders[0]?.id || "");
+  const { user, authReady, portalLoading, orders, messages, addMessage } = useApp();
+  const [selectedOrderId, setSelectedOrderId] = useState<string>("");
   const [replyContent, setReplyContent] = useState("");
   const [sending, setSending] = useState(false);
+  const activeOrderId = orders.some((order) => order.id === selectedOrderId)
+    ? selectedOrderId
+    : orders[0]?.id || "";
 
-  if (!user) return null;
+  if (!authReady || !user) {
+    return <DashboardLayout>{null}</DashboardLayout>;
+  }
 
-  const currentOrder = orders.find((o) => o.id === selectedOrderId) || orders[0];
-  const currentMessages = selectedOrderId ? messages[selectedOrderId] || [] : [];
+  const currentOrder = orders.find((o) => o.id === activeOrderId) || orders[0];
+  const currentMessages = activeOrderId ? messages[activeOrderId] || [] : [];
 
   const handleQuickSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!replyContent.trim() || !selectedOrderId || sending) return;
+    if (!replyContent.trim() || !activeOrderId || sending) return;
 
     setSending(true);
     try {
-      await addMessage(selectedOrderId, replyContent.trim());
+      await addMessage(activeOrderId, replyContent.trim());
       setReplyContent("");
     } catch {
       // Handled
@@ -47,11 +52,20 @@ export default function MessagesHubPage() {
           </p>
         </div>
 
-        {orders.length === 0 ? (
+        {portalLoading ? (
+          <p className="text-center py-12 text-muted text-sm">جاري تحميل المحادثات…</p>
+        ) : orders.length === 0 ? (
           <div className="p-12 text-center rounded-3xl bg-surface border border-line space-y-3">
             <MessageSquare className="w-10 h-10 text-muted mx-auto" />
-            <p className="text-sm font-bold text-foreground">لا توجد محادثات نشطة</p>
-            <p className="text-xs text-muted">قدم طلب تحسين جديد لبدء المحادثة.</p>
+            <p className="text-sm font-bold text-foreground">لا توجد محادثات بعد</p>
+            <p className="text-xs text-muted">قدّم طلب تحسين جديد، ثم راسل فريق مكّن من هنا.</p>
+            <Link
+              href="/dashboard/requests"
+              className="inline-flex items-center gap-1 text-xs font-bold text-orange-500 hover:underline"
+            >
+              الانتقال إلى الطلبات
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </Link>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -62,7 +76,7 @@ export default function MessagesHubPage() {
               </h3>
               <div className="space-y-2 max-h-[480px] overflow-y-auto">
                 {orders.map((ord) => {
-                  const isSelected = ord.id === selectedOrderId;
+                  const isSelected = ord.id === activeOrderId;
                   const msgs = messages[ord.id] || [];
                   const lastMsg = msgs[msgs.length - 1];
 

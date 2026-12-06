@@ -28,7 +28,7 @@ export default function OrderDetailsPage() {
   const params = useParams();
   const orderId = params.id as string;
 
-  const { user, getOrderById, messages, addMessage } = useApp();
+  const { user, authReady, portalLoading, getOrderById, messages, addMessage } = useApp();
   const { activeOccasion, occasionDetails } = useOccasion();
   const [newMsg, setNewMsg] = useState("");
   const [sending, setSending] = useState(false);
@@ -40,6 +40,19 @@ export default function OrderDetailsPage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [orderMessages.length]);
+
+  if (!authReady || portalLoading) {
+    return (
+      <div className="min-h-screen flex flex-col bg-theme-main text-foreground font-sans">
+        <Navbar />
+        <main className="flex-1 flex items-center justify-center gap-2 text-sm text-muted">
+          <Loader2 className="w-5 h-5 animate-spin" />
+          جاري التحقق من الجلسة…
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   if (!user) {
     return (

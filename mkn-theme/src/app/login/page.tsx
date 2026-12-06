@@ -6,6 +6,7 @@ import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useApp } from "@/context/AppContext";
+import { signInMerchant } from "@/lib/auth/email-auth";
 import { useOccasion } from "@/context/OccasionContext";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -22,7 +23,7 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   const [authError, setAuthError] = useState<string | null>(null);
-  const { loginMockUser } = useApp();
+  const { showToast } = useApp();
   const { activeOccasion, occasionDetails } = useOccasion();
   const router = useRouter();
 
@@ -37,11 +38,15 @@ export default function LoginPage() {
   const onSubmit = async (data: LoginFormValues) => {
     setAuthError(null);
     try {
-      await new Promise((r) => setTimeout(r, 600));
-      loginMockUser(data.email, "عبدالرحمن الشمري");
+      const result = await signInMerchant(data.email, data.password);
+      if (!result.ok) {
+        setAuthError(result.message);
+        return;
+      }
+      showToast("تم تسجيل الدخول بنجاح.", "success");
       router.push("/dashboard");
     } catch {
-      setAuthError("البريد الإلكتروني أو كلمة المرور غير صحيحة.");
+      setAuthError("تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.");
     }
   };
 
