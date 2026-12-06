@@ -32,6 +32,7 @@ import {
   CreditCard,
   AlertTriangle,
   Contact,
+  Sun,
 } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
 import { applyDocumentIcon, brandIconPath } from "@/lib/mken/logo-crop";
@@ -82,6 +83,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const operationsLinks = [
     { name: "البيع والفواتير", href: "/admin/sales" as Route, icon: ShoppingCart, feature: "invoices" as const },
+    { name: "اليوم", href: "/admin/home" as Route, icon: Sun },
     { name: "سجل العملاء", href: "/admin/customers" as Route, icon: Contact },
     { name: "المواعيد والتقويم", href: "/admin/appointments" as Route, icon: CalendarDays },
     ...(activeClient
@@ -172,7 +174,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           links: [
             ...operationsLinks.filter((link) => {
               const href = String(link.href);
-              return href === "/admin/sales" || href === "/admin/invoices";
+              return href === "/admin/sales" || href === "/admin/home" || href === "/admin/invoices";
             }),
             { name: "الاشتراك والفوترة", href: "/admin/billing" as Route, icon: CreditCard },
           ],
@@ -186,6 +188,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const showNewInvoice = pathname !== "/admin/sales";
   const mobileLinks = [
     { name: "البيع والفواتير", href: withAdminClientHref("/admin/sales", activeClient) as Route },
+    { name: "اليوم", href: withAdminClientHref("/admin/home", activeClient) as Route },
     { name: "الفواتير", href: withAdminClientHref("/admin/invoices", activeClient) as Route },
     { name: "الاشتراك", href: withAdminClientHref("/admin/billing", activeClient) as Route },
   ];
