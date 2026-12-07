@@ -3,8 +3,11 @@ import { resolveTenantScope } from "@/lib/auth/scope";
 import {
   cancelIgPost,
   fetchIgConnection,
+  finalizeInstagramVideoUpload,
+  type IgMediaType,
   instagramGallery,
   listScheduledIgPosts,
+  prepareInstagramVideoUpload,
   scheduleIgPost,
   uploadInstagramImage,
 } from "@/lib/mken/instagram-publish";
@@ -50,9 +53,17 @@ export async function POST(request: Request) {
   let body: {
     action?: string;
     id?: string;
+    mediaType?: IgMediaType;
     caption?: string;
     imageUrls?: string[];
     imageDataUrl?: string;
+    videoUrl?: string;
+    coverUrl?: string;
+    shareToFeed?: boolean;
+    fileSize?: number;
+    mimeType?: string;
+    durationSeconds?: number;
+    path?: string;
     publishAt?: string;
     alsoFacebook?: boolean;
   };
@@ -68,6 +79,36 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: uploaded.error }, { status: 400 });
     }
     return NextResponse.json({ success: true, url: uploaded.url });
+  }
+
+  if (body.action === "prepare-video-upload") {
+    const prepared = await prepareInstagramVideoUpload(scope.slug, {
+      fileSize: body.fileSize,
+      mimeType: body.mimeType,
+      durationSeconds: body.durationSeconds,
+    });
+    if (prepared.error || !prepared.signedUrl || !prepared.path) {
+      return NextResponse.json({ success: false, message: prepared.error }, { status: 400 });
+    }
+    return NextResponse.json({
+      success: true,
+      signedUrl: prepared.signedUrl,
+      path: prepared.path,
+    });
+  }
+
+  if (body.action === "finalize-video-upload") {
+    const finalized = await finalizeInstagramVideoUpload(scope.slug, body.path || "");
+    if (finalized.error || !finalized.url) {
+      return NextResponse.json({ success: false, message: finalized.error }, { status: 400 });
+    }
+    return NextResponse.json({
+      success: true,
+      url: finalized.url,
+      path: finalized.path,
+      durationSeconds: finalized.durationSeconds,
+      sizeBytes: finalized.sizeBytes,
+    });
   }
 
   if (body.action === "cancel") {
@@ -86,8 +127,12 @@ export async function POST(request: Request) {
   if (body.action === "schedule") {
     const result = await scheduleIgPost({
       slug: scope.slug,
+      mediaType: body.mediaType,
       caption: body.caption || "",
       imageUrls: Array.isArray(body.imageUrls) ? body.imageUrls : [],
+      videoUrl: body.videoUrl,
+      coverUrl: body.coverUrl,
+      shareToFeed: body.shareToFeed !== false,
       publishAt: body.publishAt || new Date().toISOString(),
       alsoFacebook: body.alsoFacebook !== false,
     });
@@ -98,6 +143,7 @@ export async function POST(request: Request) {
       success: true,
       post: result.post,
       publishedNow: result.publishedNow,
+      processing: result.processing,
       message: result.error,
     });
   }
