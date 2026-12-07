@@ -3,6 +3,7 @@
 const assert = require('assert');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const { tenantHeaders } = require('./queue-http.cjs');
+const { ensureFromRequest } = require('./queue-fixture.cjs');
 
 function mockReqRes(options = {}) {
   const req = {
@@ -40,6 +41,7 @@ function mockReqRes(options = {}) {
     on(event, cb) {}
   };
 
+  ensureFromRequest(req);
   return { req, res, getStatus: () => statusCode, getData: () => responseData };
 }
 

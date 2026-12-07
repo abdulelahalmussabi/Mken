@@ -2,6 +2,7 @@
 
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const { staffCookie } = require('./queue-http.cjs');
+const { ensureOperationalFixture } = require('./queue-fixture.cjs');
 
 function mockRes() {
   const res = {
@@ -20,6 +21,7 @@ async function main() {
   const action = process.argv[2];
   const tenant = process.argv[3];
   const extra = JSON.parse(process.argv[4] || '{}');
+  if (extra.noFixture !== true) ensureOperationalFixture(tenant);
   const req = {
     method: extra.method || 'POST',
     url: '/api/v1/queue?action=' + action,

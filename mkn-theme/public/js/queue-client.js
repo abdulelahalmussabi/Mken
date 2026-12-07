@@ -77,23 +77,35 @@
   // -------------------------------------------------------------
   // 2. تحميل المسارات وبناء نموذج الحجز
   // -------------------------------------------------------------
+  var QUEUES_NOT_READY = 'لم تُجهَّز الطوابير بعد';
+
+  function showQueuesNotReady() {
+    availableQueues = [];
+    if (servicesContainer) {
+      servicesContainer.innerHTML = '<div id="queuesEmptyState" style="text-align:center; padding:20px; color:var(--q-text-muted); font-weight:700;">' + QUEUES_NOT_READY + '</div>';
+    }
+    if (submitJoinBtn) submitJoinBtn.disabled = true;
+  }
+
   function loadAvailableQueues() {
     queueStore.listQueues().then(function (res) {
-      if (!res.ok || !res.queues) return;
+      if (!res || !res.ok || !res.queues || !res.queues.length) {
+        showQueuesNotReady();
+        return;
+      }
       availableQueues = res.queues;
+      if (submitJoinBtn) submitJoinBtn.disabled = false;
       renderServicesList(availableQueues);
     }).catch(function (err) {
       console.warn('[Queue Load Error]', err);
-      if (servicesContainer) {
-        servicesContainer.innerHTML = '<div style="color:var(--q-danger); text-align:center; padding:15px;">تعذر تحميل المسارات حالياً. يُرجى إعادة المحاولة.</div>';
-      }
+      showQueuesNotReady();
     });
   }
 
   function renderServicesList(queues) {
     if (!servicesContainer) return;
     if (!queues.length) {
-      servicesContainer.innerHTML = '<div style="color:var(--q-text-muted); text-align:center; padding:15px;">لا توجد مسارات نشطة حالياً.</div>';
+      showQueuesNotReady();
       return;
     }
 
@@ -155,6 +167,10 @@
       });
 
       if (!queueIds.length) {
+        if (!availableQueues.length) {
+          showQueuesNotReady();
+          return;
+        }
         alert('الرجاء اختيار مسار أو خدمة واحدة على الأقل.');
         return;
       }

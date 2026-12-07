@@ -614,7 +614,13 @@
     }
 
     queueStore.getStaffConfig(extraParams).then(function (res) {
-      if (!res.ok) return;
+      if (!res || !res.ok) {
+        currentQueues = [];
+        currentCounters = [];
+        renderDispatcherDashboard();
+        if (currentWorkspaceMode === 'settings') renderSettingsView();
+        return;
+      }
       currentQueues = res.queues || [];
       currentCounters = res.counters || [];
       currentSettings = res.settings || {};
@@ -644,6 +650,10 @@
       });
     }).catch(function (err) {
       console.warn('[Queue Admin Refresh Error]', err);
+      currentQueues = [];
+      currentCounters = [];
+      renderDispatcherDashboard();
+      if (currentWorkspaceMode === 'settings') renderSettingsView();
     });
   }
 
@@ -713,10 +723,19 @@
     renderDispatcherQueuesColumns();
   }
 
+  function queuesNotReadyHtml() {
+    return '<div style="text-align:center; padding:24px;">' +
+      '<div style="font-weight:700; margin-bottom:8px;">لم تُجهَّز الطوابير بعد</div>' +
+      '<div style="color:var(--color-text-muted); font-size:0.85rem;">أضف طابوراً ثم اربط به كاونتراً من «إدارة وتسمية الطوابير والشبابيك».</div>' +
+    '</div>';
+  }
+
   function renderDispatcherCountersGrid() {
     if (!dispatcherCountersGrid) return;
     if (!currentCounters.length) {
-      dispatcherCountersGrid.innerHTML = '<div style="color:var(--color-text-muted); padding:20px; text-align:center;">لا توجد كاونترات مهيأة.</div>';
+      dispatcherCountersGrid.innerHTML = currentQueues.length
+        ? '<div style="color:var(--color-text-muted); padding:20px; text-align:center;">لا توجد كاونترات مهيأة.</div>'
+        : queuesNotReadyHtml();
       return;
     }
 
@@ -838,7 +857,7 @@
   function renderDispatcherQueuesColumns() {
     if (!dispatcherQueuesContainer) return;
     if (!currentQueues.length) {
-      dispatcherQueuesContainer.innerHTML = '<div style="color:var(--color-text-muted); font-size:0.85rem; text-align:center;">لا توجد أقسام.</div>';
+      dispatcherQueuesContainer.innerHTML = queuesNotReadyHtml();
       return;
     }
 
@@ -1365,7 +1384,9 @@
     if (!tbody) return;
 
     if (!currentCounters || !currentCounters.length) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:20px; color:#64748b;">لا توجد كاونترات مضافة حالياً. اضغط "➕ إضافة كاونتر جديد" للبدء.</td></tr>';
+      tbody.innerHTML = currentQueues.length
+        ? '<tr><td colspan="5" style="text-align:center; padding:20px; color:#64748b;">لا توجد كاونترات مضافة حالياً. اضغط "➕ إضافة كاونتر جديد" للبدء.</td></tr>'
+        : '<tr><td colspan="5">' + queuesNotReadyHtml() + '</td></tr>';
       return;
     }
 

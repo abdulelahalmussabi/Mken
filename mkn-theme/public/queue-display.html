@@ -302,7 +302,7 @@
     <!-- Active Counters Column -->
     <section>
       <div id="countersContainer" class="counters-grid">
-        <!-- Rendered dynamically -->
+        <div id="dispEmptyState" style="color:var(--disp-text-dim); padding:20px; text-align:center; font-weight:700;">لم تُجهَّز الطوابير بعد</div>
       </div>
     </section>
 
@@ -431,13 +431,26 @@
         } catch (e) {}
       }
 
+      function showDisplayNotReady() {
+        if (countersContainer) {
+          countersContainer.innerHTML = '<div id="dispEmptyState" style="color:var(--disp-text-dim); padding:20px; text-align:center; font-weight:700;">لم تُجهَّز الطوابير بعد</div>';
+        }
+        if (waitingTicketsList) {
+          waitingTicketsList.innerHTML = '<span style="color: var(--disp-text-dim); font-weight:700;">لم تُجهَّز الطوابير بعد</span>';
+        }
+        if (waitingCountBadge) waitingCountBadge.textContent = '0';
+      }
+
       // 4. Fetch & Render Data
       function refreshDisplay() {
         var queryParams = { branchId: targetBranch };
         if (targetZone) queryParams.zoneId = targetZone;
 
         queueStore.getConfig(queryParams).then(function (res) {
-          if (!res.ok) return;
+          if (!res || !res.ok) {
+            showDisplayNotReady();
+            return;
+          }
           if (res.zone && res.zone.name && dispTitle) {
             var brandName = (cfg && cfg.brand && cfg.brand.name) ? cfg.brand.name : 'صالة الخدمة';
             dispTitle.textContent = brandName + ' | ' + res.zone.name + (res.zone.floor_or_building ? ' (' + res.zone.floor_or_building + ')' : '');
@@ -445,11 +458,29 @@
             var brandName = (cfg && cfg.brand && cfg.brand.name) ? cfg.brand.name : 'صالة الخدمة';
             dispTitle.textContent = brandName + ' | ' + targetZone;
           }
-          renderCounters(res.counters || [], res.queues || []);
+          var boardQueues = res.queues || [];
+          var boardCounters = res.counters || [];
+          if (!boardQueues.length && !boardCounters.length) {
+            showDisplayNotReady();
+            return;
+          }
+          renderCounters(boardCounters, boardQueues);
+        }).catch(function () {
+          showDisplayNotReady();
         });
 
         queueStore.listQueues(queryParams).then(function (res) {
-          if (!res.ok || !res.queues) return;
+          if (!res || !res.ok || !res.queues) {
+            showDisplayNotReady();
+            return;
+          }
+          if (!res.queues.length) {
+            if (waitingTicketsList) {
+              waitingTicketsList.innerHTML = '<span style="color: var(--disp-text-dim); font-weight:700;">لم تُجهَّز الطوابير بعد</span>';
+            }
+            if (waitingCountBadge) waitingCountBadge.textContent = '0';
+            return;
+          }
           // Render waiting count and anonymous ticket pills (Clean Token Display - PDPL Compliant)
           var totalWaiting = 0;
           var waitingPills = [];
@@ -469,6 +500,8 @@
               ? waitingPills.join('')
               : '<span style="color: var(--disp-text-dim);">لا يوجد عملاء منتظرين حالياً</span>';
           }
+        }).catch(function () {
+          if (document.getElementById('dispEmptyState')) showDisplayNotReady();
         });
       }
 
@@ -482,6 +515,11 @@
                    targetCounters.indexOf(String(c.id)) !== -1 ||
                    targetCounters.indexOf(String(c.name)) !== -1;
           });
+        }
+
+        if (!counters.length && !(queues && queues.length)) {
+          showDisplayNotReady();
+          return;
         }
 
         if (!counters.length) {

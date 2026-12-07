@@ -8,6 +8,7 @@ const completeHandler = require('../mkn-theme/src/server/platform/pos/complete-s
 const loyaltyHandler = require('../mkn-theme/src/server/platform/pos/loyalty');
 const kitchen = require('../mkn-theme/public/js/kitchen-display.js');
 const { tenantHeaders, staffCookie } = require('./queue-http.cjs');
+const { ensureFromRequest } = require('./queue-fixture.cjs');
 
 const GUARDED_ACTIONS = [
   'notify-whatsapp',
@@ -49,6 +50,7 @@ function mock(options) {
     json(data) { this.body = data; return this; },
     end(data) { if (data !== undefined) this.body = data; return this; }
   };
+  ensureFromRequest(req);
   return { req: req, res: res };
 }
 
