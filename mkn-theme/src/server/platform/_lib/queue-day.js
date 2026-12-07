@@ -256,6 +256,13 @@ function applyRollover(db, slug) {
       user_ip_address: 'system',
       created_at: at.toISOString()
     });
+    if (String(process.env.WALLET_PASSES_ENABLED || '').trim().toLowerCase() === 'true') {
+      try {
+        require('../wallet/notify').scheduleExpiredTicketsUpdate(slug, result.expiredIds, db);
+      } catch (_walletErr) {
+        /* non-blocking wallet notification */
+      }
+    }
   }
   return result;
 }

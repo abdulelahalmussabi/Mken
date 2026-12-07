@@ -14,6 +14,8 @@
   var selectedTicketIndex = 0;
   var availableQueues = [];
   var refreshTimer = null;
+  var walletPassesEnabled = false;
+  var activeSessionToken = null;
 
   // DOM Elements
   var bookingView = document.getElementById('queueBookingView');
@@ -40,6 +42,9 @@
   var leaveQueueBtn = document.getElementById('leaveQueueBtn');
   var enablePushBtn = document.getElementById('enablePushBtn');
   var webPushBanner = document.getElementById('webPushBanner');
+  var walletPassActionsCard = document.getElementById('walletPassActionsCard');
+  var addGoogleWalletBtn = document.getElementById('addGoogleWalletBtn');
+  var addAppleWalletBtn = document.getElementById('addAppleWalletBtn');
 
   // Transfer Journey Elements
   var transferJourneyCard = document.getElementById('transferJourneyCard');
@@ -182,6 +187,8 @@
         if (res.ok && res.tickets && res.tickets.length) {
           activeTickets = res.tickets;
           selectedTicketIndex = 0;
+          walletPassesEnabled = Boolean(res.wallet_passes_enabled);
+          activeSessionToken = res.sessionToken || null;
           
           // حفظ الجلسة في localStorage للاسترجاع الفوري (State Recovery)
           queueStore.saveSession({
@@ -228,6 +235,8 @@
         if (res.ok && res.tickets && res.tickets.length) {
           activeTickets = res.tickets;
           selectedTicketIndex = 0;
+          walletPassesEnabled = Boolean(res.wallet_passes_enabled);
+          activeSessionToken = tokenToUse;
           showTrackerView();
           renderActiveTicket();
         } else {
@@ -340,10 +349,17 @@
         metricEtw.textContent = 'قيد الخدمة';
       } else if (ticket.status === 'called') {
         metricEtw.textContent = 'الآن';
+      } else if (ticket.status === 'expired' || ticket.status === 'cancelled' || ticket.status === 'completed') {
+        metricEtw.textContent = '--';
       } else {
         var etw = ticket.liveETW || ticket.etw_minutes || 5;
         metricEtw.textContent = '~' + etw + ' د';
       }
+    }
+
+    if (walletPassActionsCard) {
+      var isClosed = ticket.status === 'expired' || ticket.status === 'cancelled' || ticket.status === 'completed';
+      walletPassActionsCard.style.display = (walletPassesEnabled && !isClosed) ? 'block' : 'none';
     }
   }
 
@@ -376,6 +392,9 @@
     } else if (status === 'completed') {
       ticketStatusBadge.classList.add('status-completed');
       ticketStatusText.innerHTML = '<span>✅</span> تم إنجاز الخدمة';
+    } else if (status === 'expired' || status === 'cancelled') {
+      ticketStatusBadge.classList.add('status-snoozed');
+      ticketStatusText.innerHTML = '<span>⌛</span> منتهية';
     } else {
       ticketStatusBadge.classList.add('status-waiting');
       ticketStatusText.textContent = status;
@@ -416,7 +435,7 @@
     queueStore.listenToEvents(function (eventName, data) {
       console.log('[SSE Event]', eventName, data);
 
-      if (['ticket_called', 'ticket_in_service', 'service_completed', 'ticket_snoozed', 'ticket_held', 'ticket_transferred', 'counter_status_changed', 'counter_swapped', 'reception_handover'].indexOf(eventName) !== -1) {
+      if (['ticket_called', 'ticket_in_service', 'service_completed', 'ticket_snoozed', 'ticket_held', 'ticket_transferred', 'tickets_expired', 'ticket_restored', 'counter_status_changed', 'counter_swapped', 'reception_handover'].indexOf(eventName) !== -1) {
         // تحديث حالة تذاكر العميل فورياً
         refreshActiveTickets();
         if (eventName === 'ticket_transferred') {
@@ -436,11 +455,15 @@
 
   function refreshActiveTickets() {
     var saved = queueStore.getSavedSession(currentTenantSlug);
-    if (!saved || !saved.sessionToken) return;
+    var token = activeSessionToken || (saved && saved.sessionToken);
+    if (!token) return;
 
-    queueStore.getTicketStatus(saved.sessionToken).then(function (res) {
+    queueStore.getTicketStatus(token).then(function (res) {
       if (res.ok && res.tickets && res.tickets.length) {
         activeTickets = res.tickets;
+        if (typeof res.wallet_passes_enabled === 'boolean') {
+          walletPassesEnabled = res.wallet_passes_enabled;
+        }
         renderActiveTicket();
       }
     }).catch(function (e) {
@@ -490,8 +513,43 @@
       if (confirm('هل أنت متأكد من رغبتك في مغادرة الطابور وإلغاء تذكرتك؟')) {
         queueStore.clearSession(currentTenantSlug);
         activeTickets = [];
+        activeSessionToken = null;
         showBookingView();
       }
+    });
+  }
+
+  function currentSessionTokenForWallet(ticket) {
+    if (ticket && ticket.session_token) return ticket.session_token;
+    if (activeSessionToken) return activeSessionToken;
+    var saved = queueStore.getSavedSession(currentTenantSlug);
+    return (saved && saved.sessionToken) || '';
+  }
+
+  if (addGoogleWalletBtn) {
+    addGoogleWalletBtn.addEventListener('click', function () {
+      var ticket = activeTickets[selectedTicketIndex] || activeTickets[0];
+      var token = currentSessionTokenForWallet(ticket);
+      if (!ticket || !token) return;
+      addGoogleWalletBtn.disabled = true;
+      queueStore.fetchGoogleWalletSaveUrl(ticket.id, token).then(function (res) {
+        addGoogleWalletBtn.disabled = false;
+        if (res && res.saveUrl) {
+          window.open(res.saveUrl, '_blank', 'noopener');
+        }
+      }).catch(function (err) {
+        addGoogleWalletBtn.disabled = false;
+        alert(err.message || 'تعذر فتح Google Wallet');
+      });
+    });
+  }
+
+  if (addAppleWalletBtn) {
+    addAppleWalletBtn.addEventListener('click', function () {
+      var ticket = activeTickets[selectedTicketIndex] || activeTickets[0];
+      var token = currentSessionTokenForWallet(ticket);
+      if (!ticket || !token) return;
+      window.location.href = queueStore.getAppleWalletPassUrl(ticket.id, token);
     });
   }
 

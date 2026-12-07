@@ -129,12 +129,21 @@ module.exports = async function handler(req, res) {
     reports.push(report);
   }
 
+  let walletPdplPurge = null;
+  try {
+    const walletStore = require('./wallet/store');
+    walletPdplPurge = await walletStore.purgeExpiredRegistrations(7);
+  } catch (walletPurgeErr) {
+    walletPdplPurge = { ok: false, error: walletPurgeErr.message };
+  }
+
   return res.status(200).json({
     ok: true,
     compliance: 'Saudi PDPL (نظام حماية البيانات الشخصية)',
     retention_period_days: retentionDays,
     reports_count: reports.length,
     reports: reports,
+    wallet_pdpl_purge: walletPdplPurge,
     executed_at: new Date().toISOString()
   });
 };

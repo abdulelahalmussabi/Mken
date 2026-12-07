@@ -15,9 +15,17 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: repoRoot,
   outputFileTracingIncludes: {
     "/api/v1/queue/[[...extra]]": ["../db/migrations/**/*.sql"],
+    "/api/v1/wallet/[[...extra]]": ["../db/migrations/**/*.sql"],
     "/api/platform/[[...path]]": ["../db/migrations/**/*.sql"],
   },
-  serverExternalPackages: ["pg", "web-push"],
+  serverExternalPackages: [
+    "pg",
+    "web-push",
+    "passkit-generator",
+    "google-auth-library",
+    "jsonwebtoken",
+    "@vercel/functions",
+  ],
   turbopack: {
     root: repoRoot,
   },

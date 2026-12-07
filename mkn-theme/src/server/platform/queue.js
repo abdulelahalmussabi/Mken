@@ -15,6 +15,7 @@ const queuePersist = require('./_lib/queue-persist');
 const queueDay = require('./_lib/queue-day');
 const queueGate = require('./_lib/queue-gate');
 const onpremLicense = require('./_lib/onprem-license');
+const walletLib = require('./wallet');
 const crypto = require('crypto');
 
 const MISSING_IP_LIMIT = queuePersist.MISSING_IP_LIMIT;
@@ -23,6 +24,7 @@ const STAFF_ONLY_ACTIONS = new Set([
   'billing-summary',
   'purchase-extra-zones',
   'enable-on-premise-addon',
+  'enable-wallet-passes-addon',
   'list-kiosks',
   'upsert-kiosk',
   'rotate-kiosk-token',
@@ -392,6 +394,8 @@ function getOrCreateMemoryTenant(tenantSlug) {
       on_premise_license_key: null,
       license_expires_at: null,
       hardware_fingerprint: null,
+      wallet_passes_addon_enabled: false,
+      wallet_passes_addon_expires_at: null,
       updated_at: new Date().toISOString()
     };
   }
@@ -545,9 +549,31 @@ function resolveZone(slug, zoneIdOrCode) {
   return found || null;
 }
 
+function notifyWalletFromSSE(tenantSlug, event, data) {
+  if (!walletLib.store.isWalletFlagEnabled() || !data || typeof data !== 'object') return;
+  try {
+    if (event === 'service_completed') {
+      if (data.completedTicket) walletLib.notify.scheduleTicketWalletUpdate(data.completedTicket, { memoryDb: MEMORY_DB });
+      if (data.promotedTicket) walletLib.notify.scheduleTicketWalletUpdate(data.promotedTicket, { memoryDb: MEMORY_DB });
+      return;
+    }
+    if (['ticket_called', 'ticket_in_service', 'ticket_snoozed', 'ticket_held', 'ticket_transferred', 'ticket_restored'].includes(event)) {
+      if (data.ticket) {
+        walletLib.notify.scheduleTicketWalletUpdate(data.ticket, { memoryDb: MEMORY_DB });
+      } else if (data.ticketId) {
+        const found = (MEMORY_DB.tickets[tenantSlug] || []).find(function (item) { return item && item.id === data.ticketId; });
+        if (found) walletLib.notify.scheduleTicketWalletUpdate(found, { memoryDb: MEMORY_DB });
+      }
+    }
+  } catch (err) {
+    console.warn('[queue/wallet] notify warning:', err && err.message ? err.message : err);
+  }
+}
+
 function broadcastSSE(tenantSlug, event, data, filterOpts) {
   const slug = String(tenantSlug || '').trim().toLowerCase();
   if (!slug) return;
+  notifyWalletFromSSE(slug, event, data);
   const clients = MEMORY_DB.sseClients[slug] || [];
   if (!clients.length) return;
   let body = data && typeof data === 'object' ? Object.assign({}, data) : data;
@@ -1032,6 +1058,7 @@ async function queueHandler(req, res) {
         '🛡️ تم تأمين موقعك في الطابور',
         'تم تأمين موقعك في طابور (' + (bumped.queue_name || '') + ')؛ سيتم طلبك فور فراغك من المعاملة الحالية دون فقدان دورك.'
       );
+      walletLib.notify.scheduleTicketWalletUpdate(bumped, { memoryDb: MEMORY_DB });
     });
     if (claimed.code === 'bumped_only') {
       return res.status(200).json({
@@ -1059,8 +1086,11 @@ async function queueHandler(req, res) {
     if (dayResult && Array.isArray(dayResult.expiredIds) && dayResult.expiredIds.length) {
       broadcastSSE(tenantSlug, 'tickets_expired', {
         count: dayResult.expiredIds.length,
-        period: dayResult.period
+        period: dayResult.period,
+        expiredIds: dayResult.expiredIds
       });
+    } else if (dayResult && Number(dayResult.expired) > 0 && walletLib.store.isWalletFlagEnabled()) {
+      walletLib.notify.scheduleExpiredTicketsSync({ tenantSlug: tenantSlug, memoryDb: MEMORY_DB });
     }
     if (STAFF_ONLY_ACTIONS.has(action) && !staff) {
       return res.status(401).json({
@@ -1272,7 +1302,9 @@ async function queueHandler(req, res) {
         on_premise_addon_enabled: false,
         on_premise_license_key: null,
         license_expires_at: null,
-        hardware_fingerprint: null
+        hardware_fingerprint: null,
+        wallet_passes_addon_enabled: false,
+        wallet_passes_addon_expires_at: null
       };
 
       const zones = MEMORY_DB.zones[tenantSlug] || [];
@@ -1315,7 +1347,10 @@ async function queueHandler(req, res) {
           on_premise_addon_enabled: !!(entitlement.on_premise_addon_enabled || (process.env.DEPLOYMENT_MODE === 'on_premise')),
           on_premise_license_key: onpremKey || entitlement.on_premise_license_key,
           license_expires_at: (onpremStatus && onpremStatus.payload && onpremStatus.payload.expires_at) || entitlement.license_expires_at,
-          license_status: onpremStatus
+          license_status: onpremStatus,
+          wallet_passes_addon_enabled: Boolean(entitlement.wallet_passes_addon_enabled),
+          wallet_passes_addon_expires_at: entitlement.wallet_passes_addon_expires_at || null,
+          wallet_passes_global_flag_enabled: walletLib.store.isWalletFlagEnabled()
         },
         invoices: (MEMORY_DB.addonInvoices[tenantSlug] || []).slice(-15)
       });
@@ -1450,6 +1485,80 @@ async function queueHandler(req, res) {
         max_zones: maxZones,
         invoice: invoice
       });
+    }
+
+    if (action === 'enable-wallet-passes-addon') {
+      if (!staff) {
+        return res.status(401).json({ ok: false, error: 'يتطلب صلاحيات المشرف.', code: 'AUTH_REQUIRED' });
+      }
+      const outcome = await commitMutation(function () {
+        const body = req.body || {};
+        const months = Math.max(1, Math.min(36, parseInt(body.months, 10) || 12));
+        const entitlement = MEMORY_DB.entitlements[tenantSlug] || (MEMORY_DB.entitlements[tenantSlug] = {
+          tenant_slug: tenantSlug,
+          plan_tier: 'starter',
+          included_zones_quota: 1,
+          extra_zones_purchased: 0,
+          extra_zone_unit_price_sar: 149.00,
+          on_premise_addon_enabled: false,
+          on_premise_license_key: null,
+          license_expires_at: null,
+          hardware_fingerprint: null,
+          wallet_passes_addon_enabled: false,
+          wallet_passes_addon_expires_at: null
+        });
+
+        const expiresDate = new Date();
+        expiresDate.setMonth(expiresDate.getMonth() + months);
+        const expiresAt = expiresDate.toISOString();
+
+        entitlement.wallet_passes_addon_enabled = true;
+        entitlement.wallet_passes_addon_expires_at = expiresAt;
+        entitlement.updated_at = new Date().toISOString();
+
+        const packagePrice = 199.00;
+        const vat = Math.round(packagePrice * 0.15 * 100) / 100;
+        const total = Math.round((packagePrice + vat) * 100) / 100;
+
+        const invoice = {
+          id: 'inv_' + Math.random().toString(36).substring(2, 10),
+          tenant_slug: tenantSlug,
+          invoice_number: 'INV-WALLET-' + Date.now().toString(36).toUpperCase() + '-' + Math.floor(Math.random() * 1000),
+          addon_type: 'wallet_passes_package',
+          description: 'باقة بطاقات المحفظة الرقمية للطابور (Google Wallet + Apple Wallet)',
+          quantity: 1,
+          unit_price_sar: packagePrice,
+          subtotal_sar: packagePrice,
+          tax_rate: 0.15,
+          tax_sar: vat,
+          total_sar: total,
+          status: 'paid',
+          zatca_tax_rate: 0.15,
+          zatca_qr_payload: 'ZATCA-QR-WALLET-' + Date.now(),
+          created_at: new Date().toISOString()
+        };
+
+        if (!MEMORY_DB.addonInvoices[tenantSlug]) MEMORY_DB.addonInvoices[tenantSlug] = [];
+        MEMORY_DB.addonInvoices[tenantSlug].push(invoice);
+
+        return {
+          persist: true,
+          status: 200,
+          body: {
+            ok: true,
+            success: true,
+            message: 'تم تفعيل خدمة بطاقات المحفظة الرقمية للمنشأة بنجاح.',
+            wallet_passes_addon_enabled: true,
+            wallet_passes_addon_expires_at: expiresAt,
+            wallet_passes_global_flag_enabled: walletLib.store.isWalletFlagEnabled(),
+            invoice: invoice
+          },
+          afterCommit: function () {
+            broadcastSSE(tenantSlug, 'config_updated', { settings: MEMORY_DB.settings[tenantSlug] });
+          }
+        };
+      });
+      return respond(outcome);
     }
 
     // ---------------------------------------------------------------
@@ -1824,7 +1933,8 @@ async function queueHandler(req, res) {
         counterSessions,
         agentBreaks,
         receptionHandovers,
-        hallPolicy: MEMORY_DB.hallPolicies[tenantSlug]
+        hallPolicy: MEMORY_DB.hallPolicies[tenantSlug],
+        wallet_passes_enabled: walletLib.store.isWalletEnabledForTenantSync(tenantSlug, MEMORY_DB)
       });
     }
 
@@ -2400,6 +2510,7 @@ async function queueHandler(req, res) {
               sessionToken: existingActive.session_token,
               tickets: [existingActive],
               ticket: existingActive,
+              wallet_passes_enabled: walletLib.store.isWalletEnabledForTenantSync(tenantSlug, MEMORY_DB),
               message: 'لديك تذكرة نشطة بالفعل لنفس الخدمة.'
             });
           }
@@ -2526,6 +2637,7 @@ async function queueHandler(req, res) {
         sessionToken,
         tickets: createdTickets,
         ticket: createdTickets[0] || null,
+        wallet_passes_enabled: walletLib.store.isWalletEnabledForTenantSync(tenantSlug, MEMORY_DB),
         message: 'تم حجز دورك بنجاح في نظام الطوابير الذكي.'
       });
     }
@@ -2741,7 +2853,11 @@ async function queueHandler(req, res) {
         };
       });
 
-      return res.status(200).json({ ok: true, tickets: enriched });
+      return res.status(200).json({
+        ok: true,
+        tickets: enriched,
+        wallet_passes_enabled: walletLib.store.isWalletEnabledForTenantSync(tenantSlug, MEMORY_DB)
+      });
     }
 
     // ---------------------------------------------------------------
@@ -2811,6 +2927,7 @@ async function queueHandler(req, res) {
             '🛡️ تم تأمين موقعك في الطابور', 
             `تم تأمين موقعك في طابور (${candidate.queue_name})؛ سيتم طلبك فور فراغك من المعاملة الحالية دون فقدان دورك.`
           );
+          walletLib.notify.scheduleTicketWalletUpdate(candidate, { memoryDb: MEMORY_DB });
           continue;
         } else {
           selectedTicket = candidate;
@@ -3905,7 +4022,7 @@ async function queueHandler(req, res) {
           user_ip_address: queueGuard.clientIp(req) || 'staff',
           created_at: clock.now.toISOString()
         });
-        broadcastSSE(tenantSlug, 'ticket_restored', { ticketId: ticket.id, ticket_number: ticket.ticket_number });
+        broadcastSSE(tenantSlug, 'ticket_restored', { ticketId: ticket.id, ticket_number: ticket.ticket_number, ticket: ticket });
         if (queuePersist.mode() === 'memory') {
           return res.status(200).json({ ok: true, ticket: ticket });
         }

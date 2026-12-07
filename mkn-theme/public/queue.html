@@ -653,6 +653,20 @@
         <button type="button" id="enablePushBtn" class="notification-banner__btn">تفعيل بنقرة واحدة</button>
       </div>
 
+      <!-- Digital Wallet Passes (Feature-Flagged Paid Add-on) -->
+      <div id="walletPassActionsCard" dir="rtl" style="display: none; background: #0f172a; color: #f8fafc; border-radius: var(--q-radius-lg); padding: 14px 16px; margin-bottom: 18px; border: 1px solid #1e293b;">
+        <div style="font-size: 0.9rem; font-weight: 700; margin-bottom: 4px;">💳 حفظ التذكرة في محفظة الهاتف</div>
+        <div style="font-size: 0.78rem; color: #cbd5e1; margin-bottom: 12px;">أضف تذكرتك الآن لمتابعة رقمك وتحديثات الدور تلقائياً دون الحاجة لإبقاء الصفحة مفتوحة.</div>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+          <button type="button" id="addGoogleWalletBtn" class="q-btn" style="flex: 1; min-width: 170px; background: #1e293b; color: #ffffff; border: 1px solid #475569; padding: 10px 14px; font-size: 0.85rem;">
+            <span>إضافة إلى Google Wallet</span>
+          </button>
+          <button type="button" id="addAppleWalletBtn" class="q-btn" style="flex: 1; min-width: 170px; background: #000000; color: #ffffff; border: 1px solid #334155; padding: 10px 14px; font-size: 0.85rem;">
+            <span>إضافة إلى Apple Wallet</span>
+          </button>
+        </div>
+      </div>
+
       <!-- Operational Guidance & Auto Recovery Notice -->
       <div style="background: #f8fafc; border: 1px solid var(--q-border); border-radius: var(--q-radius-lg); padding: 14px; margin-bottom: 20px;">
         <div style="font-size: 0.85rem; color: var(--q-text-muted); line-height: 1.5;">

@@ -173,7 +173,9 @@
         'counter_reassigned',
         'reception_handover',
         'override_applied',
-        'config_updated', 
+        'config_updated',
+        'tickets_expired',
+        'ticket_restored',
         'system_notice'
       ];
 
@@ -421,6 +423,35 @@
 
     enableOnPremiseAddon: function (hardwareFingerprint) {
       return apiCall('enable-on-premise-addon', 'POST', { hardwareFingerprint: hardwareFingerprint || null });
+    },
+
+    enableWalletPassesAddon: function (months) {
+      return apiCall('enable-wallet-passes-addon', 'POST', { months: months || 12 });
+    },
+
+    fetchGoogleWalletSaveUrl: function (ticketId, sessionToken) {
+      var url = '/api/v1/wallet/google/save?ticket_id=' + encodeURIComponent(ticketId) +
+        '&session_token=' + encodeURIComponent(sessionToken);
+      var tSlug = getTenantSlug();
+      if (tSlug) url += '&tenant=' + encodeURIComponent(tSlug);
+      return fetch(url, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' },
+        credentials: 'same-origin'
+      }).then(function (res) {
+        return res.json().then(function (data) {
+          if (!res.ok) throw new Error(data.error || 'تعذر إنشاء بطاقة Google Wallet');
+          return data;
+        });
+      });
+    },
+
+    getAppleWalletPassUrl: function (ticketId, sessionToken) {
+      var url = '/api/v1/wallet/apple/pass?ticket_id=' + encodeURIComponent(ticketId) +
+        '&session_token=' + encodeURIComponent(sessionToken);
+      var tSlug = getTenantSlug();
+      if (tSlug) url += '&tenant=' + encodeURIComponent(tSlug);
+      return url;
     },
 
     setKioskToken: function (token) {

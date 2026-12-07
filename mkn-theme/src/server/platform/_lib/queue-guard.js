@@ -294,6 +294,7 @@ function shapeConfig(data, staff) {
   if (data.hallPolicy) body.hallPolicy = data.hallPolicy;
   if (data.zone) body.zone = data.zone;
   if (data.zones) body.zones = data.zones;
+  if (typeof data.wallet_passes_enabled === 'boolean') body.wallet_passes_enabled = data.wallet_passes_enabled;
   if (staff) {
     body.users = (data.users || []).map(function (user) {
       const copy = Object.assign({}, user);

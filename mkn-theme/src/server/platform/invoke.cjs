@@ -4,6 +4,7 @@ const { EventEmitter } = require('events');
 const table = require('./_lib/route-table');
 const { dispatch } = require('./_lib/router');
 const queueHandler = require('./queue');
+const walletHandler = require('./wallet/handler');
 
 const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-length']);
 
@@ -236,9 +237,18 @@ async function handleQueue(request) {
   return invoke(queueHandler, request, publicUrl, { rawBody: false });
 }
 
+async function handleWallet(request) {
+  const current = new URL(request.url);
+  let pathname = current.pathname;
+  if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
+  const publicUrl = pathname + current.search;
+  return invoke(walletHandler, request, publicUrl, { rawBody: false });
+}
+
 module.exports = {
   invoke,
   handlePlatform,
   handleQueue,
+  handleWallet,
   applyKnownQuery
 };

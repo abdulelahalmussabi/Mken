@@ -562,7 +562,31 @@
         '</form>' +
 
         // قسم التشغيل المحلي Docker
-        onpremCardHtml;
+        onpremCardHtml +
+
+        // قسم بطاقات المحفظة الرقمية (Google Wallet + Apple Wallet)
+        (ent.wallet_passes_addon_enabled
+          ? '<div style="background:#0f172a; border:1px solid #10b981; border-radius:10px; padding:16px; margin-top:16px;">' +
+              '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">' +
+                '<h4 style="margin:0; font-size:1rem; color:#34d399;">💳 بطاقات المحفظة الرقمية (Google + Apple Wallet) مفعلة</h4>' +
+                '<span style="background:#065f46; color:#a7f3d0; font-size:0.75rem; padding:3px 8px; border-radius:12px; font-weight:600;">نشط</span>' +
+              '</div>' +
+              '<p style="margin:0; font-size:0.82rem; color:#94a3b8;">يظهر للعملاء أزرار إضافة التذكرة إلى Google Wallet و Apple Wallet مع تحديث لحظي لحالة الدور.</p>' +
+            '</div>'
+          : '<div style="background:#0f172a; border:1px solid #334155; border-radius:10px; padding:16px; margin-top:16px;">' +
+              '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">' +
+                '<h4 style="margin:0; font-size:1rem; color:#f8fafc;">💳 بطاقات المحفظة الرقمية للطابور (Google + Apple Wallet)</h4>' +
+                '<span style="background:#334155; color:#94a3b8; font-size:0.75rem; padding:3px 8px; border-radius:12px;">إضافة مدفوعة</span>' +
+              '</div>' +
+              '<p style="margin:0 0 10px 0; font-size:0.82rem; color:#94a3b8;">تمكّن العميل من حفظ تذكرته في محفظة الهاتف وتحديث الترتيب والحالة تلقائياً عند النداء أو الإغلاق اليومي.</p>' +
+              '<div style="display:flex; justify-content:space-between; align-items:center; background:#1e293b; padding:10px 14px; border-radius:8px;">' +
+                '<div>' +
+                  '<span style="font-size:1.05rem; font-weight:700; color:#10b981;">199 ر.س</span> ' +
+                  '<span style="font-size:0.8rem; color:#94a3b8;">/ سنوياً (+15% ضريبة)</span>' +
+                '</div>' +
+                '<button type="button" onclick="window.MkenAdminQueue.enableWalletPassesAddon()" style="background:#10b981; color:#fff; border:none; padding:8px 16px; border-radius:8px; font-weight:600; cursor:pointer;">تفعيل بطاقات المحفظة</button>' +
+              '</div>' +
+            '</div>');
 
       var form = document.getElementById('newZoneForm');
       if (form) {
@@ -2280,6 +2304,18 @@
           renderZoneModalContent();
         } else {
           toast(res && res.error ? res.error : 'فشل تفعيل رخصة التشغيل المحلي', 'error');
+        }
+      }).catch(function (err) { toast(err.message, 'error'); });
+    },
+    enableWalletPassesAddon: function () {
+      var confirmed = confirm('💳 تأكيد تفعيل بطاقات المحفظة الرقمية (Google + Apple Wallet):\n\n- التكلفة السنوية: 199.00 ر.س (+15% ضريبة)\n- المزايا: إضافة التذكرة لمحفظة الهاتف مع تحديث لحظي للدور.\n\nهل تؤكد تفعيل خدمة بطاقات المحفظة؟');
+      if (!confirmed) return;
+      queueStore.enableWalletPassesAddon(12).then(function (res) {
+        if (res && res.ok) {
+          toast('تم تفعيل بطاقات المحفظة الرقمية بنجاح!', 'success');
+          renderZoneModalContent();
+        } else {
+          toast(res && res.error ? res.error : 'فشل تفعيل بطاقات المحفظة', 'error');
         }
       }).catch(function (err) { toast(err.message, 'error'); });
     },
