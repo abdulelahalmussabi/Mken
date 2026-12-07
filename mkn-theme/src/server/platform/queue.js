@@ -980,6 +980,13 @@ async function notifyCustomer(slug, ticket, title, message, url) {
   }
 }
 
+function findTicketsBySessionToken(tenantSlug, token) {
+  if (!token) return [];
+  const slug = String(tenantSlug || '').trim().toLowerCase();
+  const tickets = (MEMORY_DB.tickets && MEMORY_DB.tickets[slug]) || [];
+  return tickets.filter(function (ticket) { return ticket.session_token === token; });
+}
+
 // ====================================================================
 // معالج الطلبات الرئيسي (Vercel Serverless Function)
 // ====================================================================
@@ -2784,7 +2791,7 @@ async function queueHandler(req, res) {
       const tickets = MEMORY_DB.tickets[tenantSlug] || [];
       let matches = [];
       if (token) {
-        matches = tickets.filter(function (ticket) { return ticket.session_token === token; });
+        matches = findTicketsBySessionToken(tenantSlug, token);
       } else if (number) {
         matches = tickets.filter(function (ticket) {
           return String(ticket.ticket_number).toLowerCase() === number.toLowerCase();
@@ -2814,7 +2821,7 @@ async function queueHandler(req, res) {
 
       let matchingTickets = [];
       if (sessionToken) {
-        matchingTickets = tickets.filter(t => t.session_token === sessionToken);
+        matchingTickets = findTicketsBySessionToken(tenantSlug, sessionToken);
       } else if (ticketId) {
         const found = tickets.find(t => t.id === ticketId);
         if (found) matchingTickets = [found];
@@ -4093,4 +4100,5 @@ function wrappedQueueHandler(req, res) {
 }
 
 wrappedQueueHandler._memory = MEMORY_DB;
+wrappedQueueHandler.findTicketsBySessionToken = findTicketsBySessionToken;
 module.exports = wrappedQueueHandler;

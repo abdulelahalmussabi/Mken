@@ -38,6 +38,8 @@
   var metricEtw = document.getElementById('metricEtwMinutes');
   var refreshTicketBtn = document.getElementById('refreshTicketBtn');
   var leaveQueueBtn = document.getElementById('leaveQueueBtn');
+  var walletBtn = document.getElementById('googleWalletBtn');
+  var walletCache = {};
   var enablePushBtn = document.getElementById('enablePushBtn');
   var webPushBanner = document.getElementById('webPushBanner');
 
@@ -272,8 +274,69 @@
   // -------------------------------------------------------------
   // 5. عرض التذكرة النشطة ومؤشرات الوقت EWMA
   // -------------------------------------------------------------
+  function currentSessionToken() {
+    var params = new URLSearchParams(window.location.search);
+    var urlToken = params.get('session_token') || params.get('token');
+    if (urlToken) return urlToken;
+    var saved = queueStore.getSavedSession(currentTenantSlug);
+    return saved && saved.sessionToken ? saved.sessionToken : '';
+  }
+
+  function hideGoogleWalletBtn() {
+    if (!walletBtn) return;
+    walletBtn.hidden = true;
+    walletBtn.removeAttribute('href');
+  }
+
+  function applyGoogleWalletLink(saveUrl) {
+    if (!walletBtn || !saveUrl) {
+      hideGoogleWalletBtn();
+      return;
+    }
+    walletBtn.href = saveUrl;
+    walletBtn.target = '_blank';
+    walletBtn.hidden = false;
+  }
+
+  function refreshGoogleWalletLink(ticket) {
+    if (!walletBtn) return;
+    var token = currentSessionToken();
+    var ticketNumber = ticket && ticket.ticket_number ? String(ticket.ticket_number) : '';
+    if (!token || !ticketNumber) {
+      hideGoogleWalletBtn();
+      return;
+    }
+    var cacheKey = token + ':' + ticketNumber;
+    if (Object.prototype.hasOwnProperty.call(walletCache, cacheKey)) {
+      applyGoogleWalletLink(walletCache[cacheKey]);
+      return;
+    }
+    hideGoogleWalletBtn();
+    var url = '/api/v1/wallet/google?session_token=' + encodeURIComponent(token) +
+      '&ticket_number=' + encodeURIComponent(ticketNumber);
+    fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      .then(function (res) {
+        return res.json().then(function (body) {
+          return { status: res.status, body: body };
+        }).catch(function () {
+          return { status: res.status, body: null };
+        });
+      })
+      .then(function (result) {
+        var saveUrl = result.status === 200 && result.body && result.body.saveUrl ? result.body.saveUrl : '';
+        if (result.status === 200 || result.status === 404) walletCache[cacheKey] = saveUrl;
+        var current = activeTickets[selectedTicketIndex] || activeTickets[0];
+        if (!current || String(current.ticket_number) !== ticketNumber || currentSessionToken() !== token) return;
+        applyGoogleWalletLink(walletCache[cacheKey] || '');
+      })
+      .catch(function () {});
+  }
+
   function renderActiveTicket() {
-    if (!activeTickets.length) return;
+    if (!activeTickets.length) {
+      hideGoogleWalletBtn();
+      return;
+    }
     var ticket = activeTickets[selectedTicketIndex] || activeTickets[0];
 
     // تحديث ألسنة التذاكر المتزامنة (Concurrent Queues)
@@ -361,6 +424,8 @@
         metricEtw.textContent = '~' + etw + ' د';
       }
     }
+
+    refreshGoogleWalletLink(ticket);
   }
 
   function updateStatusBadge(status) {

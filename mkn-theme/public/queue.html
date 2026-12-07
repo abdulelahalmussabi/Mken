@@ -293,6 +293,16 @@
       border-color: #cbd5e1;
     }
 
+    #googleWalletBtn {
+      margin-bottom: 10px;
+      text-decoration: none;
+      text-align: center;
+    }
+
+    #googleWalletBtn[hidden] {
+      display: none !important;
+    }
+
     /* Active Ticket View */
     .ticket-hero {
       text-align: center;
@@ -659,6 +669,9 @@
           <strong>💡 ميزة الاستمرارية الذكية:</strong> تذكرتك محفوظة بأمان على جهازك. حتى لو أغلقت المتصفح أو انقطع الاتصال، أعد فتح الرابط وستستعيد موقعك فوراً.
         </div>
       </div>
+
+      <!-- Google Wallet: hidden until WALLET_PASSES_ENABLED returns a save link -->
+      <a id="googleWalletBtn" class="q-btn q-btn--outline" hidden dir="rtl" lang="ar" rel="noopener noreferrer">أضف إلى Google Wallet</a>
 
       <!-- Action Buttons -->
       <div style="display: flex; gap: 10px;">
