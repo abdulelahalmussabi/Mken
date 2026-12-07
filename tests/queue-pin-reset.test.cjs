@@ -451,8 +451,10 @@ function migrationFile() {
   assert.ok(sql.includes('REVOKE ALL ON TABLE public.queue_pin_resets FROM PUBLIC'));
   const login = fs.readFileSync(path.join(__dirname, '../mkn-theme/src/app/staff/login/page.tsx'), 'utf8');
   const queueLogin = fs.readFileSync(path.join(__dirname, '../mkn-theme/src/app/queue/staff/login/page.tsx'), 'utf8');
-  assert.ok(login.includes('نسيت الرقم السري؟'));
+  assert.ok(!login.includes('نسيت الرقم السري؟'));
+  assert.ok(!login.includes('/queue/staff/login'));
   assert.ok(queueLogin.includes('نسيت الرقم السري؟'));
+  assert.ok(queueLogin.includes('staff-logout'));
   assert.ok(queueLogin.includes('dir="rtl"'));
 }
 
@@ -573,7 +575,10 @@ async function httpFlow() {
       body: { identifier: user.username, pin: strong }
     });
     assert.strictEqual(fresh.statusCode, 200, JSON.stringify(fresh.body));
-    const payload = JSON.parse(Buffer.from(String(fresh.body.token).split('.')[0], 'base64url').toString('utf8'));
+    assert.strictEqual(fresh.body.token, undefined);
+    const freshCookie = String(fresh.headers['Set-Cookie'] || '');
+    const freshToken = decodeURIComponent((freshCookie.match(/mkn_queue_staff=([^;]+)/) || [])[1] || '');
+    const payload = JSON.parse(Buffer.from(freshToken.split('.')[0], 'base64url').toString('utf8'));
     assert.strictEqual(payload.sv, 1);
     noLeak(fresh.body, strong);
 

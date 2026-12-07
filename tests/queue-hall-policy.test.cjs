@@ -75,11 +75,13 @@ async function run() {
       body: { pin: pin }
     }), loginRes);
     assert.strictEqual(loginRes.statusCode, 200, 'staff-login ' + JSON.stringify(loginRes.body));
-    assert.ok(loginRes.body && loginRes.body.token);
-    assert.ok(String(loginRes.headers['Set-Cookie'] || '').includes('mkn_queue_staff='));
-    assert.ok(String(loginRes.headers['Set-Cookie'] || '').includes('HttpOnly'));
+    assert.strictEqual(loginRes.body && loginRes.body.token, undefined);
+    const setCookie = String(loginRes.headers['Set-Cookie'] || '');
+    const tokenMatch = setCookie.match(/mkn_queue_staff=([^;]+)/);
+    assert.ok(tokenMatch, 'staff session must be set as a cookie');
+    assert.ok(setCookie.includes('HttpOnly'));
     assert.ok(!JSON.stringify(loginRes.body).includes(pin));
-    return { 'x-queue-staff-token': loginRes.body.token };
+    return { 'x-queue-staff-token': decodeURIComponent(tokenMatch[1]) };
   }
 
   console.log('1️⃣ تحويل أيام جوجل (الأحد=0) دون قلب الإجازة...');

@@ -446,6 +446,83 @@ function mergeById(existing, incoming) {
   return { ok: true, list: list };
 }
 
+const STAFF_WRITABLE = {
+  full_name: true,
+  role: true,
+  counter_id: true,
+  is_active: true,
+  username: true,
+  email: true,
+  phone: true,
+  tenant_slug: true,
+  branch_id: true,
+  zone_id: true
+};
+
+function blankCounter(value) {
+  if (value == null || value === '') return '';
+  return String(value);
+}
+
+function staffPrivilegeChanged(prev, next) {
+  const roleA = queueGuard.normalizeRole(prev && prev.role) || '';
+  const roleB = queueGuard.normalizeRole(next && next.role) || '';
+  if (roleA !== roleB) return true;
+  const counterA = prev && (prev.counter_id != null && prev.counter_id !== '' ? prev.counter_id : prev.counter);
+  const counterB = next && (next.counter_id != null && next.counter_id !== '' ? next.counter_id : next.counter);
+  if (blankCounter(counterA) !== blankCounter(counterB)) return true;
+  const activeA = !prev || prev.is_active !== false;
+  const activeB = !next || next.is_active !== false;
+  return activeA !== activeB;
+}
+
+function bumpSessionEpoch(user) {
+  user.session_epoch = (Number(user.session_epoch) || 0) + 1;
+}
+
+function coerceActive(value) {
+  return !(value === false || value === 'false' || value === 0 || value === '0');
+}
+
+function mergeStaffById(existing, incoming) {
+  const list = (existing || []).map(function (row) { return Object.assign({}, row); });
+  if (!Array.isArray(incoming)) return { ok: true, list: list };
+  for (let i = 0; i < incoming.length; i++) {
+    const item = incoming[i];
+    if (!item || typeof item !== 'object') continue;
+    if (!item.id) return { ok: false, error: 'كل عنصر في الحفظ يجب أن يحمل معرّفاً. الحذف له إجراء مستقل.' };
+    const patch = { id: item.id };
+    const names = Object.keys(STAFF_WRITABLE);
+    for (let k = 0; k < names.length; k++) {
+      const key = names[k];
+      if (Object.prototype.hasOwnProperty.call(item, key)) patch[key] = item[key];
+    }
+    if (!Object.prototype.hasOwnProperty.call(patch, 'counter_id') && Object.prototype.hasOwnProperty.call(item, 'counter')) {
+      patch.counter_id = item.counter;
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'role')) {
+      const role = queueGuard.normalizeRole(patch.role);
+      if (!role) return { ok: false, error: 'دور الموظف غير مسموح به.', code: 'FORBIDDEN' };
+      patch.role = role;
+    }
+    if (Object.prototype.hasOwnProperty.call(patch, 'is_active')) patch.is_active = coerceActive(patch.is_active);
+    if (Object.prototype.hasOwnProperty.call(patch, 'counter_id')) {
+      patch.counter_id = patch.counter_id == null || patch.counter_id === '' ? null : String(patch.counter_id);
+    }
+    const idx = list.findIndex(function (row) { return row.id === item.id; });
+    if (idx === -1) {
+      if (patch.is_active == null) patch.is_active = true;
+      list.push(patch);
+      continue;
+    }
+    const prev = list[idx];
+    const next = Object.assign({}, prev, patch);
+    if (staffPrivilegeChanged(prev, next)) bumpSessionEpoch(next);
+    list[idx] = next;
+  }
+  return { ok: true, list: list };
+}
+
 function applyUserPins(list, incoming) {
   if (!Array.isArray(incoming)) return null;
   for (let i = 0; i < incoming.length; i++) {
@@ -460,6 +537,7 @@ function applyUserPins(list, incoming) {
     user.pin_hash = queuePin.hashPin(verdict.pin);
     delete user.pin_code;
     delete user.pin;
+    bumpSessionEpoch(user);
   }
   return null;
 }
@@ -1033,8 +1111,8 @@ async function queueHandler(req, res) {
   await queuePersist.prepare(tenantSlug, MEMORY_DB);
   const memoryFp = queuePersist.fingerprint(tenantSlug, MEMORY_DB);
   const actor = queueGuard.resolveQueueActor(req, resolved);
-  const staff = Boolean(actor);
-  const queueRole = actor ? actor.role : null;
+  const staff = Boolean(actor && !actor.stale);
+  const queueRole = actor && !actor.stale ? actor.role : null;
 
   const kioskTokenHeader = req.headers['x-kiosk-token'] || (req.query && req.query.kioskToken) || (req.body && req.body.kioskToken) || null;
   let kioskContext = null;
@@ -1163,13 +1241,14 @@ async function queueHandler(req, res) {
     }
     const access = queueGuard.authorizeAction(req, action);
     if (!access.ok) {
+      queueGuard.applyStaffDenial(res, access);
       return res.status(access.status).json(access.body);
     }
     if (access.actor && queuePinReset.sessionIsStale(MEMORY_DB.users[tenantSlug], access.actor)) {
       res.setHeader('Set-Cookie', queueGuard.queueStaffClearCookie());
       return res.status(401).json({
         ok: false,
-        error: 'انتهت جلسة الموظف بعد تغيير الرقم السري. سجّل الدخول من جديد.',
+        error: 'انتهت جلسة الموظف. سجّل الدخول من جديد.',
         code: 'SESSION_STALE'
       });
     }
@@ -1960,7 +2039,7 @@ async function queueHandler(req, res) {
         MEMORY_DB.counters[tenantSlug] = mergedCounters.list;
       }
       if (Array.isArray(body.users)) {
-        const mergedUsers = mergeById(MEMORY_DB.users[tenantSlug], body.users);
+        const mergedUsers = mergeStaffById(MEMORY_DB.users[tenantSlug], body.users);
         if (!mergedUsers.ok) return res.status(400).json({ ok: false, error: mergedUsers.error, code: 'INVALID_CONFIG' });
         const pinError = applyUserPins(mergedUsers.list, body.users);
         if (pinError) return res.status(400).json({ ok: false, error: pinError.error, code: pinError.code || 'WEAK_PIN' });
@@ -2209,13 +2288,52 @@ async function queueHandler(req, res) {
     if (action === 'update-queue-staff') {
       const body = req.body || {};
       const userId = String(body.userId || body.user_id || '').trim();
+      const users = MEMORY_DB.users[tenantSlug] || [];
+      const user = users.find(function (item) { return item && item.id === userId; });
+      if (!user) return res.status(404).json({ ok: false, error: 'الموظف غير موجود.' });
+      let nextRole = null;
+      if (Object.prototype.hasOwnProperty.call(body, 'role')) {
+        nextRole = queueGuard.normalizeRole(body.role);
+        if (!nextRole) return res.status(400).json({ ok: false, error: 'دور الموظف غير مسموح به.', code: 'FORBIDDEN' });
+      }
+      const rawPin = body.pin != null ? body.pin : body.pin_code;
+      let acceptedPin = null;
+      if (rawPin != null && rawPin !== '') {
+        const verdict = queuePin.assessNewPin(rawPin);
+        if (!verdict.ok) return res.status(400).json({ ok: false, error: verdict.error, code: verdict.code || 'WEAK_PIN' });
+        acceptedPin = verdict.pin;
+      }
       const fields = {};
       if (Object.prototype.hasOwnProperty.call(body, 'username')) fields.username = body.username;
       if (Object.prototype.hasOwnProperty.call(body, 'email')) fields.email = body.email;
       if (Object.prototype.hasOwnProperty.call(body, 'phone')) fields.phone = body.phone;
-      const result = queuePinReset.assignContacts(MEMORY_DB.users[tenantSlug] || [], userId, fields);
-      if (!result.ok) return res.status(result.status).json({ ok: false, error: result.error });
-      return res.status(200).json({ ok: true, user: result.user, message: 'تم حفظ بيانات الموظف.' });
+      if (Object.keys(fields).length) {
+        const result = queuePinReset.assignContacts(users, userId, fields);
+        if (!result.ok) return res.status(result.status).json({ ok: false, error: result.error });
+      }
+      const before = {
+        role: user.role,
+        counter_id: user.counter_id,
+        is_active: user.is_active
+      };
+      if (nextRole) user.role = nextRole;
+      if (Object.prototype.hasOwnProperty.call(body, 'counter_id') || Object.prototype.hasOwnProperty.call(body, 'counter')) {
+        const rawCounter = Object.prototype.hasOwnProperty.call(body, 'counter_id') ? body.counter_id : body.counter;
+        user.counter_id = rawCounter == null || rawCounter === '' ? null : String(rawCounter);
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'is_active')) user.is_active = coerceActive(body.is_active);
+      if (Object.prototype.hasOwnProperty.call(body, 'full_name') && String(body.full_name || '').trim()) {
+        user.full_name = String(body.full_name).trim();
+      }
+      if (acceptedPin) {
+        user.pin_hash = queuePin.hashPin(acceptedPin);
+        delete user.pin_code;
+        delete user.pin;
+        bumpSessionEpoch(user);
+      } else if (staffPrivilegeChanged(before, user)) {
+        bumpSessionEpoch(user);
+      }
+      return res.status(200).json({ ok: true, user: queuePinReset.publicStaff(user), message: 'تم حفظ بيانات الموظف.' });
     }
 
     if (action === 'staff-pin-reset-owner') {
@@ -2271,9 +2389,20 @@ async function queueHandler(req, res) {
       res.setHeader('Set-Cookie', queueGuard.queueStaffSetCookie(token));
       return res.status(200).json({
         ok: true,
-        token,
         user: { id: user.id, name: user.full_name, role: role, counter: user.counter_id || null }
       });
+    }
+
+    if (action === 'staff-logout') {
+      const current = access.actor;
+      if (current && current.source === 'queue' && current.userId) {
+        const user = (MEMORY_DB.users[tenantSlug] || []).find(function (item) {
+          return item && item.id === current.userId;
+        });
+        if (user) bumpSessionEpoch(user);
+      }
+      res.setHeader('Set-Cookie', queueGuard.queueStaffClearCookie());
+      return res.status(200).json({ ok: true, message: 'تم تسجيل الخروج.' });
     }
 
     if (action === 'public-gate') {
@@ -3745,7 +3874,7 @@ async function queueHandler(req, res) {
     if (action === 'supervisor-force-signout') {
       const body = req.body || {};
       const counterId = body.counterId;
-      const supervisorId = body.supervisorId || 'usr-rec-' + tenantSlug;
+      const supervisorId = (access.actor && access.actor.userId) || 'staff';
       const targetStatus = body.targetStatus || 'offline'; // 'offline' | 'on_break'
 
       const counter = MEMORY_DB.counters[tenantSlug].find(c => c.id === counterId);
@@ -3780,7 +3909,7 @@ async function queueHandler(req, res) {
       const counterId = body.counterId;
       const newQueueIds = body.newQueueIds; // e.g. ['q-contracts-...']
       const newUserId = body.newUserId;
-      const supervisorId = body.supervisorId;
+      const supervisorId = (access.actor && access.actor.userId) || 'staff';
 
       const counter = MEMORY_DB.counters[tenantSlug].find(c => c.id === counterId);
       if (!counter) return res.status(404).json({ error: 'الكاونتر غير موجود.' });
@@ -3959,8 +4088,8 @@ async function queueHandler(req, res) {
       const actionType = body.action_type || body.actionType;
       const deltaValue = parseInt(body.delta_value || body.deltaValue || '0', 10);
       const reason = (body.reason || 'تدخل يدوي من الاستقبال').trim();
-      const userId = body.user_id || body.userId || 'admin-rec';
-      const userName = body.user_name || body.userName || 'مشرف الاستقبال';
+      const userId = (access.actor && access.actor.userId) || 'staff';
+      const userName = (access.actor && access.actor.name) || userId;
       const idempotencyKey = body.idempotency_key || body.idempotencyKey;
       const userIp = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1';
 

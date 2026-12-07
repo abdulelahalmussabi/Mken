@@ -9,7 +9,8 @@ const { createClient } = require('@supabase/supabase-js');
 const sbEnv = require('../_lib/supabase-env');
 const { handleCors } = require('../_lib/cors');
 const queueResolver = require('../_lib/queue-resolver');
-const { requireTenantAuth } = require('../_lib/require-tenant-auth');
+const queueGuard = require('../_lib/queue-guard');
+const queuePersist = require('../_lib/queue-persist');
 
 module.exports = async function handler(req, res) {
   if (handleCors && res.setHeader) {
@@ -17,9 +18,22 @@ module.exports = async function handler(req, res) {
     if (handled) return;
   }
 
-  const auth = requireTenantAuth(req, res);
-  if (!auth) return;
-  const tenantSlug = auth.tenantId;
+  const gate = queueGuard.staffTenantDecision(req);
+  if (!gate.ok) return res.status(gate.status).json(gate.body);
+
+  const queueApi = require('../queue');
+  try {
+    await queuePersist.prepare(gate.slug, queueApi._memory);
+  } catch (err) {
+    console.warn('[Get Ticket Details] staff directory:', err.message);
+  }
+
+  const access = queueGuard.authorizeAction(req, 'get-pos-ticket-details');
+  if (!access.ok) {
+    queueGuard.applyStaffDenial(res, access);
+    return res.status(access.status).json(access.body);
+  }
+  const tenantSlug = gate.slug;
 
   const query = req.query || {};
   const body = req.body || {};
