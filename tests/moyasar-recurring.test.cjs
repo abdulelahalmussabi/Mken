@@ -247,21 +247,44 @@ async function run() {
 
     const subscriptionStateMod = loadTsModule('mkn-theme/src/lib/mken/subscription-state.ts', {});
 
+    const publicPricesMod = loadTsModule('mkn-theme/src/lib/mken/public-prices.ts', {});
+
     const billingMod = loadTsModule('mkn-theme/src/lib/mken/moyasar-billing.ts', {
       '@/lib/auth/session': { safeEqual },
       '@/lib/mken/tenant': { TENANT_TABLE: 'mken_saas_clients' },
       '@/lib/mken/subscription-state': subscriptionStateMod,
+      '@/lib/mken/public-prices': publicPricesMod,
       '@/lib/mken/whatsapp': {
         sendOutboundWhatsapp: async (...args) => { whatsappCalls.push(args); },
       },
     });
 
-    const webhookRoute = loadTsModule('mkn-theme/src/app/api/moyasar-webhook/route.ts', {
+    const tenantSecretsMod = loadTsModule('mkn-theme/src/lib/mken/tenant-secrets.ts', {});
+    const moyasarTenantMod = loadTsModule('mkn-theme/src/lib/mken/moyasar-tenant.ts', {
+      '@/lib/mken/tenant': {
+        canonicalTenantSlug: (s) => String(s || '').trim().toLowerCase(),
+        fetchTenantRow: async (slug) => state.tenants.get(slug) || null,
+        writeTenantConfig: async () => ({ row: null }),
+      },
+      '@/lib/mken/tenant-secrets': tenantSecretsMod,
+    });
+
+    const webhookHandlerMod = loadTsModule('mkn-theme/src/lib/mken/moyasar-webhook-handler.ts', {
       'next/server': { NextResponse: MockNextResponse },
-      '@/lib/mken/tenant': { getServiceRoleDb: () => db, getTenantDb: () => db, TENANT_TABLE: 'mken_saas_clients' },
+      '@/lib/mken/tenant': {
+        canonicalTenantSlug: (s) => String(s || '').trim().toLowerCase(),
+        getServiceRoleDb: () => db,
+        getTenantDb: () => db,
+        TENANT_TABLE: 'mken_saas_clients',
+      },
       '@/lib/mken/licenses': { issuePaidLiteLicense: async () => ({ status: 200, body: {} }) },
       '@/lib/mken/whatsapp': { sendOutboundWhatsapp: async () => {} },
       '@/lib/mken/moyasar-billing': billingMod,
+      '@/lib/mken/moyasar-tenant': moyasarTenantMod,
+    });
+
+    const webhookRoute = loadTsModule('mkn-theme/src/app/api/moyasar-webhook/route.ts', {
+      '@/lib/mken/moyasar-webhook-handler': webhookHandlerMod,
     });
 
     // 3. Webhook fails closed when MOYASAR_WEBHOOK_SECRET missing or secret_token mismatches.

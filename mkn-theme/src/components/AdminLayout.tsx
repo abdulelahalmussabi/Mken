@@ -146,6 +146,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       title: "الإعدادات والتهيئة",
       links: [
         { name: "إعدادات المنشأة", href: "/admin/settings" as Route, icon: Building2 },
+        { name: "بوابة الدفع (ميسر)", href: "/admin/payments" as Route, icon: KeyRound },
         { name: "الاشتراك والفوترة", href: "/admin/billing" as Route, icon: CreditCard },
       ],
     },
@@ -169,6 +170,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       links: [
         { name: "الهوية والتواصل", href: "/admin/settings" as Route, icon: Building2 },
         { name: "إعدادات المنشأة", href: "/admin/client" as Route, icon: LayoutDashboard },
+        { name: "بوابة الدفع (ميسر)", href: "/admin/payments" as Route, icon: KeyRound },
         { name: "الاشتراك والفوترة", href: "/admin/billing" as Route, icon: CreditCard },
       ],
     },

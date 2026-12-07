@@ -527,7 +527,9 @@ async function handleAdminOperations(req, res) {
         delete clean.payment.secret;
         delete clean.payment.publishableKey;
         delete clean.payment.publishable;
+        delete clean.payment.webhookSecret;
       }
+      delete clean.moyasar;
       if (clean.zatca && typeof clean.zatca === 'object') {
         delete clean.zatca.privateKey;
         delete clean.zatca.certificate;
