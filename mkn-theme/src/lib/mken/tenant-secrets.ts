@@ -5,7 +5,8 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
  * `mken_saas_clients.config_data` (such as WhatsApp API tokens).
  *
  * Format: `enc:v1:<iv_hex>:<authTag_hex>:<ciphertext_hex>`
- * Key env var: `TENANT_SECRETS_KEY` (never hardcoded, never exposed to browser).
+ * Key env var: `TOKEN_ENCRYPTION_KEY` (primary), falling back to `TENANT_SECRETS_KEY`
+ * (never hardcoded, never exposed to browser).
  *
  * Legacy unencrypted values (without the `enc:v1:` prefix) are returned as-is
  * by `decryptTenantSecret` as a temporary migration fallback.
@@ -16,16 +17,22 @@ const PREFIX = "enc:v1:";
 const IV_LENGTH = 12; // 96-bit IV recommended for GCM
 const AUTH_TAG_LENGTH = 16;
 
-function readSecretEnv(): string {
-  const raw = process.env.TENANT_SECRETS_KEY;
+function normalizeEnvSecret(raw: string | undefined): string {
   if (!raw || raw === "undefined") return "";
   return raw.trim().replace(/^['"]|['"]$/g, "");
+}
+
+function readSecretEnv(): string {
+  return (
+    normalizeEnvSecret(process.env.TOKEN_ENCRYPTION_KEY) ||
+    normalizeEnvSecret(process.env.TENANT_SECRETS_KEY)
+  );
 }
 
 function deriveKey(): Buffer {
   const secret = readSecretEnv();
   if (!secret) {
-    throw new Error("TENANT_SECRETS_KEY غير مهيّأ على الخادم");
+    throw new Error("TOKEN_ENCRYPTION_KEY (أو TENANT_SECRETS_KEY) غير مهيّأ على الخادم");
   }
   return createHash("sha256").update(secret, "utf8").digest();
 }

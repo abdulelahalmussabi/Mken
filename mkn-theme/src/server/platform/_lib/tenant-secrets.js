@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 /**
  * Server-only AES-256-GCM encryption for tenant secrets stored in `config_data`.
  * Matches `mkn-theme/src/lib/mken/tenant-secrets.ts` (`enc:v1:<iv>:<tag>:<ct>`).
- * Reads key exclusively from `process.env.TENANT_SECRETS_KEY`.
+ * Reads key from `process.env.TOKEN_ENCRYPTION_KEY`, falling back to `process.env.TENANT_SECRETS_KEY`.
  */
 
 const CIPHER_ALGO = 'aes-256-gcm';
@@ -13,16 +13,22 @@ const PREFIX = 'enc:v1:';
 const IV_LENGTH = 12;
 const AUTH_TAG_LENGTH = 16;
 
-function readSecretEnv() {
-  const raw = process.env.TENANT_SECRETS_KEY;
+function normalizeEnvSecret(raw) {
   if (!raw || raw === 'undefined') return '';
   return String(raw).trim().replace(/^['"]|['"]$/g, '');
+}
+
+function readSecretEnv() {
+  return (
+    normalizeEnvSecret(process.env.TOKEN_ENCRYPTION_KEY) ||
+    normalizeEnvSecret(process.env.TENANT_SECRETS_KEY)
+  );
 }
 
 function deriveKey() {
   const secret = readSecretEnv();
   if (!secret) {
-    throw new Error('TENANT_SECRETS_KEY غير مهيّأ على الخادم');
+    throw new Error('TOKEN_ENCRYPTION_KEY (أو TENANT_SECRETS_KEY) غير مهيّأ على الخادم');
   }
   return crypto.createHash('sha256').update(secret, 'utf8').digest();
 }

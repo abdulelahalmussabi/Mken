@@ -29,6 +29,10 @@ import {
   type WhatsappStats,
   type WhatsappStatus,
 } from "@/lib/mken/whatsapp-shared";
+import {
+  OPT_OUT_KEYWORDS,
+  OPT_IN_KEYWORDS,
+} from "@/server/platform/_lib/cst-time-guard";
 
 export {
   EVENT_LABELS,
@@ -385,7 +389,7 @@ export async function saveWhatsappApi(
     }
   } catch (err) {
     return {
-      error: err instanceof Error ? err.message : "تعذّر تشفير التوكن — تحقق من إعداد TENANT_SECRETS_KEY",
+      error: err instanceof Error ? err.message : "تعذّر تشفير التوكن — تحقق من إعداد TOKEN_ENCRYPTION_KEY",
     };
   }
 
@@ -948,68 +952,150 @@ export async function sendTestWhatsapp(
   return sendOutboundWhatsapp(tenantSlug, phoneRaw, bodyRaw, "test");
 }
 
-const OPT_OUT_EXACT = new Set([
-  "stop",
-  "stop all",
-  "stop messages",
-  "ايقاف",
-  "ايقاف الرسائل",
-  "ايقاف الحملات",
-  "ايقاف الاعلانات",
-]);
-
-/** Returns true if an inbound WhatsApp message asks to opt out (STOP / إيقاف). */
-export function isWhatsappOptOutMessage(bodyRaw: unknown): boolean {
-  if (typeof bodyRaw !== "string") return false;
-  const cleaned = bodyRaw
+function normalizeOptKeywordText(bodyRaw: string): string {
+  return bodyRaw
     .replace(/[\u064B-\u065F\u0670\u200B-\u200F\uFEFF]/g, "")
     .trim()
     .replace(/^[\s"'`.,!؟?؛:;()[\]—–-]+|[\s"'`.,!؟?؛:;()[\]—–-]+$/g, "")
     .replace(/[أإآ]/g, "ا")
     .replace(/\s+/g, " ")
     .toLowerCase();
+}
+
+const OPT_OUT_EXTRA = [
+  "stop all",
+  "stop messages",
+  "ايقاف",
+  "ايقاف الرسائل",
+  "ايقاف الحملات",
+  "ايقاف الاعلانات",
+];
+
+const OPT_OUT_EXACT = new Set<string>([
+  ...(Array.isArray(OPT_OUT_KEYWORDS) ? OPT_OUT_KEYWORDS : []).map((kw) =>
+    normalizeOptKeywordText(String(kw))
+  ),
+  ...OPT_OUT_EXTRA.map((kw) => normalizeOptKeywordText(kw)),
+]);
+
+const OPT_IN_EXACT = new Set<string>(
+  (Array.isArray(OPT_IN_KEYWORDS) ? OPT_IN_KEYWORDS : []).map((kw) =>
+    normalizeOptKeywordText(String(kw))
+  )
+);
+
+/** Returns true if an inbound WhatsApp message asks to opt out (STOP / إيقاف / unsubscribe / إلغاء الاشتراك / توقف ...). */
+export function isWhatsappOptOutMessage(bodyRaw: unknown): boolean {
+  if (typeof bodyRaw !== "string") return false;
+  const cleaned = normalizeOptKeywordText(bodyRaw);
   return OPT_OUT_EXACT.has(cleaned);
 }
 
-/** Collects normalized phones that opted out via inbound STOP/إيقاف or `mken_dnc_list`. */
+/** Returns true if an inbound WhatsApp message asks to opt back in (تفعيل / START ...). */
+export function isWhatsappOptInMessage(bodyRaw: unknown): boolean {
+  if (typeof bodyRaw !== "string") return false;
+  const cleaned = normalizeOptKeywordText(bodyRaw);
+  return OPT_IN_EXACT.has(cleaned);
+}
+
+const DNC_PAGE_SIZE = 1000;
+
+/**
+ * Collects normalized phones that opted out for a tenant.
+ * Uses `mken_dnc_list` (`active = true`) as the source of truth.
+ * Falls back to scanning `mken_whatsapp_logs` (ordered by `created_at desc`, paginated)
+ * ONLY if querying `mken_dnc_list` returns an error or throws.
+ */
 export async function fetchOptedOutPhones(
   db: SupabaseClient,
   tenantSlug: string
 ): Promise<Set<string>> {
   const optedOut = new Set<string>();
 
+  let dncFailed = false;
   try {
-    const { data: inboundRows } = await db
-      .from("mken_whatsapp_logs")
-      .select("phone, body")
-      .eq("tenant_slug", tenantSlug)
-      .or("event_type.eq.inbound,status.eq.received")
-      .limit(2000);
+    let offset = 0;
+    while (true) {
+      const { data: dncRows, error } = await db
+        .from("mken_dnc_list")
+        .select("phone")
+        .eq("tenant_slug", tenantSlug)
+        .eq("active", true)
+        .range(offset, offset + DNC_PAGE_SIZE - 1);
 
-    for (const row of inboundRows || []) {
-      const entry = row as { phone?: string | null; body?: string | null };
-      if (!isWhatsappOptOutMessage(entry.body)) continue;
-      const phone = normalizeWaPhone(String(entry.phone || ""));
-      if (phone) optedOut.add(phone);
+      if (error) {
+        console.warn("fetchOptedOutPhones: mken_dnc_list query failed, falling back to inbound logs", {
+          tenantSlug,
+          error,
+        });
+        dncFailed = true;
+        break;
+      }
+
+      const rows = dncRows || [];
+      for (const row of rows) {
+        const phone = normalizeWaPhone(String((row as { phone?: string | null }).phone || ""));
+        if (phone) optedOut.add(phone);
+      }
+
+      if (rows.length < DNC_PAGE_SIZE) break;
+      offset += DNC_PAGE_SIZE;
     }
-  } catch {
-    // Ignore query errors and still check DNC list below.
+  } catch (err) {
+    console.warn("fetchOptedOutPhones: mken_dnc_list query threw, falling back to inbound logs", {
+      tenantSlug,
+      error: err,
+    });
+    dncFailed = true;
   }
 
-  try {
-    const { data: dncRows } = await db
-      .from("mken_dnc_list")
-      .select("phone")
-      .eq("tenant_slug", tenantSlug)
-      .eq("is_active", true)
-      .limit(2000);
+  if (!dncFailed) {
+    return optedOut;
+  }
 
-    for (const row of dncRows || []) {
-      const phone = normalizeWaPhone(String((row as { phone?: string | null }).phone || ""));
-      if (phone) optedOut.add(phone);
+  // Fallback: scan inbound WhatsApp logs ordered newest-first, paginated without a 2000-row cap.
+  optedOut.clear();
+  const decided = new Set<string>();
+  try {
+    let offset = 0;
+    while (true) {
+      const { data: inboundRows, error } = await db
+        .from("mken_whatsapp_logs")
+        .select("phone, body, created_at")
+        .eq("tenant_slug", tenantSlug)
+        .or("event_type.eq.inbound,status.eq.received")
+        .order("created_at", { ascending: false })
+        .range(offset, offset + DNC_PAGE_SIZE - 1);
+
+      if (error) {
+        console.warn("fetchOptedOutPhones: inbound log fallback query failed", {
+          tenantSlug,
+          error,
+        });
+        break;
+      }
+
+      const rows = inboundRows || [];
+      for (const row of rows) {
+        const entry = row as { phone?: string | null; body?: string | null };
+        const phone = normalizeWaPhone(String(entry.phone || ""));
+        if (!phone || decided.has(phone)) continue;
+        if (isWhatsappOptInMessage(entry.body)) {
+          decided.add(phone);
+        } else if (isWhatsappOptOutMessage(entry.body)) {
+          decided.add(phone);
+          optedOut.add(phone);
+        }
+      }
+
+      if (rows.length < DNC_PAGE_SIZE) break;
+      offset += DNC_PAGE_SIZE;
     }
-  } catch {
-    // `mken_dnc_list` may not be present in every environment.
+  } catch (err) {
+    console.warn("fetchOptedOutPhones: inbound log fallback threw", {
+      tenantSlug,
+      error: err,
+    });
   }
 
   return optedOut;

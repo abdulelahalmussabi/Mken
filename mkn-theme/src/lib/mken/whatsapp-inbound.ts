@@ -7,6 +7,7 @@ import { fetchTenantRow, getServiceRoleDb, TENANT_TABLE } from "@/lib/mken/tenan
 import { generateAIReply, resolveSiteDomain } from "@/lib/mken/whatsapp-ai-agent";
 import { matchCannedReply } from "@/lib/mken/whatsapp-canned-replies";
 import {
+  isWhatsappOptInMessage,
   isWhatsappOptOutMessage,
   logInboundWhatsapp,
   normalizeWaPhone,
@@ -307,25 +308,63 @@ export async function handleWhatsappInbound(request: Request): Promise<NextRespo
   await logInboundWhatsapp(tenantSlug, phone, bodyText, parsed.provider);
 
   if (isWhatsappOptOutMessage(bodyText)) {
+    let dncSaved = false;
     try {
       const nowIso = new Date().toISOString();
-      await db.from("mken_dnc_list").upsert(
+      const { error: dncError } = await db.from("mken_dnc_list").upsert(
         {
-          phone,
           tenant_slug: tenantSlug,
+          phone,
           reason: "customer_opt_out",
           source: "whatsapp_inbound",
-          is_active: true,
-          opted_out_at: nowIso,
+          active: true,
           updated_at: nowIso,
         },
-        { onConflict: "phone,tenant_slug" }
+        { onConflict: "tenant_slug,phone" }
       );
+      if (dncError) {
+        console.error("whatsapp-webhook: dnc opt-out upsert failed", { tenantSlug, phone, error: dncError });
+      } else {
+        dncSaved = true;
+      }
     } catch (dncErr) {
-      console.warn("whatsapp-webhook: dnc upsert skipped", dncErr);
+      console.error("whatsapp-webhook: dnc opt-out upsert failed", { tenantSlug, phone, error: dncErr });
     }
-    await replyAndLog(tenantSlug, phone, "تم إيقاف الرسائل التسويقية لهذا الرقم بنجاح.");
-    return NextResponse.json({ status: "success", message: "Opt-out recorded" });
+    if (dncSaved) {
+      await replyAndLog(tenantSlug, phone, "تم إيقاف الرسائل التسويقية لهذا الرقم بنجاح.");
+      return NextResponse.json({ status: "success", message: "Opt-out recorded" });
+    }
+    return NextResponse.json({ status: "error", message: "Opt-out failed" }, { status: 500 });
+  }
+
+  if (isWhatsappOptInMessage(bodyText)) {
+    let dncSaved = false;
+    try {
+      const nowIso = new Date().toISOString();
+      const { error: dncError } = await db.from("mken_dnc_list").upsert(
+        {
+          tenant_slug: tenantSlug,
+          phone,
+          reason: "customer_opt_in",
+          source: "whatsapp_inbound",
+          active: false,
+          updated_at: nowIso,
+        },
+        { onConflict: "tenant_slug,phone" }
+      );
+      if (dncError) {
+        console.error("whatsapp-webhook: dnc opt-in upsert failed", { tenantSlug, phone, error: dncError });
+      } else {
+        dncSaved = true;
+      }
+    } catch (dncErr) {
+      console.error("whatsapp-webhook: dnc opt-in upsert failed", { tenantSlug, phone, error: dncErr });
+    }
+    if (dncSaved) {
+      await replyAndLog(tenantSlug, phone, "تم إعادة تفعيل الرسائل التسويقية لهذا الرقم بنجاح.");
+      return NextResponse.json({ status: "success", message: "Opt-in recorded" });
+    }
+    return NextResponse.json({ status: "error", message: "Opt-in failed" }, { status: 500 });
   }
 
   try {

@@ -44,15 +44,46 @@ function loadTs(rel, mocks = {}, cache = new Map()) {
   return mod.exports;
 }
 
-function createFakeDb(tables) {
+function createFakeDb(tables, options = {}) {
   const inserts = [];
+  const upserts = [];
+  const queriedTables = [];
+  const tableErrors = options.tableErrors || {};
+  const upsertErrors = options.upsertErrors || {};
+
+  function applyQuery(tableName, filters, orExpr, orderBy) {
+    let rows = (tables[tableName] || []).filter((row) => {
+      if (!filters.every((fn) => fn(row))) return false;
+      if (!orExpr) return true;
+      const clauses = orExpr.split(',').map((s) => s.trim());
+      return clauses.some((clause) => {
+        const [col, op, val] = clause.split('.');
+        if (op === 'eq') return String(row[col]) === val;
+        return false;
+      });
+    });
+
+    if (orderBy) {
+      const { col, ascending } = orderBy;
+      rows = rows.slice().sort((a, b) => {
+        const av = a[col] ?? '';
+        const bv = b[col] ?? '';
+        if (av === bv) return 0;
+        const cmp = av < bv ? -1 : 1;
+        return ascending ? cmp : -cmp;
+      });
+    }
+    return rows;
+  }
 
   function makeQuery(tableName) {
     const filters = [];
     let orExpr = null;
+    let orderBy = null;
 
     const api = {
       select() {
+        queriedTables.push(tableName);
         return api;
       },
       eq(col, val) {
@@ -63,24 +94,33 @@ function createFakeDb(tables) {
         orExpr = expr;
         return api;
       },
-      order() {
+      order(col, opts = {}) {
+        orderBy = { col, ascending: opts.ascending !== false };
         return api;
       },
       limit(n) {
-        const rows = (tables[tableName] || []).filter((row) => {
-          if (!filters.every((fn) => fn(row))) return false;
-          if (!orExpr) return true;
-          const clauses = orExpr.split(',').map((s) => s.trim());
-          return clauses.some((clause) => {
-            const [col, op, val] = clause.split('.');
-            if (op === 'eq') return String(row[col]) === val;
-            return false;
-          });
-        });
+        if (tableErrors[tableName]) {
+          return Promise.resolve({ data: null, error: tableErrors[tableName] });
+        }
+        const rows = applyQuery(tableName, filters, orExpr, orderBy);
         return Promise.resolve({ data: rows.slice(0, n), error: null });
+      },
+      range(from, to) {
+        if (tableErrors[tableName]) {
+          return Promise.resolve({ data: null, error: tableErrors[tableName] });
+        }
+        const rows = applyQuery(tableName, filters, orExpr, orderBy);
+        return Promise.resolve({ data: rows.slice(from, to + 1), error: null });
       },
       insert(payload) {
         inserts.push({ table: tableName, payload });
+        return Promise.resolve({ data: [payload], error: null });
+      },
+      upsert(payload, opts) {
+        upserts.push({ table: tableName, payload, opts });
+        if (upsertErrors[tableName]) {
+          return Promise.resolve({ data: null, error: upsertErrors[tableName] });
+        }
         return Promise.resolve({ data: [payload], error: null });
       },
     };
@@ -89,6 +129,8 @@ function createFakeDb(tables) {
 
   return {
     inserts,
+    upserts,
+    queriedTables,
     from(tableName) {
       return makeQuery(tableName);
     },
@@ -96,12 +138,14 @@ function createFakeDb(tables) {
 }
 
 async function run() {
-  const prevKey = process.env.TENANT_SECRETS_KEY;
+  const prevTokenKey = process.env.TOKEN_ENCRYPTION_KEY;
+  const prevLegacyKey = process.env.TENANT_SECRETS_KEY;
   const prevFetch = global.fetch;
 
   try {
-    // 1. AES-GCM encryption / decryption + legacy fallback + TS/CJS interop
-    process.env.TENANT_SECRETS_KEY = 'unit-test-only-ephemeral-key-not-a-prod-secret';
+    // 1. AES-GCM encryption / decryption + TOKEN_ENCRYPTION_KEY primary + TENANT_SECRETS_KEY fallback + TS/CJS interop
+    process.env.TOKEN_ENCRYPTION_KEY = 'unit-test-primary-token-encryption-key';
+    process.env.TENANT_SECRETS_KEY = 'unit-test-legacy-tenant-secrets-key';
     const tsSecrets = loadTs('mkn-theme/src/lib/mken/tenant-secrets.ts');
 
     const sampleToken = 'EAAG_test_whatsapp_token_1234567890';
@@ -117,7 +161,19 @@ async function run() {
     const cjsEnc = cjsSecrets.encryptTenantSecret(sampleToken);
     assert.strictEqual(tsSecrets.decryptTenantSecret(cjsEnc), sampleToken, 'TS decrypts CJS ciphertext');
 
+    // TOKEN_ENCRYPTION_KEY takes precedence over TENANT_SECRETS_KEY
+    delete process.env.TOKEN_ENCRYPTION_KEY;
+    assert.throws(
+      () => tsSecrets.decryptTenantSecret(enc1),
+      'ciphertext encrypted with TOKEN_ENCRYPTION_KEY must not decrypt with a different TENANT_SECRETS_KEY'
+    );
+    // Fallback to TENANT_SECRETS_KEY when TOKEN_ENCRYPTION_KEY is unset
+    const fallbackEnc = tsSecrets.encryptTenantSecret(sampleToken);
+    assert.strictEqual(cjsSecrets.decryptTenantSecret(fallbackEnc), sampleToken, 'CJS decrypts TENANT_SECRETS_KEY fallback');
+    assert.strictEqual(tsSecrets.decryptTenantSecret(fallbackEnc), sampleToken, 'TS decrypts TENANT_SECRETS_KEY fallback');
+
     // Tampering must fail GCM authentication
+    process.env.TOKEN_ENCRYPTION_KEY = 'unit-test-primary-token-encryption-key';
     const tamperedParts = enc1.split(':');
     tamperedParts[4] = tamperedParts[4].slice(0, -2) + (tamperedParts[4].endsWith('00') ? 'ff' : '00');
     assert.throws(
@@ -125,26 +181,27 @@ async function run() {
       'tampered GCM ciphertext must fail auth tag verification'
     );
 
-    // Legacy unencrypted plaintext fallback must still work (even without key)
+    // Legacy unencrypted plaintext fallback must still work (even without any key)
+    delete process.env.TOKEN_ENCRYPTION_KEY;
     delete process.env.TENANT_SECRETS_KEY;
     assert.strictEqual(
       tsSecrets.decryptTenantSecret('legacy_plain_token_abc'),
       'legacy_plain_token_abc',
-      'legacy unencrypted token must be readable without TENANT_SECRETS_KEY'
+      'legacy unencrypted token must be readable without encryption key'
     );
     assert.throws(
       () => tsSecrets.encryptTenantSecret(sampleToken),
-      /TENANT_SECRETS_KEY/,
-      'encrypting without TENANT_SECRETS_KEY must throw'
+      /TOKEN_ENCRYPTION_KEY/,
+      'encrypting without TOKEN_ENCRYPTION_KEY / TENANT_SECRETS_KEY must throw'
     );
     assert.throws(
       () => tsSecrets.decryptTenantSecret(enc1),
-      /TENANT_SECRETS_KEY/,
-      'decrypting encrypted token without TENANT_SECRETS_KEY must throw'
+      /TOKEN_ENCRYPTION_KEY/,
+      'decrypting encrypted token without TOKEN_ENCRYPTION_KEY / TENANT_SECRETS_KEY must throw'
     );
 
-    // 2. Opt-out detection + sendCampaignWhatsapp skipping STOP / إيقاف + encrypted token usage
-    process.env.TENANT_SECRETS_KEY = 'unit-test-only-ephemeral-key-not-a-prod-secret';
+    // 2. Opt-out & opt-in keyword matching + sendCampaignWhatsapp skipping DNC (active=true)
+    process.env.TOKEN_ENCRYPTION_KEY = 'unit-test-primary-token-encryption-key';
     let tenantRow = {
       tenant_slug: 'clinic-a',
       business_name: 'عيادة النور',
@@ -168,12 +225,14 @@ async function run() {
       ],
       mken_orders: [],
       mken_whatsapp_logs: [
-        { tenant_slug: 'clinic-a', phone: '+966551111111', body: 'STOP', event_type: 'inbound', status: 'received' },
-        { tenant_slug: 'clinic-a', phone: '0552222222', body: 'إيقاف', event_type: 'inbound', status: 'received' },
-        { tenant_slug: 'clinic-a', phone: '966554444444', body: 'مرحباً أريد حجز موعد', event_type: 'inbound', status: 'received' },
+        // Old STOP log for 0554444444 who later opted back in (active: false in mken_dnc_list)
+        { tenant_slug: 'clinic-a', phone: '966554444444', body: 'STOP', event_type: 'inbound', status: 'received', created_at: '2026-12-01T10:00:00Z' },
       ],
       mken_dnc_list: [
-        { tenant_slug: 'clinic-a', phone: '0553333333', is_active: true },
+        { tenant_slug: 'clinic-a', phone: '+966551111111', active: true },
+        { tenant_slug: 'clinic-a', phone: '0552222222', active: true },
+        { tenant_slug: 'clinic-a', phone: '0553333333', active: true },
+        { tenant_slug: 'clinic-a', phone: '0554444444', active: false },
       ],
     });
 
@@ -194,14 +253,31 @@ async function run() {
       '@/lib/mken/tenant': tenantMock,
     });
 
-    // Opt-out keyword matching
+    // Opt-out keyword matching (full cst-time-guard.js list + extra phrases)
     assert.strictEqual(wa.isWhatsappOptOutMessage('STOP'), true);
     assert.strictEqual(wa.isWhatsappOptOutMessage('  stop! '), true);
+    assert.strictEqual(wa.isWhatsappOptOutMessage('unsubscribe'), true);
+    assert.strictEqual(wa.isWhatsappOptOutMessage('الغاء الاشتراك'), true);
+    assert.strictEqual(wa.isWhatsappOptOutMessage('إلغاء الاشتراك'), true);
+    assert.strictEqual(wa.isWhatsappOptOutMessage('توقف'), true);
+    assert.strictEqual(wa.isWhatsappOptOutMessage('وقف'), true);
+    assert.strictEqual(wa.isWhatsappOptOutMessage('قف'), true);
+    assert.strictEqual(wa.isWhatsappOptOutMessage('cancel'), true);
+    assert.strictEqual(wa.isWhatsappOptOutMessage('arret'), true);
     assert.strictEqual(wa.isWhatsappOptOutMessage('إيقاف'), true);
     assert.strictEqual(wa.isWhatsappOptOutMessage('ايقاف.'), true);
     assert.strictEqual(wa.isWhatsappOptOutMessage('إيقاف الرسائل'), true);
+    assert.strictEqual(wa.isWhatsappOptOutMessage('إلغاء موعد'), false, 'appointment cancel must not trigger DNC opt-out');
     assert.strictEqual(wa.isWhatsappOptOutMessage('مرحباً أريد حجز موعد'), false);
     assert.strictEqual(wa.isWhatsappOptOutMessage('nonstop'), false);
+
+    // Opt-in keyword matching
+    assert.strictEqual(wa.isWhatsappOptInMessage('تفعيل'), true);
+    assert.strictEqual(wa.isWhatsappOptInMessage('START'), true);
+    assert.strictEqual(wa.isWhatsappOptInMessage('  start! '), true);
+    assert.strictEqual(wa.isWhatsappOptInMessage('إعادة تفعيل'), true);
+    assert.strictEqual(wa.isWhatsappOptInMessage('subscribe'), true);
+    assert.strictEqual(wa.isWhatsappOptInMessage('مرحباً'), false);
 
     // Mock fetch to record outbound campaign requests and verify decrypted token
     const sentCalls = [];
@@ -221,21 +297,195 @@ async function run() {
     );
 
     assert.strictEqual(campaignRes.error, undefined, 'campaign should succeed');
-    assert.strictEqual(campaignRes.sent, 1, 'only 1 non-opted-out customer should be sent');
+    assert.strictEqual(campaignRes.sent, 1, 'only 1 non-opted-out customer (active=false in DNC) should be sent');
     assert.strictEqual(campaignRes.failed, 0);
     assert.strictEqual(campaignRes.total, 1);
-    assert.strictEqual(campaignRes.skippedOptOut, 3, 'STOP, إيقاف, and DNC phones must be skipped');
+    assert.strictEqual(campaignRes.skippedOptOut, 3, 'all 3 active=true DNC phones must be skipped');
     assert.strictEqual(sentCalls.length, 1, 'fetch must be called once');
-    assert.ok(sentCalls[0].body.includes('to=966554444444'), 'only non-opted-out phone receives message');
-    assert.ok(!sentCalls[0].body.includes('966551111111'), 'STOP phone must never be sent');
-    assert.ok(!sentCalls[0].body.includes('966552222222'), 'إيقاف phone must never be sent');
-    assert.ok(!sentCalls[0].body.includes('966553333333'), 'DNC phone must never be sent');
+    assert.ok(sentCalls[0].body.includes('to=966554444444'), 'opted-in phone (active=false) receives message even if old STOP log exists');
+    assert.ok(!sentCalls[0].body.includes('966551111111'), 'DNC phone 1 must never be sent');
+    assert.ok(!sentCalls[0].body.includes('966552222222'), 'DNC phone 2 must never be sent');
+    assert.ok(!sentCalls[0].body.includes('966553333333'), 'DNC phone 3 must never be sent');
     assert.ok(
       sentCalls[0].body.includes(`token=${encodeURIComponent(sampleToken)}`),
       'server must decrypt AES-GCM token before calling provider'
     );
+    assert.ok(
+      !fakeDb.queriedTables.includes('mken_whatsapp_logs'),
+      'fetchOptedOutPhones must NOT query mken_whatsapp_logs when mken_dnc_list succeeds'
+    );
 
-    // 3. saveWhatsappApi encrypts token in config_data and NEVER exposes token to client
+    // 3. fetchOptedOutPhones fallback ONLY on mken_dnc_list error, ordered created_at desc, paginated > 2000 rows
+    const bulkLogs = [];
+    // Add 2500 normal inbound messages newer than the deep STOP row
+    for (let i = 0; i < 2500; i++) {
+      bulkLogs.push({
+        tenant_slug: 'clinic-b',
+        phone: `050${String(1000000 + i).slice(-7)}`,
+        body: 'مرحباً',
+        event_type: 'inbound',
+        status: 'received',
+        created_at: new Date(Date.UTC(2026, 11, 7, 0, 0, 0) + i * 1000).toISOString(),
+      });
+    }
+    // Deep STOP beyond 2000 rows (oldest)
+    bulkLogs.push({
+      tenant_slug: 'clinic-b',
+      phone: '0559999001',
+      body: 'توقف',
+      event_type: 'inbound',
+      status: 'received',
+      created_at: '2026-11-01T08:00:00Z',
+    });
+    // Phone that sent STOP earlier, then START later -> must NOT be opted out when ordered created_at desc
+    bulkLogs.push({
+      tenant_slug: 'clinic-b',
+      phone: '0559999002',
+      body: 'STOP',
+      event_type: 'inbound',
+      status: 'received',
+      created_at: '2026-11-02T08:00:00Z',
+    });
+    bulkLogs.push({
+      tenant_slug: 'clinic-b',
+      phone: '0559999002',
+      body: 'START',
+      event_type: 'inbound',
+      status: 'received',
+      created_at: '2026-12-08T12:00:00Z',
+    });
+
+    const fallbackDb = createFakeDb(
+      { mken_whatsapp_logs: bulkLogs },
+      { tableErrors: { mken_dnc_list: { message: 'relation "mken_dnc_list" does not exist' } } }
+    );
+    const fallbackSet = await wa.fetchOptedOutPhones(fallbackDb, 'clinic-b');
+    assert.strictEqual(
+      fallbackSet.has('966559999001'),
+      true,
+      'fallback must paginate past 2000 rows and detect older opt-out'
+    );
+    assert.strictEqual(
+      fallbackSet.has('966559999002'),
+      false,
+      'fallback ordered by created_at desc must honor newer START over older STOP'
+    );
+
+    // 4. Inbound webhook route: opt-out error check (item 2) & opt-in support (item 3)
+    async function runInboundTest({ text, upsertError = null }) {
+      const outboundReplies = [];
+      const loggedErrors = [];
+      const prevConsoleError = console.error;
+      console.error = (...args) => loggedErrors.push(args);
+
+      try {
+        const inboundDb = createFakeDb(
+          {},
+          upsertError ? { upsertErrors: { mken_dnc_list: upsertError } } : {}
+        );
+        const inboundTenant = {
+          tenant_slug: 'clinic-a',
+          phone: '0550000000',
+          config_data: {
+            brand: { name: 'عيادة النور' },
+            whatsappApi: {
+              enabled: true,
+              provider: 'ultramsg',
+              instanceId: 'instance999',
+              token: 'plain-test-token',
+            },
+          },
+        };
+        const inboundMod = loadTs('mkn-theme/src/lib/mken/whatsapp-inbound.ts', {
+          'next/server': {
+            NextResponse: {
+              json: (body, init) => ({ status: init?.status || 200, body }),
+            },
+          },
+          '@/lib/mken/tenant': {
+            TENANT_TABLE: 'mken_saas_clients',
+            getServiceRoleDb: () => inboundDb,
+            fetchTenantRow: async () => inboundTenant,
+          },
+          '@/lib/mken/whatsapp': {
+            isWhatsappOptOutMessage: wa.isWhatsappOptOutMessage,
+            isWhatsappOptInMessage: wa.isWhatsappOptInMessage,
+            logInboundWhatsapp: async () => {},
+            normalizeWaPhone: wa.normalizeWaPhone,
+            sendOutboundWhatsapp: async (slug, phone, body) => {
+              outboundReplies.push({ slug, phone, body });
+              return {};
+            },
+            whatsappApiIsReady: () => true,
+          },
+          '@/lib/mken/review-funnel': {
+            handleReviewRatingReply: async () => ({ handled: false }),
+          },
+          '@/lib/mken/appointments': { createPublicAppointment: async () => ({}) },
+          '@/lib/mken/slots': { listOpenSlots: async () => [] },
+          '@/lib/mken/whatsapp-ai-agent': {
+            generateAIReply: async () => '',
+            resolveSiteDomain: () => 'clinic-a.mken.live',
+          },
+          '@/lib/mken/whatsapp-canned-replies': { matchCannedReply: () => null },
+        });
+
+        const payload = JSON.stringify({
+          data: { from: '966558888888@c.us', body: text },
+        });
+        const req = {
+          url: 'https://mken.live/api/whatsapp-webhook?tenant=clinic-a',
+          headers: new Map([['content-type', 'application/json']]),
+          text: async () => payload,
+        };
+        const res = await inboundMod.handleWhatsappInbound(req);
+        return { res, inboundDb, outboundReplies, loggedErrors };
+      } finally {
+        console.error = prevConsoleError;
+      }
+    }
+
+    // 4a. Opt-out succeeds -> upserts active:true and sends confirmation
+    const optOutOk = await runInboundTest({ text: 'توقف' });
+    assert.strictEqual(optOutOk.res.status, 200);
+    assert.strictEqual(optOutOk.inboundDb.upserts.length, 1);
+    assert.strictEqual(optOutOk.inboundDb.upserts[0].table, 'mken_dnc_list');
+    assert.strictEqual(optOutOk.inboundDb.upserts[0].payload.active, true);
+    assert.strictEqual(optOutOk.inboundDb.upserts[0].payload.tenant_slug, 'clinic-a');
+    assert.strictEqual(optOutOk.inboundDb.upserts[0].payload.phone, '966558888888');
+    assert.strictEqual(optOutOk.inboundDb.upserts[0].opts.onConflict, 'tenant_slug,phone');
+    assert.strictEqual(optOutOk.outboundReplies.length, 1, 'confirmation must be sent when opt-out upsert succeeds');
+
+    // 4b. Opt-out upsert fails -> MUST NOT send confirmation, MUST log error
+    const optOutFail = await runInboundTest({
+      text: 'STOP',
+      upsertError: { message: 'permission denied for table mken_dnc_list' },
+    });
+    assert.strictEqual(optOutFail.res.status, 500, 'failed opt-out upsert must return error status');
+    assert.strictEqual(optOutFail.outboundReplies.length, 0, 'must NOT send opt-out confirmation if upsert failed');
+    assert.ok(optOutFail.loggedErrors.length > 0, 'failed opt-out upsert must be logged');
+
+    // 4c. Opt-in ("تفعيل" and "START") succeeds -> upserts active:false and sends confirmation
+    for (const optInText of ['تفعيل', 'START']) {
+      const optInOk = await runInboundTest({ text: optInText });
+      assert.strictEqual(optInOk.res.status, 200, `opt-in "${optInText}" should succeed`);
+      assert.strictEqual(optInOk.inboundDb.upserts.length, 1);
+      assert.strictEqual(optInOk.inboundDb.upserts[0].table, 'mken_dnc_list');
+      assert.strictEqual(optInOk.inboundDb.upserts[0].payload.active, false, `opt-in "${optInText}" must set active=false`);
+      assert.strictEqual(optInOk.inboundDb.upserts[0].opts.onConflict, 'tenant_slug,phone');
+      assert.strictEqual(optInOk.outboundReplies.length, 1, `opt-in "${optInText}" must send confirmation reply`);
+    }
+
+    // 4d. Opt-in upsert fails -> MUST NOT send confirmation, MUST log error
+    const optInFail = await runInboundTest({
+      text: 'START',
+      upsertError: { message: 'db timeout' },
+    });
+    assert.strictEqual(optInFail.res.status, 500);
+    assert.strictEqual(optInFail.outboundReplies.length, 0, 'must NOT send opt-in confirmation if upsert failed');
+    assert.ok(optInFail.loggedErrors.length > 0, 'failed opt-in upsert must be logged');
+
+    // 5. saveWhatsappApi encrypts token in config_data and NEVER exposes token to client
     const newSecret = 'NEW_ULTRA_SECRET_TOKEN_XYZ';
     const newGatewaySecret = 'NEW_GATEWAY_SECRET_ABC';
     const saved = await wa.saveWhatsappApi('clinic-a', {
@@ -276,7 +526,7 @@ async function run() {
     assert.ok(!JSON.stringify(fetched.config).includes(newSecret));
     assert.ok(!JSON.stringify(fetched.config).includes('enc:v1:'));
 
-    // 4. Legacy unencrypted token in config_data still works for server dispatch
+    // 6. Legacy unencrypted token in config_data still works for server dispatch
     tenantRow = {
       ...tenantRow,
       config_data: {
@@ -297,7 +547,7 @@ async function run() {
       'legacy unencrypted token must still work during migration'
     );
 
-    // 5. /admin/messages UI contract: never renders saved token, shows status + change button
+    // 7. /admin/messages UI contract: never renders saved token, shows status + change button
     const messagesPage = fs.readFileSync(
       path.join(ROOT, 'mkn-theme/src/app/admin/messages/page.tsx'),
       'utf8'
@@ -314,8 +564,10 @@ async function run() {
     console.log('✅ whatsapp-optout-token.test.cjs passed');
   } finally {
     global.fetch = prevFetch;
-    if (prevKey === undefined) delete process.env.TENANT_SECRETS_KEY;
-    else process.env.TENANT_SECRETS_KEY = prevKey;
+    if (prevTokenKey === undefined) delete process.env.TOKEN_ENCRYPTION_KEY;
+    else process.env.TOKEN_ENCRYPTION_KEY = prevTokenKey;
+    if (prevLegacyKey === undefined) delete process.env.TENANT_SECRETS_KEY;
+    else process.env.TENANT_SECRETS_KEY = prevLegacyKey;
   }
 }
 

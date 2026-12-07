@@ -221,6 +221,8 @@ function buildMetaTemplatePayload(phone, templateName, languageCode = 'ar', para
 
 module.exports = {
   KSA_TIMEZONE: KSA_TIMEZONE,
+  OPT_OUT_KEYWORDS: OPT_OUT_KEYWORDS,
+  OPT_IN_KEYWORDS: OPT_IN_KEYWORDS,
   getKsaTimeDetails: getKsaTimeDetails,
   isWithinCstAllowedHours: isWithinCstAllowedHours,
   getNextAllowedCstWindow: getNextAllowedCstWindow,
