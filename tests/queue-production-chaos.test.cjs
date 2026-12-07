@@ -3,7 +3,7 @@
 const assert = require('assert');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const { tenantHeaders } = require('./queue-http.cjs');
-const { ensureFromRequest } = require('./queue-fixture.cjs');
+const { ensureFromRequest, issueStaffPin } = require('./queue-fixture.cjs');
 
 function mockReqRes(options = {}) {
   const req = {
@@ -368,11 +368,12 @@ async function runProductionTestSuite() {
   {
     console.log('   🔹 5.1 اختبار التبديل السريع (Hot Swap) بين الموظفين عبر الـ PIN...');
     
+    const substitutePin = issueStaffPin(tenant, 'usr-sub1-' + tenant);
     const { req: rSwap, res: sSwap } = mockReqRes({
       query: { tenant, action: 'hot-swap-authenticate' },
       body: {
         counterId: `cnt-1-${tenant}`,
-        incomingPin: '9999', // خالد المنصور
+        incomingPin: substitutePin,
         handoverOption: 'handover_active',
         handoverNotes: 'تسليم وردية الصباح للمناوب الليلي'
       }

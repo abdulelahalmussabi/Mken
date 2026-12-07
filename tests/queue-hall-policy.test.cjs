@@ -4,7 +4,7 @@ const assert = require('assert');
 const crypto = require('crypto');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const queueGate = require('../mkn-theme/src/server/platform/_lib/queue-gate');
-const { ensureFromRequest } = require('./queue-fixture.cjs');
+const { ensureFromRequest, ensureOperationalFixture, issueStaffPin } = require('./queue-fixture.cjs');
 
 function createMockReq(options = {}) {
   const t = (options.query && options.query.tenant) || 'default';
@@ -52,20 +52,33 @@ async function run() {
 
   async function staffHeadersFor(slug) {
     await queueHandler(createMockReq({ query: { action: 'public-gate', tenant: slug } }), createMockRes());
-    const loginReq = createMockReq({
+    ensureOperationalFixture(slug);
+    const pin = issueStaffPin(slug, 'usr-rec-' + slug, { role: 'admin' });
+    const savedSecret = process.env.ADMIN_SESSION_SECRET;
+    delete process.env.ADMIN_SESSION_SECRET;
+    delete process.env.QUEUE_STAFF_SECRET;
+    const noSecretRes = createMockRes();
+    await queueHandler(createMockReq({
       method: 'POST',
       query: { action: 'staff-login', tenant: slug },
-      body: { pin: '1111' }
-    });
-    if (!process.env.QUEUE_STAFF_SECRET) {
-      const noSecretRes = createMockRes();
-      await queueHandler(loginReq, noSecretRes);
-      assert.strictEqual(noSecretRes.statusCode, 503, 'staff-login without QUEUE_STAFF_SECRET must fail closed');
-      process.env.QUEUE_STAFF_SECRET = crypto.randomBytes(32).toString('hex');
-    }
+      body: { pin: pin }
+    }), noSecretRes);
+    assert.strictEqual(noSecretRes.statusCode, 503, 'staff-login without ADMIN_SESSION_SECRET must fail closed');
+    assert.ok(!JSON.stringify(noSecretRes.body).includes(pin));
+    process.env.ADMIN_SESSION_SECRET = savedSecret && savedSecret.length >= 16
+      ? savedSecret
+      : crypto.randomBytes(24).toString('hex');
     const loginRes = createMockRes();
-    await queueHandler(loginReq, loginRes);
-    assert.strictEqual(loginRes.statusCode, 200, 'staff-login');
+    await queueHandler(createMockReq({
+      method: 'POST',
+      query: { action: 'staff-login', tenant: slug },
+      body: { pin: pin }
+    }), loginRes);
+    assert.strictEqual(loginRes.statusCode, 200, 'staff-login ' + JSON.stringify(loginRes.body));
+    assert.ok(loginRes.body && loginRes.body.token);
+    assert.ok(String(loginRes.headers['Set-Cookie'] || '').includes('mkn_queue_staff='));
+    assert.ok(String(loginRes.headers['Set-Cookie'] || '').includes('HttpOnly'));
+    assert.ok(!JSON.stringify(loginRes.body).includes(pin));
     return { 'x-queue-staff-token': loginRes.body.token };
   }
 

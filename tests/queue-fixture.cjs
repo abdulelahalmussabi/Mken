@@ -101,12 +101,12 @@ function ensureOperationalFixture(slug) {
     }
   ];
   db.users[name] = [
-    { id: 'usr-rec-' + name, full_name: 'موظف الاستقبال والمشرف', role: 'receptionist', pin_code: '1111', is_active: true },
-    { id: 'usr-c1-' + name, full_name: 'د. أحمد', role: 'counter_agent', counter_id: 'cnt-1-' + name, pin_code: '1234', is_active: true },
-    { id: 'usr-c2-' + name, full_name: 'سارة علي', role: 'counter_agent', counter_id: 'cnt-2-' + name, pin_code: '2345', is_active: true },
-    { id: 'usr-c3-' + name, full_name: 'فهد ناصر', role: 'counter_agent', counter_id: 'cnt-3-' + name, pin_code: '3456', is_active: true },
-    { id: 'usr-sub1-' + name, full_name: 'خالد المنصور (موظف بديل)', role: 'counter_agent', pin_code: '9999', is_active: true },
-    { id: 'usr-rec2-' + name, full_name: 'نورة السالم (استقبال وردية ثانية)', role: 'receptionist', pin_code: '8888', is_active: true }
+    { id: 'usr-rec-' + name, full_name: 'موظف الاستقبال والمشرف', role: 'receptionist', is_active: true },
+    { id: 'usr-c1-' + name, full_name: 'د. أحمد', role: 'counter_agent', counter_id: 'cnt-1-' + name, is_active: true },
+    { id: 'usr-c2-' + name, full_name: 'سارة علي', role: 'counter_agent', counter_id: 'cnt-2-' + name, is_active: true },
+    { id: 'usr-c3-' + name, full_name: 'فهد ناصر', role: 'counter_agent', counter_id: 'cnt-3-' + name, is_active: true },
+    { id: 'usr-sub1-' + name, full_name: 'خالد المنصور (موظف بديل)', role: 'counter_agent', is_active: true },
+    { id: 'usr-rec2-' + name, full_name: 'نورة السالم (استقبال وردية ثانية)', role: 'receptionist', is_active: true }
   ];
   db.counterSessions[name] = [
     {
@@ -165,7 +165,22 @@ function ensureFromRequest(req) {
   ensureOperationalFixture(slugFromRequest(req));
 }
 
+function issueStaffPin(slug, userId, options) {
+  const queuePin = require('../mkn-theme/src/server/platform/_lib/queue-pin');
+  ensureOperationalFixture(slug);
+  const users = queueHandler._memory.users[slug] || [];
+  const user = users.find(function (item) { return item.id === userId; });
+  if (!user) throw new Error('queue fixture user missing');
+  if (options && options.role) user.role = options.role;
+  const pin = queuePin.generatePin();
+  delete user.pin_code;
+  delete user.pin;
+  user.pin_hash = queuePin.hashPin(pin);
+  return pin;
+}
+
 module.exports = {
   ensureOperationalFixture: ensureOperationalFixture,
-  ensureFromRequest: ensureFromRequest
+  ensureFromRequest: ensureFromRequest,
+  issueStaffPin: issueStaffPin
 };
