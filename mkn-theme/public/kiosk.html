@@ -779,6 +779,7 @@
       var kioskToken = urlParams.get('token') || urlParams.get('kiosk_token') || sessionStorage.getItem('mken_kiosk_token');
       var zoneParam = urlParams.get('zone') || urlParams.get('zoneId') || urlParams.get('zoneCode') || null;
       var branchParam = urlParams.get('branch') || urlParams.get('branchId') || null;
+      var tenantParam = urlParams.get('tenant') || urlParams.get('client') || null;
 
       if (kioskToken) {
         window.MkenQueueStore.setKioskToken(kioskToken);

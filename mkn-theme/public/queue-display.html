@@ -375,6 +375,7 @@
 
       // 2. Setup Brand & QR & Multi-Zone Scope
       var urlParams = new URLSearchParams(window.location.search);
+      var targetTenant = urlParams.get('tenant') || urlParams.get('client') || queueStore.getTenantSlug();
       var targetBranch = urlParams.get('branch') || 'default';
       var targetZone = urlParams.get('zone');
       var targetCountersParam = urlParams.get('counters');
@@ -390,7 +391,7 @@
         });
       }
 
-      var currentTenant = queueStore.getTenantSlug();
+      var currentTenant = targetTenant || queueStore.getTenantSlug();
       var store = window.MkenServicesStore;
       var cfg = (store && typeof store.loadConfig === 'function') ? store.loadConfig() : null;
       if (cfg && cfg.brand) {
@@ -399,8 +400,9 @@
       }
 
       // QR Code يوجّه مباشرة لحجز التذكرة لنفس الفرع والمنطقة المحددة
-      var queueUrl = window.location.origin + '/queue.html?branch=' + encodeURIComponent(targetBranch) +
-        (targetZone ? '&zone=' + encodeURIComponent(targetZone) : '');
+      var queueUrl = window.location.origin + '/queue?branch=' + encodeURIComponent(targetBranch) +
+        (targetZone ? '&zone=' + encodeURIComponent(targetZone) : '') +
+        (targetTenant ? '&tenant=' + encodeURIComponent(targetTenant) : '');
       if (qrDisplayImg) {
         qrDisplayImg.src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=2&data=' + encodeURIComponent(queueUrl);
       }

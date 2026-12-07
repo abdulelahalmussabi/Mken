@@ -394,19 +394,24 @@ export function toClientRecord(row: TenantRow): ClientRecord {
   const seed = DEFAULT_CLIENTS.find((client) => client.slug === row.tenant_slug);
   const customThemes = customThemesFromConfig(config, row.tenant_slug);
 
-  const resolvedBusinessName = brand.name || row.business_name || seed?.name || row.tenant_slug;
+  const resolvedBusinessName = (brand.name || row.business_name || seed?.name || row.tenant_slug || "").trim();
   const rawLoc = config.locationConfig || seed?.locationConfig;
   const fallbackLat = config.serviceArea?.center?.lat ?? seed?.locationConfig?.primaryLocation?.latitude;
   const fallbackLng = config.serviceArea?.center?.lng ?? seed?.locationConfig?.primaryLocation?.longitude;
   const fallbackMaps = config.mapsUrl || seed?.locationConfig?.primaryLocation?.googleMapsUrl;
+  const rawPrimName = (rawLoc?.primaryLocation?.name || "").trim();
+  const isGenericPrimName =
+    !rawPrimName ||
+    rawPrimName === "الفرع الرئيسي" ||
+    rawPrimName === "الفرع الرئيسي." ||
+    rawPrimName === "الرئيسي";
+
   const resolvedLocConfig = rawLoc
     ? {
         ...rawLoc,
         primaryLocation: {
           ...rawLoc.primaryLocation,
-          name: (!rawLoc.primaryLocation?.name || rawLoc.primaryLocation.name === "الفرع الرئيسي")
-            ? resolvedBusinessName
-            : rawLoc.primaryLocation.name,
+          name: isGenericPrimName ? (resolvedBusinessName || "الموقع المعتمد") : rawPrimName,
           latitude: rawLoc.primaryLocation?.latitude ?? fallbackLat,
           longitude: rawLoc.primaryLocation?.longitude ?? fallbackLng,
           googleMapsUrl: rawLoc.primaryLocation?.googleMapsUrl || fallbackMaps,

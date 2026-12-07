@@ -206,6 +206,21 @@ function resolveQueueTenant(req) {
     };
   }
 
+  const querySlug = (req.query && (req.query.tenant || req.query.client)) || (req.body && (req.body.tenant || req.body.client));
+  if (querySlug) {
+    const valid = validSlug(querySlug);
+    if (valid) {
+      const allowed = !session || session.role === 'super' || session.clientSlug === valid;
+      if (allowed) {
+        return {
+          slug: valid,
+          session: session,
+          staff: isStaffForTenant(session, valid)
+        };
+      }
+    }
+  }
+
   return {
     error: 'تعذر تحديد المنشأة من نطاق الطلب. افتح شاشة الطابور من النطاق الفرعي للمنشأة.',
     status: 400,

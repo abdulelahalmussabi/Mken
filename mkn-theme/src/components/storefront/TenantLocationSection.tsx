@@ -95,7 +95,23 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
   // Normalized location config fallback
   const config = useMemo<TenantLocationConfig>(() => {
     if (locationConfig && locationConfig.mode) {
-      return locationConfig;
+      const prim = locationConfig.primaryLocation || {
+        city: storeInfo.location.split(/[-–,]/)[0]?.trim() || "المدينة المنورة",
+      };
+      const rawPrimName = (prim.name || "").trim();
+      const isGeneric =
+        !rawPrimName ||
+        rawPrimName === "الفرع الرئيسي" ||
+        rawPrimName === "الفرع الرئيسي." ||
+        rawPrimName === "الرئيسي";
+
+      return {
+        ...locationConfig,
+        primaryLocation: {
+          ...prim,
+          name: isGeneric ? storeInfo.name : rawPrimName,
+        },
+      };
     }
     const rawLoc = storeInfo.location || "المملكة العربية السعودية";
     const isMultiRegion = /المنطقة الغربية|مناطق|فروع|ومكة|وجدة/.test(rawLoc);
@@ -269,6 +285,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
     const prim = config.primaryLocation || {};
     const singleTitle = businessName;
     const contactMap = storefront.contactExtras?.map;
+    const storeClientAny = storefront.storeClient as (typeof storefront.storeClient & { mapsUrl?: string; serviceArea?: { center?: { lat?: number; lng?: number } } }) | undefined;
 
     const rawDistrict = prim.district || (prim.address ? prim.address.split(/[-–,]/)[1]?.trim() : "") || "";
     const cleanDistrict = rawDistrict.replace(/^حي\s+/, "").trim();
@@ -277,9 +294,14 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
       ? `${cleanDistrict}، ${city}`
       : cleanDistrict || city || prim.address || storeInfo.location || "المملكة العربية السعودية";
 
-    const latitude = prim.latitude ?? (typeof contactMap?.lat === "number" ? contactMap.lat : undefined);
-    const longitude = prim.longitude ?? (typeof contactMap?.lng === "number" ? contactMap.lng : undefined);
-    const googleMapsUrl = prim.googleMapsUrl || contactMap?.mapsUrl || storefront.storeClient?.socialLinks?.map;
+    const serviceAreaCenter =
+      (typeof contactMap?.lat === "number" && typeof contactMap?.lng === "number" ? { lat: contactMap.lat, lng: contactMap.lng } : undefined) ||
+      storeClientAny?.serviceArea?.center;
+
+    const latitude = prim.latitude ?? (typeof contactMap?.lat === "number" ? contactMap.lat : serviceAreaCenter?.lat);
+    const longitude = prim.longitude ?? (typeof contactMap?.lng === "number" ? contactMap.lng : serviceAreaCenter?.lng);
+    const fallbackMaps = storeClientAny?.mapsUrl || contactMap?.mapsUrl || storefront.storeClient?.socialLinks?.map;
+    const googleMapsUrl = prim.googleMapsUrl || fallbackMaps;
 
     return {
       name: singleTitle,
@@ -293,6 +315,8 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
       latitude,
       longitude,
       placeId: prim.placeId,
+      serviceAreaCenter,
+      rawLocation: storeInfo.location,
     };
   }, [
     isMultipleBranches,
@@ -303,16 +327,18 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
     storeInfo.name,
     storeInfo.location,
     storefront.contactExtras?.map,
-    storefront.storeClient?.socialLinks?.map,
+    storefront.storeClient,
   ]);
 
   const mapEmbedSrc = useMemo(() => {
-    return resolveMapEmbedSrc(activeMapLocation, storeInfo.name);
-  }, [activeMapLocation, storeInfo.name]);
+    return resolveMapEmbedSrc(activeMapLocation, storeInfo.name, storeInfo.location);
+  }, [activeMapLocation, storeInfo.name, storeInfo.location]);
 
   const directionsUrl = useMemo(() => {
-    return resolveGoogleMapsUrl(activeMapLocation, storeInfo.name);
-  }, [activeMapLocation, storeInfo.name]);
+    const storeClientAny = storefront.storeClient as (typeof storefront.storeClient & { mapsUrl?: string }) | undefined;
+    const fallbackMaps = storeClientAny?.mapsUrl || storefront.contactExtras?.map?.mapsUrl || storefront.storeClient?.socialLinks?.map;
+    return resolveGoogleMapsUrl(activeMapLocation, storeInfo.name, fallbackMaps);
+  }, [activeMapLocation, storeInfo.name, storefront.storeClient, storefront.contactExtras?.map?.mapsUrl]);
 
   // WhatsApp click handler
   const handleWhatsapp = (customMessage: string) => {

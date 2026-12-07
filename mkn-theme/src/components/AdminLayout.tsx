@@ -73,7 +73,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const operationsLinks = [
     { name: "المواعيد والتقويم", href: "/admin/appointments" as Route, icon: CalendarDays },
-    { name: "الطابور", href: "/queue" as Route, icon: UsersRound },
+    { name: "الطابور", href: "/admin/queue" as Route, icon: UsersRound },
     { name: "الطلبات الواردة", href: "/admin/orders" as Route, icon: Inbox },
     { name: "الخدمات والكتالوج", href: "/admin/services" as Route, icon: LayoutGrid },
     { name: "الرسائل والواتساب", href: "/admin/messages" as Route, icon: MessageCircle, feature: "whatsapp" as const },

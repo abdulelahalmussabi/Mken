@@ -5,6 +5,28 @@ import { motion, animate, useInView } from "framer-motion";
 
 const ONEPLUS_EASE = [0.16, 1, 0.3, 1] as const;
 
+const EASTERN_ARABIC_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
+
+export function normalizeArabicDigits(str: string): { normalized: string; isArabicNumerals: boolean } {
+  let hasArabicDigits = false;
+  let res = "";
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    const idx = EASTERN_ARABIC_DIGITS.indexOf(ch);
+    if (idx !== -1) {
+      hasArabicDigits = true;
+      res += idx.toString();
+    } else {
+      res += ch;
+    }
+  }
+  return { normalized: res, isArabicNumerals: hasArabicDigits };
+}
+
+export function toArabicDigits(str: string): string {
+  return str.replace(/\d/g, (d) => EASTERN_ARABIC_DIGITS[Number(d)] || d);
+}
+
 export interface ParsedMetric {
   isNumeric: boolean;
   prefix: string;
@@ -12,21 +34,23 @@ export interface ParsedMetric {
   decimals: number;
   suffix: string;
   textValue: string;
+  useArabicNumerals?: boolean;
 }
 
 /**
  * Dynamically parse any customer metric string or number.
  * Handles:
- * - "10" -> 10
- * - "4.9" -> 4.9 (1 decimal)
+ * - "10" / "١٠" -> 10
+ * - "4.9" / "٤.٩" -> 4.9 (1 decimal)
  * - "+350%" -> prefix "+", 350, suffix "%"
  * - "24/7" -> 24, suffix "/7"
  * - "4.9 / 5" -> 4.9, suffix " / 5"
  * - "المدينة المنورة" -> text-only
  */
 export function parseMetricValue(raw: string | number): ParsedMetric {
-  const str = String(raw ?? "").trim();
-  const cleaned = str.replace(/,/g, "");
+  const rawStr = String(raw ?? "").trim();
+  const { normalized, isArabicNumerals } = normalizeArabicDigits(rawStr);
+  const cleaned = normalized.replace(/,/g, "");
 
   // Match: (non-digits)(digits with optional decimal)(trailing characters)
   const match = cleaned.match(/^([^\d.]*?)([\d]+(?:\.[\d]+)?)(.*)$/);
@@ -38,7 +62,8 @@ export function parseMetricValue(raw: string | number): ParsedMetric {
       targetNumber: 0,
       decimals: 0,
       suffix: "",
-      textValue: str,
+      textValue: rawStr,
+      useArabicNumerals: false,
     };
   }
 
@@ -52,7 +77,8 @@ export function parseMetricValue(raw: string | number): ParsedMetric {
       targetNumber: 0,
       decimals: 0,
       suffix: "",
-      textValue: str,
+      textValue: rawStr,
+      useArabicNumerals: false,
     };
   }
 
@@ -65,7 +91,8 @@ export function parseMetricValue(raw: string | number): ParsedMetric {
     targetNumber,
     decimals,
     suffix,
-    textValue: str,
+    textValue: rawStr,
+    useArabicNumerals: isArabicNumerals,
   };
 }
 
@@ -88,7 +115,7 @@ export function AnimatedStatValue({
   onComplete,
 }: AnimatedStatValueProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, amount: 0.3 });
+  const inView = useInView(ref, { once: true, amount: 0.1 });
   const [isMounted, setIsMounted] = useState(false);
   const [displayVal, setDisplayVal] = useState<number>(0);
   const parsed = parseMetricValue(value);
@@ -130,15 +157,17 @@ export function AnimatedStatValue({
     );
   }
 
-  // Pure Number or Number with Prefix/Suffix
-  const formattedNumber =
-    isMounted && inView
-      ? parsed.decimals > 0
-        ? displayVal.toFixed(parsed.decimals)
-        : Math.round(displayVal)
-      : parsed.decimals > 0
-        ? parsed.targetNumber.toFixed(parsed.decimals)
-        : parsed.targetNumber;
+  // Pure Number or Number with Prefix/Suffix:
+  // Starts visually at 0 before inView triggers, counting up smoothly when entering viewport!
+  const currentNum = inView ? displayVal : 0;
+  const rawFormatted =
+    parsed.decimals > 0
+      ? currentNum.toFixed(parsed.decimals)
+      : Math.round(currentNum).toString();
+
+  const formattedNumber = parsed.useArabicNumerals
+    ? toArabicDigits(rawFormatted)
+    : rawFormatted;
 
   return (
     <span

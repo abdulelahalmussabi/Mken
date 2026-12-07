@@ -197,7 +197,8 @@ export function normalizeLocationConfig(raw: unknown, fallbackCity = "الريا
       ? incoming.mode
       : "single";
 
-  const defaultName = fallbackBusinessName.trim() || "الفرع الرئيسي";
+  const cleanFallbackName = fallbackBusinessName.trim();
+  const defaultName = cleanFallbackName || "الموقع المعتمد";
   const primary = incoming.primaryLocation || {
     name: defaultName,
     city: fallbackCity,
@@ -232,9 +233,15 @@ export function normalizeLocationConfig(raw: unknown, fallbackCity = "الريا
       ? incoming.coverageRegions.map(String).filter(Boolean)
       : [fallbackCity, "جدة", "مكة المكرمة", "الدمام"];
 
-  const primaryName = str(primary.name);
-  const resolvedPrimaryName = (primaryName === "الفرع الرئيسي" && fallbackBusinessName.trim())
-    ? fallbackBusinessName.trim()
+  const primaryName = str(primary.name).trim();
+  const isGenericPlaceholder =
+    !primaryName ||
+    primaryName === "الفرع الرئيسي" ||
+    primaryName === "الفرع الرئيسي." ||
+    primaryName === "الرئيسي";
+
+  const resolvedPrimaryName = (isGenericPlaceholder && cleanFallbackName)
+    ? cleanFallbackName
     : (primaryName || defaultName);
 
   return {

@@ -268,7 +268,10 @@ export function TenantLocationSelector({
                   <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <Navigation className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>
-                      {(!config.primaryLocation?.name || config.primaryLocation.name === "الفرع الرئيسي")
+                      {(!config.primaryLocation?.name ||
+                        config.primaryLocation.name.trim() === "الفرع الرئيسي" ||
+                        config.primaryLocation.name.trim() === "الفرع الرئيسي." ||
+                        config.primaryLocation.name.trim() === "الرئيسي")
                         ? storeInfo.name
                         : config.primaryLocation.name}
                     </span>

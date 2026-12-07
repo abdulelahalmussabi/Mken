@@ -25,6 +25,13 @@
   }
 
   function getTenantSlug() {
+    if (typeof window !== 'undefined' && window.location && window.location.search) {
+      try {
+        var sp = new URLSearchParams(window.location.search);
+        var qSlug = sp.get('tenant') || sp.get('client');
+        if (qSlug) return qSlug;
+      } catch (e) {}
+    }
     var fromHost = slugFromLocation();
     if (fromHost) return fromHost;
     if (store && typeof store.getCurrentTenantSlug === 'function') {
@@ -63,6 +70,10 @@
 
   function apiCall(action, method, body, extraParams) {
     var query = '?action=' + encodeURIComponent(action);
+    var tSlug = getTenantSlug();
+    if (tSlug && (!extraParams || !extraParams.tenant)) {
+      query += '&tenant=' + encodeURIComponent(tSlug);
+    }
     if (extraParams) {
       Object.keys(extraParams).forEach(function (k) {
         query += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(extraParams[k]);
