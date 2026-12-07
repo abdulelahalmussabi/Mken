@@ -14,7 +14,11 @@ const IDENTITY_KEYS = new Set([
   'customer_name',
   'customer_phone',
   'phone_number',
+  'pin',
   'pin_code',
+  'pin_hash',
+  'incomingPin',
+  'incoming_pin',
   'push_subscription',
   'session_token',
   'national_id',
@@ -24,7 +28,11 @@ const IDENTITY_KEYS = new Set([
   'kiosk_token'
 ]);
 const SECRET_KEYS = new Set([
+  'pin',
   'pin_code',
+  'pin_hash',
+  'incomingPin',
+  'incoming_pin',
   'push_subscription',
   'session_token',
   'token_hash',
@@ -170,11 +178,12 @@ function tenantSlugFromHost(hostname) {
 
 function queueRoleFromSession(session) {
   if (!session) return null;
-  if (session.queueRole === 'admin' || session.queueRole === 'receptionist' || session.queueRole === 'counter_agent') {
-    return session.queueRole;
-  }
-  if (session.role === 'super') return 'admin';
-  if (session.role === 'client') return 'receptionist';
+  // A counter-scoped hint on the owner cookie stays counter. Every other
+  // mkn_admin_session for this tenant is the owner and counts as manager.
+  if (session.queueRole === 'counter_agent') return 'counter_agent';
+  if (session.role === 'super' || session.role === 'client') return 'admin';
+  if (session.queueRole === 'admin') return 'admin';
+  if (session.queueRole === 'receptionist') return 'receptionist';
   return null;
 }
 
@@ -304,8 +313,10 @@ function shapeConfig(data, staff) {
   if (staff) {
     body.users = (data.users || []).map(function (user) {
       const copy = Object.assign({}, user);
+      delete copy.pin;
       delete copy.pin_code;
       delete copy.pin_hash;
+      delete copy.incomingPin;
       return copy;
     });
     body.agentBreaks = data.agentBreaks || [];
@@ -318,7 +329,10 @@ const PUBLIC_EVENT_KEYS = new Set([
   'customer_name',
   'customer_phone',
   'phone_number',
+  'pin',
   'pin_code',
+  'pin_hash',
+  'incomingPin',
   'push_subscription',
   'session_token',
   'operator_name',
@@ -417,37 +431,62 @@ function staffSecret() {
   return secret || null;
 }
 
+const QUEUE_STAFF_TTL_MS = 12 * 60 * 60 * 1000;
+const QUEUE_STAFF_TTL_SECONDS = 12 * 60 * 60;
+
+function queueSigningSecrets() {
+  const secrets = [];
+  const admin = sessionSecret();
+  if (admin) secrets.push(admin);
+  const legacy = staffSecret();
+  if (legacy && secrets.indexOf(legacy) === -1) secrets.push(legacy);
+  return secrets;
+}
+
 function signStaffToken(payload) {
-  const secret = staffSecret();
+  const secret = sessionSecret();
   if (!secret) {
-    throw new Error('QUEUE_STAFF_SECRET غير مهيّأ في البيئة');
+    throw new Error('ADMIN_SESSION_SECRET environment variable must be at least 16 characters.');
   }
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
   return body + '.' + sig;
 }
 
-function readStaffToken(req) {
-  const secret = staffSecret();
-  if (!secret) return null;
-  const h = (req && req.headers) || {};
-  const raw = String((h.authorization || '').replace(/^Bearer\s+/i, '') || h['x-queue-staff-token'] || '').trim();
-  if (!raw || raw.indexOf('.') === -1) return null;
-  const parts = raw.split('.');
+function verifyQueueToken(raw) {
+  const secrets = queueSigningSecrets();
+  if (!secrets.length || !raw || String(raw).indexOf('.') === -1) return null;
+  const parts = String(raw).split('.');
   if (parts.length !== 2) return null;
-  const body = parts[0];
-  const sig = parts[1];
-  const expect = crypto.createHmac('sha256', secret).update(body).digest('base64url');
-  const left = Buffer.from(sig);
-  const right = Buffer.from(expect);
-  if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
-  try {
-    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    if (payload.exp && Date.now() > payload.exp) return null;
-    return payload;
-  } catch (err) {
-    return null;
+  for (let i = 0; i < secrets.length; i++) {
+    const expect = crypto.createHmac('sha256', secrets[i]).update(parts[0]).digest('base64url');
+    if (!safeEqual(parts[1], expect)) continue;
+    try {
+      const payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+      if (payload.exp && Date.now() > payload.exp) return null;
+      if (payload.aud && payload.aud !== 'queue') return null;
+      return payload;
+    } catch (err) {
+      return null;
+    }
   }
+  return null;
+}
+
+function readStaffToken(req) {
+  const cookie = readCookie(req, 'mkn_queue_staff');
+  const headers = (req && req.headers) || {};
+  const bearer = String(headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const headerToken = String(headers['x-queue-staff-token'] || bearer || '').trim();
+  const raw = cookie || headerToken;
+  const payload = verifyQueueToken(raw);
+  if (!payload || !normalizeRole(payload.role)) return null;
+  return payload;
+}
+
+function queueStaffSetCookie(token) {
+  return 'mkn_queue_staff=' + token
+    + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=' + QUEUE_STAFF_TTL_SECONDS;
 }
 
 /**
@@ -515,12 +554,197 @@ function staffTenantDecision(req) {
   };
 }
 
+const ROLE_RANK = {
+  counter_agent: 1,
+  receptionist: 2,
+  admin: 3
+};
+
+/**
+ * Minimum role for each queue action. Anything absent is denied.
+ * public: no staff session. counter_agent < receptionist < admin (manager).
+ */
+const ACTION_ROLES = {
+  events: 'public',
+  'list-zones': 'public',
+  'appointment-checkin': 'public',
+  'his-appointment-sync': 'public',
+  'get-config': 'public',
+  'staff-login': 'public',
+  'public-gate': 'public',
+  'join-queue': 'public',
+  'intake-status': 'public',
+  'get-ticket-status': 'public',
+  'get-prayer-status': 'public',
+  'list-queues': 'public',
+
+  'staff-config': 'counter_agent',
+  'staff-board': 'counter_agent',
+  'call-next': 'counter_agent',
+  'dispatch-call': 'counter_agent',
+  'hold-ticket': 'counter_agent',
+  'recall-ticket': 'counter_agent',
+  'start-service': 'counter_agent',
+  'complete-service': 'counter_agent',
+  'snooze-no-show': 'counter_agent',
+  'counter-status': 'counter_agent',
+  'start-break': 'counter_agent',
+  'end-break': 'counter_agent',
+  'hot-swap-authenticate': 'counter_agent',
+  'get-override-state': 'counter_agent',
+  'get-pos-ticket-details': 'counter_agent',
+  'pos-ticket-details': 'counter_agent',
+  'create-order-with-ticket': 'counter_agent',
+  'pos-ticket': 'counter_agent',
+  'create-pos-order': 'counter_agent',
+  'pos-complete-service': 'counter_agent',
+  'complete-pos-order': 'counter_agent',
+  'finalize-pos-invoice': 'counter_agent',
+  loyalty: 'counter_agent',
+  'loyalty-balance': 'counter_agent',
+  'loyalty-redeem': 'counter_agent',
+  'loyalty-earn': 'counter_agent',
+
+  'manual-ticket': 'receptionist',
+  'search-tickets': 'receptionist',
+  'list-tickets': 'receptionist',
+  'transfer-ticket': 'receptionist',
+  'notify-whatsapp': 'receptionist',
+  'broadcast-notice': 'receptionist',
+  'reception-shift-summary': 'receptionist',
+  'reception-handover': 'receptionist',
+  'check-long-transactions': 'receptionist',
+  'check-labor-compliance': 'receptionist',
+
+  'save-config': 'admin',
+  'add-counter': 'admin',
+  'update-counter': 'admin',
+  'delete-counter': 'admin',
+  'create-queue': 'admin',
+  'update-queue': 'admin',
+  'delete-queue': 'admin',
+  'delete-zone': 'admin',
+  'upsert-zone': 'admin',
+  'billing-summary': 'admin',
+  'purchase-extra-zones': 'admin',
+  'enable-on-premise-addon': 'admin',
+  'list-kiosks': 'admin',
+  'upsert-kiosk': 'admin',
+  'rotate-kiosk-token': 'admin',
+  'save-onboarding-compliance': 'admin',
+  'save-hall-policy': 'admin',
+  'preview-display': 'admin',
+  'bind-place': 'admin',
+  'get-hall-policy': 'admin',
+  'manual-override': 'admin',
+  'restore-ticket': 'admin',
+  'supervisor-force-signout': 'admin',
+  'supervisor-reassign-counter': 'admin',
+  'cleanup-ghost-counters': 'admin',
+  'pdpl-anonymize': 'admin',
+  'pdpl-audit': 'admin'
+};
+
+function normalizeRole(role) {
+  if (role === 'manager' || role === 'admin' || role === 'owner') return 'admin';
+  if (role === 'receptionist' || role === 'reception') return 'receptionist';
+  if (role === 'counter_agent' || role === 'counter') return 'counter_agent';
+  return null;
+}
+
+function roleForAction(action) {
+  const name = String(action || '');
+  if (Object.prototype.hasOwnProperty.call(ACTION_ROLES, name)) return ACTION_ROLES[name];
+  if (name.indexOf('loyalty-') === 0) return 'counter_agent';
+  return null;
+}
+
+function requestedCounterId(req) {
+  const body = (req && req.body) || {};
+  const query = (req && req.query) || {};
+  const value = body.counterId || body.counter_id || query.counterId || query.counter_id || '';
+  const id = String(value || '').trim();
+  return id || null;
+}
+
+function resolveQueueActor(req, resolved) {
+  const scope = resolved && !resolved.error ? resolved : resolveQueueTenant(req);
+  if (!scope || scope.error) return null;
+  const slug = scope.slug;
+  const token = readStaffToken(req);
+  if (token && (!token.tenant_slug || token.tenant_slug === slug)) {
+    const role = normalizeRole(token.role);
+    if (role) {
+      return {
+        role: role,
+        userId: token.id || token.sub || null,
+        counterId: token.counter || token.counter_id || null,
+        name: token.name || null,
+        source: 'queue'
+      };
+    }
+  }
+  const session = scope.session;
+  if (!session) return null;
+  const owner = session.role === 'super' || (session.role === 'client' && session.clientSlug === slug);
+  if (!owner) return null;
+  if (session.queueRole === 'counter_agent') {
+    return {
+      role: 'counter_agent',
+      userId: session.email || null,
+      counterId: null,
+      name: session.email || null,
+      source: 'owner'
+    };
+  }
+  return {
+    role: 'admin',
+    userId: session.email || null,
+    counterId: null,
+    name: session.email || null,
+    source: 'owner'
+  };
+}
+
+function denyAction(status, code, error) {
+  return {
+    ok: false,
+    status: status,
+    body: { ok: false, error: error, code: code }
+  };
+}
+
+function authorizeAction(req, action) {
+  const rule = roleForAction(action);
+  if (!rule) {
+    return denyAction(403, 'ACTION_DENIED', 'هذا الإجراء غير مسموح.');
+  }
+  if (rule === 'public') return { ok: true };
+  const gate = staffTenantDecision(req);
+  if (!gate.ok) return { ok: false, status: gate.status, body: gate.body };
+  const actor = resolveQueueActor(req);
+  if (!actor) {
+    return denyAction(401, 'AUTH_REQUIRED', 'يلزم تسجيل دخول موظف هذه المنشأة.');
+  }
+  if (ROLE_RANK[actor.role] < ROLE_RANK[rule]) {
+    return denyAction(403, 'FORBIDDEN', 'لا تملك صلاحية هذا الإجراء.');
+  }
+  if (actor.role === 'counter_agent' && actor.counterId) {
+    const requested = requestedCounterId(req);
+    if (requested && requested !== actor.counterId) {
+      return denyAction(403, 'COUNTER_SCOPE', 'موظف الكاونتر يعمل على كاونتره فقط.');
+    }
+  }
+  return { ok: true, actor: actor };
+}
+
 module.exports = {
   signStaffSession: signStaffSession,
   verifyStaffSession: verifyStaffSession,
   readStaffSession: readStaffSession,
   queueRoleFromSession: queueRoleFromSession,
   resolveQueueTenant: resolveQueueTenant,
+  resolveQueueActor: resolveQueueActor,
   tenantSlugFromHost: tenantSlugFromHost,
   clientIp: clientIp,
   redactIdentity: redactIdentity,
@@ -531,5 +755,11 @@ module.exports = {
   staffSecret: staffSecret,
   signStaffToken: signStaffToken,
   readStaffToken: readStaffToken,
-  staffTenantDecision: staffTenantDecision
+  queueStaffSetCookie: queueStaffSetCookie,
+  staffTenantDecision: staffTenantDecision,
+  ACTION_ROLES: ACTION_ROLES,
+  roleForAction: roleForAction,
+  normalizeRole: normalizeRole,
+  authorizeAction: authorizeAction,
+  QUEUE_STAFF_TTL_MS: QUEUE_STAFF_TTL_MS
 };

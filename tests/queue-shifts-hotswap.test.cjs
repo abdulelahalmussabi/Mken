@@ -3,7 +3,7 @@
 const assert = require('assert');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const { tenantHeaders } = require('./queue-http.cjs');
-const { ensureFromRequest } = require('./queue-fixture.cjs');
+const { ensureFromRequest, issueStaffPin } = require('./queue-fixture.cjs');
 
 function mockReqRes(options = {}) {
   const req = {
@@ -89,12 +89,13 @@ async function runTest() {
     });
     await queueHandler(reqStart, resStart);
 
+    const substitutePin = issueStaffPin(tenant, 'usr-sub1-' + tenant);
     // ب. محاولة التبديل بخيار complete_first وعميل قيد الخدمة -> يجب أن يُرفض 400
     const { req: reqBlock, res: resBlock } = mockReqRes({
       query: { tenant, action: 'hot-swap-authenticate' },
       body: {
         counterId: `cnt-1-${tenant}`,
-        incomingPin: '9999', // خالد المنصور
+        incomingPin: substitutePin,
         handoverOption: 'complete_first'
       }
     });
@@ -118,7 +119,7 @@ async function runTest() {
       query: { tenant, action: 'hot-swap-authenticate' },
       body: {
         counterId: `cnt-1-${tenant}`,
-        incomingPin: '9999', // خالد المنصور (بديل)
+        incomingPin: substitutePin,
         handoverOption: 'handover_active',
         handoverNotes: 'تم تدقيق الهوية متبقي طباعة السند'
       }
@@ -209,12 +210,13 @@ async function runTest() {
     assert.strictEqual(resSum._status, 200);
     assert.ok(resSum._data.summary.totalCountersCount >= 3);
 
-    // ب. تنفيذ تسليم الوردية للمشرفة نورة السالم (PIN: 8888)
+    const receptionPin = issueStaffPin(tenant, 'usr-rec2-' + tenant);
+    // ب. تنفيذ تسليم الوردية للمشرفة نورة السالم
     const { req: reqHo, res: resHo } = mockReqRes({
       query: { tenant, action: 'reception-handover' },
       body: {
         outgoingUserId: `usr-rec-${tenant}`,
-        incomingPin: '8888',
+        incomingPin: receptionPin,
         handoverNotes: 'يرجى متابعة المراجعين في قسم العقود قبل الساعة 4 مساء'
       }
     });

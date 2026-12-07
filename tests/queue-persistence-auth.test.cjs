@@ -5,6 +5,7 @@ const http = require('http');
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const queueGuard = require('../mkn-theme/src/server/platform/_lib/queue-guard');
 const { tenantHeaders, staffCookie } = require('./queue-http.cjs');
@@ -72,14 +73,15 @@ async function authNegatives() {
         ticketId: 'tkt_missing',
         toQueueId: 'q-contracts-' + tenant,
         action_type: 'FORCE_LOCK',
-        incomingPin: '9999',
+        incomingPin: crypto.randomBytes(3).toString('hex'),
         settings: { is_enabled: false }
       }
     });
+    const submittedPin = call.req.body.incomingPin;
     await queueHandler(call.req, call.res);
     assert.strictEqual(call.res.statusCode, 401, action + ' without a staff cookie must be 401');
     assert.strictEqual(call.res.body.code, 'AUTH_REQUIRED', action + ' must not trust body role or PIN');
-    assert.ok(!JSON.stringify(call.res.body).includes('9999'));
+    assert.ok(!JSON.stringify(call.res.body).includes(submittedPin));
   }
 }
 
