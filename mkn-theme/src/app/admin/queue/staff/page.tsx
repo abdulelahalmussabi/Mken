@@ -14,8 +14,8 @@ import {
   upsertQueueUser,
   validateQueueStaffDraft,
   type QueueCounterSummary,
-  type QueueStaffRole,
   type QueueStaffUser,
+  type QueueUserRole,
 } from "@/lib/mken/queue-staff";
 import {
   Check,
@@ -36,7 +36,7 @@ type StaffFormState = {
   id: string;
   full_name: string;
   phone: string;
-  role: QueueStaffRole;
+  role: QueueUserRole;
   counter_id: string;
 };
 
@@ -131,6 +131,7 @@ export default function AdminQueueStaffPage() {
       phone: form.phone,
       role: form.role,
       counter_id: form.counter_id || null,
+      allowAdminRole: Boolean(form.id),
     });
     if (!checked.ok) {
       setError(checked.error);
@@ -178,8 +179,10 @@ export default function AdminQueueStaffPage() {
     setError("");
     setNotice("");
     setOneTimePin(null);
-    const editableRole: QueueStaffRole =
-      user.role === "receptionist" ? "receptionist" : "counter_agent";
+    const editableRole: QueueUserRole =
+      user.role === "admin" || user.role === "receptionist" || user.role === "counter_agent"
+        ? user.role
+        : "counter_agent";
     setForm({
       id: user.id,
       full_name: user.full_name || "",
@@ -190,6 +193,13 @@ export default function AdminQueueStaffPage() {
   };
 
   const handleResetPin = async (user: QueueStaffUser) => {
+    const label = user.full_name || user.id;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`هل تريد إعادة تعيين الرقم السري للموظف "${label}"؟ سيتم إيقاف جلساته الحالية فوراً.`)
+    ) {
+      return;
+    }
     setBusyId(user.id);
     setError("");
     setNotice("");
@@ -222,6 +232,13 @@ export default function AdminQueueStaffPage() {
   };
 
   const handleDisable = async (user: QueueStaffUser) => {
+    const label = user.full_name || user.id;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`هل تريد تعطيل حساب الموظف "${label}"؟ سيتم إيقاف دخوله وفك ارتباطه بالكاونتر فوراً.`)
+    ) {
+      return;
+    }
     setBusyId(user.id);
     setError("");
     setNotice("");
@@ -251,8 +268,10 @@ export default function AdminQueueStaffPage() {
     setNotice("");
     setOneTimePin(null);
     try {
-      const role: QueueStaffRole =
-        user.role === "receptionist" ? "receptionist" : "counter_agent";
+      const role: QueueUserRole =
+        user.role === "admin" || user.role === "receptionist" || user.role === "counter_agent"
+          ? user.role
+          : "counter_agent";
       const result = await upsertQueueUser({
         id: user.id,
         full_name: user.full_name,
@@ -455,7 +474,7 @@ export default function AdminQueueStaffPage() {
             <select
               id="staff-role"
               value={form.role}
-              onChange={(e) => setForm({ ...form, role: e.target.value as QueueStaffRole })}
+              onChange={(e) => setForm({ ...form, role: e.target.value as QueueUserRole })}
               className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-amber-500"
             >
               {QUEUE_STAFF_ROLES.map((role) => (
@@ -463,6 +482,9 @@ export default function AdminQueueStaffPage() {
                   {QUEUE_ROLE_LABELS[role]}
                 </option>
               ))}
+              {form.role === "admin" && (
+                <option value="admin">{QUEUE_ROLE_LABELS.admin}</option>
+              )}
             </select>
           </div>
 

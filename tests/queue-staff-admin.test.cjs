@@ -158,6 +158,38 @@ async function testAdminOnlyRbac() {
   });
   assert.strictEqual(scopedList.statusCode, 403);
   assert.strictEqual(scopedList.body.code, 'FORBIDDEN');
+
+  // Client admin session with access === 'sales' must NOT resolve as an admin actor and must get 403 on all 4 actions
+  const salesAdminCookie = 'mkn_admin_session=' + queueGuard.signStaffSession({
+    email: 'cashier@' + tenant + '.test',
+    role: 'client',
+    clientSlug: tenant,
+    access: 'sales'
+  });
+  const salesActor = queueGuard.resolveQueueActor({
+    headers: tenantHeaders({
+      staff: false,
+      query: { tenant: tenant },
+      headers: { cookie: salesAdminCookie, 'x-forwarded-for': '198.51.100.15' }
+    }),
+    query: { tenant: tenant },
+    body: {}
+  });
+  assert.strictEqual(salesActor, null, 'sales-access client session must not resolve to a queue actor');
+  for (const action of actions) {
+    const res = await call({
+      staff: false,
+      headers: tenantHeaders({
+        staff: false,
+        query: { tenant: tenant },
+        headers: { cookie: salesAdminCookie, 'x-forwarded-for': '198.51.100.15' }
+      }),
+      query: { tenant: tenant, action: action },
+      body: { full_name: 'موظف', role: 'counter_agent', userId: 'usr-c1-' + tenant }
+    });
+    assert.strictEqual(res.statusCode, 403, action + ' should forbid sales-access client session');
+    assert.strictEqual(res.body.code, 'FORBIDDEN');
+  }
 }
 
 async function testLifecycleEpochPinAndCounterBinding() {
@@ -370,6 +402,7 @@ function testPageAndHelperStructure() {
   assert.ok(pageSrc.includes('temporaryPin'), 'page must handle one-time temporary PIN');
   assert.ok(pageSrc.includes('تعطيل'), 'page must include disable button');
   assert.ok(pageSrc.includes('إعادة تعيين'), 'page must include reset PIN button');
+  assert.ok(pageSrc.includes('window.confirm('), 'page must confirm before destructive actions');
 
   assert.ok(helperSrc.includes('list-queue-users'), 'helper must call list-queue-users');
   assert.ok(helperSrc.includes('upsert-queue-user'), 'helper must call upsert-queue-user');

@@ -35,7 +35,7 @@ export interface UpsertQueueUserInput {
   id?: string;
   full_name: string;
   phone?: string;
-  role: QueueStaffRole;
+  role: QueueUserRole;
   counter_id?: string | null;
   is_active?: boolean;
 }
@@ -114,12 +114,17 @@ export function validateQueueStaffDraft(input: {
   phone?: string;
   role: string;
   counter_id?: string | null;
+  allowAdminRole?: boolean;
 }): { ok: true; data: UpsertQueueUserInput } | { ok: false; error: string } {
   const fullName = String(input.full_name || "").trim();
   if (!fullName) {
     return { ok: false, error: "يرجى إدخال اسم الموظف." };
   }
-  if (input.role !== "counter_agent" && input.role !== "receptionist") {
+  const roleAllowed =
+    input.role === "counter_agent" ||
+    input.role === "receptionist" ||
+    (Boolean(input.allowAdminRole) && input.role === "admin");
+  if (!roleAllowed) {
     return { ok: false, error: "اختر دوراً صحيحاً: موظف كاونتر أو استقبال." };
   }
   const phone = normalizeQueueStaffPhone(input.phone || "");
@@ -132,7 +137,7 @@ export function validateQueueStaffDraft(input: {
     data: {
       full_name: fullName,
       phone: phone || "",
-      role: input.role,
+      role: input.role as QueueUserRole,
       counter_id: counterId || null,
     },
   };
