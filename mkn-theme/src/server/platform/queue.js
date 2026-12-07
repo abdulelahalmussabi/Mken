@@ -484,6 +484,88 @@ function coerceActive(value) {
   return !(value === false || value === 'false' || value === 0 || value === '0');
 }
 
+function publicQueueUser(user, counters) {
+  const counterList = Array.isArray(counters) ? counters : [];
+  const rawCounterId = user && (user.counter_id != null && user.counter_id !== '' ? String(user.counter_id) : null);
+  let linkedCounter = rawCounterId
+    ? counterList.find(function (c) { return c && c.id === rawCounterId; })
+    : null;
+  if (!linkedCounter && user && user.id) {
+    linkedCounter = counterList.find(function (c) { return c && c.current_user_id === user.id; }) || null;
+  }
+  const counterId = rawCounterId || (linkedCounter ? linkedCounter.id : null);
+  return {
+    id: user.id,
+    full_name: user.full_name || '',
+    role: queueGuard.normalizeRole(user.role) || user.role || 'counter_agent',
+    phone: user.phone || '',
+    email: user.email || '',
+    username: user.username || '',
+    counter_id: counterId,
+    counter_name: linkedCounter ? (linkedCounter.name || ('كاونتر ' + (linkedCounter.counter_number || ''))) : null,
+    is_active: user.is_active !== false,
+    has_pin: Boolean(user.pin_hash || user.pin_code),
+    session_epoch: Number(user.session_epoch) || 0,
+    created_at: user.created_at || null,
+    updated_at: user.updated_at || null
+  };
+}
+
+function publicQueueCounterSummary(counter, users) {
+  const userList = Array.isArray(users) ? users : [];
+  const assignedUser = counter && counter.current_user_id
+    ? userList.find(function (u) { return u && u.id === counter.current_user_id; }) || null
+    : null;
+  return {
+    id: counter.id,
+    name: counter.name || ('كاونتر ' + (counter.counter_number || '')),
+    counter_number: Number(counter.counter_number) || 0,
+    status: counter.status || 'active',
+    current_user_id: assignedUser ? assignedUser.id : (counter.current_user_id || null),
+    current_user_name: assignedUser ? (assignedUser.full_name || null) : null
+  };
+}
+
+function syncUserCounterBinding(tenantSlug, user, prevCounterId) {
+  const counters = MEMORY_DB.counters[tenantSlug] || [];
+  const users = MEMORY_DB.users[tenantSlug] || [];
+  const nextCounterId = user && user.is_active !== false && user.counter_id ? String(user.counter_id) : null;
+
+  if (prevCounterId && prevCounterId !== nextCounterId) {
+    const prevCounter = counters.find(function (c) { return c && c.id === prevCounterId; });
+    if (prevCounter && prevCounter.current_user_id === user.id) {
+      prevCounter.current_user_id = null;
+      prevCounter.operator_name = 'موظف متاح';
+    }
+  }
+
+  for (let i = 0; i < counters.length; i++) {
+    const counter = counters[i];
+    if (!counter) continue;
+    if (counter.current_user_id === user.id && counter.id !== nextCounterId) {
+      counter.current_user_id = null;
+      counter.operator_name = 'موظف متاح';
+    }
+  }
+
+  if (!nextCounterId) return;
+
+  for (let j = 0; j < users.length; j++) {
+    const other = users[j];
+    if (!other || other.id === user.id) continue;
+    if (other.counter_id === nextCounterId) {
+      other.counter_id = null;
+      bumpSessionEpoch(other);
+    }
+  }
+
+  const targetCounter = counters.find(function (c) { return c && c.id === nextCounterId; });
+  if (targetCounter) {
+    targetCounter.current_user_id = user.id;
+    targetCounter.operator_name = user.full_name || 'موظف متاح';
+  }
+}
+
 function mergeStaffById(existing, incoming) {
   const list = (existing || []).map(function (row) { return Object.assign({}, row); });
   if (!Array.isArray(incoming)) return { ok: true, list: list };
@@ -2074,6 +2156,14 @@ async function queueHandler(req, res) {
       const matchedZone = resolveZone(tenantSlug, body.zoneId || body.zone_id);
       const assignedZoneId = matchedZone ? matchedZone.id : (body.zoneId || body.zone_id || null);
 
+      const rawUserId = String(body.userId || body.user_id || body.current_user_id || '').trim();
+      const linkedUser = rawUserId
+        ? (MEMORY_DB.users[tenantSlug] || []).find(function (u) { return u && u.id === rawUserId; }) || null
+        : null;
+      if (rawUserId && !linkedUser) {
+        return res.status(400).json({ ok: false, error: 'الموظف المحدد غير موجود.', code: 'USER_NOT_FOUND' });
+      }
+
       const newCounter = {
         id: body.id || ('cnt-' + Math.random().toString(36).substring(2, 9) + '-' + tenantSlug),
         tenant_slug: tenantSlug,
@@ -2081,8 +2171,8 @@ async function queueHandler(req, res) {
         zone_id: assignedZoneId,
         counter_number: counterNumber,
         name: name,
-        operator_name: body.operatorName || 'موظف متاح',
-        current_user_id: body.userId || null,
+        operator_name: linkedUser ? linkedUser.full_name : (body.operatorName || 'موظف متاح'),
+        current_user_id: linkedUser ? linkedUser.id : null,
         assigned_queue_ids: assignedQueueIds.length ? assignedQueueIds : (MEMORY_DB.queues[tenantSlug] || []).map(q => q.id),
         status: 'active',
         current_ticket_id: null,
@@ -2094,6 +2184,12 @@ async function queueHandler(req, res) {
       };
 
       counters.push(newCounter);
+      if (linkedUser) {
+        const prevCounterId = linkedUser.counter_id || null;
+        linkedUser.counter_id = newCounter.id;
+        if (prevCounterId !== newCounter.id) bumpSessionEpoch(linkedUser);
+        syncUserCounterBinding(tenantSlug, linkedUser, prevCounterId);
+      }
       broadcastSSE(tenantSlug, 'config_updated', { counters, settings: MEMORY_DB.settings[tenantSlug] });
       return res.status(201).json({ ok: true, counter: newCounter, counters, message: 'تمت إضافة الكاونتر بنجاح.' });
     }
@@ -2117,8 +2213,35 @@ async function queueHandler(req, res) {
       if (newName) counter.name = newName;
       if (Array.isArray(assignedQueueIds)) counter.assigned_queue_ids = assignedQueueIds;
       if (counterNumber !== undefined) counter.counter_number = parseInt(counterNumber, 10);
-      if (body.operatorName) counter.operator_name = body.operatorName;
-      if (body.userId) counter.current_user_id = body.userId;
+      const hasUserIdField = Object.prototype.hasOwnProperty.call(body, 'userId')
+        || Object.prototype.hasOwnProperty.call(body, 'user_id')
+        || Object.prototype.hasOwnProperty.call(body, 'current_user_id');
+      if (hasUserIdField) {
+        const nextUserId = String(body.userId || body.user_id || body.current_user_id || '').trim();
+        const users = MEMORY_DB.users[tenantSlug] || [];
+        if (!nextUserId) {
+          const prevUser = counter.current_user_id
+            ? users.find(function (u) { return u && u.id === counter.current_user_id; })
+            : null;
+          counter.current_user_id = null;
+          counter.operator_name = 'موظف متاح';
+          if (prevUser && prevUser.counter_id === counter.id) {
+            prevUser.counter_id = null;
+            bumpSessionEpoch(prevUser);
+          }
+        } else {
+          const targetUser = users.find(function (u) { return u && u.id === nextUserId; });
+          if (!targetUser) {
+            return res.status(400).json({ ok: false, error: 'الموظف المحدد غير موجود.', code: 'USER_NOT_FOUND' });
+          }
+          const prevCounterId = targetUser.counter_id || null;
+          targetUser.counter_id = counter.id;
+          if (prevCounterId !== counter.id) bumpSessionEpoch(targetUser);
+          syncUserCounterBinding(tenantSlug, targetUser, prevCounterId);
+        }
+      } else if (body.operatorName) {
+        counter.operator_name = body.operatorName;
+      }
       if (body.status && ['active', 'on_break', 'offline'].includes(body.status)) counter.status = body.status;
       if (body.zoneId !== undefined || body.zone_id !== undefined) {
         const mz = resolveZone(tenantSlug, body.zoneId || body.zone_id);
@@ -2346,6 +2469,216 @@ async function queueHandler(req, res) {
         ip: queueGuard.clientIp(req)
       });
       return sendResetResult(res, result);
+    }
+
+    if (action === 'list-queue-users') {
+      const users = MEMORY_DB.users[tenantSlug] || [];
+      const counters = MEMORY_DB.counters[tenantSlug] || [];
+      return res.status(200).json({
+        ok: true,
+        users: users.map(function (user) { return publicQueueUser(user, counters); }),
+        counters: counters.map(function (counter) { return publicQueueCounterSummary(counter, users); })
+      });
+    }
+
+    if (action === 'upsert-queue-user') {
+      const body = req.body || {};
+      const users = MEMORY_DB.users[tenantSlug] || [];
+      const counters = MEMORY_DB.counters[tenantSlug] || [];
+      const requestedId = String(body.id || body.userId || body.user_id || '').trim();
+      const existing = requestedId
+        ? users.find(function (item) { return item && item.id === requestedId; }) || null
+        : null;
+
+      if (requestedId && !existing) {
+        return res.status(404).json({ ok: false, error: 'الموظف غير موجود.', code: 'USER_NOT_FOUND' });
+      }
+
+      const rawName = Object.prototype.hasOwnProperty.call(body, 'full_name')
+        ? body.full_name
+        : body.name;
+      const fullName = rawName != null ? String(rawName).trim() : '';
+      if (!existing && !fullName) {
+        return res.status(400).json({ ok: false, error: 'اسم الموظف مطلوب.', code: 'NAME_REQUIRED' });
+      }
+      if (existing && (Object.prototype.hasOwnProperty.call(body, 'full_name') || Object.prototype.hasOwnProperty.call(body, 'name')) && !fullName) {
+        return res.status(400).json({ ok: false, error: 'اسم الموظف مطلوب.', code: 'NAME_REQUIRED' });
+      }
+
+      const hasRole = Object.prototype.hasOwnProperty.call(body, 'role');
+      let nextRole = existing ? (queueGuard.normalizeRole(existing.role) || 'counter_agent') : 'counter_agent';
+      if (hasRole) {
+        const normalizedRole = queueGuard.normalizeRole(body.role);
+        if (!normalizedRole) {
+          return res.status(400).json({ ok: false, error: 'دور الموظف غير مسموح به.', code: 'INVALID_ROLE' });
+        }
+        nextRole = normalizedRole;
+      }
+
+      const hasCounterField = Object.prototype.hasOwnProperty.call(body, 'counter_id')
+        || Object.prototype.hasOwnProperty.call(body, 'counterId')
+        || Object.prototype.hasOwnProperty.call(body, 'counter');
+      let nextCounterId = existing ? (existing.counter_id || null) : null;
+      if (hasCounterField) {
+        const rawCounter = Object.prototype.hasOwnProperty.call(body, 'counter_id')
+          ? body.counter_id
+          : (Object.prototype.hasOwnProperty.call(body, 'counterId') ? body.counterId : body.counter);
+        const trimmedCounter = rawCounter == null ? '' : String(rawCounter).trim();
+        if (trimmedCounter) {
+          const foundCounter = counters.find(function (c) { return c && c.id === trimmedCounter; });
+          if (!foundCounter) {
+            return res.status(400).json({ ok: false, error: 'الكاونتر المحدد غير موجود.', code: 'COUNTER_NOT_FOUND' });
+          }
+          nextCounterId = foundCounter.id;
+        } else {
+          nextCounterId = null;
+        }
+      }
+
+      const contactFields = {};
+      if (Object.prototype.hasOwnProperty.call(body, 'phone')) contactFields.phone = body.phone;
+      if (Object.prototype.hasOwnProperty.call(body, 'email')) contactFields.email = body.email;
+      if (Object.prototype.hasOwnProperty.call(body, 'username')) contactFields.username = body.username;
+
+      const nowIso = new Date().toISOString();
+
+      if (!existing) {
+        const rawPin = body.pin != null ? body.pin : body.pin_code;
+        let tempPin = '';
+        if (rawPin != null && String(rawPin).trim() !== '') {
+          const verdict = queuePin.assessNewPin(rawPin);
+          if (!verdict.ok) {
+            return res.status(400).json({ ok: false, error: verdict.error, code: verdict.code || 'WEAK_PIN' });
+          }
+          tempPin = verdict.pin;
+        } else {
+          tempPin = queuePin.generatePin();
+        }
+
+        const newUser = {
+          id: 'usr-' + crypto.randomBytes(4).toString('hex') + '-' + tenantSlug,
+          tenant_slug: tenantSlug,
+          full_name: fullName,
+          role: nextRole,
+          counter_id: nextCounterId,
+          is_active: Object.prototype.hasOwnProperty.call(body, 'is_active') ? coerceActive(body.is_active) : true,
+          pin_hash: queuePin.hashPin(tempPin),
+          session_epoch: 1,
+          created_at: nowIso,
+          updated_at: nowIso
+        };
+
+        if (Object.keys(contactFields).length) {
+          const previewList = users.concat([newUser]);
+          const contactCheck = queuePinReset.assignContacts(previewList, newUser.id, contactFields);
+          if (!contactCheck.ok) {
+            return res.status(contactCheck.status).json({ ok: false, error: contactCheck.error });
+          }
+        }
+
+        users.push(newUser);
+        MEMORY_DB.users[tenantSlug] = users;
+        syncUserCounterBinding(tenantSlug, newUser, null);
+        return res.status(201).json({
+          ok: true,
+          user: publicQueueUser(newUser, counters),
+          temporaryPin: tempPin,
+          message: 'تمت إضافة الموظف بنجاح. احفظ الرقم السري المؤقت الآن لأنه يظهر مرة واحدة فقط.'
+        });
+      }
+
+      if (Object.keys(contactFields).length) {
+        const contactResult = queuePinReset.assignContacts(users, existing.id, contactFields);
+        if (!contactResult.ok) {
+          return res.status(contactResult.status).json({ ok: false, error: contactResult.error });
+        }
+      }
+
+      const before = {
+        role: existing.role,
+        counter_id: existing.counter_id || null,
+        is_active: existing.is_active
+      };
+      const prevCounterId = existing.counter_id || null;
+
+      if (fullName) existing.full_name = fullName;
+      existing.role = nextRole;
+      existing.counter_id = nextCounterId;
+      if (Object.prototype.hasOwnProperty.call(body, 'is_active')) {
+        existing.is_active = coerceActive(body.is_active);
+      }
+      existing.updated_at = nowIso;
+
+      if (staffPrivilegeChanged(before, existing)) {
+        bumpSessionEpoch(existing);
+      }
+      syncUserCounterBinding(tenantSlug, existing, prevCounterId);
+
+      return res.status(200).json({
+        ok: true,
+        user: publicQueueUser(existing, counters),
+        message: 'تم تحديث بيانات الموظف بنجاح.'
+      });
+    }
+
+    if (action === 'set-queue-user-pin') {
+      const body = req.body || {};
+      const userId = String(body.userId || body.user_id || body.id || '').trim();
+      const users = MEMORY_DB.users[tenantSlug] || [];
+      const counters = MEMORY_DB.counters[tenantSlug] || [];
+      const user = users.find(function (item) { return item && item.id === userId; });
+      if (!user) {
+        return res.status(404).json({ ok: false, error: 'الموظف غير موجود.', code: 'USER_NOT_FOUND' });
+      }
+
+      const rawPin = body.pin != null ? body.pin : body.pin_code;
+      let nextPin = '';
+      if (rawPin != null && String(rawPin).trim() !== '') {
+        const verdict = queuePin.assessNewPin(rawPin);
+        if (!verdict.ok) {
+          return res.status(400).json({ ok: false, error: verdict.error, code: verdict.code || 'WEAK_PIN' });
+        }
+        nextPin = verdict.pin;
+      } else {
+        nextPin = queuePin.generatePin();
+      }
+
+      user.pin_hash = queuePin.hashPin(nextPin);
+      delete user.pin_code;
+      delete user.pin;
+      bumpSessionEpoch(user);
+      user.updated_at = new Date().toISOString();
+
+      return res.status(200).json({
+        ok: true,
+        user: publicQueueUser(user, counters),
+        temporaryPin: nextPin,
+        message: 'تم تعيين الرقم السري المؤقت بنجاح. احفظه الآن لأنه يظهر مرة واحدة فقط.'
+      });
+    }
+
+    if (action === 'disable-queue-user') {
+      const body = req.body || {};
+      const userId = String(body.userId || body.user_id || body.id || '').trim();
+      const users = MEMORY_DB.users[tenantSlug] || [];
+      const counters = MEMORY_DB.counters[tenantSlug] || [];
+      const user = users.find(function (item) { return item && item.id === userId; });
+      if (!user) {
+        return res.status(404).json({ ok: false, error: 'الموظف غير موجود.', code: 'USER_NOT_FOUND' });
+      }
+
+      const prevCounterId = user.counter_id || null;
+      user.is_active = false;
+      user.counter_id = null;
+      bumpSessionEpoch(user);
+      user.updated_at = new Date().toISOString();
+      syncUserCounterBinding(tenantSlug, user, prevCounterId);
+
+      return res.status(200).json({
+        ok: true,
+        user: publicQueueUser(user, counters),
+        message: 'تم تعطيل حساب الموظف وإيقاف دخوله فوراً.'
+      });
     }
 
     if (action === 'staff-login') {
