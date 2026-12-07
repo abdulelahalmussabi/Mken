@@ -7,6 +7,7 @@ import { fetchTenantRow, getServiceRoleDb, TENANT_TABLE } from "@/lib/mken/tenan
 import { generateAIReply, resolveSiteDomain } from "@/lib/mken/whatsapp-ai-agent";
 import { matchCannedReply } from "@/lib/mken/whatsapp-canned-replies";
 import {
+  isWhatsappOptOutMessage,
   logInboundWhatsapp,
   normalizeWaPhone,
   sendOutboundWhatsapp,
@@ -304,6 +305,28 @@ export async function handleWhatsappInbound(request: Request): Promise<NextRespo
   }
 
   await logInboundWhatsapp(tenantSlug, phone, bodyText, parsed.provider);
+
+  if (isWhatsappOptOutMessage(bodyText)) {
+    try {
+      const nowIso = new Date().toISOString();
+      await db.from("mken_dnc_list").upsert(
+        {
+          phone,
+          tenant_slug: tenantSlug,
+          reason: "customer_opt_out",
+          source: "whatsapp_inbound",
+          is_active: true,
+          opted_out_at: nowIso,
+          updated_at: nowIso,
+        },
+        { onConflict: "phone,tenant_slug" }
+      );
+    } catch (dncErr) {
+      console.warn("whatsapp-webhook: dnc upsert skipped", dncErr);
+    }
+    await replyAndLog(tenantSlug, phone, "تم إيقاف الرسائل التسويقية لهذا الرقم بنجاح.");
+    return NextResponse.json({ status: "success", message: "Opt-out recorded" });
+  }
 
   try {
     const review = await handleReviewRatingReply(tenantSlug, phone, bodyText);
