@@ -11,6 +11,7 @@
 const crypto = require('crypto');
 const queuePin = require('./queue-pin');
 const queueAuthLimit = require('./queue-auth-limit');
+const queueGuard = require('./queue-guard');
 
 const CODE_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -292,12 +293,15 @@ function normalizeStaffList(list) {
 }
 
 function sessionIsStale(users, actor) {
-  if (!actor || actor.source !== 'queue' || !actor.userId) return false;
-  const user = (users || []).find(function (item) { return item && item.id === actor.userId; });
-  if (!user) return false;
-  const epoch = Number(user.session_epoch) || 0;
-  const tokenEpoch = Number(actor.sessionEpoch) || 0;
-  return tokenEpoch !== epoch;
+  if (!actor || actor.source !== 'queue') return false;
+  if (actor.stale) return true;
+  if (!actor.userId) return false;
+  return queueGuard.assessQueueStaff(users, {
+    id: actor.userId,
+    role: actor.role,
+    counter: actor.counterId,
+    sv: actor.sessionEpoch
+  }).stale;
 }
 
 function rowFromMemory(row, now, op) {

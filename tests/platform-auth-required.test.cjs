@@ -54,9 +54,9 @@ function request(url, extra) {
   }, extra || {});
 }
 
-async function expectUnauthenticated(name, handler, url) {
+async function expectUnauthenticated(name, handler, url, extra) {
   const res = mockRes();
-  await handler(request(url), res);
+  await handler(request(url, extra), res);
   assert.strictEqual(res.statusCode, 401, name + ' status ' + res.statusCode + ' ' + JSON.stringify(res.body));
   assert.strictEqual(res.body && res.body.code, 'AUTH_REQUIRED', name);
 }
@@ -102,7 +102,9 @@ async function run() {
   await expectUnauthenticated('erp-reports', erp, '/api/v1/erp-reports');
   await expectUnauthenticated('procurement', procurement, '/api/v1/procurement');
   await expectUnauthenticated('governance', governance, '/api/v1/governance');
-  await expectUnauthenticated('get-ticket-details', ticketDetails, '/api/v1/pos/get-ticket-details');
+  await expectUnauthenticated('get-ticket-details', ticketDetails, '/api/v1/pos/get-ticket-details', {
+    headers: { host: 'saj.mken.live', origin: 'https://saj.mken.live' }
+  });
 
   const secret = 'test-' + crypto.randomBytes(24).toString('hex');
   process.env.ADMIN_SESSION_SECRET = secret;

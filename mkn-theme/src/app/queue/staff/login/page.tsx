@@ -31,6 +31,7 @@ export default function QueueStaffLoginPage() {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -62,6 +63,7 @@ export default function QueueStaffLoginPage() {
       const { ok, data } = await postQueue("staff-login", { identifier, pin });
       if (ok && data?.ok) {
         setPin("");
+        setSignedIn(true);
         setInfo("تم تسجيل الدخول. الجلسة محفوظة في هذا المتصفح.");
         setStep("done");
         return;
@@ -316,13 +318,25 @@ export default function QueueStaffLoginPage() {
               <p className="text-sm text-emerald-300">{info}</p>
               <button
                 type="button"
-                onClick={() => {
+                disabled={loading}
+                onClick={async () => {
+                  if (signedIn) {
+                    setLoading(true);
+                    try {
+                      await postQueue("staff-logout", {});
+                    } catch {
+                      /* cookie clear is best-effort; the form still returns */
+                    } finally {
+                      setLoading(false);
+                    }
+                  }
+                  setSignedIn(false);
                   setInfo("");
                   setStep("login");
                 }}
-                className="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm"
+                className="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm disabled:opacity-60"
               >
-                العودة لتسجيل الدخول
+                {signedIn ? "تسجيل الخروج" : "العودة لتسجيل الدخول"}
               </button>
             </div>
           )}

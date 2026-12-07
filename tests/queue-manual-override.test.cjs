@@ -84,7 +84,8 @@ async function main() {
     assert.strictEqual(data.override.capacity_override_delta, 10);
     assert.ok(data.revision >= 2);
     assert.strictEqual(data.audit_log.action_type, 'ADD_CAPACITY');
-    assert.strictEqual(data.audit_log.performed_by_name, 'أبو فهد المشرف');
+    assert.strictEqual(data.audit_log.performed_by_user_id, tenant + '@mken.live');
+    assert.strictEqual(data.audit_log.performed_by_name, tenant + '@mken.live');
   });
 
   // 2. اختبار عدم التكرار (Idempotency Protection)

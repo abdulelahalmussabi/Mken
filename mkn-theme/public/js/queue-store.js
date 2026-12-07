@@ -391,6 +391,10 @@
       return apiCall('staff-login', 'POST', { pin: pin });
     },
 
+    staffLogout: function () {
+      return apiCall('staff-logout', 'POST', {});
+    },
+
     appointmentCheckin: function (payload) {
       return apiCall('appointment-checkin', 'POST', payload);
     },

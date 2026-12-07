@@ -8,7 +8,9 @@ const { spawn } = require('child_process');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const queueGuard = require('../mkn-theme/src/server/platform/_lib/queue-guard');
 const queuePin = require('../mkn-theme/src/server/platform/_lib/queue-pin');
+const queuePinReset = require('../mkn-theme/src/server/platform/_lib/queue-pin-reset');
 const queueAuthLimit = require('../mkn-theme/src/server/platform/_lib/queue-auth-limit');
+const ticketDetails = require('../mkn-theme/src/server/platform/pos/get-ticket-details');
 const { tenantHeaders } = require('./queue-http.cjs');
 const { ensureFromRequest } = require('./queue-fixture.cjs');
 
@@ -286,6 +288,7 @@ async function loginHttp() {
     assert.ok(cookie.includes('Secure'));
     assert.ok(cookie.includes('SameSite=Lax'));
     withoutPin(login.body, legacyPin);
+    assert.strictEqual(login.body.token, undefined);
     assert.strictEqual(user.pin_code, undefined);
     assert.ok(String(user.pin_hash).indexOf('scrypt$') === 0);
     assert.ok(!logs.join('\n').includes(legacyPin));
@@ -444,12 +447,261 @@ async function twoInstances() {
   console.log('queue login concurrency: two instances shared one user lock');
 }
 
+function cookieValue(setCookie) {
+  const match = String(setCookie || '').match(/mkn_queue_staff=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
+async function sessionBinding() {
+  const tenant = 'bind' + Date.now();
+  ensureFromRequest({ headers: { host: tenant + '.mken.live' }, query: { tenant: tenant } });
+  function staffRow() {
+    return queueHandler._memory.users[tenant].find(function (item) { return item.id === 'usr-c1-' + tenant; });
+  }
+  const user = staffRow();
+  user.session_epoch = 2;
+  const pin = queuePin.generatePin();
+  delete user.pin_code;
+  user.pin_hash = queuePin.hashPin(pin);
+
+  assert.strictEqual(queuePinReset.sessionIsStale([], {
+    source: 'queue',
+    userId: 'missing-user',
+    role: 'counter_agent',
+    counterId: null,
+    sessionEpoch: 0
+  }), true);
+  assert.strictEqual(queuePinReset.sessionIsStale([{ id: 'owner-only', is_active: false }], {
+    source: 'owner',
+    userId: 'owner-only',
+    role: 'admin',
+    sessionEpoch: 0
+  }), false);
+
+  const login = await call({
+    staff: false,
+    headers: tenantHeaders({
+      staff: false,
+      query: { tenant: tenant },
+      headers: { 'x-forwarded-for': '198.51.100.80' }
+    }),
+    query: { tenant: tenant, action: 'staff-login' },
+    body: { pin: pin, userId: user.id }
+  });
+  assert.strictEqual(login.statusCode, 200, JSON.stringify(login.body));
+  assert.strictEqual(login.body.token, undefined);
+  const token = cookieValue(login.headers['Set-Cookie']);
+  assert.ok(token);
+  const claims = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8'));
+  assert.strictEqual(claims.sv, 2);
+  assert.strictEqual(claims.role, 'counter_agent');
+
+  function withToken(action, body, extraHeaders) {
+    return call({
+      staff: false,
+      headers: tenantHeaders({
+        staff: false,
+        query: { tenant: tenant },
+        headers: Object.assign({
+          cookie: 'mkn_queue_staff=' + token,
+          'x-forwarded-for': '198.51.100.81'
+        }, extraHeaders || {})
+      }),
+      query: { tenant: tenant, action: action },
+      body: body || {}
+    });
+  }
+
+  const board = await withToken('staff-config');
+  assert.strictEqual(board.statusCode, 200, JSON.stringify(board.body));
+
+  const keptHash = user.pin_hash;
+  const renamed = await call({
+    query: { tenant: tenant, action: 'save-config' },
+    body: {
+      users: [{
+        id: user.id,
+        full_name: 'د. أحمد',
+        session_epoch: 0,
+        pin_hash: 'scrypt$client',
+        pin: '',
+        role: 'counter_agent'
+      }]
+    }
+  });
+  assert.strictEqual(renamed.statusCode, 200, JSON.stringify(renamed.body));
+  assert.strictEqual(staffRow().session_epoch, 2);
+  assert.strictEqual(staffRow().pin_hash, keptHash);
+  assert.strictEqual(staffRow().role, 'counter_agent');
+
+  const demoted = await call({
+    query: { tenant: tenant, action: 'update-queue-staff' },
+    body: { userId: user.id, role: 'receptionist', session_epoch: 0, pin_hash: 'scrypt$client' }
+  });
+  assert.strictEqual(demoted.statusCode, 200, JSON.stringify(demoted.body));
+  assert.strictEqual(staffRow().role, 'receptionist');
+  assert.strictEqual(staffRow().session_epoch, 3);
+  assert.strictEqual(staffRow().pin_hash, keptHash);
+  const staleRole = await withToken('staff-config');
+  assert.strictEqual(staleRole.statusCode, 401, JSON.stringify(staleRole.body));
+  assert.strictEqual(staleRole.body.code, 'SESSION_STALE');
+  assert.ok(String(staleRole.headers['Set-Cookie'] || '').includes('Max-Age=0'));
+
+  staffRow().role = 'counter_agent';
+  staffRow().session_epoch = 3;
+  const moved = await call({
+    query: { tenant: tenant, action: 'save-config' },
+    body: { users: [{ id: user.id, counter_id: 'cnt-2-' + tenant }] }
+  });
+  assert.strictEqual(moved.statusCode, 200, JSON.stringify(moved.body));
+  assert.strictEqual(staffRow().counter_id, 'cnt-2-' + tenant);
+  assert.strictEqual(staffRow().session_epoch, 4);
+
+  const freshPin = queuePin.generatePin();
+  const relogin = await call({
+    staff: false,
+    headers: tenantHeaders({
+      staff: false,
+      query: { tenant: tenant },
+      headers: { 'x-forwarded-for': '198.51.100.82' }
+    }),
+    query: { tenant: tenant, action: 'staff-login' },
+    body: { pin: pin, userId: user.id }
+  });
+  assert.strictEqual(relogin.statusCode, 200, JSON.stringify(relogin.body));
+  const live = cookieValue(relogin.headers['Set-Cookie']);
+  async function asLive(action, body) {
+    return call({
+      staff: false,
+      headers: tenantHeaders({
+        staff: false,
+        query: { tenant: tenant },
+        headers: { cookie: 'mkn_queue_staff=' + live, 'x-forwarded-for': '198.51.100.83' }
+      }),
+      query: { tenant: tenant, action: action },
+      body: body || {}
+    });
+  }
+  const current = await asLive('staff-config');
+  assert.strictEqual(current.statusCode, 200, JSON.stringify(current.body));
+
+  const disabled = await call({
+    query: { tenant: tenant, action: 'update-queue-staff' },
+    body: { userId: user.id, is_active: false }
+  });
+  assert.strictEqual(disabled.statusCode, 200, JSON.stringify(disabled.body));
+  assert.strictEqual(staffRow().is_active, false);
+  assert.strictEqual(staffRow().session_epoch, 5);
+  const staleDisabled = await asLive('staff-config');
+  assert.strictEqual(staleDisabled.statusCode, 401);
+  assert.strictEqual(staleDisabled.body.code, 'SESSION_STALE');
+
+  staffRow().is_active = true;
+  const pinned = await call({
+    query: { tenant: tenant, action: 'save-config' },
+    body: { users: [{ id: user.id, pin: freshPin }] }
+  });
+  assert.strictEqual(pinned.statusCode, 200, JSON.stringify(pinned.body));
+  assert.ok(String(staffRow().pin_hash).indexOf('scrypt$') === 0);
+  assert.strictEqual(queuePin.verifyHash(freshPin, staffRow().pin_hash), true);
+  assert.strictEqual(staffRow().session_epoch, 6);
+  const stalePin = await asLive('staff-config');
+  assert.strictEqual(stalePin.body.code, 'SESSION_STALE');
+
+  const again = await call({
+    staff: false,
+    headers: tenantHeaders({
+      staff: false,
+      query: { tenant: tenant },
+      headers: { 'x-forwarded-for': '198.51.100.84' }
+    }),
+    query: { tenant: tenant, action: 'staff-login' },
+    body: { pin: freshPin, userId: user.id }
+  });
+  assert.strictEqual(again.statusCode, 200, JSON.stringify(again.body));
+  const sessionCookie = 'mkn_queue_staff=' + cookieValue(again.headers['Set-Cookie']);
+  const staffDetails = mock({
+    method: 'GET',
+    url: '/api/v1/pos/get-ticket-details',
+    staff: false,
+    query: { tenant: tenant, ticket_id: 'missing-ticket' },
+    headers: tenantHeaders({
+      staff: false,
+      query: { tenant: tenant },
+      headers: { cookie: sessionCookie, 'x-forwarded-for': '198.51.100.88' }
+    })
+  });
+  await ticketDetails(staffDetails.req, staffDetails.res);
+  assert.notStrictEqual(staffDetails.res.statusCode, 401, JSON.stringify(staffDetails.res.body));
+  assert.notStrictEqual(staffDetails.res.body && staffDetails.res.body.code, 'AUTH_REQUIRED');
+  assert.notStrictEqual(staffDetails.res.body && staffDetails.res.body.code, 'SESSION_STALE');
+  const epochBeforeLogout = staffRow().session_epoch;
+  const loggedOut = await call({
+    staff: false,
+    headers: tenantHeaders({
+      staff: false,
+      query: { tenant: tenant },
+      headers: { cookie: sessionCookie, 'x-forwarded-for': '198.51.100.85' }
+    }),
+    query: { tenant: tenant, action: 'staff-logout' }
+  });
+  assert.strictEqual(loggedOut.statusCode, 200, JSON.stringify(loggedOut.body));
+  assert.ok(String(loggedOut.headers['Set-Cookie'] || '').includes('Max-Age=0'));
+  assert.strictEqual(staffRow().session_epoch, epochBeforeLogout + 1);
+  const afterLogout = await call({
+    staff: false,
+    headers: tenantHeaders({
+      staff: false,
+      query: { tenant: tenant },
+      headers: { cookie: sessionCookie, 'x-forwarded-for': '198.51.100.86' }
+    }),
+    query: { tenant: tenant, action: 'staff-config' }
+  });
+  assert.strictEqual(afterLogout.statusCode, 401);
+  assert.strictEqual(afterLogout.body.code, 'SESSION_STALE');
+
+  const removed = queueHandler._memory.users[tenant].filter(function (item) { return item.id !== user.id; });
+  queueHandler._memory.users[tenant] = removed;
+  const ghost = queueGuard.signStaffToken({
+    aud: 'queue',
+    id: user.id,
+    role: 'counter_agent',
+    name: user.full_name,
+    tenant_slug: tenant,
+    counter: user.counter_id,
+    sv: staffRow() ? staffRow().session_epoch : epochBeforeLogout + 1,
+    exp: Date.now() + 60 * 60 * 1000
+  });
+  const missing = await call({
+    staff: false,
+    headers: tenantHeaders({
+      staff: false,
+      query: { tenant: tenant },
+      headers: { cookie: 'mkn_queue_staff=' + ghost, 'x-forwarded-for': '198.51.100.87' }
+    }),
+    query: { tenant: tenant, action: 'staff-config' }
+  });
+  assert.strictEqual(missing.statusCode, 401, JSON.stringify(missing.body));
+  assert.strictEqual(missing.body.code, 'SESSION_STALE');
+
+  const ownerDetails = mock({
+    method: 'GET',
+    url: '/api/v1/pos/get-ticket-details',
+    query: { tenant: tenant, ticket_id: 'missing-ticket' },
+    headers: tenantHeaders({ query: { tenant: tenant } })
+  });
+  await ticketDetails(ownerDetails.req, ownerDetails.res);
+  assert.notStrictEqual(ownerDetails.res.statusCode, 401, JSON.stringify(ownerDetails.res.body));
+  assert.notStrictEqual(ownerDetails.res.body && ownerDetails.res.body.code, 'AUTH_REQUIRED');
+}
+
 async function main() {
   await pinPolicy();
   await lockoutClock();
   rolesCoverEveryAction();
   await roleHttp();
   await loginHttp();
+  await sessionBinding();
   await twoInstances();
   console.log('queue staff auth: pins, lockout, and roles passed');
 }

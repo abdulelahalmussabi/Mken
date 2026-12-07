@@ -588,6 +588,7 @@ const ACTION_ROLES = {
   'list-queues': 'public',
 
   'staff-config': 'counter_agent',
+  'staff-logout': 'counter_agent',
   'staff-board': 'counter_agent',
   'call-next': 'counter_agent',
   'dispatch-call': 'counter_agent',
@@ -679,23 +680,60 @@ function requestedCounterId(req) {
   return id || null;
 }
 
+function blankToNull(value) {
+  if (value == null || value === '') return null;
+  return String(value);
+}
+
+function staffDirectory(slug) {
+  const queue = require('../queue');
+  const users = queue && queue._memory && queue._memory.users;
+  if (!users || !slug) return [];
+  return users[slug] || [];
+}
+
+/**
+ * Stored staff row is the source of truth. A token is stale when that row
+ * is missing, inactive, or its epoch, role, or counter no longer matches.
+ */
+function assessQueueStaff(users, token) {
+  const claims = token || {};
+  const userId = claims.id || claims.sub || null;
+  const user = (users || []).find(function (item) { return item && item.id === userId; });
+  if (!user || user.is_active === false) return { stale: true };
+  const storedRole = normalizeRole(user.role);
+  const tokenRole = normalizeRole(claims.role);
+  const storedCounter = blankToNull(user.counter_id != null && user.counter_id !== '' ? user.counter_id : user.counter);
+  const tokenCounter = blankToNull(claims.counter != null && claims.counter !== '' ? claims.counter : claims.counter_id);
+  const epoch = Number(user.session_epoch) || 0;
+  const tokenEpoch = claims.sv == null || claims.sv === '' ? 0 : (Number(claims.sv) || 0);
+  if (!storedRole || storedRole !== tokenRole || storedCounter !== tokenCounter || epoch !== tokenEpoch) {
+    return { stale: true };
+  }
+  return {
+    stale: false,
+    actor: {
+      role: storedRole,
+      userId: user.id,
+      counterId: storedCounter,
+      name: user.full_name || claims.name || null,
+      sessionEpoch: epoch,
+      source: 'queue'
+    }
+  };
+}
+
 function resolveQueueActor(req, resolved) {
   const scope = resolved && !resolved.error ? resolved : resolveQueueTenant(req);
   if (!scope || scope.error) return null;
   const slug = scope.slug;
   const token = readStaffToken(req);
   if (token && (!token.tenant_slug || token.tenant_slug === slug)) {
-    const role = normalizeRole(token.role);
-    if (role) {
-      return {
-        role: role,
-        userId: token.id || token.sub || null,
-        counterId: token.counter || token.counter_id || null,
-        name: token.name || null,
-        sessionEpoch: token.sv == null || token.sv === '' ? 0 : (Number(token.sv) || 0),
-        source: 'queue'
-      };
+    const assessed = assessQueueStaff(staffDirectory(slug), token);
+    if (assessed.stale) {
+      return { stale: true, source: 'queue', userId: token.id || token.sub || null };
     }
+    return assessed.actor;
   }
   const session = scope.session;
   if (!session) return null;
@@ -719,6 +757,13 @@ function resolveQueueActor(req, resolved) {
   };
 }
 
+function applyStaffDenial(res, access) {
+  if (!res || !access || typeof res.setHeader !== 'function') return;
+  if (access.clearStaffCookie || (access.body && access.body.code === 'SESSION_STALE')) {
+    res.setHeader('Set-Cookie', queueStaffClearCookie());
+  }
+}
+
 function denyAction(status, code, error) {
   return {
     ok: false,
@@ -736,6 +781,18 @@ function authorizeAction(req, action) {
   const gate = staffTenantDecision(req);
   if (!gate.ok) return { ok: false, status: gate.status, body: gate.body };
   const actor = resolveQueueActor(req);
+  if (actor && actor.stale) {
+    return {
+      ok: false,
+      status: 401,
+      clearStaffCookie: true,
+      body: {
+        ok: false,
+        error: 'انتهت جلسة الموظف. سجّل الدخول من جديد.',
+        code: 'SESSION_STALE'
+      }
+    };
+  }
   if (!actor) {
     return denyAction(401, 'AUTH_REQUIRED', 'يلزم تسجيل دخول موظف هذه المنشأة.');
   }
@@ -775,5 +832,7 @@ module.exports = {
   roleForAction: roleForAction,
   normalizeRole: normalizeRole,
   authorizeAction: authorizeAction,
+  assessQueueStaff: assessQueueStaff,
+  applyStaffDenial: applyStaffDenial,
   QUEUE_STAFF_TTL_MS: QUEUE_STAFF_TTL_MS
 };

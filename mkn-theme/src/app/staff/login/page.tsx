@@ -200,9 +200,6 @@ export default function StaffLoginPage() {
                 className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 font-mono focus:outline-none focus:border-sky-500"
               />
             </label>
-            <Link href="/queue/staff/login?reset=1" className="block text-xs font-bold text-sky-400 hover:text-sky-300">
-              نسيت الرقم السري؟
-            </Link>
             {error && (
               <p className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-xl px-3 py-2">
                 {error}
