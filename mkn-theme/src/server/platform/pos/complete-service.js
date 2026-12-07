@@ -8,6 +8,7 @@
 const { createClient } = require('@supabase/supabase-js');
 const sbEnv = require('../_lib/supabase-env');
 const { handleCors } = require('../_lib/cors');
+const queueGuard = require('../_lib/queue-guard');
 const zatcaEngine = require('../_lib/zatca-engine');
 const notifyWhatsapp = require('../queue/notify-whatsapp');
 const loyaltyEngine = require('./loyalty');
@@ -22,8 +23,11 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'طريقة غير مسموح بها. استخدم POST.' });
   }
 
+  const gate = queueGuard.staffTenantDecision(req);
+  if (!gate.ok) return res.status(gate.status).json(gate.body);
+
   const body = req.body || {};
-  const tenantSlug = String(body.tenant || body.tenantSlug || 'default').trim().toLowerCase();
+  const tenantSlug = gate.slug;
   const ticketId = body.ticket_id || body.ticketId;
   const ticketNumber = body.ticket_number || body.ticketNumber;
   const paymentMethod = String(body.payment_method || body.paymentMethod || 'cash').trim().toLowerCase();
