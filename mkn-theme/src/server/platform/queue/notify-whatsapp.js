@@ -288,7 +288,53 @@ module.exports = async function handler(req, res) {
   return res.status(result.ok ? 200 : 400).json(result);
 };
 
+/**
+ * نص واتساب عبر متغيرات البيئة فقط.
+ * لا يُحاكى الإرسال عند غياب الإعداد، حتى لا يُحسب رمز لم يغادر الخادم كمُرسَل.
+ */
+async function sendEnvWhatsAppText(phone, text) {
+  const config = envWhatsAppConfig();
+  if (!config) {
+    return {
+      ok: false,
+      code: 'WHATSAPP_UNCONFIGURED',
+      error: 'إرسال واتساب غير متاح حالياً. لم تُضبط بيانات واتساب على الخادم.'
+    };
+  }
+  let cleanPhone = String(phone || '').replace(/\D/g, '');
+  if (cleanPhone.startsWith('00')) cleanPhone = cleanPhone.slice(2);
+  if (cleanPhone.startsWith('05')) cleanPhone = '966' + cleanPhone.slice(1);
+  else if (cleanPhone.startsWith('5') && cleanPhone.length === 9) cleanPhone = '966' + cleanPhone;
+  if (!cleanPhone) {
+    return { ok: false, code: 'PHONE_MISSING', error: 'رقم الجوال غير متوفر.' };
+  }
+  try {
+    const url = `https://graph.facebook.com/v18.0/${config.phoneNumberId}/messages`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + config.token,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: cleanPhone,
+        type: 'text',
+        text: { body: String(text || '') }
+      })
+    });
+    const resJson = await res.json().catch(function () { return {}; });
+    if (res.ok) return { ok: true, messageId: resJson.messages && resJson.messages[0] && resJson.messages[0].id };
+    return { ok: false, code: 'WHATSAPP_FAILED', error: 'تعذّر إرسال رسالة واتساب.' };
+  } catch (err) {
+    return { ok: false, code: 'WHATSAPP_FAILED', error: 'تعذّر إرسال رسالة واتساب.' };
+  }
+}
+
 module.exports.sendQueueWhatsAppNotification = sendQueueWhatsAppNotification;
+module.exports.sendEnvWhatsAppText = sendEnvWhatsAppText;
+module.exports.envWhatsAppConfig = envWhatsAppConfig;
 module.exports.buildMessageContent = buildMessageContent;
 module.exports.pickWhatsAppConfig = pickWhatsAppConfig;
 module.exports.WHATSAPP_TICKET_CAP = WHATSAPP_TICKET_CAP;

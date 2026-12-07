@@ -12,6 +12,7 @@ const pushLib = require('./_lib/web-push');
 const { isRateLimited } = require('./_lib/rate-limit');
 const queueGuard = require('./_lib/queue-guard');
 const queuePin = require('./_lib/queue-pin');
+const queuePinReset = require('./_lib/queue-pin-reset');
 const queueAuthLimit = require('./_lib/queue-auth-limit');
 const queuePersist = require('./_lib/queue-persist');
 const queueDay = require('./_lib/queue-day');
@@ -470,6 +471,18 @@ function readPin(req, key) {
   if (body && Object.prototype.hasOwnProperty.call(body, key)) delete body[key];
   if (query && Object.prototype.hasOwnProperty.call(query, key)) delete query[key];
   return String(raw == null ? '' : raw).trim();
+}
+
+function resetIdentifier(req) {
+  const body = req.body || {};
+  return String(body.identifier || body.username || body.login || body.email || body.phone || '').trim();
+}
+
+function sendResetResult(res, result) {
+  if (result && result.retryAfterSeconds && res.setHeader) {
+    res.setHeader('Retry-After', String(result.retryAfterSeconds));
+  }
+  return res.status(result.status).json(result.body);
 }
 
 async function authenticateQueuePin(res, users, pin, ctx) {
@@ -1144,6 +1157,14 @@ async function queueHandler(req, res) {
     const access = queueGuard.authorizeAction(req, action);
     if (!access.ok) {
       return res.status(access.status).json(access.body);
+    }
+    if (access.actor && queuePinReset.sessionIsStale(MEMORY_DB.users[tenantSlug], access.actor)) {
+      res.setHeader('Set-Cookie', queueGuard.queueStaffClearCookie());
+      return res.status(401).json({
+        ok: false,
+        error: 'انتهت جلسة الموظف بعد تغيير الرقم السري. سجّل الدخول من جديد.',
+        code: 'SESSION_STALE'
+      });
     }
     if (action === 'get-ticket-status' && byTicketId && !byToken && !staff) {
       return res.status(401).json({
@@ -1936,6 +1957,8 @@ async function queueHandler(req, res) {
         if (!mergedUsers.ok) return res.status(400).json({ ok: false, error: mergedUsers.error, code: 'INVALID_CONFIG' });
         const pinError = applyUserPins(mergedUsers.list, body.users);
         if (pinError) return res.status(400).json({ ok: false, error: pinError.error, code: pinError.code || 'WEAK_PIN' });
+        const contactError = queuePinReset.normalizeStaffList(mergedUsers.list);
+        if (!contactError.ok) return res.status(400).json({ ok: false, error: contactError.error, code: 'INVALID_STAFF' });
         MEMORY_DB.users[tenantSlug] = mergedUsers.list;
       }
       if (MEMORY_DB.settings[tenantSlug] && (MEMORY_DB.queues[tenantSlug] || []).length) {
@@ -2138,15 +2161,86 @@ async function queueHandler(req, res) {
       return res.status(200).json({ ok: true, queues, message: 'تم حذف الطابور بنجاح.' });
     }
 
+    if (action === 'staff-pin-reset-channels') {
+      return res.status(200).json({ ok: true, channels: queuePinReset.channelFlags() });
+    }
+
+    if (action === 'staff-pin-reset-request') {
+      const result = await queuePinReset.requestReset({
+        tenant: tenantSlug,
+        users: MEMORY_DB.users[tenantSlug] || [],
+        identifier: resetIdentifier(req),
+        channel: String((req.body && req.body.channel) || '').trim(),
+        ip: queueGuard.clientIp(req)
+      });
+      return sendResetResult(res, result);
+    }
+
+    if (action === 'staff-pin-reset-confirm') {
+      const pin = readPin(req, 'pin');
+      const code = readPin(req, 'code');
+      const result = await queuePinReset.confirmReset({
+        tenant: tenantSlug,
+        users: MEMORY_DB.users[tenantSlug] || [],
+        identifier: resetIdentifier(req),
+        code: code,
+        pin: pin,
+        ip: queueGuard.clientIp(req)
+      });
+      return sendResetResult(res, result);
+    }
+
+    if (action === 'queue-staff-directory') {
+      const users = MEMORY_DB.users[tenantSlug] || [];
+      return res.status(200).json({
+        ok: true,
+        channels: queuePinReset.channelFlags(),
+        staff: users.map(queuePinReset.publicStaff)
+      });
+    }
+
+    if (action === 'update-queue-staff') {
+      const body = req.body || {};
+      const userId = String(body.userId || body.user_id || '').trim();
+      const fields = {};
+      if (Object.prototype.hasOwnProperty.call(body, 'username')) fields.username = body.username;
+      if (Object.prototype.hasOwnProperty.call(body, 'email')) fields.email = body.email;
+      if (Object.prototype.hasOwnProperty.call(body, 'phone')) fields.phone = body.phone;
+      const result = queuePinReset.assignContacts(MEMORY_DB.users[tenantSlug] || [], userId, fields);
+      if (!result.ok) return res.status(result.status).json({ ok: false, error: result.error });
+      return res.status(200).json({ ok: true, user: result.user, message: 'تم حفظ بيانات الموظف.' });
+    }
+
+    if (action === 'staff-pin-reset-owner') {
+      const body = req.body || {};
+      const result = await queuePinReset.ownerReset({
+        tenant: tenantSlug,
+        users: MEMORY_DB.users[tenantSlug] || [],
+        userId: String(body.userId || body.user_id || '').trim(),
+        channel: String(body.channel || '').trim(),
+        ip: queueGuard.clientIp(req)
+      });
+      return sendResetResult(res, result);
+    }
+
     if (action === 'staff-login') {
       const pin = readPin(req, 'pin');
+      const ident = resetIdentifier(req);
       const requestedUserId = String((req.body && (req.body.userId || req.body.user_id)) || '').trim();
       const users = MEMORY_DB.users[tenantSlug] || [];
+      let limiterUserId = requestedUserId || null;
+      if (!limiterUserId && ident) {
+        const named = users.find(function (user) {
+          return queuePinReset.userMatchesIdentifier(user, ident);
+        });
+        if (named) limiterUserId = named.id;
+      }
       const attempt = await authenticateQueuePin(res, users, pin, {
         tenant: tenantSlug,
-        userId: requestedUserId || null,
+        userId: limiterUserId,
         ip: queueGuard.clientIp(req),
-        badMessage: 'رمز الدخول PIN غير صحيح.'
+        badMessage: 'رمز الدخول PIN غير صحيح.',
+        filter: ident ? function (user) { return queuePinReset.userMatchesIdentifier(user, ident); } : null
       });
       if (attempt.done) return res.status(attempt.status).json(attempt.body);
       const user = attempt.user;
@@ -2161,6 +2255,7 @@ async function queueHandler(req, res) {
           name: user.full_name,
           tenant_slug: tenantSlug,
           counter: user.counter_id || null,
+          sv: Number(user.session_epoch) || 0,
           exp: Date.now() + queueGuard.QUEUE_STAFF_TTL_MS
         });
       } catch (err) {
