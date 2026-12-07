@@ -46,22 +46,17 @@ function fold(keep, retire) {
   return { merged, added, servicesBefore, servicesAfter: merged.enabled.length };
 }
 
-async function getClientFor(write) {
-  if (write) {
-    const url = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!url || !key) {
-      throw new Error('--apply needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the environment');
-    }
-    return createClient(url, key, { auth: { persistSession: false } });
+async function getClientFor() {
+  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) {
+    throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY environment variables are required');
   }
-  const res = await fetch('https://mken.live/api/v1/auth/supabase-config');
-  const env = await res.json();
-  return createClient(env.supabaseUrl, env.supabaseKey);
+  return createClient(url, key, { auth: { persistSession: false } });
 }
 
 async function main() {
-  const supabase = await getClientFor(APPLY);
+  const supabase = await getClientFor();
 
   const { data, error } = await supabase
     .from('mken_saas_clients')

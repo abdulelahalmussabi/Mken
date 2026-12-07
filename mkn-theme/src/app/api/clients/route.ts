@@ -3,7 +3,7 @@ import { DEFAULT_CLIENTS, adminClientView } from "@/data/default-clients";
 import {
   TENANT_TABLE,
   fetchTenants,
-  getTenantDb,
+  getServiceRoleDb,
   isPlatformSlug,
   mergeIntoConfig,
   toClientRecord,
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, message: "غير مصرح" }, { status: 403 });
   }
 
-  const db = getTenantDb();
+  const db = getServiceRoleDb();
   if (!db) {
     return NextResponse.json(
       { success: false, message: "قاعدة البيانات غير مهيأة على الخادم" },

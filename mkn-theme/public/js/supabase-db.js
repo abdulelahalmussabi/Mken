@@ -222,70 +222,37 @@
       .rpc('mken_get_public_config', { p_tenant_slug: slug })
       .then(function (res) {
         if (res.error || !res.data) {
-          // Fallback to table query if RPC is not available
-          return client
-            .from('mken_saas_clients')
-            .select('tenant_slug, business_name, email, phone, subscription_status, subscription_end, subscription_tier, config_data')
-            .eq('tenant_slug', slug)
-            .maybeSingle()
-            .then(function (tblRes) {
-              if (tblRes.error) {
-                if (slug && slug !== 'default') return null;
-                return client
-                  .from('mken_config')
-                  .select('config_data')
-                  .eq('id', 1)
-                  .maybeSingle()
-                  .then(function (oldRes) {
-                    if (oldRes.error) throw oldRes.error;
-                    return oldRes.data ? oldRes.data.config_data : null;
-                  });
+          return fetch('/api/v1/auth/public-config?tenant=' + encodeURIComponent(slug))
+            .then(function (apiRes) {
+              if (!apiRes.ok) return null;
+              return apiRes.json();
+            })
+            .then(function (payload) {
+              if (payload && payload.config) {
+                return payload.config;
               }
-              if (!tblRes.data) return null;
-              
-              var data = tblRes.data.config_data || {};
-              
-              // Scrub sensitive API keys and ZATCA secrets in frontend fallback for security
-              if (data.whatsappApi) {
-                delete data.whatsappApi.token;
-                delete data.whatsappApi.instanceId;
-                delete data.whatsappApi.accountSid;
-              }
-              if (data.zatcaConfig) {
-                delete data.zatcaConfig.privateKey;
-                delete data.zatcaConfig.certificate;
-                delete data.zatcaConfig.secret;
-              }
-              
-              if (slug !== 'default') {
-                if (!data.brand) {
-                  data.brand = {
-                    name: tblRes.data.business_name || '',
-                    tagline: 'مرحباً بك في موقعنا',
-                    logo: ''
-                  };
-                } else if (!data.brand.name || data.brand.name === 'مكن' || data.brand.name === 'رونق') {
-                  data.brand.name = tblRes.data.business_name || data.brand.name || '';
-                }
-                
-                if (!data.phone || data.phone === '966543530333') {
-                  data.phone = tblRes.data.phone || data.phone || '';
-                }
-              }
-
-              var originalSub = data.subscription || {};
-              data.subscription = {
-                status: tblRes.data.subscription_status,
-                start: tblRes.data.subscription_start,
-                end: tblRes.data.subscription_end,
-                businessName: tblRes.data.business_name,
-                email: tblRes.data.email,
-                phone: tblRes.data.phone,
-                tenantSlug: tblRes.data.tenant_slug,
-                tier: tblRes.data.subscription_tier || 'basic',
-                customFeatures: originalSub.customFeatures || null
-              };
-              return data;
+              if (slug && slug !== 'default') return null;
+              return client
+                .from('mken_config')
+                .select('config_data')
+                .eq('id', 1)
+                .maybeSingle()
+                .then(function (oldRes) {
+                  if (oldRes.error) throw oldRes.error;
+                  return oldRes.data ? oldRes.data.config_data : null;
+                });
+            })
+            .catch(function () {
+              if (slug && slug !== 'default') return null;
+              return client
+                .from('mken_config')
+                .select('config_data')
+                .eq('id', 1)
+                .maybeSingle()
+                .then(function (oldRes) {
+                  if (oldRes.error) return null;
+                  return oldRes.data ? oldRes.data.config_data : null;
+                });
             });
         }
         
@@ -358,41 +325,34 @@
     var client = getClient();
     if (!client) return Promise.reject(new Error('Supabase not configured'));
 
-    return client
-      .from('mken_saas_clients')
-      .select('id')
-      .eq('tenant_slug', slug)
-      .maybeSingle()
-      .then(function (res) {
-        if (res.error || !res.data) {
-          // If error or not found, try to insert
-          var oneYear = new Date();
-          oneYear.setFullYear(oneYear.getFullYear() + 1);
-          return client
-            .from('mken_saas_clients')
-            .insert({
-              tenant_slug: slug,
-              business_name: (configData.brand && configData.brand.name) || 'منشأة جديدة',
-              email: slug + '@mken.com',
-              phone: configData.phone || '966543530333',
-              subscription_end: oneYear.toISOString(),
-              config_data: configData,
-              subscription_status: 'active'
-            });
-        } else {
-          // Update existing
-          return client
-            .from('mken_saas_clients')
-            .update({
-              config_data: configData,
-              updated_at: new Date().toISOString()
-            })
-            .eq('tenant_slug', slug);
+    return client.auth.getSession()
+      .then(function (sessionRes) {
+        var session = sessionRes && sessionRes.data ? sessionRes.data.session : null;
+        var accessToken = session && session.access_token ? session.access_token : '';
+        if (!accessToken) {
+          throw new Error('يرجى تسجيل الدخول بحساب المالك لحفظ الإعدادات.');
         }
+
+        return fetch('/api/v1/auth/tenant-client', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + accessToken
+          },
+          body: JSON.stringify({
+            action: 'save-config',
+            tenantSlug: slug,
+            configData: configData
+          })
+        });
       })
       .then(function (res) {
-        if (res.error) throw res.error;
-        return configData;
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok || !data || !data.success) {
+            throw new Error((data && data.error) || 'Failed to save config via API');
+          }
+          return configData;
+        });
       });
   }
 
@@ -1695,12 +1655,10 @@
     try {
       var tempClient = window.supabase.createClient(url, key);
       return tempClient
-        .from('mken_saas_clients')
-        .select('id')
-        .limit(1)
+        .rpc('mken_get_public_config', { p_tenant_slug: 'default' })
         .then(function (res) {
           if (res.error) {
-            // Check old table
+            // Check old table or missing schema
             return tempClient
               .from('mken_config')
               .select('id')
@@ -2015,10 +1973,12 @@
       'DROP POLICY IF EXISTS "Allow public read orders" ON mken_orders;',
       'DROP POLICY IF EXISTS "Allow public read staff" ON mken_staff;',
       'DROP POLICY IF EXISTS "Allow public read staff devices" ON mken_staff_devices;',
+      'DROP POLICY IF EXISTS "Full access for all operations" ON mken_saas_clients;',
       'DROP POLICY IF EXISTS "Allow public read on clients" ON mken_saas_clients;',
       'DROP POLICY IF EXISTS "Allow public insert on clients" ON mken_saas_clients;',
       'DROP POLICY IF EXISTS "Allow public update on clients" ON mken_saas_clients;',
       'DROP POLICY IF EXISTS "Allow owner manage client" ON mken_saas_clients;',
+      'DROP POLICY IF EXISTS "service_role_full_access_mken_saas_clients" ON mken_saas_clients;',
       'DROP POLICY IF EXISTS "Allow public insert on appointments" ON mken_appointments;',
       'DROP POLICY IF EXISTS "Allow owner manage appointments" ON mken_appointments;',
       'DROP POLICY IF EXISTS "Allow public insert on orders" ON mken_orders;',
@@ -2049,10 +2009,10 @@
       'ALTER TABLE mken_purchase_invoices ENABLE ROW LEVEL SECURITY;',
       'ALTER TABLE mken_customers ENABLE ROW LEVEL SECURITY;',
       '',
-      '-- 11. سياسات الأمان لجدول العملاء mken_saas_clients',
-      'CREATE POLICY "Allow owner manage client" ON mken_saas_clients FOR ALL TO authenticated ',
-      '  USING (auth.uid() = owner_id OR (auth.jwt() ->> \'email\' IN (\'admin@mkem.live\', \'admin@mken.live\'))) ',
-      '  WITH CHECK (auth.uid() = owner_id OR (auth.jwt() ->> \'email\' IN (\'admin@mkem.live\', \'admin@mken.live\')));',
+      '-- 11. سياسات الأمان لجدول العملاء mken_saas_clients (service_role فقط)',
+      'REVOKE ALL ON TABLE mken_saas_clients FROM PUBLIC, anon, authenticated;',
+      'GRANT ALL ON TABLE mken_saas_clients TO service_role;',
+      'CREATE POLICY "service_role_full_access_mken_saas_clients" ON mken_saas_clients FOR ALL TO service_role USING (true) WITH CHECK (true);',
       '',
       '-- 12. سياسات الأمان لجدول المواعيد mken_appointments',
       'CREATE POLICY "Allow public insert on appointments" ON mken_appointments FOR INSERT WITH CHECK (true);',

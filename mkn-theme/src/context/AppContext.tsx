@@ -136,19 +136,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
 
         let nextTenants: OwnedTenantLink[] = [];
-        const { data: tenantRows, error: tenantError } = await supabase
-          .from("mken_saas_clients")
-          .select("tenant_slug,slug,business_name,name")
-          .eq("owner_id", userId);
-        if (!tenantError && Array.isArray(tenantRows)) {
-          const seen = new Set<string>();
-          nextTenants = tenantRows
-            .map((row) => mapOwnedTenant(row))
-            .filter((row): row is OwnedTenantLink => {
-              if (!row || seen.has(row.slug)) return false;
-              seen.add(row.slug);
-              return true;
-            });
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData.session?.access_token;
+        if (accessToken) {
+          const tenantsRes = await fetch("/api/merchant/tenants", {
+            headers: { Authorization: `Bearer ${accessToken}` },
+            cache: "no-store",
+          });
+          if (tenantsRes.ok) {
+            const payload = (await tenantsRes.json()) as { tenants?: unknown[] };
+            if (Array.isArray(payload.tenants)) {
+              const seen = new Set<string>();
+              nextTenants = payload.tenants
+                .map((row) => mapOwnedTenant(row as Record<string, unknown>))
+                .filter((row): row is OwnedTenantLink => {
+                  if (!row || seen.has(row.slug)) return false;
+                  seen.add(row.slug);
+                  return true;
+                });
+            }
+          }
         }
 
         if (cancelled) return;

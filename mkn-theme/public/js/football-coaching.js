@@ -77,6 +77,7 @@
   var configObj = {};
   var enteredPin = '';
   var isCoachAuthenticated = false;
+  var coachAuthToken = '';
 
   // توست التنبيهات
   function showToast(msg, isError) {
@@ -112,7 +113,11 @@
         return res.json();
       })
       .then(function (data) {
-        return !!data.success;
+        if (data && data.success) {
+          coachAuthToken = data.coachToken || '';
+          return true;
+        }
+        return false;
       });
     } else {
       var localPin = getCoachPin();
@@ -147,6 +152,9 @@
           coachingData = extracted
             ? Object.assign({}, defaultCoachingData, extracted)
             : Object.assign({}, defaultCoachingData);
+          if (!extracted || extracted.coachPin === undefined) {
+            delete coachingData.coachPin;
+          }
           applyLoadedData();
         })
         .catch(function (err) {
@@ -182,6 +190,30 @@
 
     if (db && typeof db.isConfigured === 'function' && db.isConfigured()) {
       mergeCoachingIntoConfig(configObj);
+      if (coachAuthToken) {
+        return fetch('/api/v1/auth/coaching-update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tenantSlug: currentTenantSlug,
+            coachingType: CONFIG_KEY,
+            sectionData: coachingData,
+            coachToken: coachAuthToken
+          })
+        })
+          .then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (payload) {
+              if (!res.ok || !payload || !payload.success) {
+                throw new Error((payload && payload.error) || 'تعذّر حفظ بيانات التدريب');
+              }
+              console.log('Synced coaching data with Supabase via API');
+            });
+          })
+          .catch(function (err) {
+            console.error('Failed to sync coaching data with Supabase', err);
+            showToast((err && err.message) || 'تعذّر حفظ التعديلات على السيرفر', true);
+          });
+      }
       return db.saveConfig(configObj, currentTenantSlug)
         .then(function () {
           console.log('Synced coaching data with Supabase');
@@ -435,7 +467,9 @@
       var avatarField = document.getElementById('editCoachAvatar');
       if (avatarField) avatarField.value = coachingData.coachAvatar || '⚽';
       var pinField = document.getElementById('editCoachPin');
-      if (pinField) pinField.value = coachingData.coachPin || '1234';
+      if (pinField) {
+        pinField.value = (db && typeof db.isConfigured === 'function' && db.isConfigured()) ? '' : (coachingData.coachPin || '1234');
+      }
     }
 
     if (managePollContainer) {
@@ -529,9 +563,46 @@
         return;
       }
 
-      // زيادة الأصوات في الهيكل
+      // إرسال التصويت
       var timeId = selectedTimeCard.getAttribute('data-id');
       var locId = selectedLocCard.getAttribute('data-id');
+
+      if (db && typeof db.isConfigured === 'function' && db.isConfigured()) {
+        fetch('/api/v1/auth/coaching-vote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tenantSlug: currentTenantSlug,
+            coachingType: CONFIG_KEY,
+            timeId: timeId,
+            locId: locId,
+            voterName: voterName,
+            voterPhone: formattedPhone
+          })
+        })
+          .then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (payload) {
+              if (!res.ok || !payload || !payload.success) {
+                throw new Error((payload && payload.error) || 'تعذّر تسجيل التصويت');
+              }
+              if (payload.coachingData) {
+                coachingData = Object.assign({}, coachingData, payload.coachingData);
+                delete coachingData.coachPin;
+              }
+              try { localStorage.setItem(getStorageKey(), JSON.stringify(coachingData)); } catch (err) { /* ignore */ }
+              applyLoadedData();
+              showToast('تم تسجيل تصويتك بنجاح! ⚽');
+              activePollForm.reset();
+              document.querySelectorAll('.vote-option-card').forEach(function (c) {
+                c.classList.remove('vote-option-card--selected');
+              });
+            });
+          })
+          .catch(function (err) {
+            showToast((err && err.message) || 'تعذّر تسجيل التصويت', true);
+          });
+        return;
+      }
 
       var timeOpt = poll.timings.find(function (t) { return t.id === timeId; });
       var locOpt = poll.locations.find(function (l) { return l.id === locId; });
@@ -582,7 +653,13 @@
       var pinField = document.getElementById('editCoachPin');
       if (pinField) {
         var pinVal = pinField.value.replace(/\D/g, '').slice(0, 4);
-        coachingData.coachPin = pinVal.length === 4 ? pinVal : (coachingData.coachPin || '1234');
+        if (pinVal.length === 4) {
+          coachingData.coachPin = pinVal;
+        } else if (db && typeof db.isConfigured === 'function' && db.isConfigured()) {
+          delete coachingData.coachPin;
+        } else {
+          coachingData.coachPin = coachingData.coachPin || '1234';
+        }
       }
 
       saveData().then(function () {

@@ -53,9 +53,7 @@ async function main() {
 
   const readOnly = !source.SUPABASE_SERVICE_ROLE_KEY;
   if (readOnly) {
-    // Anon key in the service slot: reads work, writes are refused by RLS.
-    source.SUPABASE_SERVICE_ROLE_KEY = source.SUPABASE_KEY;
-    console.log('NOTE: no service-role key available locally -> reads only, writes will fail');
+    console.warn('NOTE: no SUPABASE_SERVICE_ROLE_KEY found locally -> omitting SUPABASE_SERVICE_ROLE_KEY (mken_saas_clients requires service_role).');
   }
 
   const existing = fs.existsSync(THEME_ENV) ? fs.readFileSync(THEME_ENV, 'utf8').trimEnd() : '';
@@ -67,7 +65,7 @@ async function main() {
 
   const added = [
     `SUPABASE_URL="${source.SUPABASE_URL}"`,
-    `SUPABASE_SERVICE_ROLE_KEY="${source.SUPABASE_SERVICE_ROLE_KEY}"`,
+    ...(source.SUPABASE_SERVICE_ROLE_KEY ? [`SUPABASE_SERVICE_ROLE_KEY="${source.SUPABASE_SERVICE_ROLE_KEY}"`] : []),
     `NEXT_PUBLIC_SUPABASE_URL="${source.SUPABASE_URL}"`,
     `NEXT_PUBLIC_SUPABASE_ANON_KEY="${source.SUPABASE_KEY}"`,
   ];

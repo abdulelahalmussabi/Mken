@@ -5,6 +5,7 @@ import {
   TENANT_TABLE,
   findTenantByAdminEmail,
   findTenantByOwnerId,
+  getServiceRoleDb,
   toClientRecord,
   type TenantRow,
 } from "@/lib/mken/tenant";
@@ -165,19 +166,22 @@ async function supabasePasswordLogin(
   const userEmail = (user.email || email).trim().toLowerCase();
   let tenant: TenantRow | null = null;
 
-  const owned = await withTimeout(
-    sb
-      .from(TENANT_TABLE)
-      .select(
-        "tenant_slug, business_name, email, phone, subscription_status, subscription_start, subscription_end, config_data, created_at"
-      )
-      .eq("owner_id", user.id)
-      .limit(1)
-      .maybeSingle(),
-    4_000
-  );
+  const serviceDb = getServiceRoleDb();
+  if (serviceDb) {
+    const owned = await withTimeout(
+      serviceDb
+        .from(TENANT_TABLE)
+        .select(
+          "tenant_slug, business_name, email, phone, subscription_status, subscription_start, subscription_end, config_data, created_at"
+        )
+        .eq("owner_id", user.id)
+        .limit(1)
+        .maybeSingle(),
+      4_000
+    );
 
-  if (owned && !owned.error && owned.data) tenant = owned.data as TenantRow;
+    if (owned && !owned.error && owned.data) tenant = owned.data as TenantRow;
+  }
 
   await withTimeout(sb.auth.signOut(), 2_000);
   return { id: user.id, email: userEmail, tenant };

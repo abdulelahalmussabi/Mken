@@ -54,6 +54,176 @@ function sanitizeCustomFeatures(raw) {
   };
 }
 
+const SUPER_ADMIN_EMAILS = new Set(['admin@mken.live', 'admin@mkem.live']);
+const COACHING_KEYS = new Set(['hockeyCoaching', 'footballCoaching', 'legalPractice']);
+
+function isSuperAdminEmail(email) {
+  return SUPER_ADMIN_EMAILS.has(String(email || '').trim().toLowerCase());
+}
+
+function coachTokenSecret() {
+  const adminSecret = String(process.env.ADMIN_SESSION_SECRET || '').trim();
+  if (adminSecret.length >= 16) return adminSecret;
+  return sbEnv.getSupabaseServiceKey();
+}
+
+function signCoachToken(slug, coachingType) {
+  const secret = coachTokenSecret();
+  if (!secret) return '';
+  const payload = Buffer.from(JSON.stringify({
+    slug: slug,
+    key: coachingType,
+    exp: Date.now() + 8 * 60 * 60 * 1000
+  })).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+  return payload + '.' + sig;
+}
+
+function verifyCoachToken(token, slug, coachingType) {
+  if (!token || typeof token !== 'string') return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const secret = coachTokenSecret();
+  if (!secret) return false;
+  const expected = crypto.createHmac('sha256', secret).update(parts[0]).digest('base64url');
+  const aBuf = Buffer.from(parts[1]);
+  const bBuf = Buffer.from(expected);
+  if (aBuf.length !== bBuf.length || !crypto.timingSafeEqual(aBuf, bBuf)) return false;
+  try {
+    const parsed = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+    if (!parsed || parsed.slug !== slug || parsed.key !== coachingType) return false;
+    if (typeof parsed.exp !== 'number' || Date.now() > parsed.exp) return false;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function extractBearerToken(req) {
+  const auth = (req.headers && (req.headers.authorization || req.headers.Authorization)) || '';
+  const match = /^Bearer\s+(.+)$/i.exec(String(auth).trim());
+  return match ? match[1].trim() : '';
+}
+
+function createServiceClient() {
+  const url = sbEnv.getSupabaseUrl();
+  const key = sbEnv.getSupabaseServiceKey();
+  if (!url || !key) return null;
+  return createClient(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false }
+  });
+}
+
+function scrubPublicConfigData(rawConfig) {
+  if (!rawConfig || typeof rawConfig !== 'object') return {};
+  const data = JSON.parse(JSON.stringify(rawConfig));
+
+  if (data.whatsappApi && typeof data.whatsappApi === 'object') {
+    data.whatsappApi = {
+      enabled: !!data.whatsappApi.enabled,
+      provider: data.whatsappApi.provider || 'none',
+      sendConfirmation: data.whatsappApi.sendConfirmation !== false,
+      sendReminder: data.whatsappApi.sendReminder !== false
+    };
+  }
+  if (data.payment && typeof data.payment === 'object') {
+    data.payment = {
+      enabled: !!data.payment.enabled,
+      provider: data.payment.provider || 'moyasar',
+      publishableKey: data.payment.publishableKey || '',
+      requirePayment: !!data.payment.requirePayment,
+      sandbox: data.payment.sandbox !== false,
+      currency: data.payment.currency || 'SAR'
+    };
+  }
+  if (data.zatcaConfig && typeof data.zatcaConfig === 'object') {
+    delete data.zatcaConfig.privateKey;
+    delete data.zatcaConfig.certificate;
+    delete data.zatcaConfig.secret;
+  }
+  if (data.zatca && typeof data.zatca === 'object') {
+    delete data.zatca.privateKey;
+    delete data.zatca.certificate;
+    delete data.zatca.secret;
+    delete data.zatca.csid;
+    delete data.zatca.binarySecurityToken;
+  }
+  COACHING_KEYS.forEach(function (k) {
+    if (data[k] && typeof data[k] === 'object') {
+      delete data[k].coachPin;
+    }
+  });
+  if (data.preview && typeof data.preview === 'object') {
+    delete data.preview.otpHash;
+  }
+  delete data.adminPasswordHash;
+  delete data.adminEmail;
+  delete data.gbp;
+  delete data.adsGoogle;
+  delete data.adsMeta;
+  return data;
+}
+
+function mergePreservingServerSecrets(existingConfig, incomingConfig) {
+  const existing = (existingConfig && typeof existingConfig === 'object') ? existingConfig : {};
+  const next = JSON.parse(JSON.stringify((incomingConfig && typeof incomingConfig === 'object') ? incomingConfig : {}));
+
+  if (existing.whatsappApi && typeof existing.whatsappApi === 'object') {
+    next.whatsappApi = next.whatsappApi && typeof next.whatsappApi === 'object' ? next.whatsappApi : {};
+    ['token', 'whatsappToken', 'apiKey', 'apiToken', 'secret', 'instanceId', 'accountSid', 'phoneNumberId', 'url', 'webhookSecret', 'customWebhookUrl'].forEach(function (field) {
+      if (!next.whatsappApi[field] && existing.whatsappApi[field]) {
+        next.whatsappApi[field] = existing.whatsappApi[field];
+      }
+    });
+    if (!next.whatsappApi.gateway && existing.whatsappApi.gateway) {
+      next.whatsappApi.gateway = existing.whatsappApi.gateway;
+    }
+  }
+  if (existing.payment && typeof existing.payment === 'object') {
+    next.payment = next.payment && typeof next.payment === 'object' ? next.payment : {};
+    ['secretKey', 'secret_key', 'secret'].forEach(function (field) {
+      if (!next.payment[field] && existing.payment[field]) {
+        next.payment[field] = existing.payment[field];
+      }
+    });
+  }
+  if (existing.zatcaConfig && !next.zatcaConfig) {
+    next.zatcaConfig = existing.zatcaConfig;
+  }
+  if (existing.zatca && !next.zatca) {
+    next.zatca = existing.zatca;
+  }
+  ['adminPasswordHash', 'adminEmail', 'gbp', 'adsGoogle', 'adsMeta', 'preview'].forEach(function (key) {
+    if (existing[key] !== undefined && next[key] === undefined) {
+      next[key] = existing[key];
+    }
+  });
+  COACHING_KEYS.forEach(function (key) {
+    if (existing[key] && typeof existing[key] === 'object' && next[key] && typeof next[key] === 'object') {
+      if (!next[key].coachPin && existing[key].coachPin) {
+        next[key].coachPin = existing[key].coachPin;
+      }
+    }
+  });
+  return next;
+}
+
+async function resolveBearerUser(req, supabase) {
+  const token = extractBearerToken(req);
+  if (!token || !supabase) return null;
+  const { data, error } = await supabase.auth.getUser(token);
+  if (error || !data || !data.user) return null;
+  return data.user;
+}
+
+function isValidAdminPin(pin) {
+  const expectedPin = process.env.ADMIN_PIN;
+  if (!expectedPin || typeof pin !== 'string' || !pin.trim()) return false;
+  const aHash = crypto.createHash('sha256').update(pin.trim()).digest();
+  const bHash = crypto.createHash('sha256').update(String(expectedPin).trim()).digest();
+  return crypto.timingSafeEqual(aHash, bHash);
+}
+
 // ─── LOGIN HANDLERS ───
 async function handleLoginChallenge(req, res) {
   const { tenantSlug, phone } = req.body || {};
@@ -288,6 +458,59 @@ async function handleAdminOperations(req, res) {
     });
   }
 
+  if (action === 'verify-coach-pin') {
+    const coachBody = req.body || req.query || {};
+    const tenantSlug = coachBody.tenantSlug;
+    const coachPin = coachBody.pin;
+    const coachingType = String(coachBody.coachingType || '').trim();
+    if (!tenantSlug || !coachPin || !COACHING_KEYS.has(coachingType)) {
+      return res.status(400).json({ error: 'Missing or invalid tenantSlug, pin, or coachingType' });
+    }
+
+    const supabaseCoach = createServiceClient();
+    if (!supabaseCoach) {
+      return res.status(500).json({ error: 'Supabase parameters are not configured in environment.' });
+    }
+
+    const { isRateLimited } = require('../rate-limit');
+    const ip = req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || (req.socket && req.socket.remoteAddress) || 'unknown';
+    const rateLimitKey = 'coach_login_failed:' + ip;
+
+    const checkBlock = isRateLimited(rateLimitKey, 5, 60000, false);
+    if (checkBlock.limited) {
+      return res.status(429).json({ success: false, error: `تم تجاوز الحد الأقصى للمحاولات الخاطئة. الرجاء الانتظار ${checkBlock.retryAfterSec} ثانية.` });
+    }
+
+    const slugClean = String(tenantSlug).trim().toLowerCase();
+    const { data: client, error } = await supabaseCoach
+      .from('mken_saas_clients')
+      .select('config_data')
+      .eq('tenant_slug', slugClean)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!client) {
+      return res.status(404).json({ error: 'العميل غير موجود' });
+    }
+
+    const config = client.config_data || {};
+    const coachingConfig = config[coachingType] || {};
+    const expectedCoachPin = String(coachingConfig.coachPin || '1234').trim();
+    const cleanEnteredPin = String(coachPin).trim();
+
+    const aHash = crypto.createHash('sha256').update(cleanEnteredPin).digest();
+    const bHash = crypto.createHash('sha256').update(expectedCoachPin).digest();
+    const isMatch = crypto.timingSafeEqual(aHash, bHash);
+
+    if (!isMatch) {
+      isRateLimited(rateLimitKey, 5, 60000, true);
+      return res.status(200).json({ success: false });
+    }
+
+    const coachToken = signCoachToken(slugClean, coachingType);
+    return res.status(200).json({ success: true, coachToken: coachToken });
+  }
+
   // PIN-based Admin Operations
   const expectedPin = process.env.ADMIN_PIN;
 
@@ -299,7 +522,7 @@ async function handleAdminOperations(req, res) {
   };
 
   const { isRateLimited } = require('../rate-limit');
-  const ip = req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || req.socket.remoteAddress || 'unknown';
+  const ip = req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || (req.socket && req.socket.remoteAddress) || 'unknown';
   const rateLimitKey = 'admin_login_failed:' + ip;
 
   if (!expectedPin) {
@@ -533,49 +756,6 @@ async function handleAdminOperations(req, res) {
     }
 
     return res.status(200).json({ success: true, client: client });
-  }
-
-  if (action === 'verify-coach-pin') {
-    const { tenantSlug, pin, coachingType } = req.body || req.query || {};
-    if (!tenantSlug || !pin || !coachingType) {
-      return res.status(400).json({ error: 'Missing tenantSlug, pin, or coachingType' });
-    }
-
-    const { isRateLimited } = require('../rate-limit');
-    const ip = req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || req.socket.remoteAddress || 'unknown';
-    const rateLimitKey = 'coach_login_failed:' + ip;
-
-    const checkBlock = isRateLimited(rateLimitKey, 5, 60000, false);
-    if (checkBlock.limited) {
-      return res.status(429).json({ success: false, error: `تم تجاوز الحد الأقصى للمحاولات الخاطئة. الرجاء الانتظار ${checkBlock.retryAfterSec} ثانية.` });
-    }
-
-    const slugClean = tenantSlug.trim().toLowerCase();
-    const { data: client, error } = await supabase
-      .from('mken_saas_clients')
-      .select('config_data')
-      .eq('tenant_slug', slugClean)
-      .maybeSingle();
-
-    if (error) throw error;
-    if (!client) {
-      return res.status(404).json({ error: 'العميل غير موجود' });
-    }
-
-    const config = client.config_data || {};
-    const coachingConfig = config[coachingType] || {};
-    const expectedPin = String(coachingConfig.coachPin || '1234').trim();
-    const cleanEnteredPin = String(pin).trim();
-
-    const aHash = crypto.createHash('sha256').update(cleanEnteredPin).digest();
-    const bHash = crypto.createHash('sha256').update(expectedPin).digest();
-    const isMatch = crypto.timingSafeEqual(aHash, bHash);
-
-    if (!isMatch) {
-      isRateLimited(rateLimitKey, 5, 60000, true);
-    }
-
-    return res.status(200).json({ success: isMatch });
   }
 
   if (action === 'register-client') {
@@ -1047,6 +1227,550 @@ async function handleRegisterTrial(req, res) {
   });
 }
 
+async function handlePublicConfig(req, res) {
+  if (req.method !== 'GET') {
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+  const supabase = createServiceClient();
+  if (!supabase) {
+    return res.status(503).json({ error: 'Database service key is not configured' });
+  }
+
+  const rawTenant = (req.query && (req.query.tenant || req.query.tenantSlug)) || 'default';
+  const slug = String(rawTenant).trim().toLowerCase() || 'default';
+  if (slug === '_mken_platform') {
+    return res.status(404).json({ success: false, config: null });
+  }
+
+  let row = null;
+  const primary = await supabase
+    .from('mken_saas_clients')
+    .select('tenant_slug, business_name, email, phone, subscription_status, subscription_start, subscription_end, subscription_tier, config_data')
+    .eq('tenant_slug', slug)
+    .maybeSingle();
+
+  if (primary.error) {
+    const msg = primary.error.message || '';
+    if (primary.error.code === '42703' || msg.includes('column') || msg.includes('does not exist')) {
+      const fallback = await supabase
+        .from('mken_saas_clients')
+        .select('tenant_slug, business_name, email, phone, subscription_status, subscription_end, config_data')
+        .eq('tenant_slug', slug)
+        .maybeSingle();
+      if (fallback.error) throw fallback.error;
+      row = fallback.data;
+    } else {
+      throw primary.error;
+    }
+  } else {
+    row = primary.data;
+  }
+
+  if (!row) {
+    return res.status(200).json({ success: false, config: null });
+  }
+
+  const data = scrubPublicConfigData(row.config_data);
+  if (slug !== 'default') {
+    if (!data.brand) {
+      data.brand = {
+        name: row.business_name || '',
+        tagline: 'مرحباً بك في موقعنا',
+        logo: ''
+      };
+    } else if (!data.brand.name || data.brand.name === 'مكن' || data.brand.name === 'رونق') {
+      data.brand.name = row.business_name || data.brand.name || '';
+    }
+    if (!data.phone || data.phone === '966543530333') {
+      data.phone = row.phone || data.phone || '';
+    }
+  }
+
+  const originalSub = data.subscription || {};
+  data.subscription = {
+    status: row.subscription_status,
+    start: row.subscription_start || null,
+    end: row.subscription_end,
+    businessName: row.business_name,
+    email: row.email,
+    phone: row.phone,
+    tenantSlug: row.tenant_slug,
+    tier: row.subscription_tier || 'basic',
+    customFeatures: originalSub.customFeatures || null
+  };
+
+  return res.status(200).json({ success: true, config: data });
+}
+
+async function handleCoachingUpdate(req, res) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+  const supabase = createServiceClient();
+  if (!supabase) {
+    return res.status(503).json({ error: 'Database service key is not configured' });
+  }
+
+  const body = req.body || {};
+  const slug = String(body.tenantSlug || 'default').trim().toLowerCase();
+  const coachingType = String(body.coachingType || '').trim();
+  const sectionData = body.sectionData;
+  if (!COACHING_KEYS.has(coachingType) || !sectionData || typeof sectionData !== 'object') {
+    return res.status(400).json({ error: 'Invalid coachingType or sectionData' });
+  }
+
+  let authorized = false;
+  if (verifyCoachToken(body.coachToken, slug, coachingType)) {
+    authorized = true;
+  } else {
+    const pin = body.pin || req.headers['x-admin-pin'];
+    if (isValidAdminPin(pin)) {
+      authorized = true;
+    } else {
+      const user = await resolveBearerUser(req, supabase);
+      if (user) {
+        const userEmail = String(user.email || '').trim().toLowerCase();
+        if (isSuperAdminEmail(userEmail)) {
+          authorized = true;
+        } else {
+          const { data: ownerRow } = await supabase
+            .from('mken_saas_clients')
+            .select('owner_id')
+            .eq('tenant_slug', slug)
+            .maybeSingle();
+          if (ownerRow && ownerRow.owner_id === user.id) {
+            authorized = true;
+          }
+        }
+      }
+    }
+  }
+
+  if (!authorized) {
+    return res.status(401).json({ error: 'غير مصرح بتحديث هذا القسم' });
+  }
+
+  const { data: existing, error: fetchErr } = await supabase
+    .from('mken_saas_clients')
+    .select('config_data')
+    .eq('tenant_slug', slug)
+    .maybeSingle();
+
+  if (fetchErr) throw fetchErr;
+  if (!existing) {
+    return res.status(404).json({ error: 'المنشأة غير موجودة' });
+  }
+
+  const currentConfig = (existing.config_data && typeof existing.config_data === 'object')
+    ? JSON.parse(JSON.stringify(existing.config_data))
+    : {};
+  const prevSection = (currentConfig[coachingType] && typeof currentConfig[coachingType] === 'object')
+    ? currentConfig[coachingType]
+    : {};
+  const nextSection = JSON.parse(JSON.stringify(sectionData));
+  if (!nextSection.coachPin && prevSection.coachPin) {
+    nextSection.coachPin = prevSection.coachPin;
+  }
+  currentConfig[coachingType] = nextSection;
+
+  const { error: updErr } = await supabase
+    .from('mken_saas_clients')
+    .update({ config_data: currentConfig, updated_at: new Date().toISOString() })
+    .eq('tenant_slug', slug);
+
+  if (updErr) throw updErr;
+  return res.status(200).json({ success: true });
+}
+
+function normalizePollPhone(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.indexOf('966') === 0 && digits.length >= 12) return digits;
+  if (digits.indexOf('05') === 0 && digits.length === 10) return '966' + digits.slice(1);
+  if (digits.indexOf('5') === 0 && digits.length === 9) return '966' + digits;
+  return digits;
+}
+
+async function handleCoachingVote(req, res) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+  const supabase = createServiceClient();
+  if (!supabase) {
+    return res.status(503).json({ error: 'Database service key is not configured' });
+  }
+
+  const body = req.body || {};
+  const slug = String(body.tenantSlug || 'default').trim().toLowerCase();
+  const coachingType = String(body.coachingType || '').trim();
+  const timeId = String(body.timeId || '').trim();
+  const locId = String(body.locId || '').trim();
+  const voterName = String(body.voterName || '').trim();
+  const formattedPhone = normalizePollPhone(body.voterPhone);
+
+  if (coachingType !== 'hockeyCoaching' && coachingType !== 'footballCoaching') {
+    return res.status(400).json({ error: 'Invalid coachingType' });
+  }
+  if (!timeId || !locId || !voterName || !formattedPhone) {
+    return res.status(400).json({ error: 'Missing required vote fields' });
+  }
+
+  const { data: existing, error: fetchErr } = await supabase
+    .from('mken_saas_clients')
+    .select('config_data')
+    .eq('tenant_slug', slug)
+    .maybeSingle();
+
+  if (fetchErr) throw fetchErr;
+  if (!existing) {
+    return res.status(404).json({ error: 'المنشأة غير موجودة' });
+  }
+
+  const currentConfig = (existing.config_data && typeof existing.config_data === 'object')
+    ? JSON.parse(JSON.stringify(existing.config_data))
+    : {};
+  const section = currentConfig[coachingType];
+  const poll = section && section.activePoll;
+  if (!poll || poll.status !== 'active') {
+    return res.status(400).json({ error: 'لا يوجد تصويت نشط حالياً' });
+  }
+
+  const votedPhones = Array.isArray(poll.votedPhones) ? poll.votedPhones : [];
+  if (votedPhones.some(function (p) { return normalizePollPhone(p) === formattedPhone; })) {
+    return res.status(409).json({ error: 'لقد قمت بالتصويت مسبقاً بهذا الرقم!' });
+  }
+
+  const players = Array.isArray(section.players) ? section.players : [];
+  const existingPlayer = players.find(function (p) { return normalizePollPhone(p.phone) === formattedPhone; });
+  if (existingPlayer && existingPlayer.status === 'expired') {
+    return res.status(403).json({ error: 'انتهت عضويتك — تواصل مع الكوتش لإعادة التفعيل.' });
+  }
+
+  const timeOpt = (poll.timings || []).find(function (t) { return t.id === timeId; });
+  const locOpt = (poll.locations || []).find(function (l) { return l.id === locId; });
+  if (!timeOpt || !locOpt) {
+    return res.status(400).json({ error: 'خيار التصويت غير صالح' });
+  }
+
+  timeOpt.votes = Number(timeOpt.votes || 0) + 1;
+  locOpt.votes = Number(locOpt.votes || 0) + 1;
+  votedPhones.push(formattedPhone);
+  poll.votedPhones = votedPhones;
+
+  if (!existingPlayer) {
+    players.push({
+      id: 'pl-' + Date.now(),
+      name: voterName,
+      phone: formattedPhone,
+      status: 'active'
+    });
+  } else if (existingPlayer.name !== voterName) {
+    existingPlayer.name = voterName;
+  }
+  section.players = players;
+  currentConfig[coachingType] = section;
+
+  const { error: updErr } = await supabase
+    .from('mken_saas_clients')
+    .update({ config_data: currentConfig, updated_at: new Date().toISOString() })
+    .eq('tenant_slug', slug);
+
+  if (updErr) throw updErr;
+
+  const safeSection = JSON.parse(JSON.stringify(section));
+  delete safeSection.coachPin;
+  return res.status(200).json({ success: true, coachingData: safeSection });
+}
+
+async function handleTenantClient(req, res) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+  const supabase = createServiceClient();
+  if (!supabase) {
+    return res.status(503).json({ error: 'Database service key is not configured' });
+  }
+
+  const body = req.body || {};
+  const action = String(body.action || '').trim();
+  const pin = body.pin || req.headers['x-admin-pin'];
+  const pinValid = isValidAdminPin(pin);
+  const user = pinValid ? null : await resolveBearerUser(req, supabase);
+
+  if (!pinValid && !user) {
+    return res.status(401).json({ error: 'يرجى تسجيل الدخول أولاً' });
+  }
+
+  const userEmail = user && user.email ? String(user.email).trim().toLowerCase() : '';
+  const isSuper = pinValid || isSuperAdminEmail(userEmail);
+
+  if (action === 'resolve-session') {
+    if (!user) {
+      return res.status(200).json({ success: true, tenantSlug: 'admin', email: '', isSuperAdmin: true });
+    }
+    if (isSuper) {
+      const { data: adminTenant } = await supabase
+        .from('mken_saas_clients')
+        .select('tenant_slug')
+        .eq('tenant_slug', 'admin')
+        .maybeSingle();
+      return res.status(200).json({
+        success: true,
+        tenantSlug: (adminTenant && adminTenant.tenant_slug) || 'admin',
+        email: userEmail,
+        isSuperAdmin: true
+      });
+    }
+
+    const { data: byOwner, error: ownerErr } = await supabase
+      .from('mken_saas_clients')
+      .select('tenant_slug')
+      .eq('owner_id', user.id)
+      .limit(1)
+      .maybeSingle();
+    if (ownerErr) throw ownerErr;
+    if (byOwner && byOwner.tenant_slug) {
+      return res.status(200).json({
+        success: true,
+        tenantSlug: byOwner.tenant_slug,
+        email: userEmail,
+        isSuperAdmin: false
+      });
+    }
+
+    if (user.email_confirmed_at) {
+      const { data: byEmail, error: emailErr } = await supabase
+        .from('mken_saas_clients')
+        .select('id, tenant_slug, owner_id')
+        .eq('email', userEmail)
+        .limit(1)
+        .maybeSingle();
+      if (emailErr) throw emailErr;
+      if (byEmail && !byEmail.owner_id) {
+        const { error: linkErr } = await supabase
+          .from('mken_saas_clients')
+          .update({ owner_id: user.id, updated_at: new Date().toISOString() })
+          .eq('id', byEmail.id)
+          .is('owner_id', null);
+        if (!linkErr) {
+          return res.status(200).json({
+            success: true,
+            tenantSlug: byEmail.tenant_slug,
+            email: userEmail,
+            isSuperAdmin: false
+          });
+        }
+      }
+    }
+
+    return res.status(404).json({
+      success: false,
+      error: 'لا يوجد نشاط تجاري مرتبط بهذا البريد الإلكتروني.'
+    });
+  }
+
+  if (action === 'save-config') {
+    const slugClean = String(body.tenantSlug || 'default').trim().toLowerCase();
+    const configData = body.configData;
+    if (!configData || typeof configData !== 'object' || !slugClean) {
+      return res.status(400).json({ error: 'Missing configData or tenantSlug' });
+    }
+
+    const { data: existing, error: fetchErr } = await supabase
+      .from('mken_saas_clients')
+      .select('id, owner_id, config_data')
+      .eq('tenant_slug', slugClean)
+      .maybeSingle();
+    if (fetchErr) throw fetchErr;
+
+    if (!existing) {
+      if (!isSuper) {
+        return res.status(403).json({ error: 'غير مصرح بإنشاء هذا النشاط' });
+      }
+      const oneYear = new Date();
+      oneYear.setFullYear(oneYear.getFullYear() + 1);
+      const { error: insertErr } = await supabase
+        .from('mken_saas_clients')
+        .insert({
+          tenant_slug: slugClean,
+          business_name: (configData.brand && configData.brand.name) || 'منشأة جديدة',
+          email: slugClean + '@mken.com',
+          phone: configData.phone || '966543530333',
+          subscription_end: oneYear.toISOString(),
+          config_data: configData,
+          subscription_status: 'active'
+        });
+      if (insertErr) throw insertErr;
+      return res.status(200).json({ success: true });
+    }
+
+    if (!isSuper && existing.owner_id !== user.id) {
+      return res.status(403).json({ error: 'غير مصرح بتعديل بيانات منشأة أخرى' });
+    }
+
+    const mergedConfig = mergePreservingServerSecrets(existing.config_data, configData);
+    const { error: updErr } = await supabase
+      .from('mken_saas_clients')
+      .update({
+        config_data: mergedConfig,
+        updated_at: new Date().toISOString()
+      })
+      .eq('tenant_slug', slugClean);
+    if (updErr) throw updErr;
+
+    return res.status(200).json({ success: true });
+  }
+
+  if (action === 'renew-subscription') {
+    const slugClean = String(body.tenantSlug || '').trim().toLowerCase();
+    const months = parseInt(body.months, 10) || 12;
+    const paymentId = body.paymentId ? String(body.paymentId).trim() : '';
+    if (!slugClean || months < 1 || months > 60) {
+      return res.status(400).json({ error: 'معرّف المنشأة وعدد الأشهر مطلوبان' });
+    }
+
+    const { data: client, error: fetchErr } = await supabase
+      .from('mken_saas_clients')
+      .select('owner_id, subscription_end, saved_config_data')
+      .eq('tenant_slug', slugClean)
+      .maybeSingle();
+    if (fetchErr) throw fetchErr;
+    if (!client) {
+      return res.status(404).json({ error: 'Tenant not found' });
+    }
+    if (!isSuper && client.owner_id !== user.id) {
+      return res.status(403).json({ error: 'غير مصرح بتجديد اشتراك منشأة أخرى' });
+    }
+
+    if (!isSuper) {
+      const moyasarSecret = String(process.env.MOYASAR_SECRET_KEY || '').trim();
+      if (!paymentId) {
+        return res.status(403).json({ error: 'التجديد اليدوي متاح للإدارة العليا فقط؛ يرجى إتمام السداد أولاً.' });
+      }
+      if (moyasarSecret) {
+        const auth = Buffer.from(moyasarSecret + ':').toString('base64');
+        const payRes = await fetch('https://api.moyasar.com/v1/payments/' + encodeURIComponent(paymentId), {
+          headers: { Authorization: 'Basic ' + auth }
+        });
+        if (!payRes.ok) {
+          return res.status(400).json({ error: 'تعذّر التحقق من عملية الدفع' });
+        }
+        const payJson = await payRes.json();
+        const payStatus = String((payJson && payJson.status) || '').toLowerCase();
+        const paySlug = String((payJson && payJson.metadata && payJson.metadata.tenant_slug) || '').trim().toLowerCase();
+        if ((payStatus !== 'paid' && payStatus !== 'captured') || (paySlug && paySlug !== slugClean)) {
+          return res.status(400).json({ error: 'حالة الدفع غير مكتملة أو لا تخص هذه المنشأة' });
+        }
+      }
+    }
+
+    let currentEnd = new Date(client.subscription_end);
+    if (isNaN(currentEnd.getTime()) || currentEnd < new Date()) {
+      currentEnd = new Date();
+    }
+    currentEnd.setMonth(currentEnd.getMonth() + months);
+
+    const updateFields = {
+      subscription_status: 'active',
+      subscription_end: currentEnd.toISOString(),
+      updated_at: new Date().toISOString()
+    };
+    if (client.saved_config_data) {
+      updateFields.config_data = client.saved_config_data;
+      updateFields.saved_config_data = null;
+    }
+
+    const { error: updErr } = await supabase
+      .from('mken_saas_clients')
+      .update(updateFields)
+      .eq('tenant_slug', slugClean);
+    if (updErr) throw updErr;
+
+    return res.status(200).json({ success: true, newEnd: currentEnd.toISOString() });
+  }
+
+  return res.status(400).json({ error: 'العملية المطلوبة غير مدعومة' });
+}
+
+async function handleRegisterClientPublic(req, res) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+  const supabase = createServiceClient();
+  if (!supabase) {
+    return res.status(503).json({ error: 'Database service key is not configured' });
+  }
+
+  const { tenantSlug, businessName, email, password, phone, configData } = req.body || {};
+  if (!tenantSlug || !businessName || !email || !password || !phone) {
+    return res.status(400).json({ error: 'جميع الحقول الأساسية مطلوبة' });
+  }
+
+  const slugClean = String(tenantSlug).trim().toLowerCase();
+  if (!/^[a-z0-9-]+$/.test(slugClean) || slugClean.length < 3) {
+    return res.status(400).json({ error: 'رابط الموقع: أحرف إنجليزية صغيرة وأرقام وشرطات فقط (3 أحرف على الأقل)' });
+  }
+  const reserved = ['default', 'demo', 'admin', 'api', 'www', 'license', 'licenses', 'mken', '_mken_platform'];
+  if (reserved.indexOf(slugClean) !== -1) {
+    return res.status(400).json({ error: 'معرّف الرابط (Tenant Slug) محجوز، اختر اسماً آخر.' });
+  }
+  if (String(password).length < 6) {
+    return res.status(400).json({ error: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل' });
+  }
+
+  const { data: existing, error: checkErr } = await supabase
+    .from('mken_saas_clients')
+    .select('id')
+    .eq('tenant_slug', slugClean)
+    .maybeSingle();
+  if (checkErr) throw checkErr;
+  if (existing) {
+    return res.status(409).json({ error: 'معرّف الرابط (Tenant Slug) محجوز لعميل آخر، اختر اسماً آخر.' });
+  }
+
+  const { data: authData, error: authErr } = await supabase.auth.admin.createUser({
+    email: String(email).trim(),
+    password: String(password),
+    email_confirm: true
+  });
+  if (authErr || !authData || !authData.user) {
+    return res.status(400).json({ error: (authErr && authErr.message) || 'فشل تسجيل حساب المستخدم.' });
+  }
+
+  const user = authData.user;
+  const oneYear = new Date();
+  oneYear.setFullYear(oneYear.getFullYear() + 1);
+
+  const safeConfig = (configData && typeof configData === 'object') ? configData : {};
+  const defaultTenantConfig = Object.assign({}, safeConfig, {
+    phone: String(phone).trim(),
+    brand: {
+      name: String(businessName).trim(),
+      tagline: (safeConfig.brand && safeConfig.brand.tagline) || 'مرحباً بك في موقعك الجديد',
+      logo: (safeConfig.brand && safeConfig.brand.logo) || ''
+    }
+  });
+
+  const { error: insertErr } = await supabase
+    .from('mken_saas_clients')
+    .insert({
+      tenant_slug: slugClean,
+      owner_id: user.id,
+      business_name: String(businessName).trim(),
+      email: String(email).trim(),
+      phone: String(phone).trim(),
+      subscription_end: oneYear.toISOString(),
+      config_data: defaultTenantConfig,
+      subscription_status: 'active'
+    });
+
+  if (insertErr) {
+    await supabase.auth.admin.deleteUser(user.id);
+    throw insertErr;
+  }
+
+  return res.status(200).json({ success: true, tenantSlug: slugClean });
+}
+
 // ─── MAIN HANDLER ───
 module.exports = async function handler(req, res) {
   if (await handleCors(req, res)) return;
@@ -1059,6 +1783,16 @@ module.exports = async function handler(req, res) {
       type = 'supabase-config';
     } else if (url.indexOf('register-trial') !== -1) {
       type = 'register-trial';
+    } else if (url.indexOf('register-client-public') !== -1) {
+      type = 'register-client-public';
+    } else if (url.indexOf('public-config') !== -1) {
+      type = 'public-config';
+    } else if (url.indexOf('coaching-update') !== -1) {
+      type = 'coaching-update';
+    } else if (url.indexOf('coaching-vote') !== -1) {
+      type = 'coaching-vote';
+    } else if (url.indexOf('tenant-client') !== -1) {
+      type = 'tenant-client';
     } else if (url.indexOf('admin-login') !== -1) {
       type = 'admin-login';
     }
@@ -1083,6 +1817,26 @@ module.exports = async function handler(req, res) {
         supabaseKey: sbEnv.getSupabaseAnonKey(),
         enabled: sbEnv.hasSupabaseClientConfig(),
       });
+    }
+
+    if (type === 'public-config') {
+      return await handlePublicConfig(req, res);
+    }
+
+    if (type === 'coaching-update') {
+      return await handleCoachingUpdate(req, res);
+    }
+
+    if (type === 'coaching-vote') {
+      return await handleCoachingVote(req, res);
+    }
+
+    if (type === 'tenant-client') {
+      return await handleTenantClient(req, res);
+    }
+
+    if (type === 'register-client-public') {
+      return await handleRegisterClientPublic(req, res);
     }
 
     if (type === 'register-trial') {

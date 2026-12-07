@@ -1611,55 +1611,32 @@
             if (authRes.error) throw authRes.error;
 
             var user = authRes.data.user;
-            var userEmail = (user && user.email) ? String(user.email).trim().toLowerCase() : email.toLowerCase();
-
-            // Super admin: لا يشترط ربط owner_id بمستأجر
-            if (isSuperAdminEmail(userEmail)) {
-              return client
-                .from('mken_saas_clients')
-                .select('tenant_slug')
-                .eq('tenant_slug', 'admin')
-                .maybeSingle()
-                .then(function (adminTenantRes) {
-                  var slug = (adminTenantRes.data && adminTenantRes.data.tenant_slug) || 'admin';
-                  finishSaasLogin(slug, userEmail);
-                });
+            var session = authRes.data.session;
+            var accessToken = session && session.access_token ? session.access_token : '';
+            if (!accessToken) {
+              throw new Error('تعذّر الحصول على جلسة الدخول.');
             }
 
-            // Tenant owner: ابحث بـ owner_id ثم بالبريد كاحتياط
-            return client
-              .from('mken_saas_clients')
-              .select('tenant_slug')
-              .eq('owner_id', user.id)
-              .limit(1)
-              .maybeSingle()
-              .then(function (tenantRes) {
-                if (tenantRes.error) throw tenantRes.error;
-                if (tenantRes.data && tenantRes.data.tenant_slug) {
-                  finishSaasLogin(tenantRes.data.tenant_slug, userEmail);
-                  return null;
-                }
-                return client
-                  .from('mken_saas_clients')
-                  .select('tenant_slug, id')
-                  .eq('email', userEmail)
-                  .limit(1)
-                  .maybeSingle()
-                  .then(function (byEmail) {
-                    if (byEmail.error) throw byEmail.error;
-                    if (!byEmail.data) {
+            return fetch('/api/v1/auth/tenant-client', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + accessToken
+              },
+              body: JSON.stringify({ action: 'resolve-session' })
+            })
+              .then(function (apiRes) {
+                return apiRes.json().catch(function () { return {}; }).then(function (payload) {
+                  if (!apiRes.ok || !payload || !payload.success || !payload.tenantSlug) {
+                    if (apiRes.status === 404) {
                       client.auth.signOut();
-                      throw new Error('لا يوجد نشاط تجاري مرتبط بهذا البريد الإلكتروني.');
                     }
-                    // اربط owner_id تلقائياً إن كان فارغاً (إصلاح بيانات قديمة)
-                    return client
-                      .from('mken_saas_clients')
-                      .update({ owner_id: user.id })
-                      .eq('id', byEmail.data.id)
-                      .then(function () {
-                        finishSaasLogin(byEmail.data.tenant_slug, userEmail);
-                      });
-                  });
+                    throw new Error((payload && payload.error) || 'لا يوجد نشاط تجاري مرتبط بهذا البريد الإلكتروني.');
+                  }
+                  var resolvedEmail = payload.email || ((user && user.email) ? String(user.email).trim().toLowerCase() : email.toLowerCase());
+                  finishSaasLogin(payload.tenantSlug, resolvedEmail);
+                  return null;
+                });
               });
           })
           .catch(function (err) {
@@ -1709,59 +1686,45 @@
         regBtn.textContent = 'جاري تسجيل المستخدم...';
       }
 
-      // Check if tenant slug is already taken
-      client
-        .from('mken_saas_clients')
-        .select('id')
-        .eq('tenant_slug', slug)
-        .maybeSingle()
-        .then(function (checkRes) {
-          if (checkRes.error) throw checkRes.error;
-          if (checkRes.data) throw new Error('معرّف الرابط (Tenant Slug) محجوز لعميل آخر، اختر اسماً آخر.');
-          
-          return client.auth.signUp({ email: email, password: password });
+      if (regBtn) regBtn.textContent = 'جاري إنشاء الحساب وتفعيل الموقع...';
+
+      var oneYear = new Date();
+      oneYear.setFullYear(oneYear.getFullYear() + 1);
+
+      var defaultTenantConfig = Object.assign({}, store.DEFAULT_CONFIG, {
+        phone: phone,
+        brand: {
+          name: name,
+          tagline: 'مرحباً بك في موقعك الجديد',
+          logo: ''
+        }
+      });
+
+      fetch('/api/v1/auth/register-client-public', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenantSlug: slug,
+          businessName: name,
+          email: email,
+          password: password,
+          phone: phone,
+          subscriptionEnd: oneYear.toISOString(),
+          configData: defaultTenantConfig
         })
-        .then(function (signUpRes) {
-          if (signUpRes.error) throw signUpRes.error;
-          var user = signUpRes.data.user;
-          if (!user) throw new Error('فشل تسجيل حساب المستخدم.');
-
-          if (regBtn) regBtn.textContent = 'جاري تفعيل إعدادات النشاط...';
-
-          var oneYear = new Date();
-          oneYear.setFullYear(oneYear.getFullYear() + 1);
-
-          var defaultTenantConfig = Object.assign({}, store.DEFAULT_CONFIG, {
-            phone: phone,
-            brand: {
-              name: name,
-              tagline: 'مرحباً بك في موقعك الجديد',
-              logo: ''
+      })
+        .then(function (apiRes) {
+          return apiRes.json().catch(function () { return {}; }).then(function (payload) {
+            if (!apiRes.ok || !payload || !payload.success) {
+              throw new Error((payload && payload.error) || 'فشل التسجيل.');
             }
+            showToast('تم تسجيل حسابك بنجاح! رابط موقعك: ' + store.buildTenantSiteUrl(slug).replace(/^https?:\/\//, ''));
+            if (regBtn) {
+              regBtn.disabled = false;
+              regBtn.textContent = 'إنشاء الحساب وتفعيل الموقع';
+            }
+            if (tabToLogin) tabToLogin.click();
           });
-
-          return client
-            .from('mken_saas_clients')
-            .insert({
-              tenant_slug: slug,
-              owner_id: user.id,
-              business_name: name,
-              email: email,
-              phone: phone,
-              subscription_end: oneYear.toISOString(),
-              config_data: defaultTenantConfig,
-              subscription_status: 'active'
-            })
-            .then(function (insertRes) {
-              if (insertRes.error) throw insertRes.error;
-              
-              showToast('تم تسجيل حسابك بنجاح! رابط موقعك: ' + store.buildTenantSiteUrl(slug).replace(/^https?:\/\//, ''));
-              if (regBtn) {
-                regBtn.disabled = false;
-                regBtn.textContent = 'إنشاء الحساب وتفعيل الموقع';
-              }
-              if (tabToLogin) tabToLogin.click();
-            });
         })
         .catch(function (err) {
           if (regBtn) {

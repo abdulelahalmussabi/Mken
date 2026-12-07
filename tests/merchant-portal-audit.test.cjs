@@ -45,6 +45,7 @@ async function run() {
   const reset = read('mkn-theme/src/app/reset-password/page.tsx');
   const contactRoute = read('mkn-theme/src/app/api/contact/route.ts');
   const contactLib = read('mkn-theme/src/lib/mken/contact-message.ts');
+  const tenantsRoute = read('mkn-theme/src/app/api/merchant/tenants/route.ts');
 
   for (const src of [login, register, auth, context]) {
     assert.ok(!src.includes('loginMockUser'), 'mock login helper must be removed');
@@ -63,8 +64,10 @@ async function run() {
   assert.ok(!context.includes('admin-team'));
   assert.ok(context.includes('.from("orders")'));
   assert.ok(context.includes('.from("messages")'));
-  assert.ok(context.includes('.from("mken_saas_clients")'));
-  assert.ok(context.includes('owner_id'));
+  assert.ok(!context.includes('.from("mken_saas_clients")'), 'browser AppContext must not query mken_saas_clients directly');
+  assert.ok(context.includes('/api/merchant/tenants'));
+  assert.ok(tenantsRoute.includes('getServiceRoleDb'));
+  assert.ok(tenantsRoute.includes('owner_id'));
   assert.ok(!context.includes('admin_password'));
   assert.ok(!layout.includes('almahrusa'));
   assert.ok(layout.includes('ownedTenants'));
