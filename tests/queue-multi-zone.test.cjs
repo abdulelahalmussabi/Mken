@@ -13,6 +13,7 @@
 const assert = require('assert');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const { tenantHeaders } = require('./queue-http.cjs');
+const { ensureOperationalFixture } = require('./queue-fixture.cjs');
 
 function createMockReq(options = {}) {
   const query = Object.assign({}, options.query || {});
@@ -89,6 +90,7 @@ async function runTests() {
   console.log('====================================================\n');
 
   const testTenant = 'enterprise_hospital_' + Date.now();
+  ensureOperationalFixture(testTenant);
   const staffHeaders = Object.assign(tenantHeaders({ tenant: testTenant }), {
     'x-is-super-admin': '1',
     'x-admin-authenticated': '1',

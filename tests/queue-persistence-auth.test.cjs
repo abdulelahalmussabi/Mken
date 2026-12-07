@@ -8,6 +8,7 @@ const fs = require('fs');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const queueGuard = require('../mkn-theme/src/server/platform/_lib/queue-guard');
 const { tenantHeaders, staffCookie } = require('./queue-http.cjs');
+const { ensureFromRequest } = require('./queue-fixture.cjs');
 
 const DATABASE_URL = process.env.QUEUE_DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/queue_test';
 const STAFF_ACTIONS = [
@@ -54,6 +55,7 @@ function mock(options) {
     json(data) { this.body = data; return this; },
     end() { return this; }
   };
+  ensureFromRequest(req);
   return { req: req, res: res };
 }
 

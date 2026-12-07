@@ -6,9 +6,10 @@ const path = require('path');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const queueDay = require('../mkn-theme/src/server/platform/_lib/queue-day.js');
 const { tenantHeaders } = require('./queue-http.cjs');
+const { ensureFromRequest } = require('./queue-fixture.cjs');
 
 function createMockReq(options = {}) {
-  return {
+  const req = {
     method: options.method || 'GET',
     url: options.url || '/api/v1/queue',
     query: options.query || {},
@@ -16,6 +17,8 @@ function createMockReq(options = {}) {
     headers: options.headers || tenantHeaders(options),
     on: function () {}
   };
+  ensureFromRequest(req);
+  return req;
 }
 
 function createMockRes() {

@@ -1,16 +1,19 @@
 const assert = require('assert');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const { tenantHeaders } = require('./queue-http.cjs');
+const { ensureFromRequest } = require('./queue-fixture.cjs');
 
 // Mock HTTP Request / Response Helpers
 function createMockReq(options = {}) {
-  return {
+  const req = {
     method: options.method || 'GET',
     url: options.url || '/api/v1/queue',
     query: options.query || {},
     body: options.body || {},
     headers: tenantHeaders(options)
   };
+  ensureFromRequest(req);
+  return req;
 }
 
 function createMockRes() {

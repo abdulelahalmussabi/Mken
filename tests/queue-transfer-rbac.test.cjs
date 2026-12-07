@@ -3,6 +3,7 @@
 const assert = require('assert');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const { tenantHeaders } = require('./queue-http.cjs');
+const { ensureFromRequest } = require('./queue-fixture.cjs');
 
 // محاكي طلبات واستجابات HTTP الصغري
 function mockReqRes(options = {}) {
@@ -38,6 +39,7 @@ function mockReqRes(options = {}) {
     get _data() { return responseData; }
   };
 
+  ensureFromRequest(req);
   return { req, res };
 }
 

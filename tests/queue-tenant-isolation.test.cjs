@@ -3,6 +3,7 @@
 const assert = require('assert');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const { staffCookie } = require('./queue-http.cjs');
+const { ensureFromRequest } = require('./queue-fixture.cjs');
 
 function mock(options) {
   const req = {
@@ -21,6 +22,7 @@ function mock(options) {
     json(data) { this.body = data; return this; },
     end() { return this; }
   };
+  ensureFromRequest(req);
   return { req, res };
 }
 

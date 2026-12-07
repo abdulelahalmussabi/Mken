@@ -181,156 +181,165 @@ function mergeRequestSlice(slug) {
 
 queuePersist.setMemoryCommitHook(mergeRequestSlice);
 
-function getOrCreateMemoryTenant(tenantSlug) {
-  const slug = String(tenantSlug || '').trim().toLowerCase();
-  if (!slug) {
-    throw new Error('tenant slug required');
-  }
+function releaseBootstrap(record) {
+  if (record && typeof record === 'object') delete record._bootstrap;
+}
+
+/**
+ * Demo hall only. Other tenants stay empty until someone creates queues.
+ * Known demo PINs stay inside this function and are never copied onto real tenants.
+ */
+function seedDemoTenant(slug) {
+  if (slug !== 'demo') return false;
+  if (MEMORY_DB.queues[slug] && MEMORY_DB.queues[slug].length) return false;
   const servedToday = queueDay.currentPeriod({
     operating_mode: 'fixed_close',
     closing_time: '00:00',
     max_wait_hours: 6,
     reset_hour: 4
   }, queueDay.now(), 0);
-  if (!MEMORY_DB.queues[slug]) {
-    MEMORY_DB.queues[slug] = [
-      {
-        id: 'q-cs-' + slug,
-        tenant_slug: slug,
-        name: 'قسم الاستقبال وخدمة العملاء',
-        code: 'A',
-        target_service_minutes: 6,
-        prefix: 'A',
-        is_active: true
-      },
-      {
-        id: 'q-contracts-' + slug,
-        tenant_slug: slug,
-        name: 'قسم العقود والتوثيق',
-        code: 'B',
-        target_service_minutes: 12,
-        prefix: 'B',
-        is_active: true
-      },
-      {
-        id: 'q-cashier-' + slug,
-        tenant_slug: slug,
-        name: 'قسم المالية والمحاسبة',
-        code: 'C',
-        target_service_minutes: 5,
-        prefix: 'C',
-        is_active: true
-      }
-    ];
-  }
+  MEMORY_DB.queues[slug] = [
+    {
+      id: 'q-cs-' + slug,
+      tenant_slug: slug,
+      name: 'قسم الاستقبال وخدمة العملاء',
+      code: 'A',
+      target_service_minutes: 6,
+      prefix: 'A',
+      is_active: true
+    },
+    {
+      id: 'q-contracts-' + slug,
+      tenant_slug: slug,
+      name: 'قسم العقود والتوثيق',
+      code: 'B',
+      target_service_minutes: 12,
+      prefix: 'B',
+      is_active: true
+    },
+    {
+      id: 'q-cashier-' + slug,
+      tenant_slug: slug,
+      name: 'قسم المالية والمحاسبة',
+      code: 'C',
+      target_service_minutes: 5,
+      prefix: 'C',
+      is_active: true
+    }
+  ];
+  MEMORY_DB.counters[slug] = [
+    {
+      id: 'cnt-1-' + slug,
+      tenant_slug: slug,
+      counter_number: 1,
+      name: 'كاونتر 1 (الاستقبال)',
+      operator_name: 'د. أحمد',
+      current_user_id: 'usr-c1-' + slug,
+      assigned_queue_ids: ['q-cs-' + slug],
+      status: 'active',
+      current_ticket_id: null,
+      current_session_started_at: null,
+      ewma_service_seconds: 360,
+      completed_today_count: 14,
+      completed_today_service_date: servedToday,
+      current_break_id: null
+    },
+    {
+      id: 'cnt-2-' + slug,
+      tenant_slug: slug,
+      counter_number: 2,
+      name: 'كاونتر 2 (العقود)',
+      operator_name: 'سارة علي',
+      current_user_id: 'usr-c2-' + slug,
+      assigned_queue_ids: ['q-contracts-' + slug],
+      status: 'active',
+      current_ticket_id: null,
+      current_session_started_at: null,
+      ewma_service_seconds: 720,
+      completed_today_count: 9,
+      completed_today_service_date: servedToday,
+      current_break_id: null
+    },
+    {
+      id: 'cnt-3-' + slug,
+      tenant_slug: slug,
+      counter_number: 3,
+      name: 'كاونتر 3 (المالية والصندوق)',
+      operator_name: 'فهد ناصر',
+      current_user_id: 'usr-c3-' + slug,
+      assigned_queue_ids: ['q-cashier-' + slug],
+      status: 'active',
+      current_ticket_id: null,
+      current_session_started_at: null,
+      ewma_service_seconds: 300,
+      completed_today_count: 22,
+      completed_today_service_date: servedToday,
+      current_break_id: null
+    }
+  ];
+  MEMORY_DB.users[slug] = [
+    { id: 'usr-rec-' + slug, full_name: 'موظف الاستقبال والمشرف', role: 'receptionist', pin_code: '1111', is_active: true },
+    { id: 'usr-c1-' + slug, full_name: 'د. أحمد', role: 'counter_agent', counter_id: 'cnt-1-' + slug, pin_code: '1234', is_active: true },
+    { id: 'usr-c2-' + slug, full_name: 'سارة علي', role: 'counter_agent', counter_id: 'cnt-2-' + slug, pin_code: '2345', is_active: true },
+    { id: 'usr-c3-' + slug, full_name: 'فهد ناصر', role: 'counter_agent', counter_id: 'cnt-3-' + slug, pin_code: '3456', is_active: true },
+    { id: 'usr-sub1-' + slug, full_name: 'خالد المنصور (موظف بديل)', role: 'counter_agent', pin_code: '9999', is_active: true },
+    { id: 'usr-rec2-' + slug, full_name: 'نورة السالم (استقبال وردية ثانية)', role: 'receptionist', pin_code: '8888', is_active: true }
+  ];
+  MEMORY_DB.counterSessions[slug] = [
+    {
+      id: 'cs-cnt-1-' + slug,
+      tenant_slug: slug,
+      counter_id: 'cnt-1-' + slug,
+      user_id: 'usr-c1-' + slug,
+      operator_name: 'د. أحمد',
+      started_at: new Date(Date.now() - 3600000 * 2).toISOString(),
+      ended_at: null,
+      total_served_tickets: 14,
+      session_status: 'active',
+      closed_by_user_id: null,
+      handover_notes: null
+    },
+    {
+      id: 'cs-cnt-2-' + slug,
+      tenant_slug: slug,
+      counter_id: 'cnt-2-' + slug,
+      user_id: 'usr-c2-' + slug,
+      operator_name: 'سارة علي',
+      started_at: new Date(Date.now() - 3600000 * 3).toISOString(),
+      ended_at: null,
+      total_served_tickets: 9,
+      session_status: 'active',
+      closed_by_user_id: null,
+      handover_notes: null
+    },
+    {
+      id: 'cs-cnt-3-' + slug,
+      tenant_slug: slug,
+      counter_id: 'cnt-3-' + slug,
+      user_id: 'usr-c3-' + slug,
+      operator_name: 'فهد ناصر',
+      started_at: new Date(Date.now() - 3600000 * 4).toISOString(),
+      ended_at: null,
+      total_served_tickets: 22,
+      session_status: 'active',
+      closed_by_user_id: null,
+      handover_notes: null
+    }
+  ];
+  return true;
+}
 
-  if (!MEMORY_DB.counters[slug]) {
-    MEMORY_DB.counters[slug] = [
-      {
-        id: 'cnt-1-' + slug,
-        tenant_slug: slug,
-        counter_number: 1,
-        name: 'كاونتر 1 (الاستقبال)',
-        operator_name: 'د. أحمد',
-        current_user_id: 'usr-c1-' + slug,
-        assigned_queue_ids: ['q-cs-' + slug],
-        status: 'active',
-        current_ticket_id: null,
-        current_session_started_at: null,
-        ewma_service_seconds: 360,
-        completed_today_count: 14,
-        completed_today_service_date: servedToday,
-        current_break_id: null
-      },
-      {
-        id: 'cnt-2-' + slug,
-        tenant_slug: slug,
-        counter_number: 2,
-        name: 'كاونتر 2 (العقود)',
-        operator_name: 'سارة علي',
-        current_user_id: 'usr-c2-' + slug,
-        assigned_queue_ids: ['q-contracts-' + slug],
-        status: 'active',
-        current_ticket_id: null,
-        current_session_started_at: null,
-        ewma_service_seconds: 720,
-        completed_today_count: 9,
-        completed_today_service_date: servedToday,
-        current_break_id: null
-      },
-      {
-        id: 'cnt-3-' + slug,
-        tenant_slug: slug,
-        counter_number: 3,
-        name: 'كاونتر 3 (المالية والصندوق)',
-        operator_name: 'فهد ناصر',
-        current_user_id: 'usr-c3-' + slug,
-        assigned_queue_ids: ['q-cashier-' + slug],
-        status: 'active',
-        current_ticket_id: null,
-        current_session_started_at: null,
-        ewma_service_seconds: 300,
-        completed_today_count: 22,
-        completed_today_service_date: servedToday,
-        current_break_id: null
-      }
-    ];
+function getOrCreateMemoryTenant(tenantSlug) {
+  const slug = String(tenantSlug || '').trim().toLowerCase();
+  if (!slug) {
+    throw new Error('tenant slug required');
   }
-
-  if (!MEMORY_DB.users[slug]) {
-    MEMORY_DB.users[slug] = [
-      { id: 'usr-rec-' + slug, full_name: 'موظف الاستقبال والمشرف', role: 'receptionist', pin_code: '1111', is_active: true },
-      { id: 'usr-c1-' + slug, full_name: 'د. أحمد', role: 'counter_agent', counter_id: 'cnt-1-' + slug, pin_code: '1234', is_active: true },
-      { id: 'usr-c2-' + slug, full_name: 'سارة علي', role: 'counter_agent', counter_id: 'cnt-2-' + slug, pin_code: '2345', is_active: true },
-      { id: 'usr-c3-' + slug, full_name: 'فهد ناصر', role: 'counter_agent', counter_id: 'cnt-3-' + slug, pin_code: '3456', is_active: true },
-      { id: 'usr-sub1-' + slug, full_name: 'خالد المنصور (موظف بديل)', role: 'counter_agent', pin_code: '9999', is_active: true },
-      { id: 'usr-rec2-' + slug, full_name: 'نورة السالم (استقبال وردية ثانية)', role: 'receptionist', pin_code: '8888', is_active: true }
-    ];
-  }
-
-  if (!MEMORY_DB.counterSessions[slug]) {
-    MEMORY_DB.counterSessions[slug] = [
-      {
-        id: 'cs-cnt-1-' + slug,
-        tenant_slug: slug,
-        counter_id: 'cnt-1-' + slug,
-        user_id: 'usr-c1-' + slug,
-        operator_name: 'د. أحمد',
-        started_at: new Date(Date.now() - 3600000 * 2).toISOString(),
-        ended_at: null,
-        total_served_tickets: 14,
-        session_status: 'active',
-        closed_by_user_id: null,
-        handover_notes: null
-      },
-      {
-        id: 'cs-cnt-2-' + slug,
-        tenant_slug: slug,
-        counter_id: 'cnt-2-' + slug,
-        user_id: 'usr-c2-' + slug,
-        operator_name: 'سارة علي',
-        started_at: new Date(Date.now() - 3600000 * 3).toISOString(),
-        ended_at: null,
-        total_served_tickets: 9,
-        session_status: 'active',
-        closed_by_user_id: null,
-        handover_notes: null
-      },
-      {
-        id: 'cs-cnt-3-' + slug,
-        tenant_slug: slug,
-        counter_id: 'cnt-3-' + slug,
-        user_id: 'usr-c3-' + slug,
-        operator_name: 'فهد ناصر',
-        started_at: new Date(Date.now() - 3600000 * 4).toISOString(),
-        ended_at: null,
-        total_served_tickets: 22,
-        session_status: 'active',
-        closed_by_user_id: null,
-        handover_notes: null
-      }
-    ];
-  }
+  const isDemo = slug === 'demo';
+  if (isDemo) seedDemoTenant(slug);
+  if (!MEMORY_DB.queues[slug]) MEMORY_DB.queues[slug] = [];
+  if (!MEMORY_DB.counters[slug]) MEMORY_DB.counters[slug] = [];
+  if (!MEMORY_DB.users[slug]) MEMORY_DB.users[slug] = [];
+  if (!MEMORY_DB.counterSessions[slug]) MEMORY_DB.counterSessions[slug] = [];
 
   if (!MEMORY_DB.agentBreaks[slug]) MEMORY_DB.agentBreaks[slug] = [];
   if (!MEMORY_DB.receptionHandovers[slug]) MEMORY_DB.receptionHandovers[slug] = [];
@@ -345,9 +354,12 @@ function getOrCreateMemoryTenant(tenantSlug) {
       pause_reason: null,
       updated_at: new Date().toISOString()
     };
+    if (!isDemo) MEMORY_DB.overrides[slug]._bootstrap = true;
   }
   if (!MEMORY_DB.auditLogs[slug]) MEMORY_DB.auditLogs[slug] = [];
-  if (!MEMORY_DB.idempotencyKeys[slug]) MEMORY_DB.idempotencyKeys[slug] = {};
+  if (!MEMORY_DB.idempotencyKeys[slug]) {
+    MEMORY_DB.idempotencyKeys[slug] = isDemo ? {} : { _bootstrap: true };
+  }
 
   if (!MEMORY_DB.tickets[slug]) MEMORY_DB.tickets[slug] = [];
   if (!MEMORY_DB.serviceLogs[slug]) MEMORY_DB.serviceLogs[slug] = [];
@@ -391,8 +403,10 @@ function getOrCreateMemoryTenant(tenantSlug) {
       operating_mode: 'fixed_close',
       closing_time: '00:00',
       max_wait_hours: 6,
-      reset_hour: 4
+      reset_hour: 4,
+      setup_completed: isDemo
     };
+    if (!isDemo) MEMORY_DB.settings[slug]._bootstrap = true;
   }
   if (!MEMORY_DB.sseClients[slug]) MEMORY_DB.sseClients[slug] = [];
   if (!MEMORY_DB.zones[slug]) MEMORY_DB.zones[slug] = [];
@@ -411,6 +425,7 @@ function getOrCreateMemoryTenant(tenantSlug) {
       hardware_fingerprint: null,
       updated_at: new Date().toISOString()
     };
+    if (!isDemo) MEMORY_DB.entitlements[slug]._bootstrap = true;
   }
   if (!MEMORY_DB.addonInvoices[slug]) MEMORY_DB.addonInvoices[slug] = [];
   if (!MEMORY_DB.hallPolicies[slug]) {
@@ -1368,6 +1383,7 @@ async function queueHandler(req, res) {
       if (!MEMORY_DB.addonInvoices[tenantSlug]) MEMORY_DB.addonInvoices[tenantSlug] = [];
       MEMORY_DB.addonInvoices[tenantSlug].push(invoice);
 
+      releaseBootstrap(entitlement);
       entitlement.extra_zones_purchased = (parseInt(entitlement.extra_zones_purchased, 10) || 0) + quantity;
       entitlement.updated_at = new Date().toISOString();
 
@@ -1412,6 +1428,7 @@ async function queueHandler(req, res) {
         hardware_fingerprint: body.hardwareFingerprint || null
       });
 
+      releaseBootstrap(entitlement);
       entitlement.on_premise_addon_enabled = true;
       entitlement.on_premise_license_key = licenseKey;
       entitlement.license_expires_at = expiresAt;
@@ -1844,10 +1861,16 @@ async function queueHandler(req, res) {
       const body = req.body || {};
       if (body.settings) {
         const merged = Object.assign({}, MEMORY_DB.settings[tenantSlug], body.settings);
+        delete merged._bootstrap;
         MEMORY_DB.settings[tenantSlug] = Object.assign(merged, queueDay.normalizeSettings(merged));
+        releaseBootstrap(MEMORY_DB.settings[tenantSlug]);
       }
       if (Array.isArray(body.queues)) {
         MEMORY_DB.queues[tenantSlug] = body.queues;
+      }
+      if (MEMORY_DB.settings[tenantSlug] && (MEMORY_DB.queues[tenantSlug] || []).length) {
+        MEMORY_DB.settings[tenantSlug].setup_completed = true;
+        releaseBootstrap(MEMORY_DB.settings[tenantSlug]);
       }
       if (Array.isArray(body.counters)) {
         MEMORY_DB.counters[tenantSlug] = body.counters;
@@ -1990,6 +2013,10 @@ async function queueHandler(req, res) {
       };
 
       queues.push(newQueue);
+      if (MEMORY_DB.settings[tenantSlug]) {
+        releaseBootstrap(MEMORY_DB.settings[tenantSlug]);
+        MEMORY_DB.settings[tenantSlug].setup_completed = true;
+      }
       broadcastSSE(tenantSlug, 'config_updated', { queues, settings: MEMORY_DB.settings[tenantSlug] });
       return res.status(201).json({ ok: true, queue: newQueue, queues, message: 'تم إنشاء الطابور الجديد بنجاح.' });
     }
@@ -2235,6 +2262,7 @@ async function queueHandler(req, res) {
     if (action === 'save-onboarding-compliance') {
       const body = req.body || {};
       const settings = MEMORY_DB.settings[tenantSlug];
+      releaseBootstrap(settings);
       settings.saudi_compliance_enabled = body.enabled !== false;
       if (body.city) settings.city = body.city;
       if (body.prayer_breaks) {
@@ -2313,8 +2341,8 @@ async function queueHandler(req, res) {
       const targetZone = resolveZone(tenantSlug, reqZoneId);
       const activeZoneId = targetZone ? targetZone.id : reqZoneId;
       const queues = activeZoneId ? allQueues.filter(q => !q.zone_id || q.zone_id === activeZoneId) : allQueues;
-      const counters = MEMORY_DB.counters[tenantSlug];
-      const tickets = MEMORY_DB.tickets[tenantSlug];
+      const counters = MEMORY_DB.counters[tenantSlug] || [];
+      const tickets = MEMORY_DB.tickets[tenantSlug] || [];
       const settings = MEMORY_DB.settings[tenantSlug];
 
       const queueStats = queues.map(q => {
@@ -3758,6 +3786,8 @@ async function queueHandler(req, res) {
       if (!MEMORY_DB.idempotencyKeys[tenantSlug]) MEMORY_DB.idempotencyKeys[tenantSlug] = {};
 
       const override = MEMORY_DB.overrides[tenantSlug];
+      releaseBootstrap(override);
+      releaseBootstrap(MEMORY_DB.idempotencyKeys[tenantSlug]);
 
       // فحص عدم التكرار (Idempotency Key Check)
       if (idempotencyKey && MEMORY_DB.idempotencyKeys[tenantSlug][idempotencyKey]) {

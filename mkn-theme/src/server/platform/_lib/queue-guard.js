@@ -234,7 +234,7 @@ function redact(value, keys, keepSessionToken) {
       out[key] = value[key];
       continue;
     }
-    if (keys.has(key)) continue;
+    if (key === '_bootstrap' || keys.has(key)) continue;
     out[key] = redact(value[key], keys, false);
   }
   return out;
@@ -275,13 +275,20 @@ function publicSession(session) {
   };
 }
 
+function publicSettings(settings) {
+  if (!settings || typeof settings !== 'object') return settings;
+  const copy = Object.assign({}, settings);
+  delete copy._bootstrap;
+  return copy;
+}
+
 function shapeConfig(data, staff) {
   if (!data || data.ok !== true) return redactSecrets(data);
   const counters = Array.isArray(data.counters) ? data.counters : [];
   const sessions = Array.isArray(data.counterSessions) ? data.counterSessions : [];
   const body = {
     ok: true,
-    settings: data.settings,
+    settings: publicSettings(data.settings),
     queues: data.queues,
     counters: staff ? counters.map(function (counter) {
       const copy = Object.assign({}, counter);
@@ -364,7 +371,7 @@ function publicQueueBoard(data) {
         })
       };
     }),
-    settings: data.settings,
+    settings: publicSettings(data.settings),
     override: override ? {
       state_revision: override.state_revision,
       capacity_override_delta: override.capacity_override_delta,

@@ -153,9 +153,11 @@ async function main() {
   // =========================================================================
   const queueApiHandler = require('../mkn-theme/src/server/platform/queue');
   const { tenantHeaders } = require('../tests/queue-http.cjs');
+  const { ensureOperationalFixture } = require('../tests/queue-fixture.cjs');
 
   await runAsyncTest('3.1 استدعاء العميل التالي (Call-Next) بنجاح وإرسال الإشعار', async () => {
     const testTenant = 'phase2-tenant';
+    ensureOperationalFixture(testTenant);
     const counterId = 'cnt-1-' + testTenant;
     const queueId = 'q-cs-' + testTenant;
 

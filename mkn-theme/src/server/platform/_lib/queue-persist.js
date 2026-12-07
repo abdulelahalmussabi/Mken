@@ -182,14 +182,26 @@ function supabase() {
   });
 }
 
+function withoutBootstrap(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return { payload: payload, bootstrap: false };
+  }
+  if (payload._bootstrap !== true) return { payload: payload, bootstrap: false };
+  const copy = Object.assign({}, payload);
+  delete copy._bootstrap;
+  return { payload: copy, bootstrap: true };
+}
+
 function serialize(slug, db) {
   const rows = [];
   function push(kind, id, payload) {
     if (!id || payload == null) return;
+    const packed = withoutBootstrap(payload);
     rows.push({
       id: slug + ':' + kind + ':' + id,
       kind: kind,
-      payload: payload
+      payload: packed.payload,
+      bootstrap: packed.bootstrap
     });
   }
   (db.queues[slug] || []).forEach(function (row) { push('queue', row.id, row); });
@@ -277,6 +289,12 @@ function snapshotBaseline(rows) {
   store.loadedIds = new Set(map.keys());
 }
 
+function skipUnstoredDefault(slug, row, prev) {
+  if (prev || slug === 'demo' || !row.bootstrap) return false;
+  if (row.kind === 'idempotency') return Object.keys(row.payload || {}).length === 0;
+  return row.kind === 'settings' || row.kind === 'override' || row.kind === 'entitlement';
+}
+
 function diffWorkingCopy(slug, db) {
   const store = als.getStore() || { baseline: new Map() };
   const baseline = store.baseline || new Map();
@@ -285,8 +303,11 @@ function diffWorkingCopy(slug, db) {
   const upserts = [];
   rows.forEach(function (row) {
     const encoded = stableStringify(row.payload);
-    current.set(row.id, encoded);
     const prev = baseline.get(row.id);
+    // A first visit must not insert factory settings or the demo seed onto a real tenant.
+    // Rows already stored stay; this never deletes them.
+    if (skipUnstoredDefault(slug, row, prev)) return;
+    current.set(row.id, encoded);
     if (!prev || prev.payload !== encoded || prev.kind !== row.kind) {
       upserts.push({
         id: row.id,

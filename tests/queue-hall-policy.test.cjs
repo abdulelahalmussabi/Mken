@@ -4,16 +4,19 @@ const assert = require('assert');
 const crypto = require('crypto');
 const queueHandler = require('../mkn-theme/src/server/platform/queue.js');
 const queueGate = require('../mkn-theme/src/server/platform/_lib/queue-gate');
+const { ensureFromRequest } = require('./queue-fixture.cjs');
 
 function createMockReq(options = {}) {
   const t = (options.query && options.query.tenant) || 'default';
-  return {
+  const req = {
     method: options.method || 'GET',
     url: options.url || '/api/v1/queue',
     query: options.query || {},
     body: options.body || {},
     headers: Object.assign({ origin: 'http://localhost', host: t + '.mken.live' }, options.headers || {})
   };
+  ensureFromRequest(req);
+  return req;
 }
 
 function createMockRes() {
