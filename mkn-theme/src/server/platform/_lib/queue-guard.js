@@ -317,6 +317,8 @@ function shapeConfig(data, staff) {
       delete copy.pin_code;
       delete copy.pin_hash;
       delete copy.incomingPin;
+      delete copy.email;
+      delete copy.phone;
       return copy;
     });
     body.agentBreaks = data.agentBreaks || [];
@@ -489,6 +491,10 @@ function queueStaffSetCookie(token) {
     + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=' + QUEUE_STAFF_TTL_SECONDS;
 }
 
+function queueStaffClearCookie() {
+  return 'mkn_queue_staff=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0';
+}
+
 /**
  * Staff gate for queue/POS actions.
  * Tenant comes from the host or the signed staff session, never from body or query.
@@ -571,6 +577,9 @@ const ACTION_ROLES = {
   'his-appointment-sync': 'public',
   'get-config': 'public',
   'staff-login': 'public',
+  'staff-pin-reset-channels': 'public',
+  'staff-pin-reset-request': 'public',
+  'staff-pin-reset-confirm': 'public',
   'public-gate': 'public',
   'join-queue': 'public',
   'intake-status': 'public',
@@ -617,6 +626,9 @@ const ACTION_ROLES = {
   'check-labor-compliance': 'receptionist',
 
   'save-config': 'admin',
+  'queue-staff-directory': 'admin',
+  'update-queue-staff': 'admin',
+  'staff-pin-reset-owner': 'admin',
   'add-counter': 'admin',
   'update-counter': 'admin',
   'delete-counter': 'admin',
@@ -680,6 +692,7 @@ function resolveQueueActor(req, resolved) {
         userId: token.id || token.sub || null,
         counterId: token.counter || token.counter_id || null,
         name: token.name || null,
+        sessionEpoch: token.sv == null || token.sv === '' ? 0 : (Number(token.sv) || 0),
         source: 'queue'
       };
     }
@@ -756,6 +769,7 @@ module.exports = {
   signStaffToken: signStaffToken,
   readStaffToken: readStaffToken,
   queueStaffSetCookie: queueStaffSetCookie,
+  queueStaffClearCookie: queueStaffClearCookie,
   staffTenantDecision: staffTenantDecision,
   ACTION_ROLES: ACTION_ROLES,
   roleForAction: roleForAction,

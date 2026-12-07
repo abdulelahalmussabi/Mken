@@ -27,6 +27,7 @@ import {
   KeyRound,
   Circle,
 } from "lucide-react";
+import QueueStaffPanel from "@/components/admin/QueueStaffPanel";
 
 const AVAILABILITY_CLASSES: Record<Availability, string> = {
   online: "text-emerald-400",
@@ -498,6 +499,8 @@ export default function AdminStaffPage() {
             ))}
           </div>
         )}
+
+        <QueueStaffPanel />
       </div>
     </>
   );
