@@ -8,7 +8,17 @@
 const { createClient } = require('@supabase/supabase-js');
 const sbEnv = require('../_lib/supabase-env');
 const { handleCors } = require('../_lib/cors');
-const cstGuard = require('../_lib/cst-time-guard');
+const queueGuard = require('../_lib/queue-guard');
+
+const ACTIVE_TICKET_STATUSES = new Set([
+  'waiting',
+  'called',
+  'in_service',
+  'bumped',
+  'on_hold',
+  'sync_watch'
+]);
+const WHATSAPP_TICKET_CAP = 3;
 
 /**
  * صياغة نص الرسالة بالعربية بحسب نوع الحدث
@@ -79,45 +89,96 @@ function buildMessageContent(eventType, data) {
   return { title, body, fullText: `${title}\n\n${body}` };
 }
 
-/**
- * جلب إعدادات واتساب للمستأجر
- */
-async function resolveWhatsAppConfig(tenantSlug) {
-  // 1. فحص متغيرات البيئة العامة
+function pickWhatsAppConfig(tenantConfig, envConfig) {
+  if (tenantConfig && tenantConfig.phoneNumberId && tenantConfig.token) return tenantConfig;
+  if (envConfig && envConfig.phoneNumberId && envConfig.token) return envConfig;
+  return null;
+}
+
+function envWhatsAppConfig() {
   const envPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const envToken = process.env.WHATSAPP_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN;
-
   if (envPhoneId && envToken) {
     return { phoneNumberId: envPhoneId, token: envToken, provider: 'whatsapp_business' };
   }
+  return null;
+}
 
-  // 2. فحص قاعدة بيانات المستأجر
+function configFromTenantRecord(conf) {
+  const wa = (conf && (conf.whatsapp || conf)) || {};
+  if (wa.phone_number_id && (wa.access_token || wa.token)) {
+    return {
+      phoneNumberId: wa.phone_number_id,
+      token: wa.access_token || wa.token,
+      provider: 'whatsapp_business'
+    };
+  }
+  return null;
+}
+
+/**
+ * إعدادات واتساب الخاصة بالمنشأة أولاً، ثم متغيرات البيئة كاحتياط.
+ */
+async function loadTenantWhatsApp(tenantSlug) {
   const supabaseUrl = sbEnv.getSupabaseUrl();
   const serviceKey = sbEnv.getSupabaseServiceKey();
-  if (supabaseUrl && serviceKey) {
-    try {
-      const sb = createClient(supabaseUrl, serviceKey);
-      const { data } = await sb
-        .from('mken_saas_clients')
-        .select('config_data')
-        .eq('tenant_slug', tenantSlug || 'default')
-        .maybeSingle();
-
-      const conf = (data && data.config_data) || {};
-      const wa = conf.whatsapp || conf;
-      if (wa.phone_number_id && (wa.access_token || wa.token)) {
-        return {
-          phoneNumberId: wa.phone_number_id,
-          token: wa.access_token || wa.token,
-          provider: 'whatsapp_business'
-        };
-      }
-    } catch (e) {
-      console.warn('[WhatsApp Config Resolve Warning]', e.message);
-    }
+  if (!supabaseUrl || !serviceKey || !tenantSlug) return null;
+  try {
+    const sb = createClient(supabaseUrl, serviceKey);
+    const { data } = await sb
+      .from('mken_saas_clients')
+      .select('config_data')
+      .eq('tenant_slug', tenantSlug)
+      .maybeSingle();
+    return configFromTenantRecord(data && data.config_data);
+  } catch (e) {
+    console.warn('[WhatsApp Config Resolve Warning]', e.message);
+    return null;
   }
+}
 
-  return null;
+async function resolveWhatsAppConfig(tenantSlug) {
+  const fromTenant = await loadTenantWhatsApp(tenantSlug);
+  return pickWhatsAppConfig(fromTenant, envWhatsAppConfig());
+}
+
+function phoneDigits(value) {
+  let digits = String(value || '').replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('966') && digits.length > 9) digits = digits.slice(3);
+  if (digits.startsWith('0')) digits = digits.slice(1);
+  return digits;
+}
+
+function ticketPhone(ticket) {
+  if (!ticket) return '';
+  const payload = ticket.payload || {};
+  return ticket.customer_phone || ticket.phone || payload.phone || payload.customer_phone || '';
+}
+
+function queueTickets(slug) {
+  const queue = require('../queue');
+  const db = queue && queue._memory;
+  if (!db || !db.tickets) return [];
+  return db.tickets[slug] || [];
+}
+
+function findActiveTicket(slug, phone, ticketRef) {
+  const want = phoneDigits(phone);
+  if (!want) return null;
+  const matches = queueTickets(slug).filter(function (ticket) {
+    if (!ticket || !ACTIVE_TICKET_STATUSES.has(ticket.status)) return false;
+    if (ticket.tenant_slug && ticket.tenant_slug !== slug) return false;
+    return phoneDigits(ticketPhone(ticket)) === want;
+  });
+  if (!matches.length) return null;
+  if (ticketRef) {
+    const ref = String(ticketRef);
+    return matches.find(function (ticket) {
+      return ticket.id === ref || ticket.ticket_number === ref;
+    }) || null;
+  }
+  return matches[matches.length - 1];
 }
 
 /**
@@ -193,15 +254,41 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'طريقة غير مقبولة. يرجى استخدام POST.' });
   }
 
+  const gate = queueGuard.staffTenantDecision(req);
+  if (!gate.ok) return res.status(gate.status).json(gate.body);
+
   const body = req.body || {};
-  const tenantSlug = body.tenant || body.tenantSlug || 'default';
   const phone = body.phone || body.customer_phone;
   const eventType = body.eventType || body.event_type || 'ticket_issued';
-  const data = body.data || body;
+  const data = (body.data && typeof body.data === 'object') ? body.data : body;
+  const ticketRef = body.ticket_id || body.ticketId || body.ticket_number || body.ticketNumber
+    || data.ticket_id || data.ticketId || data.ticket_number || data.ticketNumber
+    || null;
 
-  const result = await sendQueueWhatsAppNotification(tenantSlug, phone, eventType, data);
+  const ticket = findActiveTicket(gate.slug, phone, ticketRef);
+  if (!ticket) {
+    return res.status(403).json({
+      ok: false,
+      error: 'لا يمكن إرسال واتساب إلا لرقم جوال على تذكرة نشطة لهذه المنشأة.',
+      code: 'PHONE_NOT_ON_ACTIVE_TICKET'
+    });
+  }
+
+  const sent = Number(ticket.whatsapp_notify_count) || 0;
+  if (sent >= WHATSAPP_TICKET_CAP) {
+    return res.status(429).json({
+      ok: false,
+      error: 'تم بلوغ الحد الأقصى لرسائل واتساب لهذه التذكرة.',
+      code: 'WHATSAPP_TICKET_CAP'
+    });
+  }
+  ticket.whatsapp_notify_count = sent + 1;
+
+  const result = await sendQueueWhatsAppNotification(gate.slug, phone, eventType, data);
   return res.status(result.ok ? 200 : 400).json(result);
 };
 
 module.exports.sendQueueWhatsAppNotification = sendQueueWhatsAppNotification;
 module.exports.buildMessageContent = buildMessageContent;
+module.exports.pickWhatsAppConfig = pickWhatsAppConfig;
+module.exports.WHATSAPP_TICKET_CAP = WHATSAPP_TICKET_CAP;

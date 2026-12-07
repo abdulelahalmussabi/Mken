@@ -9,6 +9,7 @@ const { createClient } = require('@supabase/supabase-js');
 const sbEnv = require('../_lib/supabase-env');
 const { handleCors } = require('../_lib/cors');
 const queueResolver = require('../_lib/queue-resolver');
+const queueGuard = require('../_lib/queue-guard');
 
 // مخزن تشغيلي محلي للطوارئ في حال انقطاع السحابة (Local Failover Cache)
 const MEMORY_FALLBACK_STORE = {
@@ -35,8 +36,11 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'طريقة الطلب غير مسموح بها. استخدم POST' });
   }
 
+  const gate = queueGuard.staffTenantDecision(req);
+  if (!gate.ok) return res.status(gate.status).json(gate.body);
+
   const body = req.body || {};
-  const tenantSlug = String(body.tenant || body.tenantSlug || 'default').trim().toLowerCase();
+  const tenantSlug = gate.slug;
   const branchId = String(body.branch_id || body.branchId || 'default').trim();
   const items = Array.isArray(body.items) ? body.items : [];
   const customerName = String(body.customer_name || body.customerName || 'عميل مكّن').trim();

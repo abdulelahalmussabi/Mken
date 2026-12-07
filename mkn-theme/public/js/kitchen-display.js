@@ -165,30 +165,78 @@
   }
 
   /**
-   * إنهاء تحضير الطلب وإرسال إشعار الجاهزية للعميل
+   * جلسة موظف ظاهرة للصفحة (رمز أو كوكي غير HttpOnly). بدونها لا يُستدعى الإشعار.
+   */
+  function readStaffNotifyHeaders() {
+    var headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+    var hasAuth = false;
+    try {
+      if (typeof window !== 'undefined' && window.MkenSession && typeof window.MkenSession.getAuthHeaders === 'function') {
+        var authH = window.MkenSession.getAuthHeaders(tenantSlug) || {};
+        if (authH.Authorization) {
+          headers.Authorization = authH.Authorization;
+          hasAuth = true;
+        }
+      }
+    } catch (e) {}
+    try {
+      var store = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+      var staffTok = store ? store.getItem('mkn_queue_staff_token') : '';
+      if (staffTok) {
+        headers['x-queue-staff-token'] = staffTok;
+        hasAuth = true;
+      }
+    } catch (e2) {}
+    try {
+      if (typeof document !== 'undefined' && document.cookie && document.cookie.indexOf('mkn_admin_session=') !== -1) {
+        hasAuth = true;
+      }
+    } catch (e3) {}
+    return hasAuth ? headers : null;
+  }
+
+  /**
+   * إنهاء تحضير الطلب. إشعار واتساب يمر فقط عبر جلسة موظف؛ وإلا يُتخطى دون ادعاء نجاح.
    */
   function markOrderReady(ticketId, ticketNumber, phone, tableNumber) {
-    // 1. إزالة الطلب من قائمة المطبخ النشطة
     activeOrders = activeOrders.filter(function (o) {
       return o.id !== ticketId && o.ticket_number !== ticketNumber;
     });
 
-    // 2. إرسال إشعار واتساب للعميل
+    var headers = readStaffNotifyHeaders();
+    if (!headers) {
+      console.warn('[KDS] WhatsApp notify skipped: staff session required');
+      return Promise.resolve({
+        ok: false,
+        skipped: true,
+        code: 'AUTH_REQUIRED',
+        error: 'إشعار واتساب يتطلب جلسة موظف. لم يُرسل الطلب.'
+      });
+    }
+
     return fetch('/api/v1/queue?action=notify-whatsapp', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      headers: headers,
       body: JSON.stringify({
-        tenantSlug: tenantSlug,
         customer_phone: phone,
         eventType: 'order_ready',
         ticket_number: ticketNumber,
         table_number: tableNumber
       })
     })
-    .then(function (r) { return r.json(); })
+    .then(function (r) {
+      return r.json().then(function (data) {
+        if (!r.ok) {
+          console.warn('[KDS Ready Notification]', r.status, data && (data.error || data.code));
+          return data || { ok: false, code: 'NOTIFY_FAILED' };
+        }
+        return data;
+      });
+    })
     .catch(function (e) {
       console.warn('[KDS Ready Notification Warning]', e.message);
-      return { ok: true, simulated: true };
+      return { ok: false, error: e.message };
     });
   }
 

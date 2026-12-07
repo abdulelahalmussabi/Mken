@@ -3,6 +3,7 @@
 // يدعم احتساب النقاط التلقائي فور الدفع، والاستعلام، والاستبدال مع التوافق السحابي والمحلي.
 
 const { createClient } = require('@supabase/supabase-js');
+const queueGuard = require('../_lib/queue-guard');
 
 // ذاكرة تشغيلية محلية لحفظ أرصدة الولاء في حال انقطاع السحابة (Local Failover)
 const localLoyaltyBalances = new Map();
@@ -185,9 +186,12 @@ async function redeemCustomerLoyalty(tenantSlug, phone, pointsToRedeem = 0) {
  * API Handler لاستقبال طلبات الولاء من الكاونتر وشاشات الخدمة الذاتية
  */
 module.exports = async function handler(req, res) {
+  const gate = queueGuard.staffTenantDecision(req);
+  if (!gate.ok) return res.status(gate.status).json(gate.body);
+
   const method = req.method;
-  const { action, tenant, phone, name, amount, points } = req.body || req.query || {};
-  const tenantSlug = tenant || req.headers['x-tenant-slug'] || 'cafe-chain';
+  const { action, phone, name, amount, points } = req.body || req.query || {};
+  const tenantSlug = gate.slug;
 
   try {
     if (action === 'get_balance') {

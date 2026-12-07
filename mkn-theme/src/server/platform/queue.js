@@ -60,8 +60,25 @@ const STAFF_ONLY_ACTIONS = new Set([
   'cleanup-ghost-counters',
   'manual-override',
   'get-override-state',
-  'restore-ticket'
+  'restore-ticket',
+  'notify-whatsapp',
+  'create-order-with-ticket',
+  'pos-ticket',
+  'create-pos-order',
+  'pos-complete-service',
+  'complete-pos-order',
+  'finalize-pos-invoice',
+  'loyalty',
+  'loyalty-balance',
+  'loyalty-redeem',
+  'loyalty-earn'
 ]);
+
+function isStaffOnlyAction(action) {
+  const name = String(action || '');
+  if (STAFF_ONLY_ACTIONS.has(name)) return true;
+  return name.indexOf('loyalty-') === 0;
+}
 
 /**
  * ذاكرة احتياطية صريحة للتطوير والاختبار المحلي فقط.
@@ -407,41 +424,15 @@ function getOrCreateMemoryTenant(tenantSlug) {
 
 
 function staffSecret() {
-  const secret = (process.env.QUEUE_STAFF_SECRET || '').trim();
-  return secret || null;
+  return queueGuard.staffSecret();
 }
 
 function signStaffToken(payload) {
-  const secret = staffSecret();
-  if (!secret) {
-    throw new Error('QUEUE_STAFF_SECRET غير مهيّأ في البيئة');
-  }
-  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
-  return body + '.' + sig;
+  return queueGuard.signStaffToken(payload);
 }
 
 function readStaffToken(req) {
-  const secret = staffSecret();
-  if (!secret) return null;
-  const h = req.headers || {};
-  const raw = String((h.authorization || '').replace(/^Bearer\s+/i, '') || h['x-queue-staff-token'] || '').trim();
-  if (!raw || raw.indexOf('.') === -1) return null;
-  const parts = raw.split('.');
-  if (parts.length !== 2) return null;
-  const body = parts[0];
-  const sig = parts[1];
-  const expect = crypto.createHmac('sha256', secret).update(body).digest('base64url');
-  const left = Buffer.from(sig);
-  const right = Buffer.from(expect);
-  if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
-  try {
-    const p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    if (p.exp && Date.now() > p.exp) return null;
-    return p;
-  } catch (e) {
-    return null;
-  }
+  return queueGuard.readStaffToken(req);
 }
 
 function requirePolicyStaff(req) {
@@ -1075,12 +1066,11 @@ async function queueHandler(req, res) {
         period: dayResult.period
       });
     }
-    if (STAFF_ONLY_ACTIONS.has(action) && !staff) {
-      return res.status(401).json({
-        ok: false,
-        error: 'يلزم تسجيل دخول موظف هذه المنشأة.',
-        code: 'AUTH_REQUIRED'
-      });
+    if (isStaffOnlyAction(action)) {
+      const gate = queueGuard.staffTenantDecision(req);
+      if (!gate.ok) {
+        return res.status(gate.status).json(gate.body);
+      }
     }
     if (action === 'get-ticket-status' && byTicketId && !byToken && !staff) {
       return res.status(401).json({

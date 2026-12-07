@@ -64,6 +64,7 @@ jobs:
         node tests/queue-concurrency.test.cjs
         node tests/queue-hall-policy.test.cjs
         node tests/queue-day-rollover.test.cjs
+        node tests/queue-open-endpoints.test.cjs
         node tests/platform-auth-required.test.cjs
         node tests/password-recovery.test.cjs
         node tests/merchant-portal-audit.test.cjs
