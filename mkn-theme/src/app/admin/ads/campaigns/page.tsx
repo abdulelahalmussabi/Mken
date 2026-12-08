@@ -480,7 +480,7 @@ export default function AdsCampaignsPage() {
                   ? blockers.map((item) => <p key={item}>{item}</p>)
                   : null}
                 <p>
-                  Pixel/CAPI للمنشأة اختياري للنشر. {capiReady ? "التتبع جاهز." : "أضف Pixel ID أدناه أو META_PIXEL_ID على الخادم لتتبع الحجز والدفع."}
+                  Pixel/CAPI للمنشأة اختياري للنشر. {capiReady ? "التتبع جاهز." : "أضف معرّف Pixel ID أدناه لتفعيل تتبع الحجز والدفع."}
                 </p>
               </>
             ) : (

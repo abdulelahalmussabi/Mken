@@ -201,7 +201,8 @@
     }
 
     orderProducts.innerHTML = services.map(function (s) {
-      var price = s.priceLabel ? '<small class="order-price">' + esc(s.priceLabel) + '</small>' : '';
+      var resolvedPriceLabel = s.priceLabel || (s.price !== undefined && s.price !== null && String(s.price).trim() !== '' ? (String(s.price).indexOf('ر.س') !== -1 || String(s.price).indexOf('ريال') !== -1 ? String(s.price) : String(s.price) + ' ر.س') : '');
+      var price = resolvedPriceLabel ? '<small class="order-price">' + esc(resolvedPriceLabel) + '</small>' : '';
       
       // Stock warning or out of stock
       var stockBadge = '';
@@ -255,7 +256,7 @@
           serviceId: svc.id,
           serviceTitle: svc.title,
           icon: svc.imageUrl ? '📦' : svc.icon,
-          priceLabel: svc.priceLabel || '',
+          priceLabel: svc.priceLabel || (svc.price ? String(svc.price) + ' ر.س' : ''),
           price: svc.price,
           quantity: qty,
         });
