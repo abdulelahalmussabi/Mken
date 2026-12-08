@@ -2,6 +2,7 @@ const { createClient } = require('@supabase/supabase-js');
 const sbEnv = require('../supabase-env');
 const licenseIssue = require('../license-issue');
 const erpEngine = require('../erp-inventory-engine');
+const { decryptTenantSecret } = require('../tenant-secrets');
 
 /**
  * محرك تشفير ZATCA Fatoora Phase 2 وفق معيار TLV Base64
@@ -477,10 +478,11 @@ module.exports = async function handler(req, res) {
           const phone = cleanPhone(tenant.phone);
           if (phone) {
             const messageText = `تم استلام دفعتك بنجاح لتجديد الاشتراك في منصة مكِّن! 🎉\nتم تجديد اشتراك نشاطك الموقر (${tenant.business_name || slug}) بنجاح لـ ${renewMonths} أشهر.\nتاريخ انتهاء الاشتراك الجديد: ${currentEnd.toLocaleDateString('ar-EG')}.\nشكراً لثقتك بنا!`;
+            const waConfigToken = decryptTenantSecret(waConfig.token);
             if (waConfig.provider === 'ultramsg' && waConfig.instanceId) {
               const url = `https://api.ultramsg.com/${waConfig.instanceId}/messages/chat`;
               const params = new URLSearchParams();
-              params.append('token', waConfig.token);
+              params.append('token', waConfigToken);
               params.append('to', phone);
               params.append('body', messageText);
 
@@ -500,7 +502,7 @@ module.exports = async function handler(req, res) {
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/x-www-form-urlencoded',
-                  'Authorization': 'Basic ' + Buffer.from(waConfig.accountSid + ':' + waConfig.token).toString('base64')
+                  'Authorization': 'Basic ' + Buffer.from(waConfig.accountSid + ':' + waConfigToken).toString('base64')
                 },
                 body: params.toString()
               });
@@ -635,13 +637,14 @@ function parseTemplate(templateText, data) {
 
 async function sendRawServerWhatsApp(phone, messageText, imageUrl, wa, supabase, tenantSlug = 'default', useMetaTemplateComponents = false, rawTemplateText = '') {
   const provider = wa.provider;
+  const waToken = decryptTenantSecret(wa.token);
   let promise;
 
   if (provider === 'ultramsg' && wa.instanceId) {
     const useImage = !!imageUrl;
     const url = `https://api.ultramsg.com/${wa.instanceId}/messages/${useImage ? 'image' : 'chat'}`;
     const params = new URLSearchParams();
-    params.append('token', wa.token);
+    params.append('token', waToken);
     params.append('to', phone);
     if (useImage) {
       params.append('image', imageUrl);
@@ -669,13 +672,13 @@ async function sendRawServerWhatsApp(phone, messageText, imageUrl, wa, supabase,
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
-        'Authorization': 'Basic ' + Buffer.from(wa.accountSid + ':' + wa.token).toString('base64')
+        'Authorization': 'Basic ' + Buffer.from(wa.accountSid + ':' + waToken).toString('base64')
       },
       body: params.toString()
     }).then(r => r.ok ? r.json() : Promise.reject(new Error(`Twilio status ${r.status}`)));
   } else if (provider === 'custom' && wa.url) {
     const headers = { 'Content-Type': 'application/json' };
-    if (wa.token) headers['Authorization'] = 'Bearer ' + wa.token;
+    if (waToken) headers['Authorization'] = 'Bearer ' + waToken;
 
     const payload = {
       to: phone,
@@ -692,7 +695,7 @@ async function sendRawServerWhatsApp(phone, messageText, imageUrl, wa, supabase,
   } else if (provider === 'whatsapp_business' && wa.phoneNumberId) {
     const url = `https://graph.facebook.com/v18.0/${wa.phoneNumberId}/messages`;
     const headers = {
-      'Authorization': 'Bearer ' + wa.token,
+      'Authorization': 'Bearer ' + waToken,
       'Content-Type': 'application/json'
     };
 

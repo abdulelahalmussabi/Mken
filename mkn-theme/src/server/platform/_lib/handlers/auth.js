@@ -3,6 +3,7 @@ const { createClient } = require('@supabase/supabase-js');
 const sbEnv = require('../supabase-env');
 const { handleCors } = require('../cors');
 const trialSub = require('../trial-subscription');
+const { decryptTenantSecret } = require('../tenant-secrets');
 
 // Helper to determine step for login/register
 function getStep(req) {
@@ -516,6 +517,9 @@ async function handleAdminOperations(req, res) {
         delete clean.whatsappApi.apiToken;
         delete clean.whatsappApi.secret;
         delete clean.whatsappApi.url;
+        if (clean.whatsappApi.gateway && typeof clean.whatsappApi.gateway === 'object') {
+          delete clean.whatsappApi.gateway.token;
+        }
       }
       if (clean.payment && typeof clean.payment === 'object') {
         delete clean.payment.secretKey;
@@ -804,7 +808,7 @@ async function handleAdminOperations(req, res) {
           if (waConfig.provider === 'ultramsg' && waConfig.instanceId) {
             const url = `https://api.ultramsg.com/${waConfig.instanceId}/messages/chat`;
             const params = new URLSearchParams();
-            params.append('token', waConfig.token);
+            params.append('token', decryptTenantSecret(waConfig.token));
             params.append('to', phone);
             params.append('body', messageText);
             await fetch(url, {

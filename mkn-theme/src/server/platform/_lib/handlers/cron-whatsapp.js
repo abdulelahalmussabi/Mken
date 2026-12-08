@@ -2,6 +2,7 @@ const { createClient } = require('@supabase/supabase-js');
 const sbEnv = require('../supabase-env');
 const cstGuard = require('../cst-time-guard');
 const { rejectCron } = require('../cron-auth');
+const { decryptTenantSecret } = require('../tenant-secrets');
 
 module.exports = async function handler(req, res) {
   if (rejectCron(req, res)) return;
@@ -310,20 +311,21 @@ module.exports = async function handler(req, res) {
           }
 
           const provider = waConfig.provider;
+          const waToken = decryptTenantSecret(waConfig.token);
           let retryPromise;
           try {
             switch (provider) {
               case 'ultramsg':
-                retryPromise = sendUltramsg(logItem.phone, logItem.body, waConfig.instanceId, waConfig.token);
+                retryPromise = sendUltramsg(logItem.phone, logItem.body, waConfig.instanceId, waToken);
                 break;
               case 'twilio':
-                retryPromise = sendTwilio(logItem.phone, logItem.body, waConfig.accountSid, waConfig.token, waConfig.fromNumber);
+                retryPromise = sendTwilio(logItem.phone, logItem.body, waConfig.accountSid, waToken, waConfig.fromNumber);
                 break;
               case 'custom':
-                retryPromise = sendCustom(logItem.phone, logItem.body, waConfig.url, waConfig.token, logItem.event_type, null);
+                retryPromise = sendCustom(logItem.phone, logItem.body, waConfig.url, waToken, logItem.event_type, null);
                 break;
               case 'whatsapp_business':
-                retryPromise = sendWhatsAppBusiness(logItem.phone, logItem.body, waConfig.phoneNumberId, waConfig.token, waConfig.templateName, waConfig.languageCode);
+                retryPromise = sendWhatsAppBusiness(logItem.phone, logItem.body, waConfig.phoneNumberId, waToken, waConfig.templateName, waConfig.languageCode);
                 break;
               default:
                 throw new Error('Unsupported provider: ' + provider);
@@ -394,17 +396,18 @@ async function sendWhatsAppMessage(to, body, eventType, appointment, config, sup
   if (!phone) throw new Error('Invalid phone number: ' + to);
 
   const provider = waConfig.provider;
+  const waToken = decryptTenantSecret(waConfig.token);
   let promise;
 
   switch (provider) {
     case 'ultramsg':
-      promise = sendUltramsg(phone, body, waConfig.instanceId, waConfig.token, imageUrl);
+      promise = sendUltramsg(phone, body, waConfig.instanceId, waToken, imageUrl);
       break;
     case 'twilio':
-      promise = sendTwilio(phone, body, waConfig.accountSid, waConfig.token, waConfig.fromNumber, imageUrl);
+      promise = sendTwilio(phone, body, waConfig.accountSid, waToken, waConfig.fromNumber, imageUrl);
       break;
     case 'custom':
-      promise = sendCustom(phone, body, waConfig.url, waConfig.token, eventType, appointment, imageUrl);
+      promise = sendCustom(phone, body, waConfig.url, waToken, eventType, appointment, imageUrl);
       break;
     case 'whatsapp_business': {
       let tKey = eventType;
@@ -415,7 +418,7 @@ async function sendWhatsAppMessage(to, body, eventType, appointment, config, sup
         phone,
         body,
         waConfig.phoneNumberId,
-        waConfig.token,
+        waToken,
         waConfig.templateName,
         waConfig.languageCode,
         imageUrl,

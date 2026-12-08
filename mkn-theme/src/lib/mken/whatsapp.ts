@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   getTenantDb,
   getServiceRoleDb,
@@ -6,54 +7,49 @@ import {
   canonicalTenantSlug,
   type MkenConfig,
 } from "@/lib/mken/tenant";
+import {
+  decryptTenantSecret,
+  encryptTenantSecret,
+  hasTenantSecretsKey,
+  isEncryptedTenantSecret,
+} from "@/lib/mken/tenant-secrets";
+import {
+  EVENT_LABELS,
+  GATEWAY_PROVIDERS,
+  PROVIDER_LABELS,
+  WHATSAPP_PROVIDERS,
+  WHATSAPP_STATUSES,
+  inboundWebhookUrl,
+  n8nWebhookExample,
+  type GatewayProvider,
+  type WhatsappApiPublic,
+  type WhatsappGatewayPublic,
+  type WhatsappLog,
+  type WhatsappProvider,
+  type WhatsappStats,
+  type WhatsappStatus,
+} from "@/lib/mken/whatsapp-shared";
+import {
+  OPT_OUT_KEYWORDS,
+  OPT_IN_KEYWORDS,
+} from "@/server/platform/_lib/cst-time-guard";
 
-/**
- * WhatsApp message log in `mken_whatsapp_logs`, written by the automation layer
- * (js/whatsapp-automation.js) and by inbound webhooks. Inbound messages are
- * marked by `event_type = 'inbound'` or `status = 'received'`, which is the same
- * rule the legacy admin panel uses to split the two directions.
- */
-
-export const WHATSAPP_STATUSES = ["success", "failed", "received", "pending"] as const;
-export type WhatsappStatus = (typeof WHATSAPP_STATUSES)[number];
-
-export const EVENT_LABELS: Record<string, string> = {
-  confirmation: "تأكيد الحجز",
-  reminder: "تذكير موعد",
-  cancellation: "إلغاء الحجز",
-  reschedule: "تعديل موعد",
-  subscription_reminder: "تذكير اشتراك",
-  subscription_expired: "انتهاء اشتراك",
-  test: "رسالة تجريبية",
-  inbound: "رسالة واردة",
-  chatbot_reply: "رد المساعد الذكي",
-  crm_reply: "رد مباشر (CRM)",
-  marketing_campaign: "حملة تسويقية",
-  review_request: "طلب تقييم بعد الزيارة",
-  review_followup: "متابعة تقييم",
+export {
+  EVENT_LABELS,
+  GATEWAY_PROVIDERS,
+  PROVIDER_LABELS,
+  WHATSAPP_PROVIDERS,
+  WHATSAPP_STATUSES,
+  inboundWebhookUrl,
+  n8nWebhookExample,
+  type GatewayProvider,
+  type WhatsappApiPublic,
+  type WhatsappGatewayPublic,
+  type WhatsappLog,
+  type WhatsappProvider,
+  type WhatsappStats,
+  type WhatsappStatus,
 };
-
-export const PROVIDER_LABELS: Record<string, string> = {
-  ultramsg: "UltraMsg",
-  twilio: "Twilio",
-  custom: "n8n / Webhook",
-  whatsapp_business: "WhatsApp Business",
-};
-
-export interface WhatsappLog {
-  id: string;
-  tenantSlug: string;
-  phone: string;
-  body: string;
-  provider: string;
-  status: string;
-  errorMessage: string;
-  eventType: string;
-  appointmentId: string | null;
-  createdAt: string | null;
-  retryCount: number;
-  inbound: boolean;
-}
 
 interface LogRow {
   id: string;
@@ -87,14 +83,6 @@ function toLog(row: LogRow): WhatsappLog {
     retryCount: Number(row.retry_count) || 0,
     inbound: eventType === "inbound" || status === "received",
   };
-}
-
-export interface WhatsappStats {
-  total: number;
-  inbound: number;
-  outbound: number;
-  success: number;
-  failed: number;
 }
 
 export function summarize(logs: WhatsappLog[]): WhatsappStats {
@@ -146,39 +134,6 @@ export async function deleteWhatsappLog(
   return { deleted: true };
 }
 
-export const WHATSAPP_PROVIDERS = ["none", "ultramsg", "whatsapp_business", "twilio", "custom"] as const;
-export type WhatsappProvider = (typeof WHATSAPP_PROVIDERS)[number];
-
-export const GATEWAY_PROVIDERS = ["", "ultramsg", "twilio"] as const;
-export type GatewayProvider = (typeof GATEWAY_PROVIDERS)[number];
-
-export interface WhatsappGatewayPublic {
-  provider: GatewayProvider;
-  instanceId: string;
-  accountSid: string;
-  fromNumber: string;
-  tokenSet: boolean;
-}
-
-export interface WhatsappApiPublic {
-  enabled: boolean;
-  provider: WhatsappProvider;
-  url: string;
-  instanceId: string;
-  phoneNumberId: string;
-  accountSid: string;
-  fromNumber: string;
-  templateName: string;
-  languageCode: string;
-  sendConfirmation: boolean;
-  sendReminder: boolean;
-  tokenSet: boolean;
-  gateway: WhatsappGatewayPublic;
-  inboundWebhookUrl: string;
-  n8nWebhookExample: string;
-  templates: { confirmation: string; reminder: string };
-}
-
 interface WhatsappGatewayStored {
   provider: GatewayProvider;
   instanceId: string;
@@ -216,14 +171,6 @@ function asGatewayProvider(value: unknown): GatewayProvider {
     : "";
 }
 
-export function inboundWebhookUrl(slug: string): string {
-  return `https://www.mken.live/api/whatsapp-webhook?tenant=${encodeURIComponent(slug)}`;
-}
-
-export function n8nWebhookExample(slug: string): string {
-  return `https://YOUR-N8N-DOMAIN/webhook/mken-whatsapp?tenant=${encodeURIComponent(slug)}`;
-}
-
 function str(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
@@ -241,12 +188,12 @@ function tenantWhatsappRaw(config: unknown): unknown {
 }
 
 export function whatsappApiIsReady(raw: unknown): boolean {
-  const stored = readStored(raw);
+  const stored = readStoredRaw(raw);
   return stored.enabled && stored.provider !== "none";
 }
 
 function whatsappNotReadyMessage(raw: unknown): string {
-  const stored = readStored(raw);
+  const stored = readStoredRaw(raw);
   if (stored.provider === "none") {
     return "اختر المزود (WhatsApp Cloud API) ثم اضغط حفظ الإعدادات";
   }
@@ -256,7 +203,7 @@ function whatsappNotReadyMessage(raw: unknown): string {
   return "واتساب غير مفعّل لهذه المنشأة";
 }
 
-function readStored(raw: unknown): WhatsappApiStored {
+function readStoredRaw(raw: unknown): WhatsappApiStored {
   const wa = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const templates = (wa.templates && typeof wa.templates === "object" ? wa.templates : {}) as Record<
     string,
@@ -291,6 +238,19 @@ function readStored(raw: unknown): WhatsappApiStored {
     templates: {
       confirmation: str(templates.confirmation),
       reminder: str(templates.reminder),
+    },
+  };
+}
+
+/** Server-only read that decrypts stored AES-GCM tokens (with legacy plaintext fallback). */
+function readStored(raw: unknown): WhatsappApiStored {
+  const stored = readStoredRaw(raw);
+  return {
+    ...stored,
+    token: stored.token ? decryptTenantSecret(stored.token) : "",
+    gateway: {
+      ...stored.gateway,
+      token: stored.gateway.token ? decryptTenantSecret(stored.gateway.token) : "",
     },
   };
 }
@@ -390,7 +350,7 @@ export async function fetchWhatsappApi(
 ): Promise<{ config?: WhatsappApiPublic; error?: string }> {
   const row = await fetchTenantRow(tenantSlug);
   if (!row) return { error: "المنشأة غير موجودة" };
-  return { config: toPublicWhatsappApi(readStored(tenantWhatsappRaw(row.config_data)), tenantSlug) };
+  return { config: toPublicWhatsappApi(readStoredRaw(tenantWhatsappRaw(row.config_data)), tenantSlug) };
 }
 
 export async function saveWhatsappApi(
@@ -401,7 +361,38 @@ export async function saveWhatsappApi(
   const row = await fetchTenantRow(slug);
   if (!row) return { error: "المنشأة غير موجودة" };
 
-  const current = readStored(tenantWhatsappRaw(row.config_data));
+  const current = readStoredRaw(tenantWhatsappRaw(row.config_data));
+  let storedToken = current.token || "";
+  let storedGatewayToken = current.gateway.token || "";
+  let plainTokenForWebhook = "";
+
+  try {
+    if (patch.token?.trim()) {
+      const sanitized = sanitizeGraphToken(patch.token);
+      storedToken = encryptTenantSecret(sanitized);
+      plainTokenForWebhook = sanitized;
+    } else if (storedToken) {
+      if (!isEncryptedTenantSecret(storedToken) && hasTenantSecretsKey()) {
+        plainTokenForWebhook = storedToken;
+        storedToken = encryptTenantSecret(storedToken);
+      } else if (isEncryptedTenantSecret(storedToken) && hasTenantSecretsKey()) {
+        plainTokenForWebhook = decryptTenantSecret(storedToken);
+      } else if (!isEncryptedTenantSecret(storedToken)) {
+        plainTokenForWebhook = storedToken;
+      }
+    }
+
+    if (patch.gatewayToken?.trim()) {
+      storedGatewayToken = encryptTenantSecret(patch.gatewayToken.trim());
+    } else if (storedGatewayToken && !isEncryptedTenantSecret(storedGatewayToken) && hasTenantSecretsKey()) {
+      storedGatewayToken = encryptTenantSecret(storedGatewayToken);
+    }
+  } catch (err) {
+    return {
+      error: err instanceof Error ? err.message : "تعذّر تشفير التوكن — تحقق من إعداد TOKEN_ENCRYPTION_KEY",
+    };
+  }
+
   const next: WhatsappApiStored = {
     ...current,
     enabled: patch.enabled ?? current.enabled,
@@ -416,7 +407,7 @@ export async function saveWhatsappApi(
     languageCode: patch.languageCode !== undefined ? patch.languageCode.trim() || "ar" : current.languageCode,
     sendConfirmation: patch.sendConfirmation ?? current.sendConfirmation,
     sendReminder: patch.sendReminder ?? current.sendReminder,
-    token: patch.token?.trim() ? sanitizeGraphToken(patch.token) : current.token,
+    token: storedToken,
     gateway: {
       provider:
         patch.gateway?.provider !== undefined
@@ -434,7 +425,7 @@ export async function saveWhatsappApi(
         patch.gateway?.fromNumber !== undefined
           ? patch.gateway.fromNumber.trim()
           : current.gateway.fromNumber,
-      token: patch.gatewayToken?.trim() ? patch.gatewayToken.trim() : current.gateway.token,
+      token: storedGatewayToken,
     },
     templates: {
       confirmation:
@@ -466,8 +457,8 @@ export async function saveWhatsappApi(
   }
 
   let webhook: { ok: boolean; message: string } | undefined;
-  if (next.provider === "whatsapp_business" && next.token && next.phoneNumberId) {
-    webhook = await subscribeCloudApiWebhook(next.token, next.phoneNumberId);
+  if (next.provider === "whatsapp_business" && plainTokenForWebhook && next.phoneNumberId) {
+    webhook = await subscribeCloudApiWebhook(plainTokenForWebhook, next.phoneNumberId);
   }
 
   return { config: toPublicWhatsappApi(next, slug), webhook };
@@ -636,7 +627,12 @@ export async function subscribeTenantWhatsappWebhook(
 ): Promise<{ ok: boolean; message: string }> {
   const row = await fetchTenantRow(canonicalTenantSlug(tenantSlug));
   if (!row) return { ok: false, message: "المنشأة غير موجودة" };
-  const stored = readStored(tenantWhatsappRaw(row.config_data));
+  let stored: WhatsappApiStored;
+  try {
+    stored = readStored(tenantWhatsappRaw(row.config_data));
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : "تعذّر فك تشفير التوكن" };
+  }
   if (stored.provider !== "whatsapp_business") {
     return { ok: false, message: "اختر WhatsApp Cloud API ثم احفظ" };
   }
@@ -856,9 +852,14 @@ export async function sendOutboundWhatsapp(
   if (!row) return { error: "المنشأة غير موجودة" };
 
   const waRaw = tenantWhatsappRaw(row.config_data);
-  const stored = readStored(waRaw);
   if (!whatsappApiIsReady(waRaw)) {
     return { error: whatsappNotReadyMessage(waRaw) };
+  }
+  let stored: WhatsappApiStored;
+  try {
+    stored = readStored(waRaw);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "تعذّر فك تشفير التوكن" };
   }
 
   const phone = normalizeWaPhone(phoneRaw);
@@ -911,9 +912,14 @@ export async function retryFailedWhatsappLog(log: {
   const tenantSlug = log.tenant_slug || "default";
   const row = await fetchTenantRow(tenantSlug);
   const waRaw = tenantWhatsappRaw(row?.config_data);
-  const stored = readStored(waRaw);
   if (!whatsappApiIsReady(waRaw)) {
     return { error: whatsappNotReadyMessage(waRaw) };
+  }
+  let stored: WhatsappApiStored;
+  try {
+    stored = readStored(waRaw);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "تعذّر فك تشفير التوكن" };
   }
 
   const phone = normalizeWaPhone(log.phone || "");
@@ -946,6 +952,155 @@ export async function sendTestWhatsapp(
   return sendOutboundWhatsapp(tenantSlug, phoneRaw, bodyRaw, "test");
 }
 
+function normalizeOptKeywordText(bodyRaw: string): string {
+  return bodyRaw
+    .replace(/[\u064B-\u065F\u0670\u200B-\u200F\uFEFF]/g, "")
+    .trim()
+    .replace(/^[\s"'`.,!؟?؛:;()[\]—–-]+|[\s"'`.,!؟?؛:;()[\]—–-]+$/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+const OPT_OUT_EXTRA = [
+  "stop all",
+  "stop messages",
+  "ايقاف",
+  "ايقاف الرسائل",
+  "ايقاف الحملات",
+  "ايقاف الاعلانات",
+];
+
+const OPT_OUT_EXACT = new Set<string>([
+  ...(Array.isArray(OPT_OUT_KEYWORDS) ? OPT_OUT_KEYWORDS : []).map((kw) =>
+    normalizeOptKeywordText(String(kw))
+  ),
+  ...OPT_OUT_EXTRA.map((kw) => normalizeOptKeywordText(kw)),
+]);
+
+const OPT_IN_EXACT = new Set<string>(
+  (Array.isArray(OPT_IN_KEYWORDS) ? OPT_IN_KEYWORDS : []).map((kw) =>
+    normalizeOptKeywordText(String(kw))
+  )
+);
+
+/** Returns true if an inbound WhatsApp message asks to opt out (STOP / إيقاف / unsubscribe / إلغاء الاشتراك / توقف ...). */
+export function isWhatsappOptOutMessage(bodyRaw: unknown): boolean {
+  if (typeof bodyRaw !== "string") return false;
+  const cleaned = normalizeOptKeywordText(bodyRaw);
+  return OPT_OUT_EXACT.has(cleaned);
+}
+
+/** Returns true if an inbound WhatsApp message asks to opt back in (تفعيل / START ...). */
+export function isWhatsappOptInMessage(bodyRaw: unknown): boolean {
+  if (typeof bodyRaw !== "string") return false;
+  const cleaned = normalizeOptKeywordText(bodyRaw);
+  return OPT_IN_EXACT.has(cleaned);
+}
+
+const DNC_PAGE_SIZE = 1000;
+
+/**
+ * Collects normalized phones that opted out for a tenant.
+ * Uses `mken_dnc_list` (`active = true`) as the source of truth.
+ * Falls back to scanning `mken_whatsapp_logs` (ordered by `created_at desc`, paginated)
+ * ONLY if querying `mken_dnc_list` returns an error or throws.
+ */
+export async function fetchOptedOutPhones(
+  db: SupabaseClient,
+  tenantSlug: string
+): Promise<Set<string>> {
+  const optedOut = new Set<string>();
+
+  let dncFailed = false;
+  try {
+    let offset = 0;
+    while (true) {
+      const { data: dncRows, error } = await db
+        .from("mken_dnc_list")
+        .select("phone")
+        .eq("tenant_slug", tenantSlug)
+        .eq("active", true)
+        .range(offset, offset + DNC_PAGE_SIZE - 1);
+
+      if (error) {
+        console.warn("fetchOptedOutPhones: mken_dnc_list query failed, falling back to inbound logs", {
+          tenantSlug,
+          error,
+        });
+        dncFailed = true;
+        break;
+      }
+
+      const rows = dncRows || [];
+      for (const row of rows) {
+        const phone = normalizeWaPhone(String((row as { phone?: string | null }).phone || ""));
+        if (phone) optedOut.add(phone);
+      }
+
+      if (rows.length < DNC_PAGE_SIZE) break;
+      offset += DNC_PAGE_SIZE;
+    }
+  } catch (err) {
+    console.warn("fetchOptedOutPhones: mken_dnc_list query threw, falling back to inbound logs", {
+      tenantSlug,
+      error: err,
+    });
+    dncFailed = true;
+  }
+
+  if (!dncFailed) {
+    return optedOut;
+  }
+
+  // Fallback: scan inbound WhatsApp logs ordered newest-first, paginated without a 2000-row cap.
+  optedOut.clear();
+  const decided = new Set<string>();
+  try {
+    let offset = 0;
+    while (true) {
+      const { data: inboundRows, error } = await db
+        .from("mken_whatsapp_logs")
+        .select("phone, body, created_at")
+        .eq("tenant_slug", tenantSlug)
+        .or("event_type.eq.inbound,status.eq.received")
+        .order("created_at", { ascending: false })
+        .range(offset, offset + DNC_PAGE_SIZE - 1);
+
+      if (error) {
+        console.warn("fetchOptedOutPhones: inbound log fallback query failed", {
+          tenantSlug,
+          error,
+        });
+        break;
+      }
+
+      const rows = inboundRows || [];
+      for (const row of rows) {
+        const entry = row as { phone?: string | null; body?: string | null };
+        const phone = normalizeWaPhone(String(entry.phone || ""));
+        if (!phone || decided.has(phone)) continue;
+        if (isWhatsappOptInMessage(entry.body)) {
+          decided.add(phone);
+        } else if (isWhatsappOptOutMessage(entry.body)) {
+          decided.add(phone);
+          optedOut.add(phone);
+        }
+      }
+
+      if (rows.length < DNC_PAGE_SIZE) break;
+      offset += DNC_PAGE_SIZE;
+    }
+  } catch (err) {
+    console.warn("fetchOptedOutPhones: inbound log fallback threw", {
+      tenantSlug,
+      error: err,
+    });
+  }
+
+  return optedOut;
+}
+
 export const CAMPAIGN_TARGETS = ["all", "booking", "order"] as const;
 export type CampaignTarget = (typeof CAMPAIGN_TARGETS)[number];
 export const CAMPAIGN_MAX_RECIPIENTS = 40;
@@ -954,7 +1109,14 @@ export async function sendCampaignWhatsapp(
   tenantSlug: string,
   targetRaw: string,
   templateRaw: string
-): Promise<{ sent?: number; failed?: number; total?: number; truncated?: boolean; error?: string }> {
+): Promise<{
+  sent?: number;
+  failed?: number;
+  total?: number;
+  skippedOptOut?: number;
+  truncated?: boolean;
+  error?: string;
+}> {
   const target = (CAMPAIGN_TARGETS as readonly string[]).includes(targetRaw)
     ? (targetRaw as CampaignTarget)
     : null;
@@ -968,9 +1130,14 @@ export async function sendCampaignWhatsapp(
   if (!row) return { error: "المنشأة غير موجودة" };
 
   const waRaw = tenantWhatsappRaw(row.config_data);
-  const stored = readStored(waRaw);
   if (!whatsappApiIsReady(waRaw)) {
     return { error: whatsappNotReadyMessage(waRaw) };
+  }
+  let stored: WhatsappApiStored;
+  try {
+    stored = readStored(waRaw);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "تعذّر فك تشفير التوكن" };
   }
 
   const db = getTenantDb();
@@ -1005,8 +1172,22 @@ export async function sendCampaignWhatsapp(
     }
   }
 
-  const list = [...targets.entries()].map(([phone, customerName]) => ({ phone, customerName }));
-  if (!list.length) return { error: "لا يوجد عملاء مستهدفون في هذه الفئة" };
+  if (!targets.size) return { error: "لا يوجد عملاء مستهدفون في هذه الفئة" };
+
+  const optedOut = await fetchOptedOutPhones(db, tenantSlug);
+  let skippedOptOut = 0;
+  const list: Array<{ phone: string; customerName: string }> = [];
+  for (const [phone, customerName] of targets.entries()) {
+    if (optedOut.has(phone)) {
+      skippedOptOut += 1;
+      continue;
+    }
+    list.push({ phone, customerName });
+  }
+
+  if (!list.length) {
+    return { sent: 0, failed: 0, total: 0, skippedOptOut, truncated: false };
+  }
 
   const truncated = list.length > CAMPAIGN_MAX_RECIPIENTS;
   const batch = list.slice(0, CAMPAIGN_MAX_RECIPIENTS);
@@ -1040,5 +1221,5 @@ export async function sendCampaignWhatsapp(
     }
   }
 
-  return { sent, failed, total: batch.length, truncated };
+  return { sent, failed, total: batch.length, skippedOptOut, truncated };
 }

@@ -16,7 +16,7 @@ import {
   type WhatsappApiPublic,
   type WhatsappLog,
   type WhatsappStats,
-} from "@/lib/mken/whatsapp";
+} from "@/lib/mken/whatsapp-shared";
 import {
   MessageCircle,
   RefreshCw,
@@ -79,7 +79,9 @@ export default function AdminMessagesPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [waConfig, setWaConfig] = useState<WhatsappApiPublic | null>(null);
   const [tokenInput, setTokenInput] = useState("");
+  const [editingToken, setEditingToken] = useState(false);
   const [gatewayTokenInput, setGatewayTokenInput] = useState("");
+  const [editingGatewayToken, setEditingGatewayToken] = useState(false);
   const [savingWa, setSavingWa] = useState(false);
   const [testPhone, setTestPhone] = useState("");
   const [testBody, setTestBody] = useState("رسالة تجريبية من مكّن");
@@ -131,7 +133,9 @@ export default function AdminMessagesPage() {
       if (wa.ok && wa.data.config) {
         setWaConfig(wa.data.config as WhatsappApiPublic);
         setTokenInput("");
+        setEditingToken(false);
         setGatewayTokenInput("");
+        setEditingGatewayToken(false);
       } else if (wa.message) {
         setError((prev) => prev || wa.message || "تعذّر تحميل إعدادات واتساب");
       }
@@ -178,8 +182,8 @@ export default function AdminMessagesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...waConfig,
-          token: tokenInput.trim() || undefined,
-          gatewayToken: gatewayTokenInput.trim() || undefined,
+          token: editingToken && tokenInput.trim() ? tokenInput.trim() : undefined,
+          gatewayToken: editingGatewayToken && gatewayTokenInput.trim() ? gatewayTokenInput.trim() : undefined,
         }),
       });
       const parsed = await readApiJson(res);
@@ -189,7 +193,9 @@ export default function AdminMessagesPage() {
       }
       setWaConfig(parsed.data.config as WhatsappApiPublic);
       setTokenInput("");
+      setEditingToken(false);
       setGatewayTokenInput("");
+      setEditingGatewayToken(false);
       showToast("تم حفظ إعدادات واتساب", "success");
       const webhook = parsed.data.webhook as { ok?: boolean; message?: string } | undefined;
       if (webhook?.message) {
@@ -251,8 +257,13 @@ export default function AdminMessagesPage() {
         await load();
         return;
       }
+      const skippedOptOut = Number(parsed.data.skippedOptOut) || 0;
+      const skippedText = skippedOptOut > 0 ? ` (تُخطي ${skippedOptOut} رقم طلب الإيقاف)` : "";
       const extra = parsed.data.truncated ? " (أُوقف عند 40 مستلماً)" : "";
-      showToast(`أُرسلت ${parsed.data.sent} وفشل ${parsed.data.failed} من ${parsed.data.total}${extra}`, "success");
+      showToast(
+        `أُرسلت ${parsed.data.sent} وفشل ${parsed.data.failed} من ${parsed.data.total}${skippedText}${extra}`,
+        "success"
+      );
       await load();
     } catch (err) {
       showToast(err instanceof Error ? err.message : "تعذّر الاتصال بالخادم", "error");
@@ -561,19 +572,45 @@ export default function AdminMessagesPage() {
                     </>
                   )}
                   {waConfig.gateway.provider ? (
-                    <label className="space-y-1.5">
-                      <span className="block text-xs font-bold text-slate-300">
-                        توكن البوابة {waConfig.gateway.tokenSet ? "(محفوظ — اتركه فارغاً للإبقاء)" : ""}
-                      </span>
-                      <input
-                        type="password"
-                        value={gatewayTokenInput}
-                        onChange={(e) => setGatewayTokenInput(e.target.value)}
-                        placeholder={waConfig.gateway.tokenSet ? "••••••••" : "توكن UltraMsg / Twilio"}
-                        dir="ltr"
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
-                      />
-                    </label>
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-bold text-slate-300">توكن البوابة</span>
+                      <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editingGatewayToken) {
+                              setEditingGatewayToken(false);
+                              setGatewayTokenInput("");
+                            } else {
+                              setEditingGatewayToken(true);
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-700 text-slate-200 hover:bg-slate-800"
+                        >
+                          {editingGatewayToken ? "إلغاء" : waConfig.gateway.tokenSet ? "تغيير التوكن" : "إضافة التوكن"}
+                        </button>
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                            waConfig.gateway.tokenSet
+                              ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                              : "bg-slate-800 text-slate-400 border border-slate-700"
+                          }`}
+                        >
+                          {waConfig.gateway.tokenSet ? "مربوط" : "غير مربوط"}
+                        </span>
+                      </div>
+                      {editingGatewayToken && (
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          value={gatewayTokenInput}
+                          onChange={(e) => setGatewayTokenInput(e.target.value)}
+                          placeholder="الصق توكن البوابة الجديد ثم اضغط حفظ"
+                          dir="ltr"
+                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                        />
+                      )}
+                    </div>
                   ) : null}
                   <p className="md:col-span-2 text-[11px] text-slate-500">
                     استورد <code>data/n8n-whatsapp-dispatch-workflow.json</code> في n8n، عيّن
@@ -633,19 +670,45 @@ export default function AdminMessagesPage() {
                 </>
               )}
               {waConfig.provider !== "none" && (
-                <label className="space-y-1.5">
-                  <span className="block text-xs font-bold text-slate-300">
-                    التوكن {waConfig.tokenSet ? "(محفوظ — اتركه فارغاً للإبقاء)" : ""}
-                  </span>
-                  <input
-                    type="password"
-                    value={tokenInput}
-                    onChange={(e) => setTokenInput(e.target.value)}
-                    placeholder={waConfig.tokenSet ? "••••••••" : "الصق التوكن هنا"}
-                    dir="ltr"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
-                  />
-                </label>
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-bold text-slate-300">حالة التوكن</span>
+                  <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editingToken) {
+                          setEditingToken(false);
+                          setTokenInput("");
+                        } else {
+                          setEditingToken(true);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-700 text-slate-200 hover:bg-slate-800"
+                    >
+                      {editingToken ? "إلغاء" : waConfig.tokenSet ? "تغيير التوكن" : "إضافة التوكن"}
+                    </button>
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                        waConfig.tokenSet
+                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                          : "bg-slate-800 text-slate-400 border border-slate-700"
+                      }`}
+                    >
+                      {waConfig.tokenSet ? "مربوط" : "غير مربوط"}
+                    </span>
+                  </div>
+                  {editingToken && (
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={tokenInput}
+                      onChange={(e) => setTokenInput(e.target.value)}
+                      placeholder="الصق التوكن الجديد ثم اضغط حفظ الإعدادات"
+                      dir="ltr"
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                    />
+                  )}
+                </div>
               )}
               <label className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200">
                 تأكيد الحجز

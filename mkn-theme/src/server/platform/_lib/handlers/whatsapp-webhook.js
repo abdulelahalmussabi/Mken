@@ -7,6 +7,7 @@ const handoffEngine = require('../handoff-engine');
 const reviewFunnel = require('../review-funnel');
 const bookingTools = require('../whatsapp-booking-tools');
 const cstGuard = require('../cst-time-guard');
+const { decryptTenantSecret } = require('../tenant-secrets');
 
 function getSupabase() {
   const supabaseUrl = sbEnv.getSupabaseUrl();
@@ -183,7 +184,7 @@ module.exports = async function handler(req, res) {
 
   // Enforce Signature Verification based on provider
   if (wa.provider === 'twilio') {
-    const twilioAuthToken = wa.token;
+    const twilioAuthToken = decryptTenantSecret(wa.token);
     if (twilioAuthToken) {
       if (!verifyTwilioSignature(req, twilioAuthToken)) {
         console.warn(`Twilio signature verification failed for tenant ${tenantSlug}`);
@@ -639,6 +640,7 @@ module.exports = async function handler(req, res) {
 
 async function sendServerWhatsAppReply(phone, messageText, wa, supabase, tenantSlug, options = {}) {
   const provider = wa.provider;
+  const waToken = decryptTenantSecret(wa.token);
   let promise;
   const isTemplate = options.isTemplate || (typeof messageText === 'object' && messageText && messageText.isTemplate);
   const logBody = typeof messageText === 'string' ? messageText : (messageText.body || messageText.templateName || JSON.stringify(messageText));
@@ -646,7 +648,7 @@ async function sendServerWhatsAppReply(phone, messageText, wa, supabase, tenantS
   if (provider === 'ultramsg' && wa.instanceId) {
     const url = `https://api.ultramsg.com/${wa.instanceId}/messages/chat`;
     const params = new URLSearchParams();
-    params.append('token', wa.token);
+    params.append('token', waToken);
     params.append('to', phone);
     params.append('body', typeof messageText === 'string' ? messageText : (messageText.body || ''));
 
@@ -666,13 +668,13 @@ async function sendServerWhatsAppReply(phone, messageText, wa, supabase, tenantS
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
-        'Authorization': 'Basic ' + Buffer.from(wa.accountSid + ':' + wa.token).toString('base64')
+        'Authorization': 'Basic ' + Buffer.from(wa.accountSid + ':' + waToken).toString('base64')
       },
       body: params.toString()
     }).then(r => r.ok ? r.json() : Promise.reject(new Error(`Twilio status ${r.status}`)));
   } else if (provider === 'custom' && wa.url) {
     const headers = { 'Content-Type': 'application/json' };
-    if (wa.token) headers['Authorization'] = 'Bearer ' + wa.token;
+    if (waToken) headers['Authorization'] = 'Bearer ' + waToken;
 
     promise = fetch(wa.url, {
       method: 'POST',
@@ -686,7 +688,7 @@ async function sendServerWhatsAppReply(phone, messageText, wa, supabase, tenantS
   } else if (provider === 'whatsapp_business' && wa.phoneNumberId) {
     const url = `https://graph.facebook.com/v18.0/${wa.phoneNumberId}/messages`;
     const headers = {
-      'Authorization': 'Bearer ' + wa.token,
+      'Authorization': 'Bearer ' + waToken,
       'Content-Type': 'application/json'
     };
 
