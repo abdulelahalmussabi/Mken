@@ -91,7 +91,14 @@ export default function AdminInvoicesPage() {
   const query = isSuperAdmin && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
 
   useEffect(() => {
-    if (isSuperAdmin && !selectedTenant && clients.length) setSelectedTenant(clients[0].slug);
+    if (!isSuperAdmin || !clients.length) return;
+    if (selectedTenant) return;
+    const requested =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("client")?.trim().toLowerCase() || ""
+        : "";
+    const matched = requested ? clients.find((c) => c.slug.toLowerCase() === requested) : null;
+    setSelectedTenant(matched ? matched.slug : clients[0].slug);
   }, [isSuperAdmin, selectedTenant, clients]);
 
   const load = useCallback(async () => {
@@ -169,16 +176,18 @@ export default function AdminInvoicesPage() {
     [invoices, period]
   );
   const periodTotals = useMemo(() => {
-    const subtotal = roundMoney(periodInvoices.reduce((sum, invoice) => sum + invoice.subtotal, 0));
+    const netTaxable = roundMoney(
+      periodInvoices.reduce((sum, invoice) => sum + Math.max(0, invoice.subtotal - (invoice.discount || 0)), 0)
+    );
     const tax = roundMoney(periodInvoices.reduce((sum, invoice) => sum + invoice.taxAmount, 0));
     const total = roundMoney(periodInvoices.reduce((sum, invoice) => sum + invoice.totalAmount, 0));
-    return { count: periodInvoices.length, subtotal, tax, total };
+    return { count: periodInvoices.length, netTaxable, tax, total };
   }, [periodInvoices]);
   const opened = invoices.find((invoice) => invoice.id === openId) || null;
 
   const cards = [
     { label: "عدد فواتير الفترة", value: String(periodTotals.count) },
-    { label: "قبل الضريبة", value: money(periodTotals.subtotal) },
+    { label: "صافي قبل الضريبة", value: money(periodTotals.netTaxable) },
     { label: "ضريبة القيمة المضافة", value: money(periodTotals.tax) },
     { label: "إجمالي الفترة", value: money(periodTotals.total) },
   ];

@@ -10,12 +10,18 @@ import { signUpMerchant } from "@/lib/auth/email-auth";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { UserPlus, User, Mail, Lock, Phone, AlertCircle, Loader2, Building2 } from "lucide-react";
+import { UserPlus, User, Mail, Lock, Phone, AlertCircle, Loader2, Building2, Briefcase, Eye, EyeOff } from "lucide-react";
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
+import activitiesCatalog from "@/data/catalog/activities.json";
+
+const SIGNUP_ACTIVITIES = (activitiesCatalog as Array<{ id: string; icon?: string; title: string; tagline?: string }>).filter(
+  (a) => a.id !== "commerce"
+);
 
 const registerSchema = z.object({
   full_name: z.string().min(3, { message: "الاسم الكامل يجب أن يتكون من 3 حروف على الأقل" }),
   business_name: z.string().min(2, { message: "اسم النشاط التجاري يجب أن يتكون من حرفين على الأقل" }),
+  activity_id: z.string().min(2, { message: "يرجى اختيار نوع النشاط التجاري" }),
   email: z.string().email({ message: "يرجى إدخال بريد إلكتروني صحيح" }),
   password: z.string().min(6, { message: "كلمة المرور يجب أن تكون 6 أحرف أو أرقام على الأقل" }),
   phone: z
@@ -28,6 +34,7 @@ type RegisterFormValues = z.infer<typeof registerSchema>;
 export default function RegisterPage() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const { showToast } = useApp();
   const router = useRouter();
 
@@ -49,6 +56,7 @@ export default function RegisterPage() {
         fullName: data.full_name,
         phone: data.phone,
         businessName: data.business_name,
+        activityId: data.activity_id,
         origin: window.location.origin,
       });
       if (!result.ok) {
@@ -149,6 +157,38 @@ export default function RegisterPage() {
             </div>
 
             <div>
+              <label htmlFor="activity_id" className="block text-xs font-bold text-muted mb-1 flex items-center gap-1.5">
+                <Briefcase className="w-3.5 h-3.5 text-orange-400" />
+                نوع النشاط التجاري
+              </label>
+              <select
+                id="activity_id"
+                defaultValue=""
+                {...register("activity_id")}
+                disabled={isSubmitting}
+                className="w-full px-4 py-3 bg-background border border-line rounded-xl text-foreground focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm"
+              >
+                <option value="" disabled>
+                  اختر نشاط منشأتك الرئيسي...
+                </option>
+                {SIGNUP_ACTIVITIES.map((act) => (
+                  <option key={act.id} value={act.id}>
+                    {act.icon ? `${act.icon} ` : ""}{act.title}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-muted mt-1 leading-relaxed">
+                يُهيّأ حسابك وموقعك وخدماتك على هذا النشاط فقط بلا فوضى. لإضافة أو تعديل الأنشطة لاحقاً يتم ذلك عبر إدارة المنصة.
+              </p>
+              {errors.activity_id && (
+                <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  {errors.activity_id.message}
+                </p>
+              )}
+            </div>
+
+            <div>
               <label htmlFor="email" className="block text-xs font-bold text-muted mb-1 flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5 text-orange-400" />
                 البريد الإلكتروني
@@ -196,14 +236,24 @@ export default function RegisterPage() {
                 <Lock className="w-3.5 h-3.5 text-orange-400" />
                 كلمة المرور
               </label>
-              <input
-                id="password"
-                type="password"
-                placeholder="••••••••"
-                {...register("password")}
-                disabled={isSubmitting}
-                className="w-full px-4 py-3 bg-background border border-line rounded-xl text-foreground placeholder-muted focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-right"
-              />
+              <div className="relative">
+                <input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="••••••••"
+                  {...register("password")}
+                  disabled={isSubmitting}
+                  className="w-full px-4 py-3 pl-11 bg-background border border-line rounded-xl text-foreground placeholder-muted focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-right"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-muted hover:text-foreground cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
               {errors.password && (
                 <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
                   <AlertCircle className="w-3.5 h-3.5" />

@@ -83,6 +83,7 @@ export type SignUpInput = {
   fullName: string;
   phone: string;
   businessName?: string;
+  activityId?: string;
   origin: string;
 };
 
@@ -99,6 +100,7 @@ export async function signUpMerchant(input: SignUpInput): Promise<SignUpResult> 
   const fullName = input.fullName.trim();
   const phone = input.phone.trim();
   const businessName = (input.businessName || "").trim();
+  const activityId = (input.activityId || "").trim();
   const origin = (input.origin || "").replace(/\/+$/, "");
   const redirectTo = origin
     ? `${origin}/auth/callback?next=${encodeURIComponent("/dashboard")}`
@@ -114,6 +116,7 @@ export async function signUpMerchant(input: SignUpInput): Promise<SignUpResult> 
           name: fullName,
           phone,
           ...(businessName ? { business_name: businessName } : {}),
+          ...(activityId ? { activity_id: activityId } : {}),
         },
         emailRedirectTo: redirectTo,
       },

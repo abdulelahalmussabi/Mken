@@ -882,8 +882,6 @@
       });
       return;
     }
-      return;
-    }
 
     var message = orderStore.buildCartWhatsAppMessage(brandName, payload);
 

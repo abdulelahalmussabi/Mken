@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { useOccasion, type OccasionId } from "@/context/OccasionContext";
+import { isAdminPathname } from "@/lib/mken/admin-path";
 
 const OCCASION_EMOJIS: Record<Exclude<OccasionId, "none">, string[]> = {
   national_day: ["💚", "🤍", "🟩", "⬜", "🟢", "⚪", "✨"],
@@ -31,6 +33,8 @@ function pick<T>(arr: T[]): T {
 
 export const OccasionParticleCanvas: React.FC = () => {
   const { activeOccasion, isMounted } = useOccasion();
+  const pathname = usePathname();
+  const isAdminRoute = isAdminPathname(pathname);
   const layerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -98,7 +102,7 @@ export const OccasionParticleCanvas: React.FC = () => {
     };
   }, [activeOccasion, isMounted]);
 
-  if (!isMounted || activeOccasion === "none") return null;
+  if (!isMounted || activeOccasion === "none" || isAdminRoute) return null;
 
   return (
     <div

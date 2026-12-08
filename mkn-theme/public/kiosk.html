@@ -640,7 +640,7 @@
         <div class="mode-card appointment-card" id="btnModeAppointment">
           <div class="card-icon">📅</div>
           <h3 class="card-title">لدي موعد مسبق</h3>
-          <p class="card-desc">تسجيل الوصول الذاتي الفوري لموعدك المجدول بالهوية الوطنية أو رمز الحجز</p>
+          <p class="card-desc">تسجيل الوصول الذاتي الفوري لموعدك المجدول برقم الجوال أو الهوية أو رمز الحجز</p>
           <div class="card-badge">أولوية الخدمة للمواعيد المؤكدة</div>
         </div>
 
@@ -648,7 +648,7 @@
         <div class="mode-card walkin-card" id="btnModeWalkin">
           <div class="card-icon">👥</div>
           <h3 class="card-title">زيارة بدون موعد</h3>
-          <p class="card-desc">سحب تذكرة انتظار مباشرة للعيادات والأقسام المتاحة في منطقة الاستقبال</p>
+          <p class="card-desc">سحب تذكرة انتظار مباشرة للأقسام ومسارات الخدمة المتاحة حالياً</p>
           <div class="card-badge">طابور عادي وفق التوافر</div>
         </div>
       </div>
@@ -659,12 +659,12 @@
       <div class="checkin-container">
         <div class="checkin-header">
           <h2>تسجيل وصول الموعد</h2>
-          <p>أدخل رقم الهوية / الإقامة أو امسح باركود الموعد عبر القارئ</p>
+          <p>أدخل رقم الجوال / الهوية أو امسح باركود الموعد عبر القارئ</p>
         </div>
 
         <div class="id-display-box">
           <span class="id-value" id="idDisplayValue"></span>
-          <span class="id-placeholder" id="idPlaceholder">رقم الهوية الوطنية / الإقامة (10 أرقام)</span>
+          <span class="id-placeholder" id="idPlaceholder">رقم الجوال أو الهوية الوطنية / الإقامة (10 أرقام)</span>
         </div>
 
         <!-- TOUCH KEYPAD -->
@@ -695,7 +695,7 @@
       <div class="clinics-container">
         <div class="section-nav">
           <div>
-            <h2 style="font-size: 28px; font-weight: 800;">اختر العيادة أو القسم المطلوب</h2>
+            <h2 style="font-size: 28px; font-weight: 800;">اختر المسار أو القسم المطلوب</h2>
             <p style="font-size: 16px; color: var(--text-muted);">انقر على القسم المطلوب لإصدار تذكرتك فوراً</p>
           </div>
           <button class="btn-back" id="btnBackFromWalkin" style="height: 56px; padding: 0 28px;">رجوع للرئيسية</button>
@@ -718,7 +718,7 @@
 
         <div class="ticket-details-box">
           <div class="detail-row">
-            <span class="detail-label">العيادة / الخدمة:</span>
+            <span class="detail-label">القسم / المسار:</span>
             <span class="detail-val" id="ticketServiceName">--</span>
           </div>
           <div class="detail-row" id="ticketAppointmentRow" style="display: none;">
@@ -1027,7 +1027,7 @@
           card.innerHTML = 
             '<div>' +
               '<span class="clinic-prefix">كود: ' + (q.prefix || 'Q') + '</span>' +
-              '<h3 class="clinic-title">' + (q.name || 'عيادة عامة') + '</h3>' +
+              '<h3 class="clinic-title">' + (q.name || 'مسار خدمة عام') + '</h3>' +
               '<p style="font-size: 14px; color: var(--text-muted);">' + (q.description || 'خدمة مباشرة بدون موعد') + '</p>' +
             '</div>' +
             '<div class="clinic-meta">' +

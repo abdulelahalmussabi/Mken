@@ -66,9 +66,14 @@ export default function AdminOrdersPage() {
   const query = isSuperAdmin ? `?client=${encodeURIComponent(tenant)}` : "";
 
   useEffect(() => {
-    if (isSuperAdmin && !selectedTenant && clients.length) {
-      setSelectedTenant(clients[0].slug);
-    }
+    if (!isSuperAdmin || !clients.length) return;
+    if (selectedTenant) return;
+    const requested =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("client")?.trim().toLowerCase() || ""
+        : "";
+    const matched = requested ? clients.find((c) => c.slug.toLowerCase() === requested) : null;
+    setSelectedTenant(matched ? matched.slug : clients[0].slug);
   }, [isSuperAdmin, selectedTenant, clients]);
 
   const load = useCallback(async () => {

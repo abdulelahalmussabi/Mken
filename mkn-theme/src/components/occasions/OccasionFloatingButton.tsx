@@ -12,7 +12,7 @@ export const OccasionFloatingButton: React.FC = () => {
   const { isAdmin } = useAdmin();
   const pathname = usePathname();
 
-  if (!isMounted || !isAdmin || !isAdminPathname(pathname)) return null;
+  if (!isMounted || !isAdmin || !isAdminPathname(pathname) || !pathname?.startsWith("/admin/theme")) return null;
 
   return (
     <div className="fixed bottom-6 left-6 z-50 animate-bounce" style={{ animationDuration: "3s" }}>

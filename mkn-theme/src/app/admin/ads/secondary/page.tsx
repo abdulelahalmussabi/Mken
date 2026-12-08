@@ -141,7 +141,7 @@ export default function AdsSecondaryPage() {
                 />
                 <input
                   className={ADMIN_INPUT}
-                  placeholder="الشريحة (مثال: طب عام)"
+                  placeholder="الفئة أو الشريحة (مثال: عروض، باقات، خدمات مميزة)"
                   value={ad.badge}
                   onChange={(e) => patch(index, { badge: e.target.value })}
                 />

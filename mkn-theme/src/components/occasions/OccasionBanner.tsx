@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
+import { usePathname } from "next/navigation";
 import { useOccasion, type OccasionId } from "@/context/OccasionContext";
+import { isAdminPathname } from "@/lib/mken/admin-path";
 import { AdsShowcaseModal, useTenantPublicAds } from "@/components/occasions/AdsShowcaseModal";
 import { Copy, Check, Megaphone } from "lucide-react";
 
@@ -70,11 +72,12 @@ const DEFAULT_SURFACE = {
 
 export const OccasionBanner: React.FC = () => {
   const { activeOccasion, occasionDetails, copyCoupon, isMounted, currentSlug } = useOccasion();
+  const pathname = usePathname();
   const [copied, setCopied] = useState(false);
   const [adsOpen, setAdsOpen] = useState(false);
   const ads = useTenantPublicAds(currentSlug);
 
-  if (!isMounted || activeOccasion === "none") return null;
+  if (!isMounted || activeOccasion === "none" || isAdminPathname(pathname)) return null;
 
   const surface = BANNER_SURFACE[activeOccasion] || DEFAULT_SURFACE;
   const badgeLabel = BANNER_BADGE[activeOccasion] || occasionDetails.shortName;
