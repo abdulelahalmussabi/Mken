@@ -6,12 +6,13 @@ import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useApp } from "@/context/AppContext";
-import { signInMerchant } from "@/lib/auth/email-auth";
+import { signInMerchant, EMAIL_UNCONFIRMED_MESSAGE } from "@/lib/auth/email-auth";
+import { supabase } from "@/lib/supabase/client";
 import { useOccasion } from "@/context/OccasionContext";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { LogIn, Mail, Lock, AlertCircle, Loader2, Sparkles } from "lucide-react";
+import { LogIn, Mail, Lock, AlertCircle, Loader2, Sparkles, Eye, EyeOff } from "lucide-react";
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
 
 const loginSchema = z.object({
@@ -23,6 +24,10 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   const [authError, setAuthError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
+  const [lastEmail, setLastEmail] = useState("");
   const { showToast } = useApp();
   const { activeOccasion, occasionDetails } = useOccasion();
   const router = useRouter();
@@ -37,6 +42,8 @@ export default function LoginPage() {
 
   const onSubmit = async (data: LoginFormValues) => {
     setAuthError(null);
+    setResendMessage(null);
+    setLastEmail(data.email.trim().toLowerCase());
     try {
       const result = await signInMerchant(data.email, data.password);
       if (!result.ok) {
@@ -47,6 +54,30 @@ export default function LoginPage() {
       router.push("/dashboard");
     } catch {
       setAuthError("تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.");
+    }
+  };
+
+  const handleResendConfirmation = async () => {
+    if (!lastEmail) return;
+    setResending(true);
+    setResendMessage(null);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: lastEmail,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/dashboard")}`,
+        },
+      });
+      if (error) {
+        setResendMessage("تعذّر إعادة الإرسال حالياً. حاول بعد دقيقة.");
+      } else {
+        setResendMessage("تمت إعادة إرسال رابط التأكيد إلى بريدك الإلكتروني.");
+      }
+    } catch {
+      setResendMessage("تعذّر الاتصال بالخادم.");
+    } finally {
+      setResending(false);
     }
   };
 
@@ -85,9 +116,22 @@ export default function LoginPage() {
           </div>
 
           {authError && (
-            <div className="p-3.5 bg-rose-950/60 border border-rose-800/80 rounded-xl text-rose-300 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-              <span>{authError}</span>
+            <div className="p-3.5 bg-rose-950/60 border border-rose-800/80 rounded-xl text-rose-300 text-xs space-y-2">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{authError}</span>
+              </div>
+              {authError === EMAIL_UNCONFIRMED_MESSAGE && lastEmail && (
+                <button
+                  type="button"
+                  onClick={handleResendConfirmation}
+                  disabled={resending}
+                  className="text-amber-300 font-bold underline hover:text-amber-200 disabled:opacity-50 cursor-pointer"
+                >
+                  {resending ? "جارٍ إعادة الإرسال..." : "إعادة إرسال رابط التأكيد"}
+                </button>
+              )}
+              {resendMessage && <p className="text-emerald-300 font-medium">{resendMessage}</p>}
             </div>
           )}
 
@@ -126,14 +170,24 @@ export default function LoginPage() {
                   نسيت كلمة المرور؟
                 </Link>
               </div>
-              <input
-                id="password"
-                type="password"
-                placeholder="••••••••"
-                {...register("password")}
-                disabled={isSubmitting}
-                className="w-full px-4 py-3 bg-background border border-line rounded-xl text-foreground placeholder-muted focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all text-sm dir-ltr text-right"
-              />
+              <div className="relative">
+                <input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="••••••••"
+                  {...register("password")}
+                  disabled={isSubmitting}
+                  className="w-full px-4 py-3 pl-11 bg-background border border-line rounded-xl text-foreground placeholder-muted focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all text-sm dir-ltr text-right"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-muted hover:text-foreground cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
               {errors.password && (
                 <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
                   <AlertCircle className="w-3.5 h-3.5" />

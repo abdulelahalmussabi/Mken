@@ -88,6 +88,8 @@ function BookAppointmentContent() {
   const [clientName, setClientName] = useState<string>("");
   const [clientPhone, setClientPhone] = useState<string>("");
   const [notes, setNotes] = useState<string>("");
+  const [vehicleType, setVehicleType] = useState<string>("");
+  const [vehiclePlate, setVehiclePlate] = useState<string>("");
   const [couponInput, setCouponInput] = useState<string>(occasionDetails.couponCode);
   const [couponApplied, setCouponApplied] = useState<boolean>(Boolean(occasionDetails.couponCode));
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -317,6 +319,14 @@ function BookAppointmentContent() {
       return;
     }
 
+    const combinedNotes = [
+      vehicleType ? `نوع المركبة: ${vehicleType}` : "",
+      vehiclePlate.trim() ? `رقم اللوحة: ${vehiclePlate.trim()}` : "",
+      notes.trim(),
+    ]
+      .filter(Boolean)
+      .join(" | ");
+
     setIsSubmitting(true);
     const result = await submitPublicBooking({
       tenant: tenantSlug,
@@ -327,7 +337,7 @@ function BookAppointmentContent() {
       serviceId: selectedService.id,
       serviceName: selectedService.name,
       servicePrice: selectedService.price,
-      notes,
+      notes: combinedNotes,
       coupon: couponApplied ? occasionDetails.couponCode : undefined,
     });
     setIsSubmitting(false);
@@ -342,7 +352,7 @@ function BookAppointmentContent() {
         `• التاريخ: ${selectedDate} - الساعة ${selectedTime}\n` +
         `• الاسم: ${clientName}\n` +
         `• الجوال: ${clientPhone}\n` +
-        (notes ? `• الملاحظات: ${notes}\n` : "") +
+        (combinedNotes ? `• الملاحظات: ${combinedNotes}\n` : "") +
         (couponApplied && occasionDetails.couponCode
           ? `• كود الخصم: ${occasionDetails.couponCode}${occasionDetails.discountText ? ` (${occasionDetails.discountText})` : ""}\n`
           : "")
@@ -443,7 +453,7 @@ function BookAppointmentContent() {
               <span className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center text-xs font-black">
                 1
               </span>
-              اختر الخدمة أو جناح الإقامة المطلوب *
+              اختر الخدمة المطلوبة *
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-h-32">
@@ -452,6 +462,7 @@ function BookAppointmentContent() {
               ) : (
                 catalogServices.map((srv) => {
                 const isSelected = selectedService?.id === srv.id;
+                const priceLabel = srv.price && /^\d+(\.\d+)?$/.test(srv.price.trim()) ? `${srv.price.trim()} ر.س` : srv.price;
                 return (
                   <div
                     key={srv.id}
@@ -464,7 +475,7 @@ function BookAppointmentContent() {
                   >
                     <div className="flex items-center justify-between">
                       <h3 className="font-bold text-sm text-foreground">{srv.name}</h3>
-                      <span className="text-xs font-extrabold text-amber-700 dark:text-amber-400">{srv.price}</span>
+                      <span className="text-xs font-extrabold text-amber-700 dark:text-amber-400">{priceLabel}</span>
                     </div>
                     <p className="text-xs text-muted leading-relaxed">{srv.desc}</p>
                     <div className="text-[11px] text-muted font-medium">{srv.duration}</div>
@@ -486,7 +497,7 @@ function BookAppointmentContent() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
-                <label htmlFor="booking-date" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">تاريخ الحجز أو الوصول *</label>
+                <label htmlFor="booking-date" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">تاريخ الموعد *</label>
                 <div className="relative">
                   <input
                     id="booking-date"
@@ -500,18 +511,21 @@ function BookAppointmentContent() {
               </div>
 
               <div>
-                <label htmlFor="booking-time" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">وقت الحجز المفصل *</label>
+                <label htmlFor="booking-time" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">الوقت المفضّل *</label>
                 <select
                   id="booking-time"
                   value={selectedTime}
                   onChange={(e) => setSelectedTime(e.target.value)}
                   className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground focus:outline-none focus:border-amber-500"
                 >
-                  <option value="14:00">02:00 مساءً (تسليم مبكر)</option>
-                  <option value="16:00">04:00 مساءً (الوقت القياسي)</option>
+                  <option value="09:00">09:00 صباحاً</option>
+                  <option value="11:00">11:00 صباحاً</option>
+                  <option value="13:00">01:00 ظهراً</option>
+                  <option value="14:00">02:00 مساءً</option>
+                  <option value="16:00">04:00 مساءً</option>
                   <option value="18:00">06:00 مساءً</option>
                   <option value="20:00">08:00 مساءً</option>
-                  <option value="22:00">10:00 مساءً (وصول متأخر)</option>
+                  <option value="22:00">10:00 مساءً</option>
                 </select>
               </div>
             </div>
@@ -523,7 +537,7 @@ function BookAppointmentContent() {
               <span className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center text-xs font-black">
                 3
               </span>
-              معلوماتك الشخصية وكوبون الخصم
+              {occasionDetails.couponCode ? "معلوماتك الشخصية وكوبون الخصم" : "معلوماتك الشخصية وتفاصيل الطلب"}
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -554,6 +568,40 @@ function BookAppointmentContent() {
               </div>
             </div>
 
+            {selectedService && /غسيل|تلميع|سيار|مركب|wash|polish|detail/i.test(`${selectedService.id} ${selectedService.name}`) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div>
+                  <label htmlFor="booking-vehicle-type" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">
+                    نوع / حجم المركبة
+                  </label>
+                  <select
+                    id="booking-vehicle-type"
+                    value={vehicleType}
+                    onChange={(e) => setVehicleType(e.target.value)}
+                    className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="">اختر حجم السيارة...</option>
+                    <option value="سيدان (صغيرة / متوسطة)">سيدان (صغيرة / متوسطة)</option>
+                    <option value="دفع رباعي / SUV">دفع رباعي / SUV</option>
+                    <option value="بيك أب / فان">بيك أب / فان</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="booking-vehicle-plate" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">
+                    رقم اللوحة (اختياري)
+                  </label>
+                  <input
+                    id="booking-vehicle-plate"
+                    type="text"
+                    value={vehiclePlate}
+                    onChange={(e) => setVehiclePlate(e.target.value)}
+                    placeholder="مثال: أ ب ج 1234"
+                    className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground placeholder:text-muted/70 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+            )}
+
             <div>
               <label htmlFor="booking-notes" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">ملاحظات أو طلبات خاصة (اختياري)</label>
               <textarea
@@ -561,7 +609,7 @@ function BookAppointmentContent() {
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="أية تفضيلات خاصة بالأسرة، التجهيزات، أو المشروبات..."
+                placeholder="أية ملاحظات أو تفاصيل إضافية تود إبلاغنا بها..."
                 className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground placeholder:text-muted/70 focus:outline-none focus:border-amber-500 resize-none"
               />
             </div>

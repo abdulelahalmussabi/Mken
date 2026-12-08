@@ -41,6 +41,18 @@ const COMMERCE_SERVICE_IDS = new Set(
   SERVICES.filter((service) => service.activityId === COMMERCE_ACTIVITY_ID).map((s) => s.id)
 );
 
+function scopeCatalogForRole(catalog: TenantCatalog, isSuperAdmin: boolean): TenantCatalog {
+  if (isSuperAdmin) return catalog;
+  const enabledActivitySet = new Set(
+    catalog.activities.filter((activity) => activity.enabled).map((activity) => activity.id)
+  );
+  return {
+    ...catalog,
+    activities: catalog.activities.filter((activity) => enabledActivitySet.has(activity.id)),
+    services: catalog.services.filter((service) => enabledActivitySet.has(service.activityId)),
+  };
+}
+
 export async function GET(request: Request) {
   const scope = await resolveTenantScope(request);
   if (!scope.slug) {
@@ -55,11 +67,14 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: false, message: error }, { status: 500 });
   }
 
+  const isSuperAdmin = scope.session?.role === "super";
   const features = await tenantSaasFeatures(scope.slug, scope.session);
+  const locked = lockCommerce(catalog, features.hasCommerce);
   return NextResponse.json({
     success: true,
     tenant: scope.slug,
-    ...lockCommerce(catalog, features.hasCommerce),
+    canManageActivities: isSuperAdmin,
+    ...scopeCatalogForRole(locked, isSuperAdmin),
   });
 }
 
@@ -78,9 +93,23 @@ export async function PUT(request: Request) {
     );
   }
 
+  const isSuperAdmin = scope.session?.role === "super";
+
   try {
     const body = await request.json();
     const update: CatalogUpdate = {};
+
+    if (body.enabledActivities !== undefined || body.featuredActivity !== undefined) {
+      if (!isSuperAdmin) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "إضافة أو تعديل الأنشطة يتم عبر إدارة المنصة (السوبر أدمن) فقط",
+          },
+          { status: 403 }
+        );
+      }
+    }
 
     if (body.enabledActivities !== undefined) {
       const ids = stringArray(body.enabledActivities);
@@ -100,6 +129,25 @@ export async function PUT(request: Request) {
           { success: false, message: "enabled يجب أن تكون قائمة معرّفات" },
           { status: 400 }
         );
+      }
+      if (!isSuperAdmin) {
+        const current = await fetchTenantCatalog(scope.slug);
+        const allowedActivities = new Set(
+          (current.catalog?.activities || []).filter((a) => a.enabled).map((a) => a.id)
+        );
+        const allowedServices = new Set(
+          SERVICES.filter((s) => allowedActivities.has(s.activityId)).map((s) => s.id)
+        );
+        const forbidden = ids.filter((id) => !allowedServices.has(id));
+        if (forbidden.length > 0) {
+          return NextResponse.json(
+            {
+              success: false,
+              message: "لا يمكن تفعيل خدمات تابعة لأنشطة غير معتمدة لمنشأتك",
+            },
+            { status: 403 }
+          );
+        }
       }
       update.enabled = ids;
     }
@@ -140,10 +188,12 @@ export async function PUT(request: Request) {
       );
     }
 
+    const locked = lockCommerce(catalog, features.hasCommerce);
     return NextResponse.json({
       success: true,
       tenant: scope.slug,
-      ...lockCommerce(catalog, features.hasCommerce),
+      canManageActivities: isSuperAdmin,
+      ...scopeCatalogForRole(locked, isSuperAdmin),
     });
   } catch {
     return NextResponse.json({ success: false, message: "طلب غير صالح" }, { status: 400 });

@@ -47,18 +47,45 @@ async function slugIsTaken(
 }
 
 export async function startTrialForCurrentUser(request: Request): Promise<StartTrialResult> {
-  const supabase = await createClientServer();
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) {
+  const db = getServiceRoleDb();
+  if (!db) return { ok: false, status: 503, message: "قاعدة البيانات غير مهيأة على الخادم" };
+
+  let user: { id: string; email?: string; user_metadata?: Record<string, unknown> } | null = null;
+  try {
+    const supabase = await createClientServer();
+    const { data, error } = await supabase.auth.getUser();
+    if (!error && data.user) user = data.user;
+  } catch {
+    // Fallback to Authorization Bearer token below.
+  }
+
+  if (!user) {
+    const authHeader = request.headers.get("authorization") || "";
+    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (match && match[1]) {
+      const verified = await db.auth.getUser(match[1].trim());
+      if (!verified.error && verified.data.user) {
+        user = verified.data.user;
+      }
+    }
+  }
+
+  if (!user) {
     return { ok: false, status: 401, message: "يرجى تسجيل الدخول قبل إنشاء المتجر" };
   }
-  const user = data.user;
   if (!user.email) {
     return { ok: false, status: 400, message: "الحساب بلا بريد إلكتروني مؤكد" };
   }
 
-  const db = getServiceRoleDb();
-  if (!db) return { ok: false, status: 503, message: "قاعدة البيانات غير مهيأة على الخادم" };
+  let bodyActivityId = "";
+  try {
+    const cloned = await request.clone().json().catch(() => null);
+    if (cloned && typeof cloned.activityId === "string") {
+      bodyActivityId = cloned.activityId.trim();
+    }
+  } catch {
+    // Empty body is fine.
+  }
 
   const existing = await db
     .from(TENANT_TABLE)
@@ -76,7 +103,7 @@ export async function startTrialForCurrentUser(request: Request): Promise<StartT
     const meta = (user.user_metadata || {}) as Record<string, unknown>;
     const businessName = metaString(meta, "business_name") || metaString(meta, "full_name") || "منشأتي";
     const phone = metaString(meta, "phone") || "966500000000";
-    const activityId = metaString(meta, "activity_id") || "tech-digital";
+    const activityId = bodyActivityId || metaString(meta, "activity_id") || "tech-digital";
     const trial = trialModule();
     const now = new Date();
     const trialEnd = trial.trialEndDate(now);

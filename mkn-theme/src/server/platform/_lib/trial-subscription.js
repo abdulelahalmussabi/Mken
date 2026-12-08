@@ -93,7 +93,27 @@ async function purgeExpiredUnclaimedPreviews(supabase) {
 }
 
 function getActivityPreset(activityId) {
-  return ACTIVITY_PRESETS[activityId] || ACTIVITY_PRESETS['tech-digital'];
+  if (activityId && ACTIVITY_PRESETS[activityId]) {
+    return ACTIVITY_PRESETS[activityId];
+  }
+  if (activityId) {
+    try {
+      const catalogActivities = require('../../../data/catalog/activities.json');
+      const found = Array.isArray(catalogActivities)
+        ? catalogActivities.find(function (a) { return a && a.id === activityId; })
+        : null;
+      if (found) {
+        const defaultServices = Array.isArray(found.serviceIds) ? found.serviceIds.slice(0, 4) : [];
+        return {
+          activities: [found.id],
+          services: defaultServices,
+        };
+      }
+    } catch {
+      // Fallback below if catalog json is unavailable.
+    }
+  }
+  return ACTIVITY_PRESETS['tech-digital'];
 }
 
 function buildTrialTenantConfig(opts) {

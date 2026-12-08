@@ -92,8 +92,12 @@ export default function AdminSalesPage() {
   const query = isSuperAdmin && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
 
   useEffect(() => {
-    if (isSuperAdmin && !selectedTenant && clients.length) setSelectedTenant(clients[0].slug);
-  }, [isSuperAdmin, selectedTenant, clients]);
+    if (!isSuperAdmin || !clients.length) return;
+    if (selectedTenant) return;
+    const requested = searchParams.get("client")?.trim().toLowerCase() || "";
+    const matched = requested ? clients.find((c) => c.slug.toLowerCase() === requested) : null;
+    setSelectedTenant(matched ? matched.slug : clients[0].slug);
+  }, [isSuperAdmin, selectedTenant, clients, searchParams]);
 
   useEffect(() => {
     if (!tenant) return;
@@ -410,6 +414,10 @@ export default function AdminSalesPage() {
         body: JSON.stringify({
           items: cart.map((line) => ({
             inventoryItemId: line.inventoryItemId,
+            serviceId:
+              line.kind === "service" && line.key.startsWith("svc-")
+                ? line.key.slice(4)
+                : undefined,
             name: line.name,
             qty: line.qty,
             unitPrice: line.unitPrice,
@@ -445,6 +453,16 @@ export default function AdminSalesPage() {
       } catch {
         /* ignore */
       }
+      fetch(withParams("/api/inventory", query))
+        .then((r) => r.json())
+        .then((inv) => {
+          if (inv && inv.success && Array.isArray(inv.items)) {
+            setProducts(inv.items);
+          }
+        })
+        .catch(() => {
+          /* ignore */
+        });
       showToast("تم إصدار الفاتورة", "success");
     } catch {
       showToast("تعذّر الاتصال بالخادم", "error");

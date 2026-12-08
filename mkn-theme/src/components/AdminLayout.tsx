@@ -33,6 +33,10 @@ import {
   AlertTriangle,
   Contact,
   Sun,
+  ShoppingBag,
+  Wallet,
+  ClipboardCheck,
+  BarChart3,
 } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
 import { applyDocumentIcon, brandIconPath } from "@/lib/mken/logo-crop";
@@ -100,6 +104,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { name: "الفواتير", href: "/admin/invoices" as Route, icon: Receipt, feature: "invoices" as const },
     { name: "الموظفون والمناوبات", href: "/admin/staff" as Route, icon: UsersRound },
     { name: "المخزون", href: "/admin/inventory" as Route, icon: Package, feature: "invoices" as const },
+    { name: "المشتريات والموردون", href: "/admin/purchases" as Route, icon: ShoppingBag, feature: "invoices" as const },
+    { name: "الصندوق والمصروفات", href: "/admin/cash" as Route, icon: Wallet, feature: "invoices" as const },
+    { name: "الجرد وربط المواد", href: "/admin/stocktaking" as Route, icon: ClipboardCheck, feature: "invoices" as const },
+    { name: "التقارير المالية", href: "/admin/reports" as Route, icon: BarChart3, feature: "invoices" as const },
   ].filter((link) => {
     if (isSuperAdmin || !link.feature) return true;
     if (link.feature === "whatsapp") return saas.hasWhatsApp;

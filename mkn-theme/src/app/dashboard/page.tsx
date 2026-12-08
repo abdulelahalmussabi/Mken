@@ -5,7 +5,13 @@ import Link from "next/link";
 import DashboardLayout from "@/components/DashboardLayout";
 import { useApp } from "@/context/AppContext";
 import { useOccasion } from "@/context/OccasionContext";
+import { supabase } from "@/lib/supabase/client";
+import activitiesCatalog from "@/data/catalog/activities.json";
 import { OrderStatus } from "@/types/database";
+
+const TRIAL_ACTIVITIES = (activitiesCatalog as Array<{ id: string; icon?: string; title: string }>).filter(
+  (a) => a.id !== "commerce"
+);
 import {
   Store,
   Clock,
@@ -24,12 +30,30 @@ export default function DashboardOverviewPage() {
   const { activeOccasion, occasionDetails, openModal } = useOccasion();
   const [startingTrial, setStartingTrial] = useState(false);
   const [trialError, setTrialError] = useState("");
+  const [selectedActivityId, setSelectedActivityId] = useState("");
 
   const startTrial = async () => {
     setStartingTrial(true);
     setTrialError("");
     try {
-      const res = await fetch("/api/merchant/start-trial", { method: "POST" });
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token || "";
+      const metaActivity =
+        (sessionData.session?.user?.user_metadata as Record<string, unknown> | undefined)?.activity_id;
+      const chosenActivity =
+        selectedActivityId || (typeof metaActivity === "string" ? metaActivity.trim() : "");
+      if (!chosenActivity) {
+        setTrialError("يرجى اختيار نوع النشاط التجاري أولاً لتهيئة متجرك بدقة.");
+        setStartingTrial(false);
+        return;
+      }
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+      const res = await fetch("/api/merchant/start-trial", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ activityId: chosenActivity }),
+      });
       const data = await res.json();
       if (!res.ok || !data.success) {
         setTrialError(data.message || "تعذّر إنشاء المتجر");
@@ -130,14 +154,33 @@ export default function DashboardOverviewPage() {
           <div className="p-6 rounded-3xl border border-amber-500/40 bg-amber-500/10 space-y-3">
             <h2 className="text-lg font-black text-foreground">متجرك لم يُنشأ بعد</h2>
             <p className="text-sm text-muted">
-              بعد تأكيد البريد يمكنك فتح تجربة مجانية لمدة 14 يوماً تشمل الفواتير والمخزون.
+              اختر نوع نشاطك التجاري لفتح تجربة مجانية لمدة 14 يوماً مهيأة خصيصاً لنشاطك (تشمل الفواتير والمخزون والحجوزات).
             </p>
+            <div className="max-w-md">
+              <label htmlFor="trial_activity_id" className="block text-xs font-bold text-muted mb-1">
+                النشاط التجاري الرئيسي
+              </label>
+              <select
+                id="trial_activity_id"
+                value={selectedActivityId}
+                onChange={(e) => setSelectedActivityId(e.target.value)}
+                disabled={startingTrial}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-line text-foreground text-sm"
+              >
+                <option value="">اختر نوع النشاط (أو استخدم النشاط المختار عند التسجيل)...</option>
+                {TRIAL_ACTIVITIES.map((act) => (
+                  <option key={act.id} value={act.id}>
+                    {act.icon ? `${act.icon} ` : ""}{act.title}
+                  </option>
+                ))}
+              </select>
+            </div>
             {trialError && <p className="text-sm text-rose-500">{trialError}</p>}
             <button
               type="button"
               onClick={startTrial}
               disabled={startingTrial}
-              className="min-h-12 px-5 rounded-2xl bg-amber-500 text-slate-950 font-black text-sm disabled:opacity-60"
+              className="min-h-12 px-5 rounded-2xl bg-amber-500 text-slate-950 font-black text-sm disabled:opacity-60 cursor-pointer"
             >
               {startingTrial ? "جارٍ إنشاء المتجر…" : "أنشئ متجرك وابدأ التجربة المجانية 14 يوم"}
             </button>

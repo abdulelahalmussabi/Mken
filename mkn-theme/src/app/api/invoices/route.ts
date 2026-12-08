@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import { createPosSale } from "@/lib/mken/create-sale";
+import { deductBomForSale } from "@/lib/mken/finance";
 import { fetchInvoices, summarize } from "@/lib/mken/invoices";
 
 export async function GET(request: Request) {
@@ -45,8 +46,19 @@ export async function POST(request: Request) {
         { status: result.status || 500 }
       );
     }
+    const bomLines = Array.isArray(body?.items)
+      ? (body.items as Array<{ serviceId?: string; qty?: number; quantity?: number }>)
+      : [];
+    const bomResult = await deductBomForSale(scope.slug, bomLines).catch(() => ({
+      deducted: [],
+      warnings: [],
+    }));
+    const warnings = [
+      ...(result.warnings || []),
+      ...bomResult.warnings.map((msg) => ({ itemId: "", name: msg, remaining: 0, message: msg })),
+    ];
     return NextResponse.json(
-      { success: true, invoice: result.invoice, warnings: result.warnings || [] },
+      { success: true, invoice: result.invoice, warnings, bomDeducted: bomResult.deducted },
       { status: 201 }
     );
   } catch {

@@ -63,13 +63,19 @@ export default function AdminAppointmentsPage() {
   const tenant = isSuperAdmin ? selectedTenant : session?.clientSlug || "";
 
   useEffect(() => {
-    if (isSuperAdmin && !selectedTenant && clients.length) {
-      setSelectedTenant(clients[0].slug);
-    }
+    if (!isSuperAdmin || !clients.length) return;
+    if (selectedTenant) return;
+    const requested =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("client")?.trim().toLowerCase() || ""
+        : "";
+    const matched = requested ? clients.find((c) => c.slug.toLowerCase() === requested) : null;
+    setSelectedTenant(matched ? matched.slug : clients[0].slug);
   }, [isSuperAdmin, selectedTenant, clients]);
 
   const load = useCallback(async () => {
     if (!tenant) return;
+    setAppointments([]);
     setLoading(true);
     setError("");
 
@@ -347,6 +353,14 @@ export default function AdminAppointmentsPage() {
                           رفض الطلب
                         </button>
                       </>
+                    )}
+                    {apt.status === "confirmed" && tenant && (
+                      <a
+                        href={`/admin/sales${isSuperAdmin ? `?client=${encodeURIComponent(tenant)}` : ""}`}
+                        className="flex items-center gap-1.5 px-4 py-2 bg-amber-500/15 border border-amber-500/40 hover:bg-amber-500/25 text-amber-300 rounded-xl text-xs font-bold transition-all"
+                      >
+                        تحويل لفاتورة كاشير
+                      </a>
                     )}
                     {apt.status !== "confirmed" && (
                       <button

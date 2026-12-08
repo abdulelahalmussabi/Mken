@@ -108,10 +108,7 @@ export default function LocalCompetitorsPage() {
           <div>
             <h1 className="text-lg font-extrabold text-white">قائمة المنافسين والرانك</h1>
             <p className="text-xs text-slate-400 mt-1 leading-6">
-              تُحفظ لقطات Places في <span dir="ltr">mken_competitor_audits</span> بمفتاح{" "}
-              <span dir="ltr">tenant_slug</span>. شبكة الرانك من{" "}
-              <span dir="ltr">mken_local_rank_scans</span> — بلا جدول دراسة جديد وبلا{" "}
-              <span dir="ltr">tenants(id)</span>.
+              تُحفظ لقطات المنافسين القريبين من خرائط Google وتُقارن مع نتائج ترتيب منشأتك في نطاق الحي لمتابعة تطور الظهور المحلي.
             </p>
           </div>
         </div>

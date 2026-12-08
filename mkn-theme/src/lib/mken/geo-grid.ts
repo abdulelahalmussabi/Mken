@@ -83,6 +83,9 @@ export function suggestedGeoKeyword(input: { slug: string; city?: string; activi
   if (input.activity === "barber-salon" || input.activity === "salon") {
     return loc ? `صالون حلاقة ${loc}` : "صالون حلاقة";
   }
+  if (input.activity === "car-care") {
+    return loc ? `مغسلة سيارات ${loc}` : "مغسلة سيارات";
+  }
   const name = (input.name || "").split("|")[0]?.trim() || "";
   if (name && loc) return `${name} ${loc}`;
   return name || loc || "";
@@ -382,8 +385,23 @@ export async function runGeoGridScan(input: {
   const pins = pinsAround(lat, lng, radius, n);
   const tasks = pins.map((pin) => ({ keyword, lat: pin.lat, lng: pin.lng }));
 
+  let effectiveSource: GeoScanSource = source;
   try {
-    const results = source === "dataforseo" ? await dataforseoMaps(tasks) : await placesMaps(tasks);
+    let results: Array<Array<{ title?: string; place_id?: string; rank_absolute?: number; rank_group?: number }>>;
+    if (effectiveSource === "dataforseo") {
+      try {
+        results = await dataforseoMaps(tasks);
+      } catch (dfsErr) {
+        if (placesGeoConfigured()) {
+          effectiveSource = "places_estimate";
+          results = await placesMaps(tasks);
+        } else {
+          throw dfsErr;
+        }
+      }
+    } else {
+      results = await placesMaps(tasks);
+    }
     const cells: GridCell[] = pins.map((pin, index) => {
       const matched = matchRank(results[index] || [], name, placeId);
       return {
@@ -414,7 +432,7 @@ export async function runGeoGridScan(input: {
       center_lng: lng,
       average_rank: averageRank,
       top3_percentage: top3Percentage,
-      raw_results: { source, cells },
+      raw_results: { source: effectiveSource, cells },
       scan_day: riyadhDay(),
       scanned_at: new Date().toISOString(),
     };
@@ -433,7 +451,7 @@ export async function runGeoGridScan(input: {
     }
     return { scan: toScan(written.data as Record<string, unknown>, false), credits: debit.credits };
   } catch (err) {
-    const fallback = source === "places_estimate" ? "فشل تقدير Places" : "فشل فحص DataForSEO";
+    const fallback = effectiveSource === "places_estimate" ? "فشل تقدير Places" : "فشل فحص DataForSEO";
     return { error: err instanceof Error ? err.message : fallback, credits };
   }
 }

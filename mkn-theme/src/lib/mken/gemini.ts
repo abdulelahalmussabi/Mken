@@ -1,5 +1,5 @@
 const GEMINI_TEXT_URL =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent";
+  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent";
 
 const GEMINI_IMAGE_MODELS = [
   "gemini-3.1-flash-image",
@@ -8,7 +8,9 @@ const GEMINI_IMAGE_MODELS = [
 
 function apiKey(): string {
   const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) throw new Error("GEMINI_API_KEY غير معيّن على الخادم");
+  if (!key || !/^[\x21-\x7E]+$/.test(key)) {
+    throw new Error("خدمة الذكاء الاصطناعي غير مهيأة حالياً على الخادم. يمكنك كتابة المحتوى وحفظه يدوياً.");
+  }
   return key;
 }
 
@@ -49,7 +51,7 @@ export async function generateGeminiImage(input: {
   logo?: GeminiInlineImage | null;
 }): Promise<string | null> {
   const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) return null;
+  if (!key || !/^[\x21-\x7E]+$/.test(key)) return null;
 
   const parts: Array<Record<string, unknown>> = [{ text: input.prompt }];
   if (input.logo?.data && input.logo.mimeType.startsWith("image/")) {

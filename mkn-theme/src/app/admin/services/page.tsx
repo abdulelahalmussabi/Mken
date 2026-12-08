@@ -25,7 +25,14 @@ export default function AdminServicesPage() {
   const query = isSuperAdmin && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
 
   useEffect(() => {
-    if (isSuperAdmin && !selectedTenant && clients.length) setSelectedTenant(clients[0].slug);
+    if (!isSuperAdmin || !clients.length) return;
+    if (selectedTenant) return;
+    const requested =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("client")?.trim().toLowerCase() || ""
+        : "";
+    const matched = requested ? clients.find((c) => c.slug.toLowerCase() === requested) : null;
+    setSelectedTenant(matched ? matched.slug : clients[0].slug);
   }, [isSuperAdmin, selectedTenant, clients]);
 
   const applyCatalog = useCallback(
@@ -45,7 +52,7 @@ export default function AdminServicesPage() {
         )
       );
       setOpenActivity((current) => {
-        if (current) return current;
+        if (current && data.activities.some((a) => a.id === current)) return current;
         const first = data.activities.find((a) => a.enabled);
         return first?.id || "";
       });
@@ -114,7 +121,7 @@ export default function AdminServicesPage() {
   );
 
   const toggleActivity = (id: string, locked?: boolean) => {
-    if (locked) return;
+    if (!isSuperAdmin || locked) return;
     const next = enabledActivityIds.includes(id)
       ? enabledActivityIds.filter((a) => a !== id)
       : [...enabledActivityIds, id];
@@ -197,9 +204,27 @@ export default function AdminServicesPage() {
           <>
             {/* Activities */}
             <section className="space-y-3">
-              <h2 className="text-sm font-bold text-slate-300">
-                الأنشطة ({enabledActivityIds.length} من {activities.length})
-              </h2>
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <h2 className="text-sm font-bold text-slate-300">
+                  {isSuperAdmin
+                    ? `الأنشطة — صلاحية السوبر أدمن (${enabledActivityIds.length} من ${activities.length})`
+                    : `النشاط المعتمد لحسابك (${activities.length})`}
+                </h2>
+                {!isSuperAdmin && (
+                  <a
+                    href="/dashboard/requests"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 text-xs font-bold transition-all"
+                  >
+                    <span>طلب إضافة أو تعديل نشاط من الإدارة</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
+              </div>
+              {!isSuperAdmin && (
+                <p className="text-xs text-slate-400 bg-slate-900/60 border border-slate-800 rounded-2xl px-4 py-3 leading-relaxed">
+                  يظهر هنا نشاط منشأتك المعتمد وخدماته فقط لتفادي الفوضى. في حال رغبتك بإضافة نشاط جديد أو تعديل نشاطك الحالي يتم ذلك عبر إدارة المنصة (السوبر أدمن).
+                </p>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {activities.map((activity) => {
                   const title = activity.overrides.title || activity.title;
@@ -215,29 +240,35 @@ export default function AdminServicesPage() {
                       } ${isOpen ? "ring-1 ring-amber-500/40" : ""}`}
                     >
                       <div className="flex items-start justify-between gap-3">
-                        <button
-                          type="button"
-                          onClick={() => toggleActivity(activity.id, activity.locked)}
-                          disabled={saving || activity.locked}
-                          className={`shrink-0 w-9 h-9 rounded-xl flex items-center justify-center border transition-all disabled:opacity-50 ${
-                            activity.enabled
-                              ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400"
-                              : "bg-slate-800 border-slate-700 text-slate-500"
-                          }`}
-                          title={
-                            activity.locked
-                              ? "يتطلب الباقة المتقدمة 🌟"
-                              : activity.enabled
-                                ? "تعطيل النشاط"
-                                : "تمكين النشاط"
-                          }
-                        >
-                          {activity.enabled ? (
-                            <Check className="w-4 h-4" />
-                          ) : (
-                            <X className="w-4 h-4" />
-                          )}
-                        </button>
+                        {isSuperAdmin ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleActivity(activity.id, activity.locked)}
+                            disabled={saving || activity.locked}
+                            className={`shrink-0 w-9 h-9 rounded-xl flex items-center justify-center border transition-all disabled:opacity-50 ${
+                              activity.enabled
+                                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400"
+                                : "bg-slate-800 border-slate-700 text-slate-500"
+                            }`}
+                            title={
+                              activity.locked
+                                ? "يتطلب الباقة المتقدمة 🌟"
+                                : activity.enabled
+                                  ? "تعطيل النشاط"
+                                  : "تمكين النشاط"
+                            }
+                          >
+                            {activity.enabled ? (
+                              <Check className="w-4 h-4" />
+                            ) : (
+                              <X className="w-4 h-4" />
+                            )}
+                          </button>
+                        ) : (
+                          <span className="shrink-0 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
+                            معتمد
+                          </span>
+                        )}
 
                         <button
                           type="button"
@@ -259,7 +290,7 @@ export default function AdminServicesPage() {
                         </button>
                       </div>
 
-                      {activity.enabled && (
+                      {isSuperAdmin && activity.enabled && (
                         <button
                           type="button"
                           onClick={() =>

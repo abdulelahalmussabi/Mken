@@ -457,16 +457,14 @@ export default function AdsCampaignsPage() {
 
         {!(platform === "google_ads" ? googleReady : metaReady) && (
           <div className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2 space-y-2 leading-6">
-            <p className="font-bold">مساران منفصلان: حساب مكّن.لايف (مرة واحدة) ثم حساب المنشأة (المحروسة مثالاً).</p>
+            <p className="font-bold">لإطلاق الحملات مباشرةً يجب ربط حساب الإعلانات الخاص بمنشأتك:</p>
             {platform === "meta_ctwa" ? (
               <>
                 <p>
-                  1) مكّن.لايف: تطبيق Meta + System User ثم META_ADS_ACCESS_TOKEN على Vercel مشروع mkn.
-                  التوكن المنصّي: {tokenReady ? "موجود" : "غير معيّن — النشر متوقف حتى يضيفه حساب المنصة."}
+                  1) ربط المنصة: {tokenReady ? "جاهز ومفعّل" : "بانتظار تفعيل الربط من إدارة المنصة."}
                 </p>
                 <p>
-                  2) المحروسة: صفحة فيسبوك + حساب إعلانات خاص بها، ثم مشاركة الحساب مع Business Manager لمكّن.
-                  بعدها الصق المعرّفات أدناه واحفظ. الإنفاق على بطاقة المحروسة لا على مكّن.
+                  2) حساب منشأتك: أضف معرّف صفحة فيسبوك ومعرّف حساب الإعلانات أدناه واحفظ. يتم احتساب الإنفاق الإعلاني على بطاقة منشأتك مباشرةً.
                 </p>
                 <p>
                   3) موقع الفرع:{" "}
@@ -603,7 +601,7 @@ export default function AdsCampaignsPage() {
               dir="ltr"
               value={pixelId}
               onChange={(e) => setPixelId(e.target.value)}
-              placeholder="Pixel ID من Events Manager لحساب المحروسة"
+              placeholder="Pixel ID من Events Manager لحساب منشأتك"
             />
           </label>
           <div className="md:col-span-2">
@@ -694,7 +692,7 @@ export default function AdsCampaignsPage() {
               min={15}
               max={500}
               value={dailyBudgetSar}
-              onChange={(e) => setDailyBudgetSar(Number(e.target.value))}
+              onChange={(e) => setDailyBudgetSar(Math.max(15, Number(e.target.value) || 15))}
             />
           </label>
           <label className="space-y-1.5">
@@ -819,12 +817,31 @@ export default function AdsCampaignsPage() {
           </button>
           <button
             type="button"
-            disabled={saving || !creative || !adsAllowed}
-            onClick={saveDraft}
+            disabled={saving || !adsAllowed || dailyBudgetSar <= 0}
+            onClick={() => {
+              if (!creative) {
+                const title = (campaignName || serviceName).trim() || "عرض خاص لفترة محدودة";
+                setCreative({
+                  selectedIndex: 0,
+                  variants: [
+                    {
+                      headline: title.slice(0, 60),
+                      primaryText: `${title} — احجز الآن واستفد من العرض.`,
+                      cta: "احجز عبر واتساب",
+                      prefilledMessage: `مرحباً، أرغب بالاستفادة من: ${title}`,
+                    },
+                  ],
+                  negativeKeywords: [],
+                  dialect,
+                });
+                return;
+              }
+              void saveDraft();
+            }}
             className="inline-flex items-center gap-2 px-5 py-3 bg-amber-500 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
-            {saving ? "جاري الحفظ..." : "حفظ كمسودة"}
+            {saving ? "جاري الحفظ..." : creative ? "حفظ كمسودة" : "إنشاء مسودة يدوياً"}
           </button>
           <p className="text-[11px] text-slate-500">متبقٍ اليوم {Math.max(0, genLimit - genUsed)} توليداً</p>
         </div>
