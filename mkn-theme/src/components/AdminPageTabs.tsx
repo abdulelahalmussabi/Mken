@@ -156,7 +156,9 @@ export function AdminSectionLayout({
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-slate-300">المنشأة</label>
           <select
-            value={tenant}
+            value={
+              clients.find((c) => c.slug.toLowerCase() === tenant.toLowerCase())?.slug || tenant
+            }
             onChange={(e) => {
               const slug = e.target.value;
               writeStoredAdminClient(slug);
@@ -165,6 +167,9 @@ export function AdminSectionLayout({
             className={ADMIN_INPUT}
           >
             <option value="">اختر المنشأة</option>
+            {tenant && !clients.some((c) => c.slug.toLowerCase() === tenant.toLowerCase()) && (
+              <option value={tenant}>{tenant}</option>
+            )}
             {clients.map((client) => (
               <option key={client.slug} value={client.slug}>
                 {client.name} ({client.slug})
