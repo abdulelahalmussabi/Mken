@@ -28,7 +28,7 @@ function loadTs(rel, stubs = {}, cache = new Map()) {
   if (cache.has(rel)) return cache.get(rel);
   const fullPath = path.join(ROOT, rel);
   const src = fs.readFileSync(fullPath, 'utf8');
-  const transpiled = ts.transpileModule(src, {
+  const transpiled = ts.transpileModule(src.replace(/\bimport\.meta\.url\b/g, 'require("node:url").pathToFileURL(__filename).href'), {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
@@ -806,6 +806,254 @@ async function runTests() {
     'payments UI must tell the owner both secret key and webhook secret are required'
   );
   console.log('   ✅ auth.js يحجب مفاتيح ميسر وواجهة /admin/payments تنبّه على إلزامية المفتاحين\n');
+
+  // ── 9. Next.js rewrite order: /api/moyasar-webhook/<slug> must reach Next dynamic route ──
+  console.log('9️⃣ التحقق من ترتيب Rewrites في next.config لضمان وصول /api/moyasar-webhook/<slug> لمسار Next...');
+  const publicRoutes = require(path.join(ROOT, 'mkn-theme/src/server/platform/public-routes.cjs'));
+  assert.strictEqual(
+    publicRoutes.matchesExistingApi('/api/moyasar-webhook'),
+    true,
+    '/api/moyasar-webhook must match existing Next route'
+  );
+  assert.strictEqual(
+    publicRoutes.matchesExistingApi('/api/moyasar-webhook/alpha'),
+    true,
+    '/api/moyasar-webhook/<slug> must match existing Next [tenant] dynamic route'
+  );
+  assert.ok(
+    fs.existsSync(path.join(ROOT, 'mkn-theme/src/app/api/moyasar-webhook/[tenant]/route.ts')),
+    'dynamic [tenant] webhook route file must exist'
+  );
+
+  const phases = publicRoutes.buildApiRewritePhases();
+  assert.ok(
+    !phases.afterFiles.some((r) => r.source === '/api/moyasar-webhook' || r.source === '/api/moyasar-webhook/:path*'),
+    'afterFiles must NOT contain /api/moyasar-webhook or /api/moyasar-webhook/:path* rewrite'
+  );
+  assert.ok(
+    !phases.afterFiles.some((r) => r.source.endsWith('/:path*')),
+    'prefix catch-all rewrites must not be in afterFiles (they would shadow Next dynamic routes)'
+  );
+  assert.ok(
+    phases.fallback.some((r) => r.source === '/api/moyasar-webhook/:path*' || r.source === '/api/v1/zatca/:path*'),
+    'legacy prefix rewrites must live in fallback phase (evaluated after Next dynamic routes)'
+  );
+
+  const nextConfigSrc = fs
+    .readFileSync(path.join(ROOT, 'mkn-theme/next.config.ts'), 'utf8')
+    .replace(/\bimport\.meta\.url\b/g, 'require("node:url").pathToFileURL(__filename).href')
+    .replace(/\bconst require\s*=/g, 'const _configRequire =')
+    .replace(/\brequire\("\.\/src\/server\/platform\/public-routes\.cjs"\)/g, '_configRequire("./src/server/platform/public-routes.cjs")');
+  const nextConfigTranspiled = ts.transpileModule(nextConfigSrc, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      esModuleInterop: true,
+    },
+    fileName: path.join(ROOT, 'mkn-theme/next.config.ts'),
+  }).outputText;
+  const nextConfigModObj = { exports: {} };
+  const nextConfigFullPath = path.join(ROOT, 'mkn-theme/next.config.ts');
+  new Function('require', 'module', 'exports', '__filename', '__dirname', nextConfigTranspiled)(
+    require,
+    nextConfigModObj,
+    nextConfigModObj.exports,
+    nextConfigFullPath,
+    path.dirname(nextConfigFullPath)
+  );
+  const nextConfigObj = nextConfigModObj.exports.default || nextConfigModObj.exports;
+  const resolvedRewrites = await nextConfigObj.rewrites();
+  assert.ok(
+    resolvedRewrites && !Array.isArray(resolvedRewrites) && Array.isArray(resolvedRewrites.afterFiles) && Array.isArray(resolvedRewrites.fallback),
+    'next.config.ts rewrites() must return phased object { beforeFiles, afterFiles, fallback }'
+  );
+  const preDynamicRewrites = (resolvedRewrites.beforeFiles || []).concat(resolvedRewrites.afterFiles || []);
+  const shadowsTenantWebhook = preDynamicRewrites.some(
+    (rule) =>
+      rule.source === '/api/moyasar-webhook' ||
+      rule.source === '/api/moyasar-webhook/:path*' ||
+      rule.source.startsWith('/api/moyasar-webhook/')
+  );
+  assert.strictEqual(
+    shadowsTenantWebhook,
+    false,
+    'beforeFiles/afterFiles must NOT shadow /api/moyasar-webhook/<slug>'
+  );
+  assert.ok(
+    resolvedRewrites.afterFiles.some((r) => r.source === '/api/v1/trust/challenge'),
+    'exact legacy API rewrites must still be served in afterFiles'
+  );
+  console.log('   ✅ /api/moyasar-webhook/<slug> يصل لمسار Next الديناميكي دون حجب من rewrites\n');
+
+  // ── 10. Requirement 2: no fallback to legacy payment.publishableKey or platform when tenant has moyasar secrets ──
+  console.log('🔟 منع الرجوع للمفتاح المنشور القديم أو مفتاح المنصة عند وجود مفاتيح ميسر للمنشأة بدون publishableKeyEnc...');
+  await withEnv(
+    {
+      TOKEN_ENCRYPTION_KEY: 'unit-test-master-secret-key-2026',
+      TENANT_SECRETS_KEY: undefined,
+      MOYASAR_PUBLISHABLE_KEY: 'pk_test_platform_fallback_9999',
+      MOYASAR_SECRET_KEY: 'sk_test_platform_fallback_key_1234',
+      MOYASAR_WEBHOOK_SECRET: 'whsec_platform_fallback_secret',
+    },
+    async () => {
+      const secretOnlyConfig = {
+        payment: { enabled: true, publishableKey: 'pk_test_legacy_old_account_1234', currency: 'SAR' },
+        moyasar: {
+          secretKeyEnc: tenantSecrets.encryptTenantSecret('sk_test_gamma_secret_123456'),
+          webhookSecretEnc: tenantSecrets.encryptTenantSecret('whsec_gamma_only_secret'),
+          mode: 'test',
+        },
+      };
+      const resolvedPk = moyasarTenant.resolveTenantCheckoutPublishableKey(secretOnlyConfig);
+      assert.strictEqual(resolvedPk.source, 'tenant');
+      assert.strictEqual(
+        resolvedPk.publishableKey,
+        '',
+        'must return empty publishableKey instead of legacy payment.publishableKey or platform key'
+      );
+
+      // Same when only webhookSecretEnc is present
+      const whOnlyConfig = {
+        payment: { enabled: true, publishableKey: 'pk_test_legacy_old_account_1234' },
+        moyasar: {
+          webhookSecretEnc: tenantSecrets.encryptTenantSecret('whsec_gamma_only_secret'),
+        },
+      };
+      const resolvedWhOnlyPk = moyasarTenant.resolveTenantCheckoutPublishableKey(whOnlyConfig);
+      assert.strictEqual(resolvedWhOnlyPk.source, 'tenant');
+      assert.strictEqual(resolvedWhOnlyPk.publishableKey, '');
+
+      // Verify /api/public/payment-config disables checkout for gamma, uses alpha's key, and falls back for beta
+      tenantRows.set('gamma', { tenant_slug: 'gamma', config_data: secretOnlyConfig });
+      const paymentConfigRoute = loadTs(
+        'mkn-theme/src/app/api/public/payment-config/route.ts',
+        {
+          'next/server': nextServerStub,
+          '@/lib/mken/tenant': {
+            canonicalTenantSlug: (s) => String(s || '').trim().toLowerCase(),
+            fetchTenantRow: async (slug) => tenantRows.get(slug) || null,
+          },
+          '@/lib/mken/moyasar-tenant': moyasarTenant,
+        },
+        new Map()
+      );
+
+      const gammaPayRes = await paymentConfigRoute.GET(
+        new Request('https://www.mken.live/api/public/payment-config?tenant=gamma')
+      );
+      assert.strictEqual(gammaPayRes.status, 200);
+      assert.strictEqual(gammaPayRes.body.payment.enabled, false, 'checkout must be disabled when publishableKeyEnc is missing');
+      assert.strictEqual(gammaPayRes.body.payment.publishableKey, '');
+
+      const alphaPayRes = await paymentConfigRoute.GET(
+        new Request('https://www.mken.live/api/public/payment-config?tenant=alpha')
+      );
+      assert.strictEqual(alphaPayRes.status, 200);
+      assert.strictEqual(alphaPayRes.body.payment.enabled, true);
+      assert.strictEqual(alphaPayRes.body.payment.publishableKey, 'pk_test_alpha_public_123456');
+
+      const betaPayRes = await paymentConfigRoute.GET(
+        new Request('https://www.mken.live/api/public/payment-config?tenant=beta')
+      );
+      assert.strictEqual(betaPayRes.status, 200);
+      assert.strictEqual(betaPayRes.body.payment.enabled, true);
+      assert.strictEqual(betaPayRes.body.payment.publishableKey, 'pk_test_platform_fallback_9999');
+
+      // Verify order.js fetches /api/public/payment-config and uses resolved publishableKey
+      const orderJsSrc = fs.readFileSync(path.join(ROOT, 'mkn-theme/public/js/order.js'), 'utf8');
+      assert.ok(
+        orderJsSrc.includes('/api/public/payment-config?tenant='),
+        'order.js must load tenant publishable key from /api/public/payment-config'
+      );
+      assert.ok(
+        orderJsSrc.includes('publishable_api_key: publishableKey'),
+        'order.js must pass resolved tenant publishableKey to Moyasar.init'
+      );
+    }
+  );
+  console.log('   ✅ لا يتم خلط الحسابات عند غياب publishableKeyEnc وصفحة الطلبات تستخدم مفتاح المنشأة\n');
+
+  // ── 11. Requirement 3: fail closed on incomplete tenant credentials & reject saving only one key ──
+  console.log('1️⃣1️⃣ الفشل المغلق عند نقص أحد مفتاحي المنشأة ورفض حفظ مفتاح واحد فقط...');
+  await withEnv(
+    {
+      TOKEN_ENCRYPTION_KEY: 'unit-test-master-secret-key-2026',
+      TENANT_SECRETS_KEY: undefined,
+      MOYASAR_SECRET_KEY: 'sk_test_platform_fallback_key_1234',
+      MOYASAR_WEBHOOK_SECRET: 'whsec_platform_fallback_secret',
+    },
+    async () => {
+      tenantRows.set('delta', { tenant_slug: 'delta', config_data: {} });
+
+      // Reject saving only secretKey
+      const saveOnlySecret = await moyasarTenant.saveTenantMoyasarKeys('delta', {
+        secretKey: 'sk_test_delta_only_secret_123',
+      });
+      assert.ok(saveOnlySecret.error, 'saving only secretKey must be rejected');
+      assert.strictEqual(saveOnlySecret.status, 400);
+      assert.strictEqual(tenantRows.get('delta').config_data.moyasar, undefined, 'must not persist partial keys');
+
+      // Reject saving only webhookSecret
+      const saveOnlyWebhook = await moyasarTenant.saveTenantMoyasarKeys('delta', {
+        webhookSecret: 'whsec_delta_only_webhook',
+      });
+      assert.ok(saveOnlyWebhook.error, 'saving only webhookSecret must be rejected');
+      assert.strictEqual(saveOnlyWebhook.status, 400);
+      assert.strictEqual(tenantRows.get('delta').config_data.moyasar, undefined, 'must not persist partial keys');
+
+      // Rotating only webhookSecret on an already-configured tenant (alpha has both) must succeed
+      const rotateAlphaWh = await moyasarTenant.saveTenantMoyasarKeys('alpha', {
+        webhookSecret: 'whsec_alpha_rotated_secret',
+      });
+      assert.ok(rotateAlphaWh.config && !rotateAlphaWh.error, 'rotating webhookSecret when both exist must succeed');
+
+      // Fail closed if DB row has webhookSecretEnc without secretKeyEnc
+      tenantRows.set('partial_wh', {
+        tenant_slug: 'partial_wh',
+        config_data: {
+          moyasar: {
+            webhookSecretEnc: tenantSecrets.encryptTenantSecret('whsec_partial_only'),
+          },
+        },
+      });
+      const partialWhCreds = await moyasarTenant.resolveMoyasarCredentialsForTenant('partial_wh');
+      assert.ok(partialWhCreds.error, 'missing secretKeyEnc must fail closed');
+      assert.strictEqual(partialWhCreds.credentials, undefined);
+      assert.strictEqual(partialWhCreds.status, 500);
+
+      // Fail closed if DB row has secretKeyEnc without webhookSecretEnc
+      tenantRows.set('partial_sk', {
+        tenant_slug: 'partial_sk',
+        config_data: {
+          moyasar: {
+            secretKeyEnc: tenantSecrets.encryptTenantSecret('sk_test_partial_only_12345'),
+          },
+        },
+      });
+      const partialSkCreds = await moyasarTenant.resolveMoyasarCredentialsForTenant('partial_sk');
+      assert.ok(partialSkCreds.error, 'missing webhookSecretEnc must fail closed');
+      assert.strictEqual(partialSkCreds.credentials, undefined);
+      assert.strictEqual(partialSkCreds.status, 500);
+
+      // Ensure fetchMoyasarPayment & completeMoyasarWebhookVerification never fall back to platform key on empty override
+      let calledFetchWithPlatformKey = false;
+      const savedFetch = global.fetch;
+      global.fetch = async () => {
+        calledFetchWithPlatformKey = true;
+        return { ok: true, status: 200, json: async () => ({}) };
+      };
+      try {
+        const emptyOverridePay = await moyasarBilling.fetchMoyasarPayment('pay_1', '');
+        assert.ok(emptyOverridePay.error, 'empty secretKeyOverride must fail instead of falling back to platform key');
+        const emptyOverrideVerify = await moyasarBilling.completeMoyasarWebhookVerification('wh_1234', 'code_1', '');
+        assert.strictEqual(emptyOverrideVerify.body.status, 'pending_manual_verification');
+        assert.strictEqual(calledFetchWithPlatformKey, false, 'must NOT call Moyasar API with platform MOYASAR_SECRET_KEY');
+      } finally {
+        global.fetch = savedFetch;
+      }
+    }
+  );
+  console.log('   ✅ تم تفعيل الفشل المغلق عند نقص أحد المفتاحين ورفض حفظ مفتاح واحد فقط\n');
 
   console.log('====================================================');
   console.log('🎉 جميع اختبارات مفاتيح ميسر لكل منشأة والتوقيع نجحت بنجاح!');

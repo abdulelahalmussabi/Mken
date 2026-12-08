@@ -150,7 +150,7 @@ function queueEntries() {
   }));
 }
 
-function buildApiRewrites() {
+function buildApiRewritePhases() {
   const taken = vercelRewriteMap();
   const exact = [];
   const prefixes = [];
@@ -178,7 +178,12 @@ function buildApiRewrites() {
     push(exact, rule.source, rule.destination);
   });
 
-  return exact.concat(prefixes);
+  return { afterFiles: exact, fallback: prefixes };
+}
+
+function buildApiRewrites() {
+  const phases = buildApiRewritePhases();
+  return phases.afterFiles.concat(phases.fallback);
 }
 
 function explainApi(pathname) {
@@ -225,6 +230,7 @@ module.exports = {
   publicApiEntries,
   queueEntries,
   buildApiRewrites,
+  buildApiRewritePhases,
   explainApi,
   matchesExistingApi,
   routeHandlerCount,

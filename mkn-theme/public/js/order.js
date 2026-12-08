@@ -10,6 +10,21 @@
 
   var config, activeActivity, activeActivityId, lastSubmittedOrder = null, _dbItems = [];
   var serviceAutoAdded = false;
+  var _paymentConfigCache = {};
+
+  function resolveOrderPaymentConfig(tenantSlug) {
+    var slug = String(tenantSlug || 'default').trim().toLowerCase() || 'default';
+    if (_paymentConfigCache[slug]) return _paymentConfigCache[slug];
+    var promise = fetch('/api/public/payment-config?tenant=' + encodeURIComponent(slug))
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (data && data.success && data.payment) return data.payment;
+        return null;
+      })
+      .catch(function () { return null; });
+    _paymentConfigCache[slug] = promise;
+    return promise;
+  }
   var orderApp = document.getElementById('orderApp');
   var orderDisabled = document.getElementById('orderDisabled');
   var orderSteps = document.getElementById('orderSteps');
@@ -797,81 +812,90 @@
       : ('ord_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8));
 
     if (payConfig.enabled && window.Moyasar) {
-      fetch('/api/v1/checkout/create-session', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Idempotency-Key': idempotencyKey
-        },
-        body: JSON.stringify({
-          idempotencyKey: idempotencyKey,
-          tenantSlug: tenantSlug,
-          customerName: name,
-          customerPhone: cleanPhone,
-          shippingAddress: {
-            address: address,
-            district: district,
-            notes: notes
+      resolveOrderPaymentConfig(tenantSlug)
+      .then(function (resolvedPayment) {
+        var publishableKey = resolvedPayment ? (resolvedPayment.publishableKey || '') : '';
+        var paymentCurrency = (resolvedPayment && resolvedPayment.currency) || payConfig.currency || 'SAR';
+        if (!resolvedPayment || !resolvedPayment.enabled || !publishableKey) {
+          throw new Error('نظام الدفع الإلكتروني غير مفعّل حالياً لهذه المنشأة.');
+        }
+
+        return fetch('/api/v1/checkout/create-session', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Idempotency-Key': idempotencyKey
           },
-          items: cart.map(function (line) {
-            var pVal = 0;
-            if (line.price !== undefined) pVal = Number(line.price);
-            else if (line.priceLabel) pVal = parseFloat(line.priceLabel.replace(/[^\d.]/g, '')) || 0;
-            return {
-              serviceId: line.serviceId,
-              serviceTitle: line.serviceTitle,
-              quantity: line.quantity,
-              unitPrice: pVal
-            };
-          }),
-          shippingCost: 0.00,
-          activityId: activeActivityId
+          body: JSON.stringify({
+            idempotencyKey: idempotencyKey,
+            tenantSlug: tenantSlug,
+            customerName: name,
+            customerPhone: cleanPhone,
+            shippingAddress: {
+              address: address,
+              district: district,
+              notes: notes
+            },
+            items: cart.map(function (line) {
+              var pVal = 0;
+              if (line.price !== undefined) pVal = Number(line.price);
+              else if (line.priceLabel) pVal = parseFloat(line.priceLabel.replace(/[^\d.]/g, '')) || 0;
+              return {
+                serviceId: line.serviceId,
+                serviceTitle: line.serviceTitle,
+                quantity: line.quantity,
+                unitPrice: pVal
+              };
+            }),
+            shippingCost: 0.00,
+            activityId: activeActivityId
+          })
         })
-      })
-      .then(function (res) { return res.json(); })
-      .then(function (sessionData) {
-        if (!sessionData || !sessionData.success) {
-          throw new Error(sessionData.error || 'تعذر بدء جلسة الدفع، يرجى التحقق من توفر المنتجات.');
-        }
-
-        showPanel('panelPayment');
-        setStep(3);
-
-        var amountLabel = document.getElementById('paymentAmountLabel');
-        if (amountLabel) {
-          amountLabel.textContent = 'إجمالي قيمة الطلب المستحقة للدفع: ' + Number(sessionData.totalAmount).toFixed(2) + ' ر.س (شاملة الضريبة 15%)';
-        }
-
-        var callbackUrl = window.location.origin + '/order-status.html?session_id=' + encodeURIComponent(sessionData.sessionId);
-
-        var formContainer = document.querySelector('.mysr-form');
-        if (formContainer) formContainer.innerHTML = '';
-
-        window.Moyasar.init({
-          element: '.mysr-form',
-          amount: sessionData.totalHalalas,
-          currency: 'SAR',
-          description: 'طلب رقم ' + (sessionData.orderId || sessionData.sessionId) + ' من ' + brandName,
-          publishable_api_key: payConfig.publishableKey || '',
-          callback_url: callbackUrl,
-          methods: ['creditcard', 'applepay'],
-          metadata: {
-            session_id: sessionData.sessionId,
-            order_id: sessionData.orderId,
-            tenant_slug: tenantSlug,
-            idempotency_key: idempotencyKey,
-            type: 'order'
-          },
-          on_completed: function (payment) {
-            window.location.href = callbackUrl;
-          },
-          on_failure: function (err) {
-            alert('تعذر استكمال السداد: ' + (err.message || 'يرجى مراجعة بيانات البطاقة.'));
-            if (submitBtn) {
-              submitBtn.disabled = false;
-              submitBtn.textContent = originalBtnText || 'المتابعة للدفع الإلكتروني الآمن (مدى / Apple Pay)';
-            }
+        .then(function (res) { return res.json(); })
+        .then(function (sessionData) {
+          if (!sessionData || !sessionData.success) {
+            throw new Error(sessionData.error || 'تعذر بدء جلسة الدفع، يرجى التحقق من توفر المنتجات.');
           }
+
+          showPanel('panelPayment');
+          setStep(3);
+
+          var amountLabel = document.getElementById('paymentAmountLabel');
+          if (amountLabel) {
+            amountLabel.textContent = 'إجمالي قيمة الطلب المستحقة للدفع: ' + Number(sessionData.totalAmount).toFixed(2) + ' ر.س (شاملة الضريبة 15%)';
+          }
+
+          var callbackUrl = window.location.origin + '/order-status.html?session_id=' + encodeURIComponent(sessionData.sessionId);
+
+          var formContainer = document.querySelector('.mysr-form');
+          if (formContainer) formContainer.innerHTML = '';
+
+          window.Moyasar.init({
+            element: '.mysr-form',
+            amount: sessionData.totalHalalas,
+            currency: paymentCurrency,
+            description: 'طلب رقم ' + (sessionData.orderId || sessionData.sessionId) + ' من ' + brandName,
+            publishable_api_key: publishableKey,
+            callback_url: callbackUrl,
+            methods: ['creditcard', 'applepay'],
+            metadata: {
+              session_id: sessionData.sessionId,
+              order_id: sessionData.orderId,
+              tenant_slug: tenantSlug,
+              idempotency_key: idempotencyKey,
+              type: 'order'
+            },
+            on_completed: function (payment) {
+              window.location.href = callbackUrl;
+            },
+            on_failure: function (err) {
+              alert('تعذر استكمال السداد: ' + (err.message || 'يرجى مراجعة بيانات البطاقة.'));
+              if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = originalBtnText || 'المتابعة للدفع الإلكتروني الآمن (مدى / Apple Pay)';
+              }
+            }
+          });
         });
       })
       .catch(function (err) {
@@ -1023,6 +1047,9 @@
     setStep(1);
     bindEvents();
     checkPaymentCallback();
+    if (config.payment && config.payment.enabled) {
+      resolveOrderPaymentConfig(store.getCurrentTenantSlug() || 'default');
+    }
   }
 
   store.init().then(initPage);

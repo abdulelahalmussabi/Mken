@@ -106,7 +106,8 @@ export async function completeMoyasarWebhookVerification(
     };
   }
 
-  const secret = str(secretKeyOverride) || str(process.env.MOYASAR_SECRET_KEY);
+  const secret =
+    secretKeyOverride !== undefined ? str(secretKeyOverride) : str(process.env.MOYASAR_SECRET_KEY);
   if (!secret) {
     console.warn("[moyasar-webhook] MOYASAR_SECRET_KEY missing; webhook verification requires manual entry", {
       webhookId: cleanId,
@@ -227,7 +228,8 @@ export async function fetchMoyasarPayment(
   paymentId: string,
   secretKeyOverride?: string
 ): Promise<{ payment?: MoyasarPayment; error?: string }> {
-  const secret = str(secretKeyOverride) || str(process.env.MOYASAR_SECRET_KEY);
+  const secret =
+    secretKeyOverride !== undefined ? str(secretKeyOverride) : str(process.env.MOYASAR_SECRET_KEY);
   if (!secret) return { error: "Server configuration error: payment verification key missing" };
   const auth = Buffer.from(`${secret}:`).toString("base64");
   const response = await fetch(`https://api.moyasar.com/v1/payments/${encodeURIComponent(paymentId)}`, {

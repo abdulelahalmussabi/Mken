@@ -117,6 +117,10 @@ export function resolveTenantCheckoutPublishableKey(configData: unknown): {
     }
   }
 
+  if (stored.secretKeyEnc || stored.webhookSecretEnc) {
+    return { publishableKey: "", source: "tenant" };
+  }
+
   const legacyPayment =
     configData && typeof configData === "object"
       ? ((configData as { payment?: Record<string, unknown> }).payment || {})
@@ -124,10 +128,6 @@ export function resolveTenantCheckoutPublishableKey(configData: unknown): {
   const legacyPublishable = str(legacyPayment.publishableKey);
   if (legacyPublishable) {
     return { publishableKey: legacyPublishable, source: "tenant" };
-  }
-
-  if (stored.secretKeyEnc || stored.webhookSecretEnc) {
-    return { publishableKey: "", source: "tenant" };
   }
 
   return {
@@ -226,6 +226,15 @@ export async function saveTenantMoyasarKeys(
     return { error: "أدخل مفتاحاً واحداً على الأقل للحفظ", status: 400 };
   }
 
+  const willHaveSecretKey = Boolean(sk || current.secretKeyEnc);
+  const willHaveWebhookSecret = Boolean(wh || current.webhookSecretEnc);
+  if (willHaveSecretKey !== willHaveWebhookSecret) {
+    return {
+      error: "يجب حفظ المفتاح السري (Secret Key) وسر الـ Webhook (Webhook Secret) معاً حتى لا تتعطل عملية التحقق من الدفع",
+      status: 400,
+    };
+  }
+
   const nextMode =
     pk || sk ? detectMoyasarKeyMode(pk, sk) : current.mode || "unknown";
 
@@ -297,14 +306,26 @@ export async function resolveMoyasarCredentialsForTenant(
     return { credentials: getPlatformMoyasarCredentials() };
   }
 
+  if (!stored.secretKeyEnc || !stored.webhookSecretEnc) {
+    return {
+      error: "إعدادات ميسر للمنشأة غير مكتملة: يلزم توفر المفتاح السري وسر الـ Webhook معاً",
+      status: 500,
+    };
+  }
+
   try {
     const publishableKey = stored.publishableKeyEnc
-      ? decryptTenantSecret(stored.publishableKeyEnc)
+      ? str(decryptTenantSecret(stored.publishableKeyEnc))
       : "";
-    const secretKey = stored.secretKeyEnc ? decryptTenantSecret(stored.secretKeyEnc) : "";
-    const webhookSecret = stored.webhookSecretEnc
-      ? decryptTenantSecret(stored.webhookSecretEnc)
-      : "";
+    const secretKey = str(decryptTenantSecret(stored.secretKeyEnc));
+    const webhookSecret = str(decryptTenantSecret(stored.webhookSecretEnc));
+
+    if (!secretKey || !webhookSecret) {
+      return {
+        error: "إعدادات ميسر للمنشأة غير مكتملة: يلزم توفر المفتاح السري وسر الـ Webhook معاً",
+        status: 500,
+      };
+    }
 
     return {
       credentials: {
