@@ -93,13 +93,27 @@ export async function handleMoyasarWebhookRequest(
 
   const metadata = payment.metadata || {};
   const metadataSlug = str(metadata.tenant_slug) ? canonicalTenantSlug(str(metadata.tenant_slug)) : "";
-  if (urlTenantSlug && metadataSlug && metadataSlug !== urlTenantSlug) {
-    return NextResponse.json({ error: "Forbidden: Payment tenant mismatch" }, { status: 403 });
-  }
-
   const type =
     str(metadata.type) ||
     (metadata.appointment_id ? "booking" : metadata.order_id ? "order" : "unknown");
+
+  if (credentials.source === "tenant") {
+    if (!urlTenantSlug || !metadataSlug || metadataSlug !== urlTenantSlug) {
+      return NextResponse.json(
+        { error: "Forbidden: Tenant webhook requires matching metadata.tenant_slug" },
+        { status: 403 }
+      );
+    }
+    if (type !== "booking" && type !== "order") {
+      return NextResponse.json(
+        { error: `Forbidden: Tenant webhook cannot process payment type "${type}"` },
+        { status: 403 }
+      );
+    }
+  } else if (urlTenantSlug && metadataSlug && metadataSlug !== urlTenantSlug) {
+    return NextResponse.json({ error: "Forbidden: Payment tenant mismatch" }, { status: 403 });
+  }
+
   const slug = urlTenantSlug || metadataSlug || "default";
 
   try {
@@ -136,6 +150,7 @@ export async function handleMoyasarWebhookRequest(
         .from("mken_appointments")
         .select("payment_amount, payment_status, payment_id")
         .eq("id", appointmentId)
+        .eq("tenant_slug", slug)
         .maybeSingle();
       if (error) throw error;
       if (!apt) return NextResponse.json({ error: "Appointment not found in database" }, { status: 400 });
@@ -156,6 +171,7 @@ export async function handleMoyasarWebhookRequest(
           updated_at: new Date().toISOString(),
         })
         .eq("id", appointmentId)
+        .eq("tenant_slug", slug)
         .select();
       if (updErr) throw updErr;
       const row = data?.[0] as { phone?: string } | undefined;
@@ -176,6 +192,7 @@ export async function handleMoyasarWebhookRequest(
         .from("mken_orders")
         .select("payment_amount, payment_status, payment_id")
         .eq("id", orderId)
+        .eq("tenant_slug", slug)
         .maybeSingle();
       if (error) throw error;
       if (!ord) return NextResponse.json({ error: "Order not found in database" }, { status: 400 });
@@ -196,6 +213,7 @@ export async function handleMoyasarWebhookRequest(
           updated_at: new Date().toISOString(),
         })
         .eq("id", orderId)
+        .eq("tenant_slug", slug)
         .select();
       if (updErr) throw updErr;
       const row = data?.[0] as { phone?: string } | undefined;

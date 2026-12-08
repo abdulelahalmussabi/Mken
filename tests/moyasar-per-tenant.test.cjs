@@ -398,20 +398,90 @@ async function runTests() {
     },
   };
   let lastFetchedPaymentAuth = '';
+  const paymentMocks = new Map();
   const origFetch = global.fetch;
   global.fetch = async (url, init) => {
     lastFetchedPaymentAuth = (init && init.headers && init.headers.Authorization) || '';
+    const paymentId = decodeURIComponent(String(url).split('/').pop() || '');
+    const custom = paymentMocks.get(paymentId);
     return {
       ok: true,
       status: 200,
-      json: async () => ({
-        id: 'pay_e2e_1',
-        status: 'initiated',
-        amount: 10000,
-        metadata: { tenant_slug: url.includes('pay_wrong_tenant') ? 'other_tenant' : 'alpha' },
-      }),
+      json: async () =>
+        custom || {
+          id: paymentId || 'pay_e2e_1',
+          status: 'initiated',
+          amount: 10000,
+          metadata: {
+            type: 'booking',
+            appointment_id: 'apt_1_abc',
+            tenant_slug: url.includes('pay_wrong_tenant') ? 'other_tenant' : 'alpha',
+          },
+        },
     };
   };
+
+  // In-memory Supabase-like mock that records `.eq()` filters on every query/update
+  const dbRows = {
+    mken_appointments: [
+      { id: 'apt_alpha_1', tenant_slug: 'alpha', payment_amount: 150, payment_status: 'pending', payment_id: null, phone: '' },
+      { id: 'apt_beta_1', tenant_slug: 'beta', payment_amount: 150, payment_status: 'pending', payment_id: null, phone: '' },
+    ],
+    mken_orders: [
+      { id: 'ord_alpha_1', tenant_slug: 'alpha', payment_amount: 200, payment_status: 'pending', payment_id: null, phone: '' },
+      { id: 'ord_beta_1', tenant_slug: 'beta', payment_amount: 200, payment_status: 'pending', payment_id: null, phone: '' },
+    ],
+  };
+  const dbAuditLog = [];
+  function makeMockDb() {
+    return {
+      from(table) {
+        return {
+          select() {
+            const filters = {};
+            const chain = {
+              eq(col, val) {
+                filters[col] = val;
+                return chain;
+              },
+              async maybeSingle() {
+                dbAuditLog.push({ op: 'select', table, filters: { ...filters } });
+                const list = dbRows[table] || [];
+                const found = list.find((row) =>
+                  Object.entries(filters).every(([k, v]) => row[k] === v)
+                );
+                return { data: found ? { ...found } : null, error: null };
+              },
+            };
+            return chain;
+          },
+          update(patch) {
+            const filters = {};
+            const chain = {
+              eq(col, val) {
+                filters[col] = val;
+                return chain;
+              },
+              async select() {
+                dbAuditLog.push({ op: 'update', table, filters: { ...filters }, patch });
+                const list = dbRows[table] || [];
+                const updated = [];
+                for (const row of list) {
+                  if (Object.entries(filters).every(([k, v]) => row[k] === v)) {
+                    Object.assign(row, patch);
+                    updated.push({ ...row });
+                  }
+                }
+                return { data: updated, error: null };
+              },
+            };
+            return chain;
+          },
+        };
+      },
+    };
+  }
+  const mockDb = makeMockDb();
 
   try {
     const webhookHandler = loadTs(
@@ -420,8 +490,8 @@ async function runTests() {
         'next/server': nextServerStub,
         '@/lib/mken/tenant': {
           canonicalTenantSlug: (s) => String(s || '').trim().toLowerCase(),
-          getServiceRoleDb: () => ({}),
-          getTenantDb: () => ({}),
+          getServiceRoleDb: () => mockDb,
+          getTenantDb: () => mockDb,
         },
         '@/lib/mken/licenses': { issuePaidLiteLicense: async () => ({ status: 200, body: {} }) },
         '@/lib/mken/whatsapp': { sendOutboundWhatsapp: async () => {} },
@@ -463,18 +533,19 @@ async function runTests() {
           };
         };
 
-        // 5a. Tenant alpha with valid tenant HMAC -> 200 & uses alpha's secretKey for Moyasar API
-        const alphaBody = { id: 'evt_1', type: 'payment_paid', data: { id: 'pay_e2e_1' } };
-        const alphaHmac = moyasarBilling.computeMoyasarWebhookSignature(
-          JSON.stringify(alphaBody),
-          'whsec_alpha_only_secret'
-        );
-        const resAlphaOk = await webhookHandler.handleMoyasarWebhookRequest(
-          makeReq('https://www.mken.live/api/moyasar-webhook/alpha', alphaBody, {
-            'x-moyasar-signature': alphaHmac,
-          }),
-          'alpha'
-        );
+        const sendSignedTenantWebhook = async (slug, paymentId, secret = 'whsec_alpha_only_secret') => {
+          const body = { id: 'evt_' + paymentId, type: 'payment_paid', data: { id: paymentId } };
+          const hmac = moyasarBilling.computeMoyasarWebhookSignature(JSON.stringify(body), secret);
+          return webhookHandler.handleMoyasarWebhookRequest(
+            makeReq(`https://www.mken.live/api/moyasar-webhook/${slug}`, body, {
+              'x-moyasar-signature': hmac,
+            }),
+            slug
+          );
+        };
+
+        // 5a. Tenant alpha with valid tenant HMAC & booking metadata -> 200 & uses alpha's secretKey
+        const resAlphaOk = await sendSignedTenantWebhook('alpha', 'pay_e2e_1');
         assert.strictEqual(resAlphaOk.status, 200);
         assert.strictEqual(
           lastFetchedPaymentAuth,
@@ -482,19 +553,14 @@ async function runTests() {
         );
 
         // 5b. Tenant alpha with platform secret -> MUST be rejected (403)
-        const platformHmac = moyasarBilling.computeMoyasarWebhookSignature(
-          JSON.stringify(alphaBody),
+        const resAlphaDowngrade = await sendSignedTenantWebhook(
+          'alpha',
+          'pay_e2e_1',
           'whsec_platform_fallback_secret'
-        );
-        const resAlphaDowngrade = await webhookHandler.handleMoyasarWebhookRequest(
-          makeReq('https://www.mken.live/api/moyasar-webhook/alpha', alphaBody, {
-            'x-moyasar-signature': platformHmac,
-          }),
-          'alpha'
         );
         assert.strictEqual(resAlphaDowngrade.status, 403);
 
-        // 5c. Tenant beta (no own keys) with platform secret -> 200 & uses platform secretKey
+        // 5c. Tenant beta (no own keys) with platform secret -> uses platform secretKey; cross-tenant metadata returns 403
         const betaBody = {
           id: 'evt_2',
           type: 'payment_paid',
@@ -505,27 +571,241 @@ async function runTests() {
           makeReq('https://www.mken.live/api/moyasar-webhook/beta', betaBody),
           'beta'
         );
-        // Payment metadata says tenant_slug: alpha while URL says beta -> cross-tenant guard returns 403!
         assert.strictEqual(resBetaFallback.status, 403);
         assert.strictEqual(
           lastFetchedPaymentAuth,
           'Basic ' + Buffer.from('sk_test_platform_fallback_key_1234:').toString('base64')
+        );
+
+        // 5d. Tenant-sourced credentials MUST reject saas_billing, mken_lite_license, and unknown types with 403
+        for (const forbiddenType of ['saas_billing', 'mken_lite_license', 'unknown']) {
+          const pid = 'pay_forbidden_' + forbiddenType;
+          paymentMocks.set(pid, {
+            id: pid,
+            status: 'paid',
+            amount: 9900,
+            metadata: { type: forbiddenType, tenant_slug: 'alpha' },
+          });
+          const resForbidden = await sendSignedTenantWebhook('alpha', pid);
+          assert.strictEqual(
+            resForbidden.status,
+            403,
+            `tenant webhook must reject metadata.type=${forbiddenType}`
+          );
+        }
+
+        // 5e. Tenant-sourced credentials MUST reject missing or mismatched metadata.tenant_slug with 403
+        paymentMocks.set('pay_missing_slug', {
+          id: 'pay_missing_slug',
+          status: 'paid',
+          amount: 15000,
+          metadata: { type: 'booking', appointment_id: 'apt_alpha_1' },
+        });
+        assert.strictEqual((await sendSignedTenantWebhook('alpha', 'pay_missing_slug')).status, 403);
+
+        paymentMocks.set('pay_wrong_slug', {
+          id: 'pay_wrong_slug',
+          status: 'paid',
+          amount: 15000,
+          metadata: { type: 'booking', appointment_id: 'apt_alpha_1', tenant_slug: 'beta' },
+        });
+        assert.strictEqual((await sendSignedTenantWebhook('alpha', 'pay_wrong_slug')).status, 403);
+
+        // 5f. Booking & order DB queries/updates MUST scope by .eq("tenant_slug", slug)
+        dbAuditLog.length = 0;
+        paymentMocks.set('pay_booking_alpha', {
+          id: 'pay_booking_alpha',
+          status: 'paid',
+          amount: 15000,
+          source: { company: 'mada' },
+          metadata: { type: 'booking', appointment_id: 'apt_alpha_1', tenant_slug: 'alpha' },
+        });
+        const resBookingOk = await sendSignedTenantWebhook('alpha', 'pay_booking_alpha');
+        assert.strictEqual(resBookingOk.status, 200);
+        assert.strictEqual(resBookingOk.body.type, 'booking');
+        assert.ok(
+          dbAuditLog.some((e) => e.op === 'select' && e.table === 'mken_appointments' && e.filters.tenant_slug === 'alpha'),
+          'booking select must filter by tenant_slug'
+        );
+        assert.ok(
+          dbAuditLog.some((e) => e.op === 'update' && e.table === 'mken_appointments' && e.filters.tenant_slug === 'alpha'),
+          'booking update must filter by tenant_slug'
+        );
+
+        // Cross-tenant appointment ID under alpha's webhook must NOT match beta's appointment
+        paymentMocks.set('pay_booking_cross', {
+          id: 'pay_booking_cross',
+          status: 'paid',
+          amount: 15000,
+          metadata: { type: 'booking', appointment_id: 'apt_beta_1', tenant_slug: 'alpha' },
+        });
+        const resBookingCross = await sendSignedTenantWebhook('alpha', 'pay_booking_cross');
+        assert.strictEqual(resBookingCross.status, 400);
+        assert.strictEqual(
+          dbRows.mken_appointments.find((r) => r.id === 'apt_beta_1').payment_status,
+          'pending',
+          'beta appointment must remain untouched'
+        );
+
+        dbAuditLog.length = 0;
+        paymentMocks.set('pay_order_alpha', {
+          id: 'pay_order_alpha',
+          status: 'paid',
+          amount: 20000,
+          source: { company: 'visa' },
+          metadata: { type: 'order', order_id: 'ord_alpha_1', tenant_slug: 'alpha' },
+        });
+        const resOrderOk = await sendSignedTenantWebhook('alpha', 'pay_order_alpha');
+        assert.strictEqual(resOrderOk.status, 200);
+        assert.strictEqual(resOrderOk.body.type, 'order');
+        assert.ok(
+          dbAuditLog.some((e) => e.op === 'select' && e.table === 'mken_orders' && e.filters.tenant_slug === 'alpha'),
+          'order select must filter by tenant_slug'
+        );
+        assert.ok(
+          dbAuditLog.some((e) => e.op === 'update' && e.table === 'mken_orders' && e.filters.tenant_slug === 'alpha'),
+          'order update must filter by tenant_slug'
+        );
+
+        // Cross-tenant order ID under alpha's webhook must NOT match beta's order
+        paymentMocks.set('pay_order_cross', {
+          id: 'pay_order_cross',
+          status: 'paid',
+          amount: 20000,
+          metadata: { type: 'order', order_id: 'ord_beta_1', tenant_slug: 'alpha' },
+        });
+        const resOrderCross = await sendSignedTenantWebhook('alpha', 'pay_order_cross');
+        assert.strictEqual(resOrderCross.status, 400);
+        assert.strictEqual(
+          dbRows.mken_orders.find((r) => r.id === 'ord_beta_1').payment_status,
+          'pending',
+          'beta order must remain untouched'
         );
       }
     );
   } finally {
     global.fetch = origFetch;
   }
-  console.log('   ✅ نجح توجيه مسار الـ Webhook وعزل المفاتيح والحماية ضد تداخل المنشآت\n');
+  console.log('   ✅ نجح توجيه مسار الـ Webhook وعزل المفاتيح والحماية ضد تداخل المنشآت وتقييد نوع الدفعة\n');
 
-  // ── 6. Verify legacy auth.js strips config_data.moyasar ──
-  console.log('6️⃣ التأكد من تجريد config_data.moyasar في auth.js...');
+  // ── 6. /api/admin/payments RBAC (canAccessQueueStaffAdmin) ──
+  console.log('6️⃣ التحقق من صلاحيات /api/admin/payments (رفض counter_agent و receptionist و sales)...');
+  const queueStaffMod = loadTs('mkn-theme/src/lib/mken/queue-staff.ts', {}, new Map());
+  let currentScope = null;
+  const adminPaymentsRoute = loadTs(
+    'mkn-theme/src/app/api/admin/payments/route.ts',
+    {
+      'next/server': nextServerStub,
+      '@/lib/auth/scope': { resolveTenantScope: async () => currentScope },
+      '@/lib/mken/queue-staff': queueStaffMod,
+      '@/lib/mken/moyasar-tenant': moyasarTenant,
+    },
+    new Map()
+  );
+
+  await withEnv({ TOKEN_ENCRYPTION_KEY: 'unit-test-master-secret-key-2026', TENANT_SECRETS_KEY: undefined }, async () => {
+    const blockedSessions = [
+      { role: 'client', clientSlug: 'alpha', queueRole: 'counter_agent' },
+      { role: 'client', clientSlug: 'alpha', queueRole: 'receptionist' },
+      { role: 'client', clientSlug: 'alpha', access: 'sales' },
+    ];
+    for (const session of blockedSessions) {
+      currentScope = { slug: 'alpha', session };
+      const getRes = await adminPaymentsRoute.GET(new Request('https://www.mken.live/api/admin/payments'));
+      assert.strictEqual(getRes.status, 403, `GET must reject ${JSON.stringify(session)}`);
+      const postRes = await adminPaymentsRoute.POST(
+        new Request('https://www.mken.live/api/admin/payments', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'save', secretKey: 'sk_test_1234567890' }),
+        })
+      );
+      assert.strictEqual(postRes.status, 403, `POST must reject ${JSON.stringify(session)}`);
+    }
+
+    // Full tenant admin & super admin are allowed
+    for (const session of [{ role: 'client', clientSlug: 'alpha' }, { role: 'super' }]) {
+      currentScope = { slug: 'alpha', session };
+      const getRes = await adminPaymentsRoute.GET(new Request('https://www.mken.live/api/admin/payments'));
+      assert.strictEqual(getRes.status, 200, `GET must allow ${JSON.stringify(session)}`);
+    }
+  });
+  console.log('   ✅ /api/admin/payments يرفض counter_agent و receptionist و sales بـ 403\n');
+
+  // ── 7. Checkout publishable key resolution (tenant decrypted key vs platform fallback, never secret key) ──
+  console.log('7️⃣ التحقق من استخدام المفتاح المنشور المفكوك تشفيره في صفحة الحجز وعدم تسريب المفتاح السري...');
+  await withEnv(
+    {
+      TENANT_SECRETS_KEY: 'unit-test-master-secret-key-2026',
+      MOYASAR_PUBLISHABLE_KEY: 'pk_test_platform_fallback_9999',
+      MOYASAR_SECRET_KEY: 'sk_test_platform_fallback_key_1234',
+    },
+    async () => {
+      const publicAptRoute = loadTs(
+        'mkn-theme/src/app/api/public/appointments/[id]/route.ts',
+        {
+          'next/server': nextServerStub,
+          '@/lib/mken/tenant': {
+            fetchTenantRow: async (slug) => tenantRows.get(slug) || null,
+            getServiceRoleDb: () => mockDb,
+          },
+          '@/lib/mken/moyasar-tenant': moyasarTenant,
+        },
+        new Map()
+      );
+
+      // Tenant alpha has encrypted publishableKeyEnc -> returns decrypted tenant pk, never secret
+      const alphaAptRes = await publicAptRoute.GET(
+        new Request('https://www.mken.live/api/public/appointments/apt_alpha_1'),
+        { params: Promise.resolve({ id: 'apt_alpha_1' }) }
+      );
+      assert.strictEqual(alphaAptRes.status, 200);
+      assert.strictEqual(alphaAptRes.body.payment.enabled, true);
+      assert.strictEqual(alphaAptRes.body.payment.publishableKey, 'pk_test_alpha_public_123456');
+      const alphaSerialized = JSON.stringify(alphaAptRes.body);
+      assert.ok(!alphaSerialized.includes('sk_test_alpha'), 'checkout must never return tenant secret key');
+      assert.ok(!alphaSerialized.includes('whsec_alpha'), 'checkout must never return tenant webhook secret');
+      assert.ok(!alphaSerialized.includes('enc:v1:'), 'checkout must never return encrypted blobs');
+
+      // Tenant beta has no Moyasar keys -> falls back to platform publishable key, never secret
+      const betaAptRes = await publicAptRoute.GET(
+        new Request('https://www.mken.live/api/public/appointments/apt_beta_1'),
+        { params: Promise.resolve({ id: 'apt_beta_1' }) }
+      );
+      assert.strictEqual(betaAptRes.status, 200);
+      assert.strictEqual(betaAptRes.body.payment.enabled, true);
+      assert.strictEqual(betaAptRes.body.payment.publishableKey, 'pk_test_platform_fallback_9999');
+      const betaSerialized = JSON.stringify(betaAptRes.body);
+      assert.ok(!betaSerialized.includes('sk_test_platform'), 'checkout must never return platform secret key');
+    }
+  );
+
+  const bookPageSrc = fs.readFileSync(
+    path.join(ROOT, 'mkn-theme/src/app/book/page.tsx'),
+    'utf8'
+  );
+  assert.ok(bookPageSrc.includes('/api/public/appointments/'), 'book page must load checkout config from public appointments API');
+  assert.ok(bookPageSrc.includes('publishable_api_key: data.payment.publishableKey'), 'book page must pass resolved publishableKey to Moyasar.init');
+  console.log('   ✅ الدفع يستخدم مفتاح المنشأة المنشور المفكوك تشفيره ويرجع للمنصة فقط عند عدم وجوده\n');
+
+  // ── 8. Verify legacy auth.js strips config_data.moyasar & payments UI requires both secrets ──
+  console.log('8️⃣ التأكد من تجريد config_data.moyasar في auth.js وتنبيه الواجهة على إلزامية المفتاحين...');
   const authJs = fs.readFileSync(
     path.join(ROOT, 'mkn-theme/src/server/platform/_lib/handlers/auth.js'),
     'utf8'
   );
   assert.ok(authJs.includes('delete clean.moyasar;'), 'auth.js must strip clean.moyasar');
-  console.log('   ✅ auth.js يحجب مفاتيح ميسر عن المتصفح\n');
+
+  const paymentsUiSrc = fs.readFileSync(
+    path.join(ROOT, 'mkn-theme/src/app/admin/payments/page.tsx'),
+    'utf8'
+  );
+  assert.ok(
+    paymentsUiSrc.includes('المفتاح السري (Secret Key)') &&
+      paymentsUiSrc.includes('سر الـ Webhook (Webhook Secret)') &&
+      paymentsUiSrc.includes('معاً'),
+    'payments UI must tell the owner both secret key and webhook secret are required'
+  );
+  console.log('   ✅ auth.js يحجب مفاتيح ميسر وواجهة /admin/payments تنبّه على إلزامية المفتاحين\n');
 
   console.log('====================================================');
   console.log('🎉 جميع اختبارات مفاتيح ميسر لكل منشأة والتوقيع نجحت بنجاح!');

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { fetchTenantRow, getServiceRoleDb } from "@/lib/mken/tenant";
+import { resolveTenantCheckoutPublishableKey } from "@/lib/mken/moyasar-tenant";
 
 const APT_ID_RE = /^apt_[a-z0-9]+_[a-z0-9]+$/i;
 
@@ -27,8 +28,7 @@ export async function GET(
 
   const tenant = await fetchTenantRow(String(data.tenant_slug || ""));
   const payment = (tenant?.config_data as { payment?: Record<string, unknown> } | null)?.payment || {};
-  const publishableKey =
-    typeof payment.publishableKey === "string" ? payment.publishableKey.trim() : "";
+  const { publishableKey } = resolveTenantCheckoutPublishableKey(tenant?.config_data);
   const currency = typeof payment.currency === "string" && payment.currency ? payment.currency : "SAR";
   const enabled = payment.enabled !== false && Boolean(publishableKey);
 

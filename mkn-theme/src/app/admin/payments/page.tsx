@@ -376,15 +376,29 @@ function PaymentsPageInner() {
       >
         <div className="flex items-start gap-3 p-4 rounded-2xl bg-slate-950/70 border border-slate-800 text-xs text-slate-300">
           <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-          <p>
-            تُحفظ جميع المفاتيح مشفّرة باستخدام خوارزمية{" "}
-            <span className="font-bold text-slate-100">AES-256-GCM</span> عبر مفتاح{" "}
-            <code className="px-1 py-0.5 rounded bg-slate-800 text-emerald-300" dir="ltr">
-              TOKEN_ENCRYPTION_KEY
-            </code>{" "}
-            ولا تُعاد إلى المتصفح أبداً بعد الحفظ. اترك أي حقل فارغاً للإبقاء على قيمته المحفوظة دون تغيير.
-          </p>
+          <div className="space-y-1.5">
+            <p>
+              تُحفظ جميع المفاتيح مشفّرة باستخدام خوارزمية{" "}
+              <span className="font-bold text-slate-100">AES-256-GCM</span> عبر مفتاح{" "}
+              <code className="px-1 py-0.5 rounded bg-slate-800 text-emerald-300" dir="ltr">
+                TOKEN_ENCRYPTION_KEY
+              </code>{" "}
+              ولا تُعاد إلى المتصفح أبداً بعد الحفظ. اترك أي حقل فارغاً للإبقاء على قيمته المحفوظة دون تغيير.
+            </p>
+            <p className="text-amber-300/90 font-semibold">
+              مهم: يجب إدخال كلٍّ من المفتاح السري (Secret Key) وسر الـ Webhook (Webhook Secret) معاً لتفعيل المدفوعات والتحقق من إشعارات ميسر بشكل صحيح.
+            </p>
+          </div>
         </div>
+
+        {(config.hasSecretKey !== config.hasWebhookSecret) && (
+          <div className="p-4 rounded-2xl bg-amber-950/50 border border-amber-600/50 text-amber-200 text-xs flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            <p>
+              الإعداد غير مكتمل: يلزم حفظ كلٍّ من <strong>المفتاح السري (Secret Key)</strong> و<strong>سر الـ Webhook (Webhook Secret)</strong> معاً؛ حفظ أحدهما دون الآخر سيؤدي إلى رفض إشعارات الدفع.
+            </p>
+          </div>
+        )}
 
         {/* Publishable Key */}
         <div className="space-y-1.5">
@@ -419,7 +433,7 @@ function PaymentsPageInner() {
         {/* Secret Key */}
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-slate-200">
-            المفتاح السري (Secret Key)
+            المفتاح السري (Secret Key) <span className="text-amber-400 font-normal">(مطلوب)</span>
           </label>
           <div className="relative">
             <input
@@ -449,7 +463,7 @@ function PaymentsPageInner() {
         {/* Webhook Secret */}
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-slate-200">
-            سر الـ Webhook (Webhook Secret Token)
+            سر الـ Webhook (Webhook Secret Token) <span className="text-amber-400 font-normal">(مطلوب)</span>
           </label>
           <div className="relative">
             <input

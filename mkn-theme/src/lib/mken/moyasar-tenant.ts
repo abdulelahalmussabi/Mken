@@ -97,6 +97,45 @@ export function getPlatformMoyasarCredentials(): ResolvedMoyasarCredentials {
   };
 }
 
+/**
+ * Resolve the browser-safe Moyasar publishable key for a tenant checkout.
+ * Uses the tenant's decrypted publishable key when configured, falling back to
+ * the platform publishable key only when the tenant has no Moyasar keys.
+ * Never returns any secret key or webhook secret.
+ */
+export function resolveTenantCheckoutPublishableKey(configData: unknown): {
+  publishableKey: string;
+  source: "tenant" | "platform";
+} {
+  const stored = readStoredTenantMoyasar(configData);
+  if (stored.publishableKeyEnc) {
+    try {
+      const decrypted = str(decryptTenantSecret(stored.publishableKeyEnc));
+      return { publishableKey: decrypted, source: "tenant" };
+    } catch {
+      return { publishableKey: "", source: "tenant" };
+    }
+  }
+
+  const legacyPayment =
+    configData && typeof configData === "object"
+      ? ((configData as { payment?: Record<string, unknown> }).payment || {})
+      : {};
+  const legacyPublishable = str(legacyPayment.publishableKey);
+  if (legacyPublishable) {
+    return { publishableKey: legacyPublishable, source: "tenant" };
+  }
+
+  if (stored.secretKeyEnc || stored.webhookSecretEnc) {
+    return { publishableKey: "", source: "tenant" };
+  }
+
+  return {
+    publishableKey: getPlatformMoyasarCredentials().publishableKey,
+    source: "platform",
+  };
+}
+
 export function toPublicTenantMoyasarConfig(
   stored: StoredTenantMoyasarConfig,
   slug: string,

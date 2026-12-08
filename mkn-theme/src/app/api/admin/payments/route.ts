@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { resolveTenantScope } from "@/lib/auth/scope";
+import { canAccessQueueStaffAdmin } from "@/lib/mken/queue-staff";
 import {
   clearTenantMoyasarKeys,
   fetchPublicTenantMoyasarConfig,
@@ -15,10 +16,16 @@ function str(value: unknown): string {
 
 export async function GET(request: Request) {
   const scope = await resolveTenantScope(request);
-  if (!scope.slug) {
+  if (!scope.slug || !scope.session) {
     return NextResponse.json(
-      { success: false, message: scope.message },
-      { status: scope.status || 400 }
+      { success: false, message: scope.message || "يلزم تسجيل الدخول" },
+      { status: scope.status || 401 }
+    );
+  }
+  if (!canAccessQueueStaffAdmin(scope.session)) {
+    return NextResponse.json(
+      { success: false, message: "إعدادات بوابة الدفع متاحة لمدير المنشأة فقط" },
+      { status: 403 }
     );
   }
 
@@ -38,8 +45,14 @@ export async function POST(request: Request) {
   const scope = await resolveTenantScope(request);
   if (!scope.slug || !scope.session) {
     return NextResponse.json(
-      { success: false, message: scope.message },
-      { status: scope.status || 400 }
+      { success: false, message: scope.message || "يلزم تسجيل الدخول" },
+      { status: scope.status || 401 }
+    );
+  }
+  if (!canAccessQueueStaffAdmin(scope.session)) {
+    return NextResponse.json(
+      { success: false, message: "إعدادات بوابة الدفع متاحة لمدير المنشأة فقط" },
+      { status: 403 }
     );
   }
 
