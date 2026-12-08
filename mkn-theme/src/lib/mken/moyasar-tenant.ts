@@ -226,11 +226,18 @@ export async function saveTenantMoyasarKeys(
     return { error: "أدخل مفتاحاً واحداً على الأقل للحفظ", status: 400 };
   }
 
+  const willHavePublishableKey = Boolean(pk || current.publishableKeyEnc);
   const willHaveSecretKey = Boolean(sk || current.secretKeyEnc);
   const willHaveWebhookSecret = Boolean(wh || current.webhookSecretEnc);
   if (willHaveSecretKey !== willHaveWebhookSecret) {
     return {
       error: "يجب حفظ المفتاح السري (Secret Key) وسر الـ Webhook (Webhook Secret) معاً حتى لا تتعطل عملية التحقق من الدفع",
+      status: 400,
+    };
+  }
+  if (willHavePublishableKey && (!willHaveSecretKey || !willHaveWebhookSecret)) {
+    return {
+      error: "لا يمكن حفظ المفتاح المنشور (Publishable Key) بمفرده دون المفتاح السري وسر الـ Webhook حتى لا تتعارض حسابات الدفع والـ Webhook",
       status: 400,
     };
   }

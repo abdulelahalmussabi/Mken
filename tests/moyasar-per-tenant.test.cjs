@@ -944,6 +944,8 @@ async function runTests() {
       assert.strictEqual(gammaPayRes.status, 200);
       assert.strictEqual(gammaPayRes.body.payment.enabled, false, 'checkout must be disabled when publishableKeyEnc is missing');
       assert.strictEqual(gammaPayRes.body.payment.publishableKey, '');
+      assert.strictEqual(gammaPayRes.body.payment.hasTenantMoyasar, true);
+      assert.strictEqual(gammaPayRes.body.payment.source, 'tenant');
 
       const alphaPayRes = await paymentConfigRoute.GET(
         new Request('https://www.mken.live/api/public/payment-config?tenant=alpha')
@@ -951,6 +953,7 @@ async function runTests() {
       assert.strictEqual(alphaPayRes.status, 200);
       assert.strictEqual(alphaPayRes.body.payment.enabled, true);
       assert.strictEqual(alphaPayRes.body.payment.publishableKey, 'pk_test_alpha_public_123456');
+      assert.strictEqual(alphaPayRes.body.payment.hasTenantMoyasar, true);
 
       const betaPayRes = await paymentConfigRoute.GET(
         new Request('https://www.mken.live/api/public/payment-config?tenant=beta')
@@ -958,8 +961,10 @@ async function runTests() {
       assert.strictEqual(betaPayRes.status, 200);
       assert.strictEqual(betaPayRes.body.payment.enabled, true);
       assert.strictEqual(betaPayRes.body.payment.publishableKey, 'pk_test_platform_fallback_9999');
+      assert.strictEqual(betaPayRes.body.payment.hasTenantMoyasar, false);
+      assert.strictEqual(betaPayRes.body.payment.source, 'platform');
 
-      // Verify order.js fetches /api/public/payment-config and uses resolved publishableKey
+      // Verify order.js fetches /api/public/payment-config and handles fallback safely
       const orderJsSrc = fs.readFileSync(path.join(ROOT, 'mkn-theme/public/js/order.js'), 'utf8');
       assert.ok(
         orderJsSrc.includes('/api/public/payment-config?tenant='),
@@ -969,6 +974,43 @@ async function runTests() {
         orderJsSrc.includes('publishable_api_key: publishableKey'),
         'order.js must pass resolved tenant publishableKey to Moyasar.init'
       );
+      const helperMatch = orderJsSrc.match(/function selectOrderCheckoutPublishableKey\([\s\S]*?\n  \}/);
+      assert.ok(helperMatch, 'order.js must define selectOrderCheckoutPublishableKey helper');
+      const selectOrderKey = new Function(helperMatch[0] + '\nreturn selectOrderCheckoutPublishableKey;')();
+      // 1) Fetch failed (null) & no own Moyasar keys -> falls back to legacy payConfig.publishableKey
+      assert.strictEqual(
+        selectOrderKey(null, { enabled: true, publishableKey: 'pk_test_legacy_fallback_1' }, {}),
+        'pk_test_legacy_fallback_1'
+      );
+      // 2) Endpoint returned no key & tenant has NO own Moyasar keys -> falls back to legacy payConfig.publishableKey
+      assert.strictEqual(
+        selectOrderKey(
+          { enabled: false, publishableKey: '', source: 'platform', hasTenantMoyasar: false },
+          { enabled: true, publishableKey: 'pk_test_legacy_fallback_2' },
+          {}
+        ),
+        'pk_test_legacy_fallback_2'
+      );
+      // 3) Endpoint returned no key & tenant HAS own Moyasar keys -> MUST return empty (disabled, no account mixing)
+      assert.strictEqual(
+        selectOrderKey(
+          { enabled: false, publishableKey: '', source: 'tenant', hasTenantMoyasar: true },
+          { enabled: true, publishableKey: 'pk_test_legacy_wrong_account' },
+          {}
+        ),
+        ''
+      );
+      // 4) Endpoint returned resolved tenant key -> uses resolved key over legacy
+      assert.strictEqual(
+        selectOrderKey(
+          { enabled: true, publishableKey: 'pk_test_alpha_public_123456', source: 'tenant', hasTenantMoyasar: true },
+          { enabled: true, publishableKey: 'pk_test_legacy_old' },
+          {}
+        ),
+        'pk_test_alpha_public_123456'
+      );
+      // 5) Fetch failed & no legacy key -> returns empty (shows disabled message)
+      assert.strictEqual(selectOrderKey(null, { enabled: true }, {}), '');
     }
   );
   console.log('   ✅ لا يتم خلط الحسابات عند غياب publishableKeyEnc وصفحة الطلبات تستخدم مفتاح المنشأة\n');
@@ -1000,6 +1042,20 @@ async function runTests() {
       assert.ok(saveOnlyWebhook.error, 'saving only webhookSecret must be rejected');
       assert.strictEqual(saveOnlyWebhook.status, 400);
       assert.strictEqual(tenantRows.get('delta').config_data.moyasar, undefined, 'must not persist partial keys');
+
+      // Reject saving only publishableKey when secretKeyEnc/webhookSecretEnc are missing
+      const saveOnlyPublishable = await moyasarTenant.saveTenantMoyasarKeys('delta', {
+        publishableKey: 'pk_test_delta_only_public_123',
+      });
+      assert.ok(saveOnlyPublishable.error, 'saving only publishableKey without secret/webhook must be rejected');
+      assert.strictEqual(saveOnlyPublishable.status, 400);
+      assert.strictEqual(tenantRows.get('delta').config_data.moyasar, undefined, 'must not persist publishable-only key');
+
+      // Updating only publishableKey on an already-configured tenant (alpha has both secrets) must succeed
+      const updateAlphaPk = await moyasarTenant.saveTenantMoyasarKeys('alpha', {
+        publishableKey: 'pk_test_alpha_rotated_pub_99',
+      });
+      assert.ok(updateAlphaPk.config && !updateAlphaPk.error, 'updating publishableKey when both secrets exist must succeed');
 
       // Rotating only webhookSecret on an already-configured tenant (alpha has both) must succeed
       const rotateAlphaWh = await moyasarTenant.saveTenantMoyasarKeys('alpha', {

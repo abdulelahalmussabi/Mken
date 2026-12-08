@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { canonicalTenantSlug, fetchTenantRow } from "@/lib/mken/tenant";
-import { resolveTenantCheckoutPublishableKey } from "@/lib/mken/moyasar-tenant";
+import {
+  readStoredTenantMoyasar,
+  resolveTenantCheckoutPublishableKey,
+} from "@/lib/mken/moyasar-tenant";
 
 export const dynamic = "force-dynamic";
 
@@ -12,13 +15,17 @@ export async function GET(request: Request) {
   const tenant = await fetchTenantRow(slug);
   const payment =
     (tenant?.config_data as { payment?: Record<string, unknown> } | null)?.payment || {};
-  const { publishableKey } = resolveTenantCheckoutPublishableKey(tenant?.config_data);
+  const stored = readStoredTenantMoyasar(tenant?.config_data);
+  const hasTenantMoyasar = Boolean(
+    stored.publishableKeyEnc || stored.secretKeyEnc || stored.webhookSecretEnc
+  );
+  const { publishableKey, source } = resolveTenantCheckoutPublishableKey(tenant?.config_data);
   const currency =
     typeof payment.currency === "string" && payment.currency ? payment.currency : "SAR";
   const enabled = payment.enabled !== false && Boolean(publishableKey);
 
   return NextResponse.json({
     success: true,
-    payment: { enabled, publishableKey, currency },
+    payment: { enabled, publishableKey, currency, source, hasTenantMoyasar },
   });
 }

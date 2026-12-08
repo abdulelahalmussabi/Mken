@@ -12,6 +12,28 @@
   var serviceAutoAdded = false;
   var _paymentConfigCache = {};
 
+  function selectOrderCheckoutPublishableKey(resolvedPayment, payConfig, fullConfig) {
+    var localMoyasar = (fullConfig && fullConfig.moyasar) || {};
+    var hasOwnKeys = Boolean(
+      (resolvedPayment && (resolvedPayment.hasTenantMoyasar || resolvedPayment.source === 'tenant')) ||
+      localMoyasar.publishableKeyEnc ||
+      localMoyasar.secretKeyEnc ||
+      localMoyasar.webhookSecretEnc
+    );
+    var resolvedKey = resolvedPayment && resolvedPayment.publishableKey
+      ? String(resolvedPayment.publishableKey).trim()
+      : '';
+    if (resolvedPayment && resolvedPayment.enabled && resolvedKey) {
+      return resolvedKey;
+    }
+    if (hasOwnKeys) {
+      return '';
+    }
+    return payConfig && payConfig.publishableKey
+      ? String(payConfig.publishableKey).trim()
+      : '';
+  }
+
   function resolveOrderPaymentConfig(tenantSlug) {
     var slug = String(tenantSlug || 'default').trim().toLowerCase() || 'default';
     if (_paymentConfigCache[slug]) return _paymentConfigCache[slug];
@@ -814,9 +836,9 @@
     if (payConfig.enabled && window.Moyasar) {
       resolveOrderPaymentConfig(tenantSlug)
       .then(function (resolvedPayment) {
-        var publishableKey = resolvedPayment ? (resolvedPayment.publishableKey || '') : '';
+        var publishableKey = selectOrderCheckoutPublishableKey(resolvedPayment, payConfig, config);
         var paymentCurrency = (resolvedPayment && resolvedPayment.currency) || payConfig.currency || 'SAR';
-        if (!resolvedPayment || !resolvedPayment.enabled || !publishableKey) {
+        if (!publishableKey) {
           throw new Error('نظام الدفع الإلكتروني غير مفعّل حالياً لهذه المنشأة.');
         }
 
