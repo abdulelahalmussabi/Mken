@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { safeEqual } from "@/lib/auth/session";
 import { TENANT_TABLE } from "@/lib/mken/tenant";
@@ -93,7 +94,8 @@ export function extractMoyasarWebhookEnvelope(raw: unknown): MoyasarWebhookEnvel
  */
 export async function completeMoyasarWebhookVerification(
   webhookId: string,
-  verificationCode: string
+  verificationCode: string,
+  secretKeyOverride?: string
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const cleanId = str(webhookId);
   const cleanCode = str(verificationCode);
@@ -104,7 +106,8 @@ export async function completeMoyasarWebhookVerification(
     };
   }
 
-  const secret = str(process.env.MOYASAR_SECRET_KEY);
+  const secret =
+    secretKeyOverride !== undefined ? str(secretKeyOverride) : str(process.env.MOYASAR_SECRET_KEY);
   if (!secret) {
     console.warn("[moyasar-webhook] MOYASAR_SECRET_KEY missing; webhook verification requires manual entry", {
       webhookId: cleanId,
@@ -157,26 +160,76 @@ export async function completeMoyasarWebhookVerification(
   }
 }
 
-/** Constant-time verification of Moyasar `secret_token` (fails closed when unconfigured). */
-export function verifyMoyasarWebhookSecret(
-  payloadSecretToken: string,
-  headerToken?: string | null
-): { ok: true } | { ok: false; status: number; error: string } {
-  const expected = str(process.env.MOYASAR_WEBHOOK_SECRET);
+/** Compute hex HMAC-SHA256 signature for a Moyasar webhook raw payload. */
+export function computeMoyasarWebhookSignature(rawBody: string, webhookSecret: string): string {
+  return crypto.createHmac("sha256", webhookSecret).update(rawBody, "utf8").digest("hex");
+}
+
+/**
+ * Constant-time verification of Moyasar webhook authentication.
+ * Supports:
+ * 1. `x-moyasar-signature` HMAC-SHA256 over the raw request body (hex or `sha256=<hex>`).
+ * 2. `secret_token` in JSON payload or `x-moyasar-secret-token` header.
+ * Fails closed when unconfigured or mismatched.
+ */
+export function verifyMoyasarWebhookAuth(params: {
+  rawBody?: string;
+  payloadSecretToken?: string;
+  headerToken?: string | null;
+  signatureHeader?: string | null;
+  expectedSecret?: string;
+}): { ok: true; method: "hmac" | "secret_token" } | { ok: false; status: number; error: string } {
+  const expected =
+    params.expectedSecret !== undefined
+      ? str(params.expectedSecret)
+      : str(process.env.MOYASAR_WEBHOOK_SECRET);
   if (!expected) {
     return { ok: false, status: 500, error: "Server configuration error: MOYASAR_WEBHOOK_SECRET missing" };
   }
-  const candidate = str(payloadSecretToken) || str(headerToken);
+
+  const rawSig = str(params.signatureHeader);
+  if (rawSig) {
+    const providedHex = rawSig.replace(/^sha256=/i, "").trim().toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(providedHex)) {
+      return { ok: false, status: 403, error: "Forbidden: Invalid Moyasar webhook signature" };
+    }
+    const expectedHex = computeMoyasarWebhookSignature(params.rawBody || "", expected);
+    if (!safeEqual(providedHex, expectedHex)) {
+      return { ok: false, status: 403, error: "Forbidden: Invalid Moyasar webhook signature" };
+    }
+    return { ok: true, method: "hmac" };
+  }
+
+  const candidate = str(params.payloadSecretToken) || str(params.headerToken);
   if (!candidate || !safeEqual(candidate, expected)) {
     return { ok: false, status: 403, error: "Forbidden: Invalid Moyasar webhook secret" };
   }
-  return { ok: true };
+  return { ok: true, method: "secret_token" };
+}
+
+/** Constant-time verification of Moyasar `secret_token` (fails closed when unconfigured). */
+export function verifyMoyasarWebhookSecret(
+  payloadSecretToken: string,
+  headerToken?: string | null,
+  expectedSecretOverride?: string
+): { ok: true } | { ok: false; status: number; error: string } {
+  const result = verifyMoyasarWebhookAuth({
+    payloadSecretToken,
+    headerToken,
+    expectedSecret:
+      expectedSecretOverride !== undefined
+        ? expectedSecretOverride
+        : str(process.env.MOYASAR_WEBHOOK_SECRET),
+  });
+  return result.ok ? { ok: true } : result;
 }
 
 export async function fetchMoyasarPayment(
-  paymentId: string
+  paymentId: string,
+  secretKeyOverride?: string
 ): Promise<{ payment?: MoyasarPayment; error?: string }> {
-  const secret = str(process.env.MOYASAR_SECRET_KEY);
+  const secret =
+    secretKeyOverride !== undefined ? str(secretKeyOverride) : str(process.env.MOYASAR_SECRET_KEY);
   if (!secret) return { error: "Server configuration error: payment verification key missing" };
   const auth = Buffer.from(`${secret}:`).toString("base64");
   const response = await fetch(`https://api.moyasar.com/v1/payments/${encodeURIComponent(paymentId)}`, {

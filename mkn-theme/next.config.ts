@@ -6,9 +6,12 @@ import { fileURLToPath } from "node:url";
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.join(projectRoot, "..");
 const require = createRequire(import.meta.url);
-const { PAGE_REWRITES, buildApiRewrites } = require("./src/server/platform/public-routes.cjs") as {
+const { PAGE_REWRITES, buildApiRewritePhases } = require("./src/server/platform/public-routes.cjs") as {
   PAGE_REWRITES: { source: string; destination: string }[];
-  buildApiRewrites: () => { source: string; destination: string }[];
+  buildApiRewritePhases: () => {
+    afterFiles: { source: string; destination: string }[];
+    fallback: { source: string; destination: string }[];
+  };
 };
 
 const nextConfig: NextConfig = {
@@ -79,26 +82,31 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    return [
-      {
-        source: "/favicon.ico",
-        destination: "/api/brand-icon",
-      },
-      {
-        source: "/googleae07a7b850e5250d.html",
-        destination: "/api/google-site-verification",
-      },
-      {
-        source: "/googleae07a7b850e5250d",
-        destination: "/api/google-site-verification",
-      },
-      {
-        source: "/book.html",
-        destination: "/book",
-      },
-      ...PAGE_REWRITES,
-      ...buildApiRewrites(),
-    ];
+    const apiRewrites = buildApiRewritePhases();
+    return {
+      beforeFiles: [],
+      afterFiles: [
+        {
+          source: "/favicon.ico",
+          destination: "/api/brand-icon",
+        },
+        {
+          source: "/googleae07a7b850e5250d.html",
+          destination: "/api/google-site-verification",
+        },
+        {
+          source: "/googleae07a7b850e5250d",
+          destination: "/api/google-site-verification",
+        },
+        {
+          source: "/book.html",
+          destination: "/book",
+        },
+        ...PAGE_REWRITES,
+        ...apiRewrites.afterFiles,
+      ],
+      fallback: apiRewrites.fallback,
+    };
   },
 };
 
