@@ -93,6 +93,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           icon: UsersRound,
         }]
       : []),
+    { name: "موظفو الطابور", href: "/admin/queue/staff" as Route, icon: KeyRound },
     { name: "الطلبات الواردة", href: "/admin/orders" as Route, icon: Inbox },
     { name: "الخدمات والكتالوج", href: "/admin/services" as Route, icon: LayoutGrid },
     { name: "الرسائل والواتساب", href: "/admin/messages" as Route, icon: MessageCircle, feature: "whatsapp" as const },

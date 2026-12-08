@@ -67,6 +67,9 @@ function signStaffSession(session) {
     clientSlug: session.clientSlug,
     exp: Math.floor(Date.now() / 1000) + 60 * 60 * 8
   };
+  if (session.access === 'sales') {
+    payload.access = 'sales';
+  }
   if (session.queueRole === 'admin' || session.queueRole === 'receptionist' || session.queueRole === 'counter_agent') {
     payload.queueRole = session.queueRole;
   }
@@ -103,6 +106,7 @@ function verifyStaffSession(token) {
       email: payload.email,
       role: payload.role,
       clientSlug: payload.clientSlug ? String(payload.clientSlug).toLowerCase() : null,
+      access: payload.access === 'sales' ? 'sales' : null,
       queueRole: queueRoles[payload.queueRole] ? payload.queueRole : null
     };
   } catch (err) {
@@ -178,6 +182,7 @@ function tenantSlugFromHost(hostname) {
 
 function queueRoleFromSession(session) {
   if (!session) return null;
+  if (session.access === 'sales') return null;
   // A counter-scoped hint on the owner cookie stays counter. Every other
   // mkn_admin_session for this tenant is the owner and counts as manager.
   if (session.queueRole === 'counter_agent') return 'counter_agent';
@@ -630,6 +635,10 @@ const ACTION_ROLES = {
   'queue-staff-directory': 'admin',
   'update-queue-staff': 'admin',
   'staff-pin-reset-owner': 'admin',
+  'list-queue-users': 'admin',
+  'upsert-queue-user': 'admin',
+  'set-queue-user-pin': 'admin',
+  'disable-queue-user': 'admin',
   'add-counter': 'admin',
   'update-counter': 'admin',
   'delete-counter': 'admin',
@@ -737,6 +746,7 @@ function resolveQueueActor(req, resolved) {
   }
   const session = scope.session;
   if (!session) return null;
+  if (session.access === 'sales') return null;
   const owner = session.role === 'super' || (session.role === 'client' && session.clientSlug === slug);
   if (!owner) return null;
   if (session.queueRole === 'counter_agent') {
@@ -794,6 +804,9 @@ function authorizeAction(req, action) {
     };
   }
   if (!actor) {
+    if (gate.session && gate.session.access === 'sales') {
+      return denyAction(403, 'FORBIDDEN', 'لا تملك صلاحية هذا الإجراء.');
+    }
     return denyAction(401, 'AUTH_REQUIRED', 'يلزم تسجيل دخول موظف هذه المنشأة.');
   }
   if (ROLE_RANK[actor.role] < ROLE_RANK[rule]) {

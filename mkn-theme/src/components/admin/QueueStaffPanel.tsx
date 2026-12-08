@@ -128,13 +128,21 @@ export default function QueueStaffPanel() {
             البريد والجوال اختياريان. الجوال السعودي يُحفظ بصيغة +9665xxxxxxxx. من هنا يمكن إرسال رمز إعادة تعيين الرقم السري إلى الوسيلة المسجّلة للموظف.
           </p>
         </div>
-        <Link
-          href="/queue/staff/login"
-          className="flex items-center gap-1.5 px-4 py-2 bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold text-xs rounded-xl"
-        >
-          <KeyRound className="w-3.5 h-3.5" />
-          دخول موظفي الطابور
-        </Link>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Link
+            href="/admin/queue/staff"
+            className="flex items-center gap-1.5 px-4 py-2 bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-xs rounded-xl"
+          >
+            إدارة موظفي الطابور
+          </Link>
+          <Link
+            href="/queue/staff/login"
+            className="flex items-center gap-1.5 px-4 py-2 bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold text-xs rounded-xl"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            دخول موظفي الطابور
+          </Link>
+        </div>
       </div>
 
       {!channels.email && !channels.whatsapp && !loading && (

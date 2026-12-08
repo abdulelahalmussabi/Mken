@@ -15,12 +15,16 @@ import {
 
 export type AdminRole = "super" | "client";
 
+export type QueueSessionRole = "admin" | "receptionist" | "counter_agent";
+
 export interface AdminSession {
   email: string;
   role: AdminRole;
   clientSlug?: string;
   /** Present only for a staff cashier. Full admins omit it. */
   access?: "sales";
+  /** Optional queue role claim used to scope counter/receptionist sessions. */
+  queueRole?: QueueSessionRole;
 }
 
 interface SessionPayload extends AdminSession {
@@ -118,11 +122,18 @@ export async function verifySessionToken(token: string): Promise<AdminSession | 
     if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
     if (payload.role !== "super" && payload.role !== "client") return null;
     if (!payload.email) return null;
+    const queueRole =
+      payload.queueRole === "admin" ||
+      payload.queueRole === "receptionist" ||
+      payload.queueRole === "counter_agent"
+        ? payload.queueRole
+        : undefined;
     return {
       email: payload.email,
       role: payload.role,
       clientSlug: payload.clientSlug,
       ...(payload.access === "sales" ? { access: "sales" as const } : {}),
+      ...(queueRole ? { queueRole } : {}),
     };
   } catch {
     return null;

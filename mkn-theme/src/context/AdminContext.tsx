@@ -21,6 +21,7 @@ export interface AdminSession {
   role: AdminRole;
   clientSlug?: string;
   access?: "sales";
+  queueRole?: "admin" | "receptionist" | "counter_agent";
 }
 
 interface AdminContextType {
