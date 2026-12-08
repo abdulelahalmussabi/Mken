@@ -1158,47 +1158,43 @@
     return promise;
   }
 
-  function renewSubscription(tenantSlug, months) {
+  function renewSubscription(tenantSlug, months, paymentId) {
     var client = window.MkenSupabaseDb ? window.MkenSupabaseDb.getClient() : null;
     if (!client) return Promise.reject(new Error('Supabase not configured'));
-    
+
     var slug = tenantSlug || _currentTenantSlug;
     if (!slug) return Promise.reject(new Error('No tenant selected'));
-    
-    return client
-      .from('mken_saas_clients')
-      .select('*')
-      .eq('tenant_slug', slug)
-      .maybeSingle()
+
+    var adminPin = sessionStorage.getItem('mken_admin_pin');
+    var tokenPromise = (!adminPin && client.auth && typeof client.auth.getSession === 'function')
+      ? client.auth.getSession().then(function (s) {
+          return s && s.data && s.data.session && s.data.session.access_token ? s.data.session.access_token : '';
+        })
+      : Promise.resolve('');
+
+    return tokenPromise
+      .then(function (accessToken) {
+        var headers = { 'Content-Type': 'application/json' };
+        if (accessToken) headers['Authorization'] = 'Bearer ' + accessToken;
+        if (adminPin) headers['X-Admin-Pin'] = adminPin;
+        return fetch('/api/v1/auth/tenant-client', {
+          method: 'POST',
+          headers: headers,
+          body: JSON.stringify({
+            action: 'renew-subscription',
+            tenantSlug: slug,
+            months: months || 12,
+            paymentId: paymentId || undefined
+          })
+        });
+      })
       .then(function (res) {
-        if (res.error) throw res.error;
-        if (!res.data) throw new Error('Tenant not found');
-        
-        var currentEnd = new Date(res.data.subscription_end);
-        if (isNaN(currentEnd.getTime()) || currentEnd < new Date()) {
-          currentEnd = new Date();
-        }
-        currentEnd.setMonth(currentEnd.getMonth() + (months || 12));
-        
-        var updateFields = {
-          subscription_status: 'active',
-          subscription_end: currentEnd.toISOString(),
-          updated_at: new Date().toISOString()
-        };
-        
-        if (res.data.saved_config_data) {
-          updateFields.config_data = res.data.saved_config_data;
-          updateFields.saved_config_data = null;
-        }
-        
-        return client
-          .from('mken_saas_clients')
-          .update(updateFields)
-          .eq('tenant_slug', slug)
-          .then(function (updateRes) {
-            if (updateRes.error) throw updateRes.error;
-            return reload();
-          });
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok || !data || !data.success) {
+            throw new Error((data && data.error) || 'فشل تجديد الاشتراك');
+          }
+          return reload();
+        });
       });
   }
 

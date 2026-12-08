@@ -11,7 +11,7 @@ import { boundTenantFromHostname } from "@/lib/mken/tenant-host";
 import {
   TENANT_TABLE,
   fetchTenantRow,
-  getTenantDb,
+  getServiceRoleDb,
   isPlatformSlug,
   mergeIntoConfig,
   updateTenant,
@@ -176,7 +176,7 @@ export async function PUT(
 
     // Password rotation stays super-admin only and is stored hashed in config_data.
     if (body.adminPassword && session!.role === "super") {
-      const db = getTenantDb();
+      const db = getServiceRoleDb();
       const row = await fetchTenantRow(slug);
       if (db && row) {
         const config = mergeIntoConfig(row.config_data || {}, {});

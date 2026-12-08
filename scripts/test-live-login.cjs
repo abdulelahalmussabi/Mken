@@ -47,24 +47,29 @@ async function testLiveLogin() {
     console.log('✅ Supabase Auth sign-in successful!');
     console.log('User UUID:', authRes.user.id);
 
-    console.log('⏳ Querying tenant_slug associated with this owner_id...');
-    const { data: tenantRes, error: tenantErr } = await supabase
-      .from('mken_saas_clients')
-      .select('tenant_slug')
-      .eq('owner_id', authRes.user.id)
-      .maybeSingle();
-
-    if (tenantErr) {
-      console.error('❌ Database query failed for mken_saas_clients:', tenantErr.message);
+    console.log('⏳ Resolving tenant_slug via /api/v1/auth/tenant-client...');
+    const sessionToken = authRes && authRes.session && authRes.session.access_token;
+    if (!sessionToken) {
+      console.error('❌ No session access token returned by Supabase Auth.');
       return;
     }
 
-    if (!tenantRes) {
-      console.error('❌ No tenant slug found associated with this user in mken_saas_clients.');
+    const tenantApiRes = await fetch(`${siteUrl}/api/v1/auth/tenant-client`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${sessionToken}`
+      },
+      body: JSON.stringify({ action: 'resolve-session' })
+    });
+    const tenantPayload = await tenantApiRes.json().catch(() => ({}));
+
+    if (!tenantApiRes.ok || !tenantPayload || !tenantPayload.success) {
+      console.error('❌ Tenant resolution failed:', (tenantPayload && tenantPayload.error) || tenantApiRes.status);
       return;
     }
 
-    console.log(`✅ Success! Tenant slug found: "${tenantRes.tenant_slug}"`);
+    console.log(`✅ Success! Tenant slug resolved: "${tenantPayload.tenantSlug}"`);
   } catch (err) {
     console.error('❌ Unexpected error during test:', err.message);
   }

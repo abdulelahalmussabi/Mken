@@ -368,7 +368,7 @@
       window.MkenSupabaseDb.saveInvoice(invoice, tenantSlug)
         .then(function () {
           // Renew subscription in Database
-          return store.renewSubscription(tenantSlug, months);
+          return store.renewSubscription(tenantSlug, months, payment && payment.id);
         })
         .then(function () {
           toast('تم سداد الفاتورة وتمديد اشتراكك بنجاح! 🎉');

@@ -14,6 +14,7 @@
   var configObj = {};
   var data = null;
   var isLawyerAuthed = false;
+  var lawyerAuthToken = '';
   var editingMatterId = null;
   var bookingReady = null;
 
@@ -104,6 +105,9 @@
           configObj = cfg || {};
           var extracted = configObj[CONFIG_KEY];
           data = extracted ? Object.assign({}, defaultData, extracted) : Object.assign({}, defaultData);
+          if (!extracted || extracted.coachPin === undefined) {
+            delete data.coachPin;
+          }
           if (!Array.isArray(data.matters)) data.matters = [];
           if (!Array.isArray(data.lawyers)) data.lawyers = [];
           applyLoaded();
@@ -135,6 +139,29 @@
 
     if (db && typeof db.isConfigured === 'function' && db.isConfigured()) {
       configObj[CONFIG_KEY] = data;
+      if (lawyerAuthToken) {
+        return fetch('/api/v1/auth/coaching-update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tenantSlug: currentTenantSlug,
+            coachingType: CONFIG_KEY,
+            sectionData: data,
+            coachToken: lawyerAuthToken
+          })
+        })
+          .then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (payload) {
+              if (!res.ok || !payload || !payload.success) {
+                throw new Error((payload && payload.error) || 'تعذّر حفظ التعديلات');
+              }
+            });
+          })
+          .catch(function (err) {
+            console.error('legal-portal: API save failed', err);
+            showToast((err && err.message) || 'تعذّر حفظ البيانات على السيرفر');
+          });
+      }
       return db.saveConfig(configObj, currentTenantSlug)
         .catch(function (err) { console.error('legal-portal: Supabase save failed', err); });
     }
@@ -1045,15 +1072,21 @@
 
   // ── PIN ودخول المحامي ──
   function verifyPin(pin) {
-    if (db && typeof db.isConfigured === 'function' && db.isConfigured() && currentTenantSlug && currentTenantSlug !== 'default') {
+    if (db && typeof db.isConfigured === 'function' && db.isConfigured()) {
       return fetch('/api/v1/auth/admin-login?action=verify-coach-pin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tenantSlug: currentTenantSlug, pin: pin, coachingType: CONFIG_KEY }),
       })
         .then(function (res) { if (!res.ok) throw new Error('net'); return res.json(); })
-        .then(function (d) { return !!d.success; })
-        .catch(function () { return pin === (data.coachPin || '1234'); });
+        .then(function (d) {
+          if (d && d.success) {
+            lawyerAuthToken = d.coachToken || '';
+            return true;
+          }
+          return false;
+        })
+        .catch(function () { return false; });
     }
     return Promise.resolve(pin === (data.coachPin || '1234'));
   }

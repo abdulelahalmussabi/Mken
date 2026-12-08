@@ -21,10 +21,10 @@ try {
 }
 
 const supabaseUrl = process.env.SUPABASE_URL || (localConfig.supabase && localConfig.supabase.url);
-const supabaseKey = process.env.SUPABASE_KEY || (localConfig.supabase && localConfig.supabase.key);
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || (localConfig.supabase && localConfig.supabase.serviceRoleKey);
 
 if (!supabaseUrl || !supabaseKey) {
-  console.error('Error: Supabase URL and Key must be provided in environment variables or data/config.json');
+  console.error('Error: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be provided in environment variables or data/config.json (supabase.serviceRoleKey)');
   process.exit(1);
 }
 

@@ -29,12 +29,12 @@ function get(obj, dotted) {
 }
 
 async function main() {
-  const res = await fetch('https://mken.live/api/v1/auth/supabase-config');
-  const env = await res.json();
-  if (!env.supabaseUrl || !env.supabaseKey) {
-    throw new Error('Live site did not return Supabase config');
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey) {
+    throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY environment variables are required to query mken_saas_clients.');
   }
-  const supabase = createClient(env.supabaseUrl, env.supabaseKey);
+  const supabase = createClient(supabaseUrl, serviceKey);
 
   const probe = await supabase.from('mken_saas_clients').select('*').limit(1);
   if (probe.error) {

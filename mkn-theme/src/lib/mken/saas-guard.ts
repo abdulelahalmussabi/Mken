@@ -1,7 +1,7 @@
 import { resolveTenantScope } from "@/lib/auth/scope";
 import type { AdminSession } from "@/lib/auth/session";
 import { evaluateSubscriptionState, type SubscriptionNotice } from "@/lib/mken/subscription-state";
-import { fetchTenantRow, getTenantDb, TENANT_TABLE } from "@/lib/mken/tenant";
+import { fetchTenantRow, getServiceRoleDb, TENANT_TABLE } from "@/lib/mken/tenant";
 import {
   saasFeaturesFromConfig,
   SAAS_FEATURE_MESSAGES,
@@ -14,7 +14,7 @@ async function featuresForSlug(slug: string): Promise<SaasFeatures> {
   const row = await fetchTenantRow(slug);
   let status = row?.subscription_status ?? null;
   let end = row?.subscription_end ?? null;
-  const db = getTenantDb();
+  const db = getServiceRoleDb();
   if (db) {
     const extra = await db
       .from(TENANT_TABLE)

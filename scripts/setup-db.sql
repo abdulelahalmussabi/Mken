@@ -300,10 +300,12 @@ DROP POLICY IF EXISTS "Allow public read appointments" ON mken_appointments;
 DROP POLICY IF EXISTS "Allow public read orders" ON mken_orders;
 DROP POLICY IF EXISTS "Allow public read staff" ON mken_staff;
 DROP POLICY IF EXISTS "Allow public read staff devices" ON mken_staff_devices;
+DROP POLICY IF EXISTS "Full access for all operations" ON mken_saas_clients;
 DROP POLICY IF EXISTS "Allow public read on clients" ON mken_saas_clients;
 DROP POLICY IF EXISTS "Allow public insert on clients" ON mken_saas_clients;
 DROP POLICY IF EXISTS "Allow public update on clients" ON mken_saas_clients;
 DROP POLICY IF EXISTS "Allow owner manage client" ON mken_saas_clients;
+DROP POLICY IF EXISTS "service_role_full_access_mken_saas_clients" ON mken_saas_clients;
 DROP POLICY IF EXISTS "Allow public insert on appointments" ON mken_appointments;
 DROP POLICY IF EXISTS "Allow owner manage appointments" ON mken_appointments;
 DROP POLICY IF EXISTS "Allow public insert on orders" ON mken_orders;
@@ -335,10 +337,12 @@ ALTER TABLE mken_vendors ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mken_purchase_invoices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE mken_customers ENABLE ROW LEVEL SECURITY;
 
--- 11. سياسات الأمان لجدول العملاء mken_saas_clients
-CREATE POLICY "Allow owner manage client" ON mken_saas_clients FOR ALL TO authenticated 
-  USING (auth.uid() = owner_id OR (auth.jwt() ->> 'email' IN ('admin@mkem.live', 'admin@mken.live'))) 
-  WITH CHECK (auth.uid() = owner_id OR (auth.jwt() ->> 'email' IN ('admin@mkem.live', 'admin@mken.live')));
+-- 11. سياسات الأمان لجدول العملاء mken_saas_clients (service_role فقط)
+REVOKE ALL ON TABLE mken_saas_clients FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE mken_saas_clients TO service_role;
+CREATE POLICY "service_role_full_access_mken_saas_clients" ON mken_saas_clients FOR ALL TO service_role
+  USING (true)
+  WITH CHECK (true);
 
 -- 12. سياسات الأمان لجدول المواعيد mken_appointments
 CREATE POLICY "Allow public insert on appointments" ON mken_appointments FOR INSERT WITH CHECK (true);

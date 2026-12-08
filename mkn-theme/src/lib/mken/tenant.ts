@@ -227,23 +227,14 @@ function firstEnv(...values: Array<string | undefined>): string {
 }
 
 /**
- * Service-role client for tenant reads/writes. Access is already gated by the
- * admin session, and RLS on `mken_saas_clients` blocks anon writes.
+ * Service-role client for tenant reads/writes. `mken_saas_clients` is locked
+ * to `service_role` only; never fall back to anon keys here.
  *
  * Next inlines `process.env.NAME` only when the name is a string literal.
  * Dynamic `process.env[name]` is empty on Vercel even if the var is set.
  */
 export function getTenantDb(): SupabaseClient | null {
-  const url = firstEnv(process.env.SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_URL);
-  const key = firstEnv(
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
-    process.env.SUPABASE_SERVICE_KEY,
-    process.env.SUPABASE_KEY,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    process.env.SUPABASE_ANON_KEY
-  );
-  if (!url || !key) return null;
-  return createClient(url, key, { auth: { persistSession: false } });
+  return getServiceRoleDb();
 }
 
 /** Service-role only — bypasses RLS. Use for server writes the anon key cannot perform. */

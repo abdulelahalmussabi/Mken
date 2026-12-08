@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canonicalTenantSlug, fetchTenantRow, getTenantDb } from "@/lib/mken/tenant";
+import { canonicalTenantSlug, fetchTenantRow, getServiceRoleDb } from "@/lib/mken/tenant";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -51,7 +51,7 @@ export async function GET(
       "";
 
     if (!placeId) {
-      const db = getTenantDb();
+      const db = getServiceRoleDb();
       if (db) {
         const { data } = await db
           .from("mken_saas_clients")

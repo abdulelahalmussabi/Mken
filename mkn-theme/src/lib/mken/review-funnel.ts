@@ -1,4 +1,4 @@
-import { getTenantDb, fetchTenantRow } from "@/lib/mken/tenant";
+import { getServiceRoleDb, fetchTenantRow } from "@/lib/mken/tenant";
 import { sendOutboundWhatsapp, normalizeWaPhone } from "@/lib/mken/whatsapp";
 
 const DELAY_MS = 30 * 60 * 1000;
@@ -56,7 +56,7 @@ async function placeIdForTenant(slug: string): Promise<string> {
   const fromPreview = row?.config_data?.preview?.placeId?.trim() || "";
   if (fromPreview) return fromPreview;
 
-  const db = getTenantDb();
+  const db = getServiceRoleDb();
   if (!db) return "";
   const { data } = await db
     .from("mken_saas_clients")
@@ -84,7 +84,7 @@ export async function dispatchDueReviewRequests(): Promise<{
   failed: number;
   error?: string;
 }> {
-  const db = getTenantDb();
+  const db = getServiceRoleDb();
   if (!db) return { sent: 0, skipped: 0, failed: 0, error: "قاعدة البيانات غير مهيأة" };
 
   const { data, error } = await db
@@ -180,7 +180,7 @@ export async function handleReviewRatingReply(
   phoneRaw: string,
   text: string
 ): Promise<{ handled: boolean; reply?: string }> {
-  const db = getTenantDb();
+  const db = getServiceRoleDb();
   if (!db) return { handled: false };
   const phone = normalizeWaPhone(phoneRaw);
   const stars = parseStarRating(text);
@@ -242,7 +242,7 @@ export interface ReviewRequestRow {
 export async function listReviewRequests(
   slug: string
 ): Promise<{ requests?: ReviewRequestRow[]; error?: string }> {
-  const db = getTenantDb();
+  const db = getServiceRoleDb();
   if (!db) return { error: "قاعدة البيانات غير مهيأة على الخادم" };
   const { data, error } = await db
     .from("mken_review_requests")
