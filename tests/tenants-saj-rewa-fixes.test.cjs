@@ -75,16 +75,25 @@ async function run() {
   assert.strictEqual(healthMod.isDisallowedExternalImageHost('/placeholders/restaurant-hero.svg'), false);
   assert.strictEqual(healthMod.isDisallowedExternalImageHost('/rewa/hero.web.jpg'), false);
 
+  assert.ok(fs.existsSync(path.join(ROOT, 'mkn-theme/public/placeholders/restaurant-hero.png')), 'Self-hosted saj PNG hero/og placeholder must exist');
   assert.ok(fs.existsSync(path.join(ROOT, 'mkn-theme/public/placeholders/restaurant-hero.svg')), 'Self-hosted saj hero placeholder must exist');
   assert.ok(fs.existsSync(path.join(ROOT, 'mkn-theme/public/placeholders/restaurant-service.svg')), 'Self-hosted saj service placeholder must exist');
 
-  const ogFromSelfHostedPlaceholder = healthMod.resolveSafeOgImage(
+  const ogFromSelfHostedPng = healthMod.resolveSafeOgImage(
+    '/placeholders/restaurant-hero.png',
+    '',
+    'saj',
+    'https://www.mken.live/brand/mken.png'
+  );
+  assert.strictEqual(ogFromSelfHostedPng, '/placeholders/restaurant-hero.png', 'Self-hosted PNG placeholder is allowed as og:image');
+
+  const ogFromSvg = healthMod.resolveSafeOgImage(
     '/placeholders/restaurant-hero.svg',
     '',
     'saj',
     'https://www.mken.live/brand/mken.png'
   );
-  assert.strictEqual(ogFromSelfHostedPlaceholder, '/placeholders/restaurant-hero.svg', 'Self-hosted placeholder is allowed as og:image');
+  assert.strictEqual(ogFromSvg, 'https://www.mken.live/brand/mken.png', 'SVG must not be emitted as og:image');
 
   const ogFromUnsplash = healthMod.resolveSafeOgImage(
     'https://images.unsplash.com/photo-1555396273-367ea4eb4db5',
@@ -296,6 +305,10 @@ async function run() {
     '/ticket-print',
     '/invoice-print',
     '/staff',
+    '/staff.html',
+    '/privacy.html',
+    '/terms.html',
+    '/auth',
     '/pricing',
     '/preview',
     '/license',
@@ -350,16 +363,291 @@ async function run() {
   assert.ok(sql.includes("hostname = 'www.rewa.care'"), 'Migration must set rewa domain to www.rewa.care');
   assert.ok(sql.includes("type = 'restaurant'"), 'Migration must set saj type column to restaurant');
   assert.ok(sql.includes("google_place_id = '0x15bdc162e0b43c5b:0x65e61b92dc6b7894'"));
-  assert.ok(sql.includes('/placeholders/restaurant-hero.svg'));
-  assert.ok(sql.includes('{pages,work,gallery}'), 'Migration must clean saj pages.work.gallery googleusercontent URLs');
+  assert.ok(sql.includes('/placeholders/restaurant-hero.png'), 'saj must use PNG (not SVG) for og:image');
+  assert.ok(sql.includes('{pages}') && sql.includes('gallery'), 'Migration must clean saj pages.work.gallery googleusercontent URLs');
   assert.ok(sql.includes("'ronaq'"), 'Migration must include ronaq tenant row');
   assert.ok(sql.includes("'ronaq.store'") && sql.includes("'www.ronaq.store'"), 'Migration must include pending ronaq domains');
+  assert.ok(sql.includes('ON CONFLICT (domain) DO NOTHING'), 'mken_tenant_domains insert must conflict on domain, not hostname');
+  assert.ok(!sql.includes('ON CONFLICT (hostname)'), 'mken_tenant_domains has no unique constraint on hostname');
   assert.ok(!/DELETE\s+FROM/i.test(sql));
 
   assert.ok(fs.existsSync(path.join(ROOT, 'scripts/tenants/migrate-tenant-media.mjs')));
   assert.ok(fs.existsSync(path.join(ROOT, 'scripts/tenants/audit-tenants.mjs')));
   assert.ok(fs.existsSync(path.join(ROOT, 'docs/tenant-onboarding-runbook.md')));
   console.log('✅ 8. Migration SQL, ronaq/rewa/saj invariants, scripts, and runbook verified');
+
+  // 9. Execute migration against a local Postgres (PGlite) replica of the LIVE schema
+  const { PGlite } = require('@electric-sql/pglite');
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      DO $$ BEGIN CREATE ROLE anon; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+      DO $$ BEGIN CREATE ROLE authenticated; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+      CREATE TABLE public.mken_saas_clients (
+        tenant_slug text PRIMARY KEY,
+        business_name text,
+        email text,
+        phone text,
+        subscription_status text,
+        subscription_tier text,
+        subscription_end timestamptz,
+        config_data jsonb DEFAULT '{}'::jsonb,
+        updated_at timestamptz DEFAULT now()
+      );
+
+      -- Exact LIVE schema for public.mken_tenant_domains:
+      -- domain text NOT NULL UNIQUE, NO unique on hostname,
+      -- status CHECK in (active, pending_dns, verifying, error, disabled).
+      CREATE TABLE public.mken_tenant_domains (
+        id serial PRIMARY KEY,
+        tenant_slug text NOT NULL,
+        domain text NOT NULL UNIQUE,
+        hostname text,
+        status text NOT NULL DEFAULT 'pending_dns'
+          CHECK (status IN ('active', 'pending_dns', 'verifying', 'error', 'disabled')),
+        vercel_verified boolean DEFAULT false,
+        ssl_ready boolean DEFAULT false,
+        updated_at timestamptz DEFAULT now()
+      );
+
+      -- Pre-migration baseline mken_get_public_config
+      CREATE FUNCTION public.mken_get_public_config(p_tenant_slug text)
+      RETURNS jsonb
+      LANGUAGE plpgsql
+      SECURITY DEFINER
+      SET search_path = public, pg_temp
+      AS $fn$
+      DECLARE
+        v_config jsonb;
+        v_business_name text;
+        v_phone text;
+        v_sub_status text;
+        v_sub_end text;
+        v_sub_tier text;
+        v_email text;
+      BEGIN
+        SELECT config_data, business_name, phone, subscription_status, subscription_end, subscription_tier, email
+        INTO v_config, v_business_name, v_phone, v_sub_status, v_sub_end, v_sub_tier, v_email
+        FROM public.mken_saas_clients
+        WHERE tenant_slug = p_tenant_slug;
+        IF NOT FOUND THEN RETURN NULL; END IF;
+        v_config := COALESCE(v_config, '{}'::jsonb);
+        RETURN jsonb_build_object(
+          'brand', COALESCE(v_config->'brand', jsonb_build_object('name', v_business_name, 'tagline', 'مرحباً بك في موقعنا', 'logo', '')),
+          'theme', COALESCE(v_config->'theme', jsonb_build_object()),
+          'phone', v_phone,
+          'payment', jsonb_build_object(
+            'enabled', COALESCE((v_config->'payment'->>'enabled')::boolean, false),
+            'provider', COALESCE(v_config->'payment'->>'provider', 'moyasar'),
+            'publishableKey', COALESCE(v_config->'payment'->>'publishableKey', ''),
+            'requirePayment', COALESCE((v_config->'payment'->>'requirePayment')::boolean, false),
+            'sandbox', COALESCE((v_config->'payment'->>'sandbox')::boolean, true),
+            'currency', COALESCE(v_config->'payment'->>'currency', 'SAR')
+          ),
+          'whatsappApi', jsonb_build_object(
+            'enabled', COALESCE((v_config->'whatsappApi'->>'enabled')::boolean, false),
+            'provider', COALESCE(v_config->'whatsappApi'->>'provider', 'none'),
+            'sendConfirmation', COALESCE((v_config->'whatsappApi'->>'sendConfirmation')::boolean, true),
+            'sendReminder', COALESCE((v_config->'whatsappApi'->>'sendReminder')::boolean, true)
+          ),
+          'enabledActivities', COALESCE(v_config->'enabledActivities', '[]'::jsonb),
+          'booking', COALESCE(v_config->'booking', jsonb_build_object()),
+          'business_name', v_business_name,
+          'email', v_email,
+          'subscription_status', v_sub_status,
+          'subscription_end', v_sub_end,
+          'subscription_tier', v_sub_tier
+        );
+      END;
+      $fn$;
+    `);
+
+    const dirtyRewaConfig = {
+      name: 'رواء',
+      phone: '0501234567',
+      whatsapp: '966501234567',
+      social: { whatsapp: { enabled: true, value: '966501234567' } },
+      activities: {
+        healthcare: { title: 'الرعاية الطبية', shortTitle: 'طبي', tagline: 'طب بديل ومجمع طبي وتأهيل' },
+      },
+      services: {
+        'dental-checkup': { enabled: true, title: 'فحص أسنان' },
+        'gp-consultation': { enabled: true, title: 'استشارة طبيب عام' },
+        'rewa-hijama': { enabled: true, title: 'حجامة', category: 'الطب البديل', description: 'جلسة حجامة علاجية' },
+        'rewa-healing-caves': { enabled: true, title: 'كهوف استشفائية', category: 'الطب البديل', description: 'تجربة الكهوف الاستشفائية ضمن مسار الطب البديل' },
+        'rewa-cancer-rehab': { enabled: true, title: 'تأهيل التعافي من السرطان', category: 'التأهيل النفسي والجسدي' },
+        'rewa-physio': { enabled: true, title: 'العلاج الطبيعي', category: 'المجمع الطبي' },
+        'rewa-nutritionist': { enabled: true, title: 'أخصائي تغذية', category: 'عيادة السمنة والدايت' },
+      },
+      ads: {
+        secondary: [
+          { id: 'rewa-ad-general-medicine', title: 'المجمع الطبي' },
+          { id: 'rewa-ad-complementary', title: 'الطب البديل' },
+          { id: 'rewa-ad-sports', title: 'النادي الرياضي' },
+        ],
+      },
+      pages: {
+        about: {
+          story: 'طب بديل ومجمع طبي وعيادة سمنة',
+          vision: 'وجهة الاستشفاء والعلاج والتأهيل',
+          mission: 'من حجز الحجامة والكهوف إلى عيادات المجمع',
+          values: [
+            { title: 'الطب البديل', text: 'حجامة، كهوف استشفائية، ورحلات علاجية' },
+            { title: 'المجمع الطبي', text: 'أسنان، أطفال، نساء وولادة، طوارئ' },
+            { title: 'التأهيل النفسي والجسدي', text: 'سرطان وإدمان وأزمات نفسية' },
+          ],
+          credentials: [
+            { title: 'المدينة المنورة', text: 'حضور محلي' },
+            { title: 'مسار حجز واضح', text: 'الطب البديل يُحجز من الموقع' },
+          ],
+        },
+        services: {
+          processSteps: [
+            { title: 'اختر القسم', text: 'طب بديل، مجمع طبي، تأهيل' },
+            { title: 'احجز أو استفسر', text: 'خدمات الطب البديل تُحجز مباشرة' },
+            { title: 'نرحب بك', text: 'عيادات وأندية' },
+          ],
+        },
+      },
+    };
+
+    const dirtySajConfig = {
+      name: 'صحن وصاج',
+      reviewsCount: 'تقييمات جوجل',
+      heroImage: 'https://lh3.googleusercontent.com/p/dead-hero=s1600',
+      services: {
+        'shawarma': { title: 'شاورما صاج', image: 'https://lh3.googleusercontent.com/p/dead-svc=s800' },
+      },
+      pages: {
+        work: {
+          gallery: [
+            { image: 'https://lh3.googleusercontent.com/p/dead-gal=s800' },
+            { image: '/placeholders/restaurant-service.svg' },
+          ],
+        },
+      },
+    };
+
+    await db.query(
+      `INSERT INTO public.mken_saas_clients (tenant_slug, business_name, email, phone, subscription_status, subscription_tier, subscription_end, config_data)
+       VALUES
+         ('rewa', 'رواء', 'rewa@example.com', '0501234567', 'active', 'pro', '2027-01-01T00:00:00Z', $1::jsonb),
+         ('saj', 'صحن وصاج', 'saj@example.com', '0509999999', 'active', 'growth', '2027-01-01T00:00:00Z', $2::jsonb),
+         ('almahrusa', 'المنصة الافتراضية', 'almahrusa@example.com', '0501111111', 'active', 'growth', '2027-01-01T00:00:00Z', '{"brand":{"name":"المحروسة","tagline":"ضيافة","logo":""}}'::jsonb),
+         ('demo', 'المنصة الافتراضية', 'demo@example.com', '0502222222', 'trial', 'growth', '2027-01-01T00:00:00Z', '{"brand":{"name":"متجر تجريبي","tagline":"تجربة","logo":""}}'::jsonb),
+         ('rewaq', 'المنصة الافتراضية', 'rewaq@example.com', '0503333333', 'active', 'pro', '2027-01-01T00:00:00Z', '{"brand":{"name":"رواق","tagline":"إقامة","logo":""}}'::jsonb),
+         ('almasabi', 'المصابي', 'almasabi@example.com', '0504444444', 'active', 'pro', '2027-01-01T00:00:00Z', '{"brand":{"name":"المصابي","tagline":"أصالة","logo":""},"enabledActivities":["restaurant"]}'::jsonb),
+         ('default', 'مكّن', 'default@example.com', '0505555555', 'active', 'growth', '2027-01-01T00:00:00Z', '{"brand":{"name":"مكّن","tagline":"منصة","logo":""},"enabledActivities":["commerce"]}'::jsonb),
+         ('whash', 'وحش', 'whash@example.com', '0506666666', 'active', 'pro', '2027-01-01T00:00:00Z', '{"brand":{"name":"وحش","tagline":"لياقة","logo":""},"enabledActivities":["fitness"]}'::jsonb)`,
+      [JSON.stringify(dirtyRewaConfig), JSON.stringify(dirtySajConfig)]
+    );
+
+    await db.exec(`
+      INSERT INTO public.mken_tenant_domains (tenant_slug, domain, hostname, status, vercel_verified, ssl_ready)
+      VALUES ('rewa', 'rewa.care', 'rewa.care', 'active', true, true);
+    `);
+
+    // Snapshot pre-migration mken_get_public_config output for almasabi, default, whash
+    const unchangedSlugs = ['almasabi', 'default', 'whash'];
+    const beforeConfigs = {};
+    for (const slug of unchangedSlugs) {
+      const r = await db.query('SELECT public.mken_get_public_config($1) AS cfg', [slug]);
+      beforeConfigs[slug] = r.rows[0].cfg;
+    }
+
+    // Run migration TWICE to verify live-schema compatibility and idempotency
+    await db.exec(sql);
+    await db.exec(sql);
+
+    // 9a. Verify mken_tenant_domains rows (rewa updated, ronaq pending_dns with domain + hostname)
+    const domainsRes = await db.query(
+      'SELECT tenant_slug, domain, hostname, status FROM public.mken_tenant_domains ORDER BY tenant_slug, domain'
+    );
+    assert.deepStrictEqual(domainsRes.rows, [
+      { tenant_slug: 'rewa', domain: 'rewa.care', hostname: 'www.rewa.care', status: 'active' },
+      { tenant_slug: 'ronaq', domain: 'ronaq.store', hostname: 'ronaq.store', status: 'pending_dns' },
+      { tenant_slug: 'ronaq', domain: 'www.ronaq.store', hostname: 'www.ronaq.store', status: 'pending_dns' },
+    ]);
+
+    // 9b. Verify rewa phone column untouched (mobile), config_data.phone = 0148462524,
+    //     post-migration copy clean, and auditLicensedMedicalServices passes over post-migration config
+    const rewaRow = (await db.query("SELECT phone, config_data FROM public.mken_saas_clients WHERE tenant_slug = 'rewa'")).rows[0];
+    assert.strictEqual(rewaRow.phone, '0501234567', 'rewa phone column (mobile) must remain unchanged');
+    assert.strictEqual(rewaRow.config_data.phone, '0148462524', 'rewa config_data.phone must be 0148462524');
+    assert.strictEqual(rewaRow.config_data.whatsapp, '966501234567', 'rewa config_data.whatsapp must remain untouched');
+    assert.strictEqual(rewaRow.config_data.social.whatsapp.value, '966501234567', 'rewa social.whatsapp must remain untouched');
+    assert.strictEqual(rewaRow.config_data.services['dental-checkup'], undefined);
+    assert.strictEqual(rewaRow.config_data.services['gp-consultation'], undefined);
+
+    const forbiddenCopyRe = /حجامة|كهوف|الطب البديل|طب بديل|سرطان|إدمان|ادمان|جلطات|أزمات نفسية|نفسي|مجمع طبي|عيادة|عيادات/;
+    const postMigrationRewaJson = JSON.stringify(rewaRow.config_data);
+    assert.strictEqual(
+      forbiddenCopyRe.test(postMigrationRewaJson),
+      false,
+      `Post-migration rewa config_data still contains forbidden medical/clinic copy: ${postMigrationRewaJson.match(forbiddenCopyRe)}`
+    );
+
+    const postMigrationEnabled = new Set(rewaRow.config_data.enabled || []);
+    const postMigrationServices = Object.entries(rewaRow.config_data.services || {}).map(([id, svc]) => ({
+      id,
+      ...(svc || {}),
+      enabled: svc && svc.enabled !== undefined ? svc.enabled : postMigrationEnabled.has(id),
+    }));
+    for (const cs of rewaRow.config_data.customServices || []) {
+      postMigrationServices.push({ ...cs, enabled: postMigrationEnabled.has(cs.id) });
+    }
+    const postMigrationMedicalFindings = healthMod.auditLicensedMedicalServices('rewa', postMigrationServices);
+    assert.strictEqual(
+      postMigrationMedicalFindings.length,
+      0,
+      `Post-migration rewa config failed auditLicensedMedicalServices: ${JSON.stringify(postMigrationMedicalFindings)}`
+    );
+
+    // 9c. Verify ronaq row uses real ronaq.store data, normal 14-day trial, unclaimed, no owner, no invented tagline
+    const ronaqRow = (
+      await db.query(
+        "SELECT slug, name, business_name, type, email, phone, subscription_status, subscription_tier, subscription_end, claim_status, owner_id, config_data FROM public.mken_saas_clients WHERE tenant_slug = 'ronaq'"
+      )
+    ).rows[0];
+    assert.strictEqual(ronaqRow.name, 'شركة رونق الخيال');
+    assert.strictEqual(ronaqRow.business_name, 'شركة رونق الخيال');
+    assert.strictEqual(ronaqRow.type, 'maintenance');
+    assert.strictEqual(ronaqRow.email, 'info@ronaq.store');
+    assert.strictEqual(ronaqRow.phone, '9665056138908');
+    assert.strictEqual(ronaqRow.subscription_status, 'trial');
+    assert.notStrictEqual(ronaqRow.subscription_tier, 'pro');
+    assert.strictEqual(ronaqRow.claim_status, 'unclaimed');
+    assert.strictEqual(ronaqRow.owner_id, null);
+    const trialDays = (new Date(ronaqRow.subscription_end).getTime() - Date.now()) / (1000 * 60 * 60 * 24);
+    assert.ok(trialDays > 13 && trialDays < 15, `ronaq subscription_end must be a 14-day trial, got ${trialDays.toFixed(2)} days`);
+    assert.strictEqual(ronaqRow.config_data.featuredActivity, 'maintenance');
+    assert.deepStrictEqual(ronaqRow.config_data.enabledActivities, ['maintenance']);
+    assert.strictEqual(ronaqRow.config_data.location, 'جدة');
+    assert.strictEqual(ronaqRow.config_data.phone, '9665056138908');
+    assert.strictEqual(ronaqRow.config_data.social.whatsapp.value, '9665056138908');
+    assert.strictEqual(ronaqRow.config_data.brand.tagline, '', 'ronaq must have no invented tagline');
+    assert.strictEqual(ronaqRow.config_data.demoNotice, undefined, 'ronaq must have no invented demoNotice');
+
+    // 9d. Verify saj ogImage is PNG (not SVG) and googleusercontent URLs removed
+    const sajRow = (await db.query("SELECT type, config_data FROM public.mken_saas_clients WHERE tenant_slug = 'saj'")).rows[0];
+    assert.strictEqual(sajRow.type, 'restaurant');
+    assert.strictEqual(sajRow.config_data.ogImage, '/placeholders/restaurant-hero.png');
+    assert.strictEqual(sajRow.config_data.heroImage, '/placeholders/restaurant-hero.png');
+    assert.strictEqual(JSON.stringify(sajRow.config_data).includes('googleusercontent.com'), false);
+
+    // 9e. Verify mken_get_public_config fixes almahrusa, demo, rewaq AND keeps almasabi, default, whash identical
+    assert.strictEqual((await db.query("SELECT public.mken_get_public_config('almahrusa') AS cfg")).rows[0].cfg.business_name, 'المحروسة');
+    assert.strictEqual((await db.query("SELECT public.mken_get_public_config('demo') AS cfg")).rows[0].cfg.business_name, 'متجر تجريبي');
+    assert.strictEqual((await db.query("SELECT public.mken_get_public_config('rewaq') AS cfg")).rows[0].cfg.business_name, 'رواق');
+    for (const slug of unchangedSlugs) {
+      const after = (await db.query('SELECT public.mken_get_public_config($1) AS cfg', [slug])).rows[0].cfg;
+      assert.deepStrictEqual(after, beforeConfigs[slug], `mken_get_public_config(${slug}) output must remain identical`);
+    }
+    console.log('✅ 9. Local Postgres (PGlite) live-schema migration test passed (domains, rewa copy/phone/audit, ronaq, saj PNG, RPC regression)');
+  } finally {
+    await db.close();
+  }
 
   console.log('\n🎉 All tenants saj/ronaq/rewa fixes and health tests passed!');
 }

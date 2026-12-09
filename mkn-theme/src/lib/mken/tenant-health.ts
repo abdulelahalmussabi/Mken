@@ -37,8 +37,8 @@ export function isDisallowedExternalImageHost(url: string | undefined | null): b
 
 /**
  * Resolves a safe og:image URL. Never uses googleusercontent.com, images.unsplash.com,
- * imgix, or inline data: URLs as og:image; falls back to the tenant brand logo route
- * or platform icon.
+ * imgix, inline data: URLs, or SVG files (unsupported by social crawlers) as og:image;
+ * falls back to the tenant brand logo route or platform icon.
  */
 export function resolveSafeOgImage(
   heroImage: string | undefined | null,
@@ -50,6 +50,7 @@ export function resolveSafeOgImage(
   if (
     hero &&
     !hero.startsWith("data:") &&
+    !/\.svg(?:$|[?#])/i.test(hero) &&
     !isDisallowedExternalImageHost(hero) &&
     (hero.startsWith("/") || /^https?:\/\//i.test(hero))
   ) {
