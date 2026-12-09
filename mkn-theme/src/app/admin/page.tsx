@@ -176,6 +176,8 @@ export default function AdminDashboardPage() {
               </p>
               <BrandLogoUploader
                 value={platformLogo}
+                enableSvgConvert={isSuperAdmin}
+                svgTarget="platform"
                 onPersist={async (logo) => {
                   const result = await setPlatformLogo(logo);
                   if (result.success) showToast(logo ? "تم حفظ شعار المنصة" : "تم إزالة شعار المنصة", "success");

@@ -49,7 +49,7 @@ export default function ClientDetailPage() {
   const params = useParams();
   const slug = (params?.slug as string) || "";
 
-  const { clients, clientsLoading, getClientTheme, setClientTheme, updateClient, session, authLoading } =
+  const { clients, clientsLoading, getClientTheme, setClientTheme, updateClient, session, authLoading, isSuperAdmin } =
     useAdmin();
   const { showToast } = useApp();
   const router = useRouter();
@@ -186,6 +186,9 @@ export default function ClientDetailPage() {
 
           <BrandLogoUploader
             value={targetClient.logo || ""}
+            enableSvgConvert={isSuperAdmin}
+            svgTarget="client"
+            svgClientSlug={targetClient.slug}
             onPersist={async (logo) => {
               const result = await updateClient(targetClient.slug, { logo });
               if (result.success) showToast(logo ? "تم حفظ الشعار على صفحة الزائر" : "تم إزالة الشعار", "success");
