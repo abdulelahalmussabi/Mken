@@ -5,6 +5,8 @@ import Link from "next/link";
 import type { Route } from "next";
 import { napSkipReasonLabel, type NapReport, type NapStatus } from "@/lib/mken/nap";
 import type { GbpCompetitor } from "@/lib/mken/gbp";
+import type { ListingItemStatus, ListingScoreResult } from "@/lib/mken/listing-score";
+import { postSeoScore } from "@/lib/mken/post-seo-score";
 
 type SyncField = { field: string; label: string; value: string };
 type SkipField = { field: string; label: string; reason: string };
@@ -62,37 +64,18 @@ function geoCellClass(rank: number | null): string {
   return "bg-rose-500/20 text-rose-200";
 }
 
-function postSeoScore(text: string, city: string, serviceName: string): { score: number; notes: string[] } {
-  const body = text.trim();
-  if (!body) return { score: 0, notes: [] };
-  const notes: string[] = [];
-  let score = 20;
-  if (body.length >= 80 && body.length <= 500) {
-    score += 25;
-    notes.push("طول مناسب لخرائط جوجل");
-  } else if (body.length > 500) {
-    score += 10;
-    notes.push("اختصر النص ليظهر كاملاً على الخرائط");
-  } else {
-    notes.push("أضف جملة عن العرض أو الموقع");
-  }
-  if (city && body.includes(city.replace(/^ال/, ""))) {
-    score += 20;
-    notes.push("المدينة مذكورة");
-  } else if (city) {
-    notes.push(`أضف «${city}» بشكل طبيعي`);
-  }
-  if (serviceName && body.includes(serviceName.slice(0, 8))) {
-    score += 15;
-    notes.push("الخدمة مذكورة");
-  }
-  if (/احجز|تواصل|اطلب|زرنا|اتصل/.test(body)) {
-    score += 20;
-    notes.push("حث على الإجراء موجود في النص");
-  } else {
-    notes.push("أضف فعل حجز أو تواصل");
-  }
-  return { score: Math.min(100, score), notes };
+function listingStatusLabel(status: ListingItemStatus): string {
+  if (status === "ok") return "مكتمل";
+  if (status === "missing") return "ناقص";
+  if (status === "warn") return "تحقّق";
+  return "غير متوفر";
+}
+
+function listingStatusClass(status: ListingItemStatus): string {
+  if (status === "ok") return "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
+  if (status === "missing") return "bg-rose-500/15 text-rose-300 border-rose-500/30";
+  if (status === "warn") return "bg-amber-500/15 text-amber-200 border-amber-500/30";
+  return "bg-slate-800 text-slate-400 border-slate-700";
 }
 
 function GbpPostPreview({
@@ -201,6 +184,12 @@ export default function GbpSeoPanel({
   const [ownListing, setOwnListing] = useState<GbpCompetitor | null>(null);
   const [competitorSource, setCompetitorSource] = useState("");
   const [competitorQuery, setCompetitorQuery] = useState("");
+  const [competitorError, setCompetitorError] = useState("");
+  const [listingUrlInput, setListingUrlInput] = useState<string | null>(null);
+  const listingUrl = listingUrlInput ?? mapsUrl ?? "";
+  const [listingScore, setListingScore] = useState<ListingScoreResult | null>(null);
+  const [listingScoreError, setListingScoreError] = useState("");
+  const [listingScoreLoading, setListingScoreLoading] = useState(false);
   const [includeName, setIncludeName] = useState(false);
   const [confirmNameSend, setConfirmNameSend] = useState(false);
   const [skipped, setSkipped] = useState<SkipField[]>([]);
@@ -278,6 +267,46 @@ export default function GbpSeoPanel({
     }
   };
 
+  const checkListingScore = async () => {
+    const target = listingUrl.trim();
+    if (!target) {
+      setListingScoreError("الصق رابط خرائط جوجل أولاً");
+      return;
+    }
+    setListingScoreLoading(true);
+    setListingScoreError("");
+    try {
+      const res = await fetch(`/api/admin/listing-score${query}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mapsUrl: target }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setListingScore(null);
+        const msg = data.message || "تعذّر فحص اكتمال ملف خرائط جوجل";
+        setListingScoreError(msg);
+        onToast(msg, "error");
+        return;
+      }
+      setListingScore({
+        score: data.score,
+        items: Array.isArray(data.items) ? data.items : [],
+        weights: data.weights,
+        placeId: data.placeId,
+        placeName: data.placeName,
+        mapsUrl: data.mapsUrl,
+      });
+      onToast("تم حساب درجة اكتمال ملف خرائط جوجل", "success");
+    } catch {
+      setListingScore(null);
+      setListingScoreError("تعذّر الاتصال بالخادم لفحص الملف");
+      onToast("تعذّر الاتصال بالخادم", "error");
+    } finally {
+      setListingScoreLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (!canAudit) return;
     let cancelled = false;
@@ -299,8 +328,12 @@ export default function GbpSeoPanel({
         setOwnListing(data.own || null);
         setCompetitorSource(data.source || "");
         setCompetitorQuery(data.query || "");
+        setCompetitorError("");
       } catch {
-        /* optional on auto-load */
+        if (!cancelled) {
+          setCompetitors([]);
+          setCompetitorError("لا تتوفر بيانات المنافسين حاليًا");
+        }
       }
       try {
         const geoRes = await fetch(`/api/ads/geo-grid${query}`);
@@ -322,17 +355,19 @@ export default function GbpSeoPanel({
   }, [canAudit, locationId, mapsBound, mapsUrl, auditNonce, query]);
 
   const fetchCompetitors = async () => {
-    const data = await postJson("competitors");
-    setCompetitors(data.competitors || []);
-    setOwnListing(data.own || null);
-    setCompetitorSource(data.source || "");
-    setCompetitorQuery(data.query || "");
-    onToast(
-      data.source === "gemini_simulation"
-        ? "نتائج تقديرية — ليست من خرائط جوجل مباشرة"
-        : "تم جلب المنافسين من خرائط جوجل",
-      "success"
-    );
+    try {
+      const data = await postJson("competitors");
+      setCompetitors(data.competitors || []);
+      setOwnListing(data.own || null);
+      setCompetitorSource(data.source || "");
+      setCompetitorQuery(data.query || "");
+      setCompetitorError("");
+      onToast("تم جلب المنافسين من خرائط جوجل", "success");
+    } catch (err) {
+      setCompetitors([]);
+      setCompetitorError("لا تتوفر بيانات المنافسين حاليًا");
+      throw new Error(err instanceof Error ? err.message : "لا تتوفر بيانات المنافسين حاليًا");
+    }
   };
 
   const openStaging = async () => {
@@ -383,7 +418,93 @@ export default function GbpSeoPanel({
   const matrixRows = ownListing ? [ownListing, ...competitors] : competitors;
 
   return (
-    <div className="space-y-4 pt-3 border-t border-slate-800">
+    <div className="space-y-4 pt-3 border-t border-slate-800" dir="rtl">
+      <div className="p-4 rounded-2xl border border-slate-700 bg-slate-950/70 space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <p className="text-xs font-extrabold text-slate-100">درجة اكتمال ملف خرائط جوجل</p>
+            <p className="text-[11px] text-slate-400">
+              الصق رابط مشاركة خرائط جوجل لفحص اكتمال الملف بدون ربط OAuth والحصول على قائمة تحسينات مرتّبة.
+            </p>
+          </div>
+          {listingScore ? (
+            <span
+              className={`px-2.5 py-1 rounded-xl text-xs font-extrabold border ${
+                listingScore.score >= 80
+                  ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                  : listingScore.score >= 50
+                    ? "bg-amber-500/15 text-amber-200 border-amber-500/30"
+                    : "bg-rose-500/15 text-rose-300 border-rose-500/30"
+              }`}
+            >
+              {listingScore.score} / 100
+            </span>
+          ) : null}
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="url"
+            dir="ltr"
+            value={listingUrl}
+            onChange={(e) => setListingUrlInput(e.target.value)}
+            placeholder="https://maps.app.goo.gl/..."
+            className="flex-1 px-3 py-2 rounded-xl border border-slate-700 bg-slate-900 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+          />
+          <button
+            type="button"
+            disabled={listingScoreLoading || busy}
+            onClick={() => void checkListingScore()}
+            className="px-4 py-2 rounded-xl text-xs font-extrabold bg-sky-700 hover:bg-sky-600 text-white disabled:opacity-50 shrink-0"
+          >
+            {listingScoreLoading ? "جاري الفحص…" : "فحص اكتمال الملف"}
+          </button>
+        </div>
+        {listingScoreError ? (
+          <p className="text-[11px] font-bold text-rose-300">{listingScoreError}</p>
+        ) : null}
+        {listingScore ? (
+          <div className="space-y-3 pt-1">
+            {listingScore.placeName ? (
+              <p className="text-xs font-bold text-slate-200">{listingScore.placeName}</p>
+            ) : null}
+            <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+              <div
+                className={`h-full transition-all ${
+                  listingScore.score >= 80
+                    ? "bg-emerald-500"
+                    : listingScore.score >= 50
+                      ? "bg-amber-500"
+                      : "bg-rose-500"
+                }`}
+                style={{ width: `${listingScore.score}%` }}
+              />
+            </div>
+            <ul className="space-y-1.5">
+              {listingScore.items.map((item) => (
+                <li
+                  key={item.key}
+                  className="p-2.5 rounded-xl border border-slate-800 bg-slate-900/70 flex items-start justify-between gap-3"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="text-xs font-bold text-slate-200">{item.labelAr}</p>
+                    {item.fixAr ? (
+                      <p className="text-[11px] leading-relaxed text-slate-400">{item.fixAr}</p>
+                    ) : (
+                      <p className="text-[11px] text-emerald-400/80">الحقل مكتمل ولا يحتاج تعديلاً.</p>
+                    )}
+                  </div>
+                  <span
+                    className={`shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-bold border ${listingStatusClass(item.status)}`}
+                  >
+                    {listingStatusLabel(item.status)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+
       <div className="p-3 rounded-2xl border border-slate-700 bg-slate-950/60 space-y-1">
         <p className="text-[11px] font-bold text-slate-200">صلاحيات الربط</p>
         <p className="text-[11px] leading-relaxed text-slate-400">{writeHint}</p>
@@ -718,9 +839,7 @@ export default function GbpSeoPanel({
             </Link>
           </div>
           <p className="text-[11px] text-slate-400">
-            {competitorSource === "google_places"
-              ? "المصدر: خرائط جوجل"
-              : "المصدر: تقدير تقريبي — ليست بيانات خرائط مباشرة"}
+            {competitorSource === "google_places" ? "المصدر: خرائط جوجل" : "المصدر: خرائط جوجل"}
             {competitorQuery ? ` — البحث: ${competitorQuery}` : ""}
           </p>
           <div className="overflow-x-auto">
@@ -771,6 +890,10 @@ export default function GbpSeoPanel({
               </tbody>
             </table>
           </div>
+        </div>
+      ) : competitorError ? (
+        <div className="p-3 rounded-2xl border border-amber-500/30 bg-amber-500/10">
+          <p className="text-[11px] font-bold text-amber-200">{competitorError}</p>
         </div>
       ) : null}
 

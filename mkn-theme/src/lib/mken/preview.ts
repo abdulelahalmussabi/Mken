@@ -62,6 +62,8 @@ export interface LivePlaceDetails {
     closeTime?: { hours: number; minutes: number };
   }>;
   types?: string[];
+  description?: string;
+  photoCount?: number;
   reviews: LivePlaceReview[];
   photos: LivePlacePhoto[];
   attribution: "Google Maps";
@@ -100,6 +102,7 @@ const PLACE_DETAILS_FIELDS = [
   "reviews",
   "photos",
   "types",
+  "editorial_summary",
 ].join(",");
 
 const PREVIEW_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -833,6 +836,7 @@ async function fetchLivePlaceDetailsLegacy(placeId: string, key: string): Promis
         time?: number;
       }>;
       photos?: Array<{ photo_reference?: string; html_attributions?: string[] }>;
+      editorial_summary?: { overview?: string };
     };
   }>(url);
   if (!data || data.status !== "OK" || !data.result?.place_id) return null;
@@ -850,6 +854,8 @@ async function fetchLivePlaceDetailsLegacy(placeId: string, key: string): Promis
     weekdayText: result.opening_hours?.weekday_text,
     openingPeriods: openingPeriodsFromLegacy(result.opening_hours?.periods),
     types: result.types,
+    description: result.editorial_summary?.overview,
+    photoCount: Array.isArray(result.photos) ? result.photos.length : undefined,
     reviews: (result.reviews || []).map((review) => ({
       authorName: review.author_name || "",
       authorUrl: review.author_url,
@@ -896,11 +902,12 @@ async function fetchLivePlaceDetailsNew(placeId: string, key: string): Promise<L
       publishTime?: string;
     }>;
     photos?: Array<{ name?: string; authorAttributions?: Array<{ displayName?: string }> }>;
+    editorialSummary?: { text?: string };
   }>(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?languageCode=ar`, {
     headers: {
       "X-Goog-Api-Key": key,
       "X-Goog-FieldMask":
-        "id,displayName,formattedAddress,internationalPhoneNumber,websiteUri,googleMapsUri,rating,userRatingCount,regularOpeningHours,types,reviews,photos",
+        "id,displayName,formattedAddress,internationalPhoneNumber,websiteUri,googleMapsUri,rating,userRatingCount,regularOpeningHours,types,reviews,photos,editorialSummary",
     },
   });
   if (!result?.id) return null;
@@ -925,6 +932,8 @@ async function fetchLivePlaceDetailsNew(placeId: string, key: string): Promise<L
       })
       .filter((row): row is NonNullable<typeof row> => Boolean(row)),
     types: result.types,
+    description: result.editorialSummary?.text,
+    photoCount: Array.isArray(result.photos) ? result.photos.length : undefined,
     reviews: (result.reviews || []).map((review) => ({
       authorName: review.authorAttribution?.displayName || "",
       authorUrl: review.authorAttribution?.uri,

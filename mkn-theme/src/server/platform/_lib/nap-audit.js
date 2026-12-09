@@ -1,3 +1,8 @@
+const PLUS_CODE_RE = /\b[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}\b/i;
+const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670]/g;
+const ARABIC_SCRIPT_RE = /[\u0600-\u06FF]/;
+const LATIN_SCRIPT_RE = /[A-Za-z]/;
+
 function normalizePhoneDigits(phone) {
   let digits = String(phone || '').replace(/\D/g, '');
   if (!digits) return '';
@@ -28,11 +33,112 @@ function normalizeUrl(url) {
 
 function normalizeText(value) {
   return String(value || '')
+    .replace(ARABIC_DIACRITICS_RE, '')
     .trim()
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .replace(/[أإآ]/g, 'ا')
-    .replace(/ة/g, 'ه');
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي');
+}
+
+function splitNameSegments(value) {
+  return String(value || '')
+    .split(/[|/\-–—()]+/)
+    .map(function (part) { return normalizeText(part); })
+    .filter(function (part) { return part.length >= 2; });
+}
+
+function hasBothScripts(value) {
+  const str = String(value || '');
+  return ARABIC_SCRIPT_RE.test(str) && LATIN_SCRIPT_RE.test(str);
+}
+
+/**
+ * Compares business names, supporting Arabic/English bilingual variants
+ * (e.g. "مقهى رواء" matching "مقهى رواء | Rewa Cafe" or site.nameEn matching English GBP title).
+ */
+function namesMatch(siteName, gbpName, altNames) {
+  const na = normalizeText(siteName);
+  const nb = normalizeText(gbpName);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+
+  const altList = Array.isArray(altNames)
+    ? altNames.map(normalizeText).filter(Boolean)
+    : [];
+  if (altList.indexOf(nb) !== -1) return true;
+
+  const gbpSegments = splitNameSegments(gbpName);
+  const siteSegments = splitNameSegments(siteName).concat(altList);
+
+  if (hasBothScripts(gbpName) || hasBothScripts(siteName) || altList.length > 0) {
+    for (let i = 0; i < siteSegments.length; i++) {
+      if (gbpSegments.indexOf(siteSegments[i]) !== -1 || siteSegments[i] === nb) {
+        return true;
+      }
+    }
+    for (let j = 0; j < gbpSegments.length; j++) {
+      if (gbpSegments[j] === na) return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Detects Plus Code-only addresses such as "9MX7+7MG" or "9MX7+7MG، الرياض، السعودية".
+ */
+function isPlusCodeAddress(address) {
+  const trimmed = String(address || '').trim();
+  if (!trimmed || !PLUS_CODE_RE.test(trimmed)) return false;
+
+  const segments = trimmed
+    .split(/[,،\-\n—]+/)
+    .map(function (s) { return s.trim(); })
+    .filter(Boolean);
+
+  if (!segments.length) return false;
+
+  const firstWithoutCode = segments[0].replace(PLUS_CODE_RE, '').trim();
+  if (!firstWithoutCode) {
+    const rest = segments.slice(1).join(' ').trim();
+    if (!rest) return true;
+    const strippedRest = rest
+      .replace(/\b\d{4,6}\b/g, '')
+      .replace(/(?:السعودية|المملكة العربية السعودية|saudi arabia|ksa)/gi, '')
+      .replace(
+        /(?:الرياض|جدة|مكة|مكة المكرمة|المدينة|المدينة المنورة|الدمام|الخبر|الظهران|الطائف|أبها|تبوك|بريدة|حائل|نجران|جازان|ينبع|الجبيل|riyadh|jeddah|makkah|mecca|madinah|medina|dammam|khobar|dhahran|taif|abha|tabuk)/gi,
+        ''
+      )
+      .replace(/[\s,،.\-—]/g, '');
+    return strippedRest.length === 0;
+  }
+
+  return false;
+}
+
+function normalizeAddressLine(value) {
+  return normalizeText(value)
+    .replace(/[,،.\-—/]+/g, ' ')
+    .replace(/\b(?:شارع|طريق|حي|ش|st|street|rd|road|ave|avenue|dist|district)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function addressesMatch(siteAddress, gbpAddress) {
+  if (isPlusCodeAddress(gbpAddress)) return false;
+  const na = normalizeAddressLine(siteAddress);
+  const nb = normalizeAddressLine(gbpAddress);
+  if (!na || !nb) return false;
+  if (na === nb || nb.indexOf(na) !== -1 || na.indexOf(nb) !== -1) return true;
+
+  const tokensA = na.split(' ').filter(function (t) { return t.length >= 2; });
+  const tokensB = nb.split(' ').filter(function (t) { return t.length >= 2; });
+  if (!tokensA.length || !tokensB.length) return false;
+  const setB = new Set(tokensB);
+  const overlap = tokensA.filter(function (t) { return setB.has(t); }).length;
+  return overlap / Math.min(tokensA.length, tokensB.length) >= 0.6;
 }
 
 function formatGbpAddress(storefrontAddress) {
@@ -48,6 +154,21 @@ function formatGbpAddress(storefrontAddress) {
 }
 
 const DAY_NAMES = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const DAY_NAME_TO_NUM = {
+  SUNDAY: 0,
+  MONDAY: 1,
+  TUESDAY: 2,
+  WEDNESDAY: 3,
+  THURSDAY: 4,
+  FRIDAY: 5,
+  SATURDAY: 6,
+};
+
+function normalizeDayIndex(day) {
+  if (typeof day === 'number' && day >= 0 && day <= 6) return day;
+  const key = String(day || '').trim().toUpperCase();
+  return Object.prototype.hasOwnProperty.call(DAY_NAME_TO_NUM, key) ? DAY_NAME_TO_NUM[key] : null;
+}
 
 function formatTimeOfDay(timeObj) {
   if (!timeObj) return '';
@@ -56,12 +177,109 @@ function formatTimeOfDay(timeObj) {
   return h + ':' + m;
 }
 
+function parseClockMinutes(value) {
+  const str = String(value || '').trim();
+  const match = str.match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes) || minutes > 59) return null;
+  if (hours === 24 && minutes === 0) return 1440;
+  if (hours > 23) return null;
+  return hours * 60 + minutes;
+}
+
+function periodTimeMinutes(timeObj) {
+  if (!timeObj || timeObj.hours == null || !Number.isFinite(Number(timeObj.hours))) return null;
+  const hours = Number(timeObj.hours);
+  const minutes = Number(timeObj.minutes || 0);
+  if (!Number.isFinite(minutes) || minutes < 0 || minutes > 59) return null;
+  if (hours === 24 && minutes === 0) return 1440;
+  if (hours < 0 || hours > 23) return null;
+  return hours * 60 + minutes;
+}
+
+function isSite24Hours(site, startMin, endMin) {
+  if (site && site.is24Hours === true) return true;
+  if (/24\s*\/\s*7|24\s*(?:hours|ساعة|ساعه)/i.test(String(site && site.hoursStart || ''))) return true;
+  if (startMin === 0 && (endMin === 1440 || endMin === 0 || endMin >= 1435)) return true;
+  return false;
+}
+
+function isGbpPeriod24Hours(period) {
+  if (!period) return false;
+  const open = periodTimeMinutes(period.openTime);
+  if (open !== 0) return false;
+  if (!period.closeTime) return true;
+  const close = periodTimeMinutes(period.closeTime);
+  if (close === 1440 || close >= 1435) return true;
+  if (close === 0) {
+    const openDay = normalizeDayIndex(period.openDay);
+    const closeDay = normalizeDayIndex(period.closeDay);
+    return closeDay == null || closeDay === openDay || closeDay === (openDay + 1) % 7;
+  }
+  return false;
+}
+
+/**
+ * Compares site working hours against ALL periods in GBP regularHours,
+ * handling overnight wrap-around (e.g. 16:00–02:00) and 24-hour days.
+ */
+function checkHoursMatch(site, regularHours) {
+  const periods = regularHours && Array.isArray(regularHours.periods) ? regularHours.periods : [];
+  if (!periods.length) return false;
+
+  const startMin = parseClockMinutes(site && site.hoursStart);
+  const endMin = parseClockMinutes(site && site.hoursEnd);
+  const site24h = isSite24Hours(site, startMin, endMin);
+
+  if (!site24h && (startMin == null || endMin == null)) return false;
+
+  const tol = 15;
+  const siteWraps = !site24h && endMin <= startMin;
+  const siteEndAdj = siteWraps ? endMin + 1440 : endMin;
+
+  return periods.every(function (period) {
+    const period24h = isGbpPeriod24Hours(period);
+    if (period24h || site24h) {
+      return period24h && site24h;
+    }
+
+    const open = periodTimeMinutes(period.openTime);
+    const close = periodTimeMinutes(period.closeTime);
+    if (open == null || close == null) return false;
+
+    const openDay = normalizeDayIndex(period.openDay);
+    const closeDay = normalizeDayIndex(period.closeDay);
+    const gbpWraps = close <= open || (openDay != null && closeDay != null && closeDay !== openDay);
+    const closeAdj = gbpWraps ? close + 1440 : close;
+
+    if (!siteWraps && !gbpWraps) {
+      return open + tol >= startMin && closeAdj - tol <= siteEndAdj;
+    }
+    if (!siteWraps && gbpWraps) {
+      return false;
+    }
+    if (siteWraps && gbpWraps) {
+      return open + tol >= startMin && closeAdj - tol <= siteEndAdj;
+    }
+    // siteWraps && !gbpWraps: period may lie in the evening segment or early-morning segment
+    const inEvening = open + tol >= startMin && closeAdj - tol <= siteEndAdj;
+    const inEarlyMorning = open + 1440 + tol >= startMin && closeAdj + 1440 - tol <= siteEndAdj;
+    return inEvening || inEarlyMorning;
+  });
+}
+
 function formatGbpHours(regularHours) {
   if (!regularHours || !Array.isArray(regularHours.periods) || !regularHours.periods.length) {
     return '';
   }
   const summaries = regularHours.periods.slice(0, 3).map(function (period) {
-    const day = DAY_NAMES[period.openDay] || ('يوم ' + period.openDay);
+    const dayIdx = normalizeDayIndex(period.openDay);
+    const day = dayIdx != null ? DAY_NAMES[dayIdx] : ('يوم ' + period.openDay);
+    if (isGbpPeriod24Hours(period)) {
+      return day + ' 24 ساعة';
+    }
     const open = formatTimeOfDay(period.openTime);
     const close = formatTimeOfDay(period.closeTime);
     return day + ' ' + open + '–' + close;
@@ -74,8 +292,9 @@ function formatGbpHours(regularHours) {
 }
 
 function formatSiteHours(site) {
-  const start = site.hoursStart || '';
-  const end = site.hoursEnd || '';
+  if (site && site.is24Hours === true) return '24 ساعة (حسب إعدادات الحجز)';
+  const start = (site && site.hoursStart) || '';
+  const end = (site && site.hoursEnd) || '';
   if (!start && !end) return '';
   if (start && end) return start + ' – ' + end + ' (حسب إعدادات الحجز)';
   return start || end;
@@ -109,12 +328,15 @@ function compareField(id, label, siteRaw, gbpRaw, compareFn, hint) {
 }
 
 function buildNapAuditReport(site, gbpLocation) {
+  const safeSite = site || {};
   const gbp = gbpLocation || {};
-  const siteName = site.name || '';
-  const sitePhone = formatPhoneDisplay(site.phone || '');
-  const siteWebsite = site.website || '';
-  const siteCity = site.city || '';
-  const siteHours = formatSiteHours(site);
+  const siteName = safeSite.name || '';
+  const siteAltNames = [safeSite.nameEn, safeSite.altName].filter(Boolean);
+  const sitePhone = formatPhoneDisplay(safeSite.phone || '');
+  const siteWebsite = safeSite.website || '';
+  const siteCity = safeSite.city || '';
+  const siteAddress = safeSite.address || safeSite.addressLine || '';
+  const siteHours = formatSiteHours(safeSite);
 
   const gbpName = gbp.title || '';
   const gbpPhone = formatPhoneDisplay(
@@ -122,10 +344,43 @@ function buildNapAuditReport(site, gbpLocation) {
   );
   const gbpWebsite = gbp.websiteUri || '';
   const gbpAddress = formatGbpAddress(gbp.storefrontAddress);
+  const gbpAddressLines =
+    gbp.storefrontAddress && Array.isArray(gbp.storefrontAddress.addressLines)
+      ? gbp.storefrontAddress.addressLines.join('، ')
+      : '';
   const gbpCity = (gbp.storefrontAddress && gbp.storefrontAddress.locality) || gbpAddress;
   const gbpHours = formatGbpHours(gbp.regularHours);
   const gbpCategory =
     (gbp.primaryCategory && (gbp.primaryCategory.displayName || gbp.primaryCategory.name)) || '';
+
+  const plusCodeFlagged = isPlusCodeAddress(gbpAddressLines || gbpAddress);
+
+  const hoursStatus = !siteHours && !gbpHours
+    ? 'missing_both'
+    : !siteHours
+      ? 'missing_site'
+      : !gbpHours
+        ? 'missing_gbp'
+        : checkHoursMatch(safeSite, gbp.regularHours)
+          ? 'match'
+          : 'mismatch';
+
+  const addressItem = compareField(
+    'address',
+    'سطر العنوان (Address Line)',
+    siteAddress,
+    gbpAddressLines || gbpAddress,
+    function (a, b) { return addressesMatch(a, b); },
+    plusCodeFlagged
+      ? 'تحذير: العنوان على جوجل يعتمد على رمز Plus Code فقط — أضف اسم الشارع والحي بوضوح.'
+      : 'طابق اسم الشارع والحي بين مكّن وجوجل بيزنس.'
+  );
+  if (plusCodeFlagged) {
+    addressItem.plusCodeWarning = true;
+    if (addressItem.status === 'match') {
+      addressItem.status = 'mismatch';
+    }
+  }
 
   const items = [
     compareField(
@@ -133,7 +388,7 @@ function buildNapAuditReport(site, gbpLocation) {
       'اسم المنشأة (Name)',
       siteName,
       gbpName,
-      function (a, b) { return normalizeText(a) === normalizeText(b); },
+      function (a, b) { return namesMatch(a, b, siteAltNames); },
       'تأكد أن اسم العلامة في مكّن يطابق الاسم الرسمي على جوجل.'
     ),
     compareField(
@@ -154,7 +409,7 @@ function buildNapAuditReport(site, gbpLocation) {
     ),
     compareField(
       'city',
-      'المدينة / العنوان (Address)',
+      'المدينة / النطاق (City)',
       siteCity,
       gbpCity,
       function (a, b) {
@@ -164,18 +419,18 @@ function buildNapAuditReport(site, gbpLocation) {
       },
       'راجع المدينة في «خرائط جوجل ونطاق الخدمة» ومطابقة العنوان على GBP.'
     ),
-    compareField(
-      'hours',
-      'ساعات العمل (Hours)',
-      siteHours,
-      gbpHours,
-      function (a, b) {
-        if (!a || !b) return false;
-        const extract = function (s) { return String(s).replace(/\D/g, '').slice(0, 8); };
-        return extract(a) === extract(b);
-      },
-      'ساعات mken مبسّطة (حجز) — قارن يدوياً مع جدول GBP إن اختلفت.'
-    ),
+    addressItem,
+    {
+      id: 'hours',
+      label: 'ساعات العمل (Hours)',
+      siteValue: siteHours || '—',
+      gbpValue: gbpHours || '—',
+      status: hoursStatus,
+      hint:
+        hoursStatus === 'match'
+          ? 'ساعات الحجز في مكّن متوافقة مع جميع فترات الدوام على جوجل.'
+          : 'توجد فترة دوام على جوجل لا تطابق ساعات الحجز في مكّن (بما في ذلك الدوام الليلي أو 24 ساعة).',
+    },
   ];
 
   if (gbpCategory) {
@@ -216,6 +471,7 @@ function buildNapAuditReport(site, gbpLocation) {
               : 'poor',
     },
     gbpAddressFull: gbpAddress,
+    plusCodeWarning: plusCodeFlagged,
   };
 }
 
@@ -235,6 +491,7 @@ function planNapSync(site, gbpLocation, options) {
     phone: 'الهاتف',
     name: 'اسم المنشأة',
     city: 'المدينة / العنوان',
+    address: 'سطر العنوان',
     hours: 'ساعات العمل',
   };
 
@@ -279,7 +536,7 @@ function planNapSync(site, gbpLocation, options) {
     updated.push({ field: 'name', label: fieldLabels.name, value: patchBody.title });
   });
 
-  ['city', 'hours'].forEach(function (id) {
+  ['city', 'address', 'hours'].forEach(function (id) {
     const item = itemById(id);
     if (item && item.status !== 'match' && item.status !== 'missing_both') {
       skipped.push({ field: id, label: fieldLabels[id], reason: 'manual_only' });
@@ -294,6 +551,10 @@ module.exports = {
   normalizePhoneDigits,
   normalizeUrl,
   normalizeText,
+  namesMatch,
+  isPlusCodeAddress,
+  addressesMatch,
+  checkHoursMatch,
   formatGbpAddress,
   formatGbpHours,
   formatSiteHours,

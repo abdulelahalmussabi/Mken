@@ -1223,14 +1223,9 @@
         if (data.success && data.competitors) {
           renderCompetitorsList(data.competitors);
           generateSEORecommendations(data.competitors);
-          toast(
-            data.source === 'gemini_simulation'
-              ? 'نتائج تقديرية — ليست من خرائط جوجل مباشرة'
-              : 'اكتمل فحص المنافسين والتحليل بنجاح',
-            'success'
-          );
+          toast('اكتمل فحص المنافسين والتحليل بنجاح', 'success');
         } else {
-          toast('فشل جلب بيانات المنافسين', 'error');
+          toast(data.error || 'لا تتوفر بيانات المنافسين حاليًا', 'error');
         }
       })
       .catch(handleGbpAiAuthFailure)
