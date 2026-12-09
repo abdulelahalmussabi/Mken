@@ -1,5 +1,6 @@
 import { applyAlmahrusaDefaults } from "@/lib/mken/almahrusa-content";
 import { applyRewaqDefaults } from "@/lib/mken/rewaq-content";
+import type { TenantWorkingHoursConfig } from "@/lib/mken/booking-slots";
 import { applyRewaDefaults } from "@/lib/mken/rewa-content";
 import { isPlatformHostname } from "@/lib/mken/tenant-host";
 import {
@@ -146,6 +147,7 @@ export interface StorefrontContactPublic {
   social: { id: string; name: string; url: string; label: string; icon?: string }[];
   hoursStart: string;
   hoursEnd: string;
+  workingHours?: TenantWorkingHoursConfig;
   map: { lat: number; lng: number; city: string; mapsUrl?: string } | null;
 }
 
@@ -433,7 +435,7 @@ export function publicContactFromConfig(config: MkenConfig): StorefrontContactPu
   const settings = resolveSettings(config);
   const booking =
     config.booking && typeof config.booking === "object"
-      ? (config.booking as { workingHours?: { start?: unknown; end?: unknown } })
+      ? (config.booking as { workingHours?: TenantWorkingHoursConfig })
       : {};
   const hours = booking.workingHours || {};
   const emails = EMAIL_TYPES.map((type) => {
@@ -472,6 +474,7 @@ export function publicContactFromConfig(config: MkenConfig): StorefrontContactPu
     social,
     hoursStart: typeof hours.start === "string" ? hours.start : "",
     hoursEnd: typeof hours.end === "string" ? hours.end : "",
+    workingHours: booking.workingHours,
     map,
   };
 }

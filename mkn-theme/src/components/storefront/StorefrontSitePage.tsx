@@ -48,6 +48,7 @@ function ServiceCard({
   bookLabel?: string;
   onBook: () => void;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
   const dynamicAccent = accentColor || "#10B981";
   return (
     <div
@@ -64,8 +65,16 @@ function ServiceCard({
     >
       <div className="relative z-10">
         <div className="relative h-48 overflow-hidden bg-slate-100 dark:bg-zinc-900">
-          {srv.image ? (
-            <img src={srv.image} alt={srv.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+          {srv.image && !imgFailed ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={srv.image}
+              alt={srv.name}
+              loading="lazy"
+              decoding="async"
+              onError={() => setImgFailed(true)}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            />
           ) : (
             <div className="w-full h-full bg-slate-100 dark:bg-zinc-800/80 flex items-center justify-center text-slate-400">
               <Star className="w-8 h-8 opacity-40" />
@@ -154,7 +163,8 @@ function AboutBody() {
             {pages.about.team.map((person) => (
               <div key={person.name} className="p-4 rounded-2xl border border-line bg-surface/70 text-center">
                 {person.image ? (
-                  <img src={person.image} alt={person.name} className="w-20 h-20 object-cover rounded-full mx-auto mb-3" />
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={person.image} alt={person.name} loading="lazy" decoding="async" className="w-20 h-20 object-cover rounded-full mx-auto mb-3" />
                 ) : (
                   <div className="w-20 h-20 rounded-full bg-surface-2 mx-auto mb-3" />
                 )}
@@ -283,7 +293,8 @@ function WorkBody() {
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
           {pages.work.gallery.map((item) => (
             <figure key={item.image} className="rounded-2xl overflow-hidden border border-line bg-surface">
-              <img src={item.image} alt={item.caption || storeInfo.name} className="w-full h-44 object-cover" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={item.image} alt={item.caption || storeInfo.name} loading="lazy" decoding="async" className="w-full h-44 object-cover" />
               {item.caption ? <figcaption className="p-3 text-xs text-muted">{item.caption}</figcaption> : null}
             </figure>
           ))}

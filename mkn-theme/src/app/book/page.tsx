@@ -8,7 +8,8 @@ import { useOccasion } from "@/context/OccasionContext";
 import { useApp } from "@/context/AppContext";
 import { OccasionSymbolsStrip } from "@/components/occasions/OccasionSymbolsStrip";
 import { BrandCutout } from "@/components/PlatformMark";
-import { applyDocumentIcon, brandIconPath, isUsableLogoSrc } from "@/lib/mken/logo-crop";
+import { applyDocumentIcon, brandIconPath, isUsableLogoSrc, resolveLogoRenderSrc } from "@/lib/mken/logo-crop";
+import { buildBookingSlotsForDate, type TenantWorkingHoursConfig } from "@/lib/mken/booking-slots";
 import {
   Calendar,
   Clock,
@@ -82,6 +83,7 @@ function BookAppointmentContent() {
 
   const [selectedService, setSelectedService] = useState<ServiceOption | null>(null);
   const [catalogServices, setCatalogServices] = useState<ServiceOption[]>([]);
+  const [workingHours, setWorkingHours] = useState<TenantWorkingHoursConfig | null>(null);
   const [tenantWhatsapp, setTenantWhatsapp] = useState("");
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedTime, setSelectedTime] = useState<string>("16:00");
@@ -243,6 +245,8 @@ function BookAppointmentContent() {
           : [];
         setCatalogServices(services);
         setSelectedService((current) => current || services[0] || null);
+        const wh = data?.contactExtras?.workingHours as TenantWorkingHoursConfig | undefined;
+        setWorkingHours(wh && typeof wh === "object" ? wh : null);
       })
       .catch(() => {
         if (cancelled) return;
@@ -307,9 +311,19 @@ function BookAppointmentContent() {
     );
   }
 
+  const slotSchedule = buildBookingSlotsForDate(workingHours, selectedDate);
+  const effectiveTime =
+    slotSchedule.slots.some((s) => s.value === selectedTime)
+      ? selectedTime
+      : slotSchedule.slots[0]?.value || "";
+
   const handleSubmitBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
+    if (slotSchedule.closed || !effectiveTime) {
+      showToast("المنشأة مغلقة في التاريخ المختار — يرجى اختيار يوم آخر", "error");
+      return;
+    }
     if (!clientName.trim() || !clientPhone.trim() || !selectedDate || !selectedService) {
       showToast("يرجى تعبئة كافة الحقول المطلوبة (الاسم، الجوال، والتاريخ)", "error");
       return;
@@ -333,7 +347,7 @@ function BookAppointmentContent() {
       customerName: clientName,
       customerPhone: clientPhone,
       date: selectedDate,
-      time: selectedTime.slice(0, 5),
+      time: effectiveTime.slice(0, 5),
       serviceId: selectedService.id,
       serviceName: selectedService.name,
       servicePrice: selectedService.price,
@@ -349,7 +363,7 @@ function BookAppointmentContent() {
     const text = encodeURIComponent(
       `السلام عليكم، أود تأكيد موعد حجز في *${tenantName}*:\n` +
         `• الخدمة: ${selectedService.name} (${selectedService.price})\n` +
-        `• التاريخ: ${selectedDate} - الساعة ${selectedTime}\n` +
+        `• التاريخ: ${selectedDate} - الساعة ${effectiveTime}\n` +
         `• الاسم: ${clientName}\n` +
         `• الجوال: ${clientPhone}\n` +
         (combinedNotes ? `• الملاحظات: ${combinedNotes}\n` : "") +
@@ -372,7 +386,7 @@ function BookAppointmentContent() {
           <div className="flex items-center gap-2 min-w-0">
             <Link href={tenantHome} aria-label={`الصفحة الرئيسية لـ ${tenantName}`} className="flex items-center gap-3 group min-w-0">
               {isUsableLogoSrc(tenantLogo) ? (
-                <BrandCutout src={tenantLogo} alt={tenantName} className="h-11 sm:h-12 max-w-[4.75rem]" />
+                <BrandCutout src={resolveLogoRenderSrc(tenantLogo, tenantSlug)} alt={tenantName} className="h-11 sm:h-12 max-w-[4.75rem]" />
               ) : (
                 <div
                   className="w-10 h-10 rounded-xl flex items-center justify-center font-extrabold text-xl text-slate-950 shadow-lg transition-transform group-hover:scale-105 shrink-0"
@@ -512,21 +526,24 @@ function BookAppointmentContent() {
 
               <div>
                 <label htmlFor="booking-time" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">الوقت المفضّل *</label>
-                <select
-                  id="booking-time"
-                  value={selectedTime}
-                  onChange={(e) => setSelectedTime(e.target.value)}
-                  className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground focus:outline-none focus:border-amber-500"
-                >
-                  <option value="09:00">09:00 صباحاً</option>
-                  <option value="11:00">11:00 صباحاً</option>
-                  <option value="13:00">01:00 ظهراً</option>
-                  <option value="14:00">02:00 مساءً</option>
-                  <option value="16:00">04:00 مساءً</option>
-                  <option value="18:00">06:00 مساءً</option>
-                  <option value="20:00">08:00 مساءً</option>
-                  <option value="22:00">10:00 مساءً</option>
-                </select>
+                {slotSchedule.closed ? (
+                  <p className="px-4 py-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs font-bold text-rose-400">
+                    هذا اليوم مغلق — يرجى اختيار تاريخ آخر
+                  </p>
+                ) : (
+                  <select
+                    id="booking-time"
+                    value={effectiveTime}
+                    onChange={(e) => setSelectedTime(e.target.value)}
+                    className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground focus:outline-none focus:border-amber-500"
+                  >
+                    {slotSchedule.slots.map((slot) => (
+                      <option key={slot.value} value={slot.value}>
+                        {slot.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
             </div>
           </div>

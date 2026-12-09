@@ -4,6 +4,8 @@ import { resolveBoundTenantFromHostname } from "@/lib/mken/bound-host";
 import { boundTenantFromHostname } from "@/lib/mken/tenant-host";
 import { googleHtmlVerificationResponse } from "@/lib/mken/google-html-verification";
 import { attachUnclaimedRobotsHeader } from "@/lib/mken/preview";
+import { activeHostnameForSlug } from "@/lib/mken/custom-domain";
+import { isKnownTenantHostPath, subdomainRedirectTarget } from "@/lib/mken/tenant-routing";
 import { isReservedSlug, isValidTenantSlugPattern } from "@/lib/mken/reserved-slugs";
 
 const ADMIN_COOKIE = "mkn_admin_session";
@@ -53,12 +55,6 @@ function lockBoundTenant(url: URL, pathname: string, tenant: string): NextRespon
     }
   }
   if (pathname.toLowerCase().endsWith(".html")) return null;
-  const alias = pathname.replace(/^\//, "").toLowerCase().replace(/\.html$/, "");
-  if (!isReservedSlug(alias) && isValidTenantSlugPattern(alias) && alias !== tenant) {
-    url.pathname = `/subscriber/${tenant}`;
-    url.search = "";
-    return NextResponse.redirect(url);
-  }
   for (const key of ["tenant", "store", "client"] as const) {
     const value = url.searchParams.get(key);
     if (value && value.toLowerCase() !== tenant) {
@@ -131,12 +127,34 @@ export async function proxy(request: NextRequest) {
   }
 
   if (tenant) {
+    // 308 redirect {slug}.mken.live -> active custom domain (e.g. rewa.care)
+    if (hostOnly === `${tenant}.mken.live`) {
+      try {
+        const customHost = await activeHostnameForSlug(tenant);
+        const target = subdomainRedirectTarget(hostOnly, tenant, customHost, pathname, request.nextUrl.search);
+        if (target) {
+          return NextResponse.redirect(target, 308);
+        }
+      } catch {
+        // DB unreachable — continue serving on subdomain
+      }
+    }
+
     const locked = lockBoundTenant(url, pathname, tenant);
     if (locked) return locked;
     if (PLATFORM_ADMIN_PATHS.has(pathname) || pathname.startsWith("/admin/licenses/")) {
       url.pathname = "/admin/sales";
       url.search = "";
       return NextResponse.redirect(url);
+    }
+    if (!isKnownTenantHostPath(pathname, tenant)) {
+      return new NextResponse("Not Found", {
+        status: 404,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "X-Robots-Tag": "noindex, nofollow",
+        },
+      });
     }
   }
 

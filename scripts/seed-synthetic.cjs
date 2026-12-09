@@ -135,15 +135,22 @@ function main() {
     records: data
   };
 
-  const dir = path.dirname(OUTPUT_PATH);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+  const isDryRun = process.argv.includes('--dry-run');
+  const serialized = JSON.stringify(payload, null, 2);
+
+  if (isDryRun) {
+    console.log(`✅ [dry-run] تم التحقق من توليد ${data.length} سجل اختباري معقم (${serialized.length} bytes) دون تعديل الملف.`);
+  } else {
+    const dir = path.dirname(OUTPUT_PATH);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+
+    fs.writeFileSync(OUTPUT_PATH, serialized, 'utf8');
+
+    console.log(`✅ تم إنشاء وحفظ البيانات الوهمية بنجاح في:`);
+    console.log(`   📁 ${OUTPUT_PATH}`);
   }
-
-  fs.writeFileSync(OUTPUT_PATH, JSON.stringify(payload, null, 2), 'utf8');
-
-  console.log(`✅ تم إنشاء وحفظ البيانات الوهمية بنجاح في:`);
-  console.log(`   📁 ${OUTPUT_PATH}`);
   console.log(`\n📊 ملخص العينة المنشأة:`);
   console.log(`   - عدد المواعيد والطلبات: ${data.length}`);
   console.log(`   - عدد الفواتير الضريبية الوهمية: ${data.length}`);

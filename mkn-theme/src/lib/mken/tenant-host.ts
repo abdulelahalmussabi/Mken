@@ -2,6 +2,8 @@
 export const KNOWN_CUSTOM_HOSTS: Record<string, string> = {
   "rewa.care": "rewa",
   "www.rewa.care": "rewa",
+  "ronaq.store": "ronaq",
+  "www.ronaq.store": "ronaq",
 };
 
 const SKIP_SUBDOMAINS = new Set(["www", "admin", "mken", "license", "licenses", "api"]);

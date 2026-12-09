@@ -10,6 +10,7 @@ import { useStorefront, type StorefrontServiceOption } from "@/components/storef
 import { ServiceCard } from "@/components/storefront/StorefrontSitePage";
 import { WhatsappCta } from "@/components/social/NeonSocialIcons";
 import { isAdLive, liveAds, type SecondaryAd } from "@/lib/mken/appearance";
+import { hasVerifiedRating } from "@/lib/mken/tenant-health";
 import dynamic from "next/dynamic";
 import { CalendarCheck, Clock, MapPin, Sparkles, Star } from "lucide-react";
 import { SizedHeroImage } from "@/components/storefront/SizedHeroImage";
@@ -79,14 +80,15 @@ export default function SubscriberStorefrontPage() {
         : "اختر الخدمة المطلوبة وتصفح أسعارها واحجز مباشرة.");
   const primaryCta = pages.home.ctaLabel || (isCommerce ? "اطلب الآن" : isHotel ? "احجز إقامتك" : "احجز موعدك");
   const secondaryAds = liveAds(appearance?.ads?.secondary || []);
+  const verifiedRating = hasVerifiedRating(storeInfo.rating, storeInfo.reviewsCount);
   const stats =
     pages.home.stats.length > 0
       ? pages.home.stats
-      : storeInfo.rating
+      : verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null
         ? [
-            { label: "التقييم", value: storeInfo.rating },
-            { label: "آراء العملاء", value: storeInfo.reviewsCount || "" },
-          ].filter((row) => row.value)
+            { label: "التقييم", value: verifiedRating.ratingNum.toFixed(1) },
+            { label: "آراء العملاء", value: String(verifiedRating.countNum) },
+          ]
         : [];
   const videoUrl = pages.home.heroVideoUrl.trim();
   const yt = videoUrl ? youtubeId(videoUrl) : null;
@@ -263,10 +265,12 @@ export default function SubscriberStorefrontPage() {
                 ) : null}
                 <div className="space-y-3 text-right p-2 relative z-10">
                   <div className="flex items-center justify-between flex-wrap gap-2">
-                    <span className="text-xs font-bold px-3 py-1 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 rounded-full border border-amber-200 dark:border-amber-800/60 flex items-center gap-1">
-                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                      {storeInfo.rating} ({storeInfo.reviewsCount})
-                    </span>
+                    {verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null ? (
+                      <span className="text-xs font-bold px-3 py-1 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 rounded-full border border-amber-200 dark:border-amber-800/60 flex items-center gap-1">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                        {verifiedRating.ratingNum.toFixed(1)} ({verifiedRating.countNum})
+                      </span>
+                    ) : null}
                     <a
                       href="#tenant-locations"
                       className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 rounded-full border border-slate-200 dark:border-white/10 text-xs font-bold transition-all shadow-xs cursor-pointer group"
@@ -294,7 +298,7 @@ export default function SubscriberStorefrontPage() {
           <div className="flex flex-wrap items-center justify-center gap-3">
             {pages.home.partners.map((item) => (
               <div key={item.name} className="px-4 py-2 rounded-full bg-white dark:bg-[#141417] border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-zinc-200 shadow-xs">
-                {item.image ? <img src={item.image} alt={item.name} className="h-8 inline-block ml-2 rounded" /> : null}
+                {item.image ? <img src={item.image} alt={item.name} loading="lazy" decoding="async" className="h-8 inline-block ml-2 rounded" /> : null}
                 {item.name}
               </div>
             ))}

@@ -188,6 +188,22 @@ export function brandIconPath(slug?: string | null): string {
   return key ? `/api/brand-icon/${encodeURIComponent(key)}` : "/api/brand-icon";
 }
 
+/**
+ * Serves base64 inline logos through `/api/brand-icon` instead of duplicating
+ * large data URLs in the HTML (header, footer, booking bar).
+ */
+export function resolveLogoRenderSrc(
+  logo: string | undefined | null,
+  slug?: string | null
+): string {
+  const trimmed = (logo || "").trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("data:image/")) {
+    return brandIconPath(slug);
+  }
+  return trimmed;
+}
+
 export function applyDocumentIcon(href: string): void {
   if (typeof document === "undefined") return;
   const trimmed = href.trim();

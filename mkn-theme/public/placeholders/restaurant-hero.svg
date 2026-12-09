@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="صورة مؤقتة لمطعم">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1c1917"/>
+      <stop offset="100%" stop-color="#44403c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#1c1917" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <circle cx="600" cy="270" r="96" fill="none" stroke="#f59e0b" stroke-width="6" opacity="0.85"/>
+  <circle cx="600" cy="270" r="68" fill="none" stroke="#fde68a" stroke-width="2.5" opacity="0.5"/>
+  <path d="M552 270h96M600 222v96" stroke="#fde68a" stroke-width="3" stroke-linecap="round" opacity="0.35"/>
+  <text x="600" y="420" text-anchor="middle" fill="#fafaf9" font-family="system-ui, -apple-system, sans-serif" font-size="40" font-weight="700">مطعم صحن وصاج</text>
+  <text x="600" y="468" text-anchor="middle" fill="#d6d3d1" font-family="system-ui, -apple-system, sans-serif" font-size="22">المدينة المنورة — صورة مؤقتة لحين رفع صور المنشأة</text>
+</svg>

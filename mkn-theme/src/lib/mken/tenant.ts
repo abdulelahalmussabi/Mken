@@ -352,16 +352,18 @@ function socialConfigFromLinks(links?: SocialLinks): Record<string, Toggle> {
   return out;
 }
 
-/** Convert `config.social` toggles into public `socialLinks` URLs. */
+/** Convert `config.social` toggles into public `socialLinks` URLs.
+ *  Only links explicitly enabled (`enabled === true`) in config are included. */
 export function buildSocialLinksMap(
   socialConfig: Record<string, Toggle> | undefined
 ): SocialLinks {
   const links: SocialLinks = {};
   if (!socialConfig) return links;
   for (const [id, entry] of Object.entries(socialConfig)) {
-    const raw = typeof entry === "string" ? entry : entry?.value;
+    if (!entry) continue;
+    const raw = typeof entry === "string" ? entry : entry.value;
     const enabled =
-      typeof entry === "string" ? Boolean(String(raw).trim()) : entry?.enabled !== false;
+      typeof entry === "string" ? Boolean(String(raw).trim()) : entry.enabled === true;
     const value = typeof raw === "string" ? raw.trim() : "";
     if (!enabled || !value) continue;
     const href = socialHref(id, value);
@@ -455,13 +457,7 @@ export function toClientRecord(row: TenantRow): ClientRecord {
     adminEmail: config.adminEmail || row.email || "",
     theme: forceId.startsWith("custom-") || isOccasionTheme(forceId) ? forceId : "none",
     customThemes,
-    socialLinks: {
-      ...(seed?.socialLinks || {}),
-      ...buildSocialLinksMap({
-        ...socialConfigFromLinks(seed?.socialLinks),
-        ...(config.social || {}),
-      }),
-    },
+    socialLinks: buildSocialLinksMap(config.social),
     couponCode: pack.promo?.code || (config.ads?.primary as { couponCode?: string } | undefined)?.couponCode,
     discountText: pack.promo?.text || (config.ads?.primary as { text?: string } | undefined)?.text,
     promoTitle: (config.ads?.primary as { title?: string } | undefined)?.title,

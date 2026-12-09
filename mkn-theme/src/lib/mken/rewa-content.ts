@@ -36,148 +36,16 @@ const PRICE_AD = "بالإعلان";
 
 export const REWA_CUSTOM_SERVICES: RewaCustomService[] = [
   {
-    id: "rewa-hijama",
-    activityId: "healthcare",
-    icon: "\u{1F33F}",
-    title: "حجامة",
-    shortTitle: "حجامة",
-    description: "جلسة حجامة علاجية بإشراف مختصين داخل منتجع رواء — احجز موعدك مباشرة.",
-    features: ["جلسة بإشراف مختص", "بيئة استشفائية هادئة", "موعد مرن", "متابعة بعد الجلسة"],
-    category: "الطب البديل",
-    price: PRICE_BOOK,
-    heroImage: "https://images.unsplash.com/photo-1519823551278-64ac92734fb1?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    id: "rewa-healing-caves",
-    activityId: "healthcare",
-    icon: "⛰️",
-    title: "كهوف استشفائية",
-    shortTitle: "كهوف",
-    description: "تجربة الكهوف الاستشفائية للاسترخاء وتنفس أعمق ضمن مسار الطب البديل.",
-    features: ["جلسة كهف مخصصة", "إرشاد قبل الدخول", "مدة مناسبة للاستشفاء", "حجز مسبق"],
-    category: "الطب البديل",
-    price: PRICE_BOOK,
-    heroImage: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    id: "rewa-therapy-trips",
-    activityId: "healthcare",
-    icon: "🌿",
-    title: "رحلات علاجية",
-    shortTitle: "رحلات",
-    description: "رحلات علاجية مخططة تجمع الطبيعة والاستشفاء — احجز مقعدك في البرنامج.",
-    features: ["برنامج رحلة واضح", "مرافقة متخصصة", "مناسب للاستشفاء", "حجز مسبق"],
-    category: "الطب البديل",
-    price: PRICE_BOOK,
-    heroImage: "https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    id: "rewa-dental",
-    activityId: "healthcare",
-    icon: "🦷",
-    title: "أسنان",
-    shortTitle: "أسنان",
-    description: "عيادة أسنان ضمن المجمع الطبي في رواء — فحص، تنظيف، وخطة علاج.",
-    features: ["فحص شامل", "تنظيف", "خطة علاج", "مواعيد مرنة"],
-    category: "المجمع الطبي",
-    price: PRICE_BOOK,
-    heroImage: "https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    id: "rewa-pediatrics",
-    activityId: "healthcare",
-    icon: "👶",
-    title: "أطفال",
-    shortTitle: "أطفال",
-    description: "عيادة أطفال في المجمع الطبي — كشف ومتابعة لصحة طفلك.",
-    features: ["كشف أطفال", "متابعة نمو", "إرشاد للأسرة", "بيئة مطمئنة"],
-    category: "المجمع الطبي",
-    price: PRICE_BOOK,
-    heroImage: "https://images.unsplash.com/photo-1631217868264-e5b90bb7e133?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    id: "rewa-obgyn",
-    activityId: "healthcare",
-    icon: "🌸",
-    title: "نساء وولادة",
-    shortTitle: "نساء وولادة",
-    description: "رعاية نسائية وولادية ضمن المجمع الطبي بمنتجع رواء.",
-    features: ["كشف ومتابعة", "خصوصية تامة", "استشارة مختصة", "حجز موعد"],
-    category: "المجمع الطبي",
-    price: PRICE_BOOK,
-    heroImage: "https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    id: "rewa-emergency",
-    activityId: "healthcare",
-    icon: "🚑",
-    title: "طوارئ",
-    shortTitle: "طوارئ",
-    description: "خدمة طوارئ ضمن المجمع الطبي — للاستفسار عن الحالات العاجلة والتوجيه.",
-    features: ["استجابة عاجلة", "تقييم أولي", "تنسيق داخلي", "تواصل مباشر"],
-    category: "المجمع الطبي",
-    price: PRICE_BOOK,
-    heroImage: "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80",
-  },
-  {
     id: "rewa-physio",
     activityId: "healthcare",
     icon: "🦴",
     title: "العلاج الطبيعي",
     shortTitle: "علاج طبيعي",
-    description: "جلسات علاج طبيعي وإعادة حركة ضمن المجمع الطبي.",
+    description: "جلسات علاج طبيعي وتأهيل حركي مرخّصة بإشراف أخصائيين معتمدين.",
     features: ["تقييم حركي", "خطة جلسات", "تمارين علاجية", "متابعة"],
-    category: "المجمع الطبي",
+    category: "الخدمات المرخّصة",
     price: PRICE_BOOK,
     heroImage: "https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    id: "rewa-cancer-rehab",
-    activityId: "healthcare",
-    icon: "🤍",
-    title: "تأهيل التعافي من السرطان",
-    shortTitle: "تعافي السرطان",
-    description: "برنامج تأهيل نفسي وجسدي لدعم التعافي من السرطان في بيئة رواء.",
-    features: ["خطة تأهيل فردية", "دعم نفسي", "جلسات جسدية", "مرافقة الأسرة"],
-    category: "التأهيل النفسي والجسدي",
-    price: PRICE_BOOK,
-    heroImage: "https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    id: "rewa-addiction-stroke",
-    activityId: "healthcare",
-    icon: "🧠",
-    title: "الإدمان والجلطات",
-    shortTitle: "إدمان وجلطات",
-    description: "تأهيل متخصص لحالات الإدمان وما بعد الجلطات — مسار واضح للمتابعة.",
-    features: ["تقييم شامل", "برنامج تأهيل", "متابعة منتظمة", "خصوصية"],
-    category: "التأهيل النفسي والجسدي",
-    price: PRICE_BOOK,
-    heroImage: "https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    id: "rewa-psych-crisis",
-    activityId: "healthcare",
-    icon: "💬",
-    title: "الأزمات النفسية",
-    shortTitle: "أزمات نفسية",
-    description: "دعم متخصص للأزمات النفسية في مسار التأهيل النفسي والجسدي.",
-    features: ["جلسة تقييم", "خطة دعم", "سرية تامة", "حجز عاجل عند الحاجة"],
-    category: "التأهيل النفسي والجسدي",
-    price: PRICE_BOOK,
-    heroImage: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    id: "rewa-gaming-addiction",
-    activityId: "healthcare",
-    icon: "🎮",
-    title: "التعلق بالألعاب الإلكترونية",
-    shortTitle: "تعلق الألعاب",
-    description: "برنامج لتأهيل التعلق بالألعاب الإلكترونية — للمراهقين والأسر.",
-    features: ["تقييم سلوكي", "إرشاد أسري", "خطة تقليل الاعتماد", "متابعة"],
-    category: "التأهيل النفسي والجسدي",
-    price: PRICE_BOOK,
-    heroImage: "https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=800&q=80",
   },
   {
     id: "rewa-seniors-club",
@@ -209,9 +77,9 @@ export const REWA_CUSTOM_SERVICES: RewaCustomService[] = [
     icon: "🥗",
     title: "أخصائي تغذية",
     shortTitle: "تغذية",
-    description: "استشارة أخصائي تغذية في عيادة السمنة والدايت.",
+    description: "استشارات تغذية علاجية وخطط غذائية مخصّصة بإشراف أخصائي تغذية مرخّص.",
     features: ["تقييم غذائي", "خطة شخصية", "متابعة وزن", "تنسيق مع النادي"],
-    category: "عيادة السمنة والدايت",
+    category: "الخدمات المرخّصة",
     price: PRICE_BOOK,
     heroImage: "https://images.unsplash.com/photo-1490645935967-10de6ba17061?auto=format&fit=crop&w=800&q=80",
   },
@@ -221,9 +89,9 @@ export const REWA_CUSTOM_SERVICES: RewaCustomService[] = [
     icon: "🍱",
     title: "اشتراك وجبات صحية",
     shortTitle: "وجبات صحية",
-    description: "اشتراك وجبات صحية ضمن مسار عيادة السمنة والدايت.",
+    description: "اشتراك وجبات صحية متوازنة بالتنسيق مع أخصائي التغذية.",
     features: ["قائمة متوازنة", "اشتراك مرن", "تنسيق مع الأخصائي", "استلام منظم"],
-    category: "عيادة السمنة والدايت",
+    category: "اللياقة والوجبات الصحية",
     price: PRICE_BOOK,
     heroImage: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80",
   },
@@ -233,9 +101,9 @@ export const REWA_CUSTOM_SERVICES: RewaCustomService[] = [
     icon: "🏋️",
     title: "اشتراك بالنادي",
     shortTitle: "اشتراك النادي",
-    description: "اشتراك في نادي رواء ضمن برنامج السمنة والدايت أو الرياضة العامة.",
-    features: ["دخول النادي", "برامج لياقة", "تنسيق غذائي اختياري", "مدة اشتراك واضحة"],
-    category: "عيادة السمنة والدايت",
+    description: "اشتراك في نادي رواء ضمن برامج اللياقة والرياضة العامة.",
+    features: ["دخول النادي", "برامج لياقة", "متابعة رياضية", "مدة اشتراك واضحة"],
+    category: "اللياقة والرياضة",
     price: PRICE_BOOK,
     heroImage: "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=800&q=80",
   },
@@ -282,7 +150,7 @@ export const REWA_CUSTOM_SERVICES: RewaCustomService[] = [
     title: "الشقق الخدمية",
     shortTitle: "شقق خدمية",
     description: "سكن تابع للمنتجع مهيأ للإقامة — شقق خدمية لمن يرغب بالمكوث أثناء البرنامج.",
-    features: ["سكن تابع للمنتجع", "مهيأة للسكن", "قريبة من العيادات", "حجز إقامة"],
+    features: ["سكن تابع للمنتجع", "مهيأة للسكن", "قريبة من مرافق المنتجع", "حجز إقامة"],
     category: "الشقق الخدمية",
     price: PRICE_BOOK,
     heroImage: "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80",
@@ -301,49 +169,32 @@ export const REWA_CUSTOM_SERVICES: RewaCustomService[] = [
   },
 ];
 
-export const REWA_FEATURED_SERVICE_IDS = ["rewa-hijama", "rewa-healing-caves", "rewa-therapy-trips"];
+export const REWA_LICENSED_MEDICAL_SERVICE_IDS = ["rewa-physio", "rewa-nutritionist"] as const;
+
+export const REWA_DEFAULT_ENABLED_SERVICE_IDS = [
+  "rewa-physio",
+  "rewa-nutritionist",
+  "rewa-seniors-club",
+  "rewa-kids-martial-arts",
+  "rewa-healthy-meals",
+  "rewa-gym-membership",
+  "rewa-certified-courses",
+  "rewa-events",
+  "rewa-shop-library",
+  "rewa-apartments",
+  "rewa-maha-cafe",
+] as const;
+
+export const REWA_FEATURED_SERVICE_IDS = ["rewa-physio", "rewa-nutritionist", "rewa-apartments", "rewa-maha-cafe"];
 
 const AD_CTA = "احجز هذه الخدمة الآن";
 
 export const REWA_PROMO_ADS = [
   {
-    id: "rewa-ad-general-medicine",
-    enabled: true,
-    title: "الطب العام",
-    text: "عيادات الطب العام في منتجع رواء — احجز موعدك مباشرة.",
-    image: "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80",
-    href: "",
-    features: ["الأسنان", "الأطفال", "النساء والولادة", "الطوارئ 24 ساعة"],
-    badge: "طب عام",
-    price: PRICE_BOOK,
-    ctaLabel: AD_CTA,
-    startDate: "",
-    endDate: "",
-  },
-  {
-    id: "rewa-ad-complementary",
-    enabled: true,
-    title: "الطب التكميلي",
-    text: "مسارات الطب التكميلي والاستشفاء داخل المنتجع — احجز جلستك.",
-    image: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80",
-    href: "",
-    features: [
-      "الكهوف العلاجية ملح",
-      "الكهوف العلاجية رمل",
-      "الكهوف العلاجية أكسجين",
-      "ممر مائي",
-    ],
-    badge: "تكميلي",
-    price: PRICE_BOOK,
-    ctaLabel: AD_CTA,
-    startDate: "",
-    endDate: "",
-  },
-  {
     id: "rewa-ad-nutrition",
     enabled: true,
     title: "السمنة والتغذية العلاجية",
-    text: "عيادة السمنة والتغذية العلاجية — احجز استشارتك أو اشتراك الوجبات.",
+    text: "التغذية العلاجية والوجبات الصحية — احجز استشارتك مع أخصائي التغذية المرخّص أو اشتراك الوجبات.",
     image: "https://images.unsplash.com/photo-1490645935967-10de6ba17061?auto=format&fit=crop&w=800&q=80",
     href: "",
     features: ["التغذية العلاجية", "الوجبات الصحية", "النادي الرياضي"],
@@ -390,10 +241,10 @@ export function hasRewaIdentityTheme(config: MkenConfig): boolean {
 }
 
 /** Official Google Maps pin: https://maps.app.goo.gl/LMtjeaD2SKHfdMYV8 */
-export const REWA_MAPS_URL = "https://maps.app.goo.gl/LMtjeaD2SKHfdMYV8";
-export const REWA_MAP_CENTER = { lat: 24.46624, lng: 39.550085 };
+export const REWA_MAPS_URL = "https://maps.app.goo.gl/bD3yL3rP5GyqRgH1A";
+export const REWA_MAP_CENTER = { lat: 24.466196, lng: 39.549985 };
 export const REWA_MAP_CITY = "المدينة المنورة";
-export const REWA_LOCATION = "الجماوات، المدينة المنورة، المملكة العربية السعودية";
+export const REWA_LOCATION = "زيد الخيل بن مهلهل، الجماوات، المدينة المنورة 42372";
 export const REWA_PHONE = "0148462524";
 export const REWA_WHATSAPP = "966148462524";
 /** Official Ministry of Commerce registration — distinct from the public brand name. */
@@ -444,9 +295,9 @@ export function rewaStorefrontMap() {
 
 export const REWA_ACTIVITY_OVERRIDES: Record<string, { title: string; shortTitle: string; tagline: string }> = {
   healthcare: {
-    title: "الرعاية الطبية والتأهيل",
-    shortTitle: "طبي",
-    tagline: "طب بديل ومجمع طبي وتأهيل",
+    title: "العلاج الطبيعي والتغذية العلاجية",
+    shortTitle: "العلاج الطبيعي",
+    tagline: "جلسات العلاج الطبيعي والتأهيل الحركي والتغذية العلاجية المرخّصة",
   },
   fitness: {
     title: "الرياضة والدايت",
@@ -489,37 +340,33 @@ const REWA_PAGES = {
     ctaHref: "",
     featuredServiceIds: REWA_FEATURED_SERVICE_IDS,
     stats: [
-      { value: "10", label: "أقسام متكاملة" },
+      { value: "5.0", label: "تقييم جوجل (12 تقييم)" },
       { value: "المدينة المنورة", label: "موقع المنتجع" },
-      { value: "4.9", label: "تقييم الضيوف" },
     ],
   },
   about: {
     story:
-      "منتجع رواء الاستشفاء الرقمي في المدينة المنورة منظومة متكاملة: طب بديل يُحجز مباشرة، مجمع طبي، تأهيل نفسي وجسدي، رياضة، عيادة سمنة ودايت، جمعية تعلن دوراتها المعتمدة، فعاليات بالإعلان، ركن مبيعات ومكتبة، شقق خدمية تابعة للمنتجع، وكوفي مهى المدينة.",
-    vision: "أن نكون وجهة الاستشفاء المتوازن في المدينة المنورة: علاج، تأهيل، رياضة، إقامة وضيافة في مكان واحد.",
+      "منتجع رواء الاستشفائي الرقمي في المدينة المنورة يقدّم خدمات العلاج الطبيعي والتغذية العلاجية المرخّصة، إلى جانب النادي الرياضي والوجبات الصحية والدورات التدريبية المعتمدة والفعاليات وركن المبيعات والمكتبة والشقق الخدمية وكوفي مهى المدينة.",
+    vision:
+      "أن نكون وجهة متكاملة في المدينة المنورة تجمع بين العلاج الطبيعي والتغذية العلاجية المرخّصة واللياقة والإقامة والضيافة في مكان واحد.",
     mission:
-      "نسهّل على الضيف اختيار مساره — من حجز الحجامة والكهوف والرحلات العلاجية إلى عيادات المجمع وبرامج التأهيل والأندية — مع مسارات واضحة للإعلان عن الدورات والفعاليات والاستفسار عن السكن والكوفي.",
+      "نسهّل على الضيف اختيار مساره — من حجز جلسات العلاج الطبيعي والتغذية العلاجية المرخّصة إلى النادي الرياضي والوجبات الصحية — مع مسارات واضحة للدورات المعتمدة والفعاليات والشقق الخدمية وكوفي مهى المدينة.",
     values: [
       {
-        title: "الطب البديل",
-        text: "حجامة، كهوف استشفائية، ورحلات علاجية — هذه الخدمات تُحجز مباشرة من الموقع.",
+        title: "العلاج الطبيعي",
+        text: "جلسات علاج طبيعي وتأهيل حركي مرخّصة بإشراف أخصائيين معتمدين.",
       },
       {
-        title: "المجمع الطبي",
-        text: "أسنان، أطفال، نساء وولادة، طوارئ، والعلاج الطبيعي.",
+        title: "التغذية العلاجية",
+        text: "استشارات تغذية علاجية وخطط غذائية مخصّصة بإشراف أخصائي تغذية مرخّص.",
       },
       {
-        title: "التأهيل النفسي والجسدي",
-        text: "تأهيل التعافي من السرطان، الإدمان والجلطات، الأزمات النفسية، والتعلق بالألعاب الإلكترونية.",
+        title: "الرياضة واللياقة",
+        text: "نادي كبار السن، ونادي الأطفال لتعلم الفنون القتالية، واشتراكات النادي الرياضي.",
       },
       {
-        title: "الرياضة",
-        text: "نادي كبار السن، ونادي الأطفال لتعلم الفنون القتالية.",
-      },
-      {
-        title: "عيادة السمنة والدايت",
-        text: "أخصائي تغذية، اشتراك وجبات صحية، واشتراك بالنادي.",
+        title: "الوجبات الصحية",
+        text: "اشتراك وجبات صحية متوازنة بالتنسيق مع أخصائي التغذية.",
       },
       {
         title: "الجمعية",
@@ -535,7 +382,7 @@ const REWA_PAGES = {
       },
       {
         title: "الشقق الخدمية",
-        text: "سكن تابع للمنتجع مهيأ للإقامة خلال البرامج والعلاج.",
+        text: "سكن تابع للمنتجع مهيأ للإقامة والراحة خلال زيارتك للمنتجع.",
       },
       {
         title: "كوفي مهى المدينة",
@@ -543,25 +390,25 @@ const REWA_PAGES = {
       },
     ],
     credentials: [
-      { title: "المدينة المنورة", text: "منتجع رواء الاستشفاء الرقمي — حضور محلي وخدمة متكاملة للضيف المقيم والزائر." },
-      { title: "مسار حجز واضح", text: "الطب البديل يُحجز من الموقع، وبقية الأقسام للاستشارة أو التسجيل أو الإقامة." },
+      { title: "المدينة المنورة", text: "منتجع رواء الاستشفائي الرقمي — حضور محلي وخدمة متكاملة للضيف المقيم والزائر." },
+      { title: "مسار حجز واضح", text: "احجز جلسات العلاج الطبيعي والتغذية العلاجية المرخّصة مباشرة، واستفسر عن الأندية والوجبات الصحية والشقق الخدمية وكوفي مهى المدينة." },
     ],
   },
   services: {
     showPrices: true,
     processSteps: [
-      { title: "اختر القسم", text: "طب بديل، مجمع طبي، تأهيل، رياضة، دايت، أو إقامة وضيافة." },
-      { title: "احجز أو استفسر", text: "خدمات الطب البديل تُحجز مباشرة، وبقية المسارات عبر النموذج أو واتساب." },
-      { title: "نرحب بك في رواء", text: "في المدينة المنورة: عيادات، أندية، شقق خدمية، وكوفي مهى المدينة." },
+      { title: "اختر الخدمة", text: "العلاج الطبيعي والتغذية العلاجية المرخّصة، أو النادي الرياضي والوجبات الصحية والإقامة والضيافة." },
+      { title: "احجز موعدك", text: "احجز جلسات العلاج الطبيعي والتغذية مباشرة من الموقع، أو استفسر عن بقية الأقسام عبر النموذج أو واتساب." },
+      { title: "نرحب بك في رواء", text: "في المدينة المنورة: علاج طبيعي وتغذية علاجية مرخّصة، أندية، شقق خدمية، وكوفي مهى المدينة." },
     ],
   },
   work: {
     cases: [
       {
         title: "الجمعية — الدورات التدريبية المعتمدة",
-        challenge: "الجمعية ليست عيادة؛ دورها الإعلان عن الدورات المعتمدة.",
+        challenge: "دور الجمعية الإعلان عن الدورات التدريبية المعتمدة.",
         solution: "نعرض الدورات كمسار تسجيل اهتمام، ونحدّث المواعيد عند كل إعلان.",
-        result: "مسار واضح للمهتمين بالاعتماد والتدريب دون خلطه مع الحجز الطبي.",
+        result: "مسار واضح للمهتمين بالاعتماد والتدريب داخل المنتجع.",
       },
       {
         title: "فعاليات تُعلن في حينها",
@@ -573,39 +420,28 @@ const REWA_PAGES = {
         title: "ركن المبيعات والمكتبة",
         challenge: "ركن داخلي يُزار أثناء التواجد في المنتجع.",
         solution: "نعرضه كواجهة تسويقية مع دعوة للاطلاع والاستفسار عن المتوفر.",
-        result: "امتداد لتجربة الاستشفاء: منتج وقراءة بجانب العيادة والنادي.",
+        result: "امتداد لتجربة المنتجع: منتج وقراءة بجانب الأندية والمرافق.",
       },
       {
         title: "الشقق الخدمية",
-        challenge: "بعض البرامج تحتاج مكوثاً قريباً من العيادات والأندية.",
+        challenge: "بعض الضيوف يحتاجون مكوثاً قريباً من مرافق المنتجع والأندية.",
         solution: "سكن تابع للمنتجع مهيأ للسكن، يُحجز كإقامة خدمية.",
-        result: "إقامة وعلاج في منظومة واحدة دون تشتت الضيف.",
+        result: "إقامة وراحة في منظومة واحدة دون تشتت الضيف.",
       },
       {
         title: "كوفي مهى المدينة",
-        challenge: "الضيافة جزء من اليوم داخل المنتجع وليست خدمة طبية.",
+        challenge: "الضيافة جزء من اليوم داخل المنتجع.",
         solution: "بطاقة ومسار تواصل مستقل لكوفي مهى المدينة.",
         result: "استراحة واضحة بين الجلسات والزيارات العائلية.",
       },
     ],
-    testimonials: [
-      {
-        name: "زائر للمنتجع",
-        text: "وضوح الأقسام ساعدني أختار بين الحجز الطبي والاستفسار عن السكن والكوفي دون تشتت.",
-        rating: "5",
-      },
-      {
-        name: "أسرة مقيمة",
-        text: "الشقق الخدمية قريبة من العيادات، والأطفال وجدوا نادي الفنون القتالية ضمن نفس المكان.",
-        rating: "5",
-      },
-    ],
+    testimonials: [],
   },
   contact: {
     formEnabled: true,
     mapEnabled: true,
     hoursNote:
-      "للطب البديل احجز من صفحة الخدمات. للشقق الخدمية وكوفي مهى المدينة والدورات والفعاليات راسلنا عبر النموذج أو واتساب. الموقع: المدينة المنورة.",
+      "ساعات العمل: السبت - الأربعاء 08:00–14:00 و 16:00–22:00 | الخميس 08:00–14:00 و 16:00–20:00 | الجمعة مغلق. الموقع: زيد الخيل بن مهلهل، الجماوات، المدينة المنورة 42372.",
   },
 };
 
@@ -613,7 +449,8 @@ export function isLegacyRewaCatalog(config: MkenConfig): boolean {
   const enabled = Array.isArray(config.enabled)
     ? config.enabled.filter((id): id is string => typeof id === "string")
     : [];
-  if (enabled.some((id) => id.startsWith("rewa-"))) return false;
+  const valid = new Set<string>(REWA_DEFAULT_ENABLED_SERVICE_IDS);
+  if (enabled.some((id) => valid.has(id))) return false;
   return true;
 }
 
@@ -629,8 +466,8 @@ function pagesStory(config: MkenConfig): string {
 
 function featuredLooksLegacy(ids: unknown): boolean {
   if (!Array.isArray(ids) || ids.length === 0) return true;
-  const legacy = new Set<string>(REWA_LEGACY_SERVICE_IDS);
-  return ids.every((id) => typeof id === "string" && legacy.has(id));
+  const valid = new Set<string>(REWA_DEFAULT_ENABLED_SERVICE_IDS);
+  return !ids.some((id) => typeof id === "string" && valid.has(id));
 }
 
 /**
@@ -671,7 +508,7 @@ export function applyRewaDefaults(config: MkenConfig): MkenConfig {
 
   if (isLegacyRewaCatalog(next)) {
     next.enabledActivities = [...REWA_ACTIVITY_IDS];
-    next.enabled = REWA_CUSTOM_SERVICES.map((service) => service.id);
+    next.enabled = [...REWA_DEFAULT_ENABLED_SERVICE_IDS];
     next.featuredActivity = "healthcare";
     next.featured = REWA_FEATURED_SERVICE_IDS[0];
   }
@@ -708,7 +545,7 @@ export function applyRewaDefaults(config: MkenConfig): MkenConfig {
 
   if (!next.subtitle) {
     next.subtitle =
-      "منتجع استشفائي متكامل في المدينة المنورة: طب بديل، مجمع طبي، تأهيل، رياضة، دايت، جمعية وفعاليات، شقق خدمية، وكوفي مهى المدينة.";
+      "منتجع رواء الاستشفائي الرقمي في المدينة المنورة: العلاج الطبيعي والتغذية العلاجية المرخّصة، إلى جانب النادي الرياضي والوجبات الصحية والشقق الخدمية وكوفي مهى المدينة.";
   }
 
   const currentArea = asRecord(next.serviceArea);
@@ -719,7 +556,7 @@ export function applyRewaDefaults(config: MkenConfig): MkenConfig {
     city: REWA_MAP_CITY,
     center: { ...REWA_MAP_CENTER },
     radiusKm: 20,
-    coverageNote: "منتجع رواء الاستشفاء الرقمي — المدينة المنورة",
+    coverageNote: "منتجع رواء الاستشفائي الرقمي — المدينة المنورة",
     showAsFullCity: true,
   };
   next.mapsUrl = REWA_MAPS_URL;
@@ -729,19 +566,19 @@ export function applyRewaDefaults(config: MkenConfig): MkenConfig {
   next.locationConfig = {
     mode: "single",
     primaryLocation: {
-      name: "منتجع رواء الاستشفاء الرقمي",
+      name: "منتجع رواء الاستشفائي الرقمي",
       city: REWA_MAP_CITY,
       district: "الجماوات",
-      address: "حي الجماوات، المدينة المنورة، المملكة العربية السعودية",
+      address: "زيد الخيل بن مهلهل",
       googleMapsUrl: REWA_MAPS_URL,
       latitude: REWA_MAP_CENTER.lat,
       longitude: REWA_MAP_CENTER.lng,
-      workingHours: "السبت - الخميس: ٩:٠٠ ص - ١١:٠٠ م",
+      workingHours: "السبت - الأربعاء: 08:00 - 14:00 و 16:00 - 22:00 | الخميس: 08:00 - 14:00 و 16:00 - 20:00 | الجمعة: مغلق",
       isOpen: true,
     },
     branches: [],
     coverageRegions: [REWA_MAP_CITY],
-    coverageNote: "منتجع رواء الاستشفاء الرقمي — المدينة المنورة",
+    coverageNote: "منتجع رواء الاستشفائي الرقمي — المدينة المنورة",
   };
 
   if (!hasRewaIdentityTheme(next)) {
