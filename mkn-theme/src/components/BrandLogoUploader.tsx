@@ -107,6 +107,7 @@ type SvgPreviewState = {
 export function BrandLogoUploader({
   value,
   onPersist,
+  onSvgSaved,
   disabled,
   enableSvgConvert = false,
   svgTarget = "platform",
@@ -114,6 +115,7 @@ export function BrandLogoUploader({
 }: {
   value: string;
   onPersist: (logo: string) => Promise<PersistResult> | PersistResult;
+  onSvgSaved?: (logoUrl: string) => void;
   disabled?: boolean;
   enableSvgConvert?: boolean;
   svgTarget?: "platform" | "client";
@@ -128,8 +130,10 @@ export function BrandLogoUploader({
   const [savingSvg, setSavingSvg] = useState(false);
   const [hint, setHint] = useState("");
   const [svgError, setSvgError] = useState("");
+  const [savedSvgUrl, setSavedSvgUrl] = useState<string | null>(null);
   const [svgPreview, setSvgPreview] = useState<SvgPreviewState | null>(null);
-  const preview = isUsableLogoSrc(value) ? value : "";
+  const activeValue = savedSvgUrl ?? value;
+  const preview = isUsableLogoSrc(activeValue) ? activeValue : "";
 
   const clearSvgPreview = () => {
     setSvgPreview((prev) => {
@@ -168,6 +172,7 @@ export function BrandLogoUploader({
     setHint("جاري قص الهوامش وحفظ الشعار…");
     try {
       const processed = await processLogoFile(file);
+      setSavedSvgUrl(null);
       await persist(
         processed.dataUrl,
         processed.trimmed ? "تم قص الهوامش الفارغة وحفظ الشعار فوراً" : "تم حفظ الشعار فوراً"
@@ -185,6 +190,7 @@ export function BrandLogoUploader({
     setBusy(true);
     try {
       clearSvgPreview();
+      setSavedSvgUrl(null);
       await persist("", "تم إزالة الشعار");
     } catch (err) {
       setHint(err instanceof Error ? err.message : "تعذّر إزالة الشعار");
@@ -326,7 +332,9 @@ export function BrandLogoUploader({
         throw new Error(data.message || "تعذّر حفظ شعار SVG");
       }
 
-      await persist(savedUrl, "تم حفظ الشعار بصيغة SVG بنجاح");
+      setSavedSvgUrl(savedUrl);
+      onSvgSaved?.(savedUrl);
+      setHint("تم حفظ الشعار بصيغة SVG بنجاح");
       clearSvgPreview();
     } catch (err) {
       setSvgError(err instanceof Error ? err.message : "تعذّر حفظ شعار SVG");

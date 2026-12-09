@@ -6,6 +6,7 @@ export const MAX_LOGO_SVG_INPUT_BYTES = 2 * 1024 * 1024;
 export const MAX_LOGO_SVG_OUTPUT_BYTES = 2 * 1024 * 1024;
 export const MAX_LOGO_SVG_DIMENSION = 1024;
 export const LOGO_STORAGE_BUCKET = "mken-brand-logos";
+export const CLIENT_SLUG_REGEX = /^[a-z0-9-]{1,63}$/;
 
 export const ALLOWED_RASTER_MIMES = new Set([
   "image/png",
@@ -25,6 +26,10 @@ export function canAccessPlatformLogoAdmin(session) {
     return false;
   }
   return session.role === "super";
+}
+
+export function isValidClientSlug(slug) {
+  return typeof slug === "string" && CLIENT_SLUG_REGEX.test(slug);
 }
 
 /**
@@ -70,6 +75,25 @@ export function detectRasterMime(input) {
   return null;
 }
 
+/**
+ * Returns true if a CSS/paint attribute value contains `@import` or any `url(...)`
+ * referencing anything other than an internal `#fragment`.
+ */
+export function hasUnsafeCssReference(value) {
+  if (typeof value !== "string" || !value) return false;
+  if (/@import\b/i.test(value)) return true;
+
+  const urlRe = /url\s*\(\s*([^)]*)\)/gi;
+  let match;
+  while ((match = urlRe.exec(value)) !== null) {
+    const inner = match[1].trim().replace(/^['"]|['"]$/g, "").trim();
+    if (!inner.startsWith("#")) {
+      return true;
+    }
+  }
+  return false;
+}
+
 let purifyHookRegistered = false;
 
 function ensurePurifyHook() {
@@ -88,6 +112,12 @@ function ensurePurifyHook() {
       if (!value.startsWith("#")) {
         data.keepAttr = false;
       }
+      return;
+    }
+    if (attrName === "style" || attrName === "fill" || attrName === "stroke") {
+      if (hasUnsafeCssReference(String(data.attrValue || ""))) {
+        data.keepAttr = false;
+      }
     }
   });
 }
@@ -96,24 +126,40 @@ function stripForbiddenSvgConstructs(svg) {
   return svg
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
     .replace(/<script\b[^>]*\/?>/gi, "")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+    .replace(/<style\b[^>]*\/?>/gi, "")
     .replace(/<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject>/gi, "")
     .replace(/<foreignObject\b[^>]*\/?>/gi, "")
     .replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/\s+(?:xlink:)?href\s*=\s*(?:"\s*(?!#)[^"]*"|'\s*(?!#)[^']*')/gi, "");
+    .replace(/\s+(?:xlink:)?href\s*=\s*(?:"\s*(?!#)[^"]*"|'\s*(?!#)[^']*')/gi, "")
+    .replace(
+      /\s+(?:style|fill|stroke)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi,
+      (full, dbl, sgl) => (hasUnsafeCssReference(dbl ?? sgl ?? "") ? "" : full)
+    );
 }
 
 export function hasUnsafeSvgContent(svg) {
   if (typeof svg !== "string") return true;
   if (/<script\b/i.test(svg)) return true;
+  if (/<style\b/i.test(svg)) return true;
   if (/<foreignObject\b/i.test(svg)) return true;
   if (/\son[a-z0-9_-]+\s*=/i.test(svg)) return true;
   if (/\s(?:xlink:)?href\s*=\s*(?:"\s*(?!#)[^"]*"|'\s*(?!#)[^']*')/i.test(svg)) return true;
+
+  const paintAttrRe = /\s(?:style|fill|stroke)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+  let match;
+  while ((match = paintAttrRe.exec(svg)) !== null) {
+    if (hasUnsafeCssReference(match[1] ?? match[2] ?? "")) {
+      return true;
+    }
+  }
   return false;
 }
 
 /**
  * Sanitize an SVG string with DOMPurify (svg + svgFilters profiles) and enforce
- * strict removal of <script>, <foreignObject>, on* attributes, and external hrefs.
+ * strict removal of <script>, <style>, <foreignObject>, on* attributes,
+ * external hrefs, and external url(...) / @import in style/fill/stroke.
  */
 export function sanitizeLogoSvg(rawSvg) {
   if (typeof rawSvg !== "string" || !rawSvg.trim()) {
@@ -125,6 +171,7 @@ export function sanitizeLogoSvg(rawSvg) {
     USE_PROFILES: { svg: true, svgFilters: true },
     FORBID_TAGS: [
       "script",
+      "style",
       "foreignObject",
       "foreignobject",
       "iframe",
@@ -307,15 +354,156 @@ export async function handleLogoToSvgPost(request, deps = {}) {
 }
 
 /**
- * Extract Supabase Storage bucket name from an existing public/signed Storage URL, if any.
+ * Pure request handler for PUT /api/admin/logo-to-svg (injectable for unit tests).
+ * Always uses LOGO_STORAGE_BUCKET with upsert: false, validates clientSlug with
+ * /^[a-z0-9-]{1,63}$/, and returns 404 when fetchTenantRow(clientSlug) is null.
  */
-export function extractSupabaseBucketFromUrl(url) {
-  if (typeof url !== "string" || !url.trim()) return null;
-  try {
-    const parsed = new URL(url.trim());
-    const match = parsed.pathname.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/([^/]+)\//);
-    return match ? decodeURIComponent(match[1]) : null;
-  } catch {
-    return null;
+export async function handleLogoToSvgPut(request, deps = {}) {
+  const {
+    readSession,
+    isPlatformSlug,
+    fetchTenantRow,
+    getStorageDb,
+    updateTenantLogo,
+    upsertPlatformLogo,
+  } = deps;
+
+  const session = typeof readSession === "function" ? await readSession() : null;
+  if (!session) {
+    return {
+      status: 401,
+      body: { success: false, message: "الجلسة منتهية، يرجى تسجيل الدخول" },
+    };
   }
+  if (!canAccessPlatformLogoAdmin(session)) {
+    return {
+      status: 403,
+      body: { success: false, message: "غير مصرح — هذه الميزة لمدير المنصة فقط" },
+    };
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return {
+      status: 400,
+      body: { success: false, message: "طلب غير صالح" },
+    };
+  }
+
+  const rawSvg = typeof body?.svg === "string" ? body.svg : "";
+  const sanitizedSvg = sanitizeLogoSvg(rawSvg);
+  if (!sanitizedSvg) {
+    return {
+      status: 400,
+      body: { success: false, message: "محتوى SVG غير صالح أو غير آمن" },
+    };
+  }
+
+  const svgBytes = Buffer.from(sanitizedSvg, "utf8");
+  if (svgBytes.length > MAX_LOGO_SVG_OUTPUT_BYTES) {
+    return {
+      status: 413,
+      body: { success: false, message: "حجم ملف SVG يتجاوز 2 ميغابايت" },
+    };
+  }
+
+  const target = body?.target === "client" ? "client" : "platform";
+  const clientSlug =
+    target === "client" && typeof body?.clientSlug === "string"
+      ? body.clientSlug.trim().toLowerCase()
+      : "";
+
+  if (target === "client") {
+    if (
+      !isValidClientSlug(clientSlug) ||
+      (typeof isPlatformSlug === "function" && isPlatformSlug(clientSlug))
+    ) {
+      return {
+        status: 400,
+        body: { success: false, message: "معرّف المنشأة غير صالح" },
+      };
+    }
+
+    const row = typeof fetchTenantRow === "function" ? await fetchTenantRow(clientSlug) : null;
+    if (!row) {
+      return {
+        status: 404,
+        body: { success: false, message: "المنشأة غير موجودة" },
+      };
+    }
+  }
+
+  const db = typeof getStorageDb === "function" ? getStorageDb() : null;
+  if (!db) {
+    return {
+      status: 500,
+      body: { success: false, message: "مخزن Supabase غير مهيأ على الخادم" },
+    };
+  }
+
+  const { data: bucketData } = await db.storage.getBucket(LOGO_STORAGE_BUCKET);
+  if (!bucketData?.id) {
+    const created = await db.storage.createBucket(LOGO_STORAGE_BUCKET, {
+      public: true,
+      fileSizeLimit: MAX_LOGO_SVG_OUTPUT_BYTES,
+      allowedMimeTypes: ["image/svg+xml", "image/png", "image/jpeg", "image/webp"],
+    });
+    if (created?.error && !/already exists|duplicate/i.test(created.error.message)) {
+      return {
+        status: 500,
+        body: { success: false, message: `تعذّر تجهيز مخزن الشعارات: ${created.error.message}` },
+      };
+    }
+  }
+
+  const folder = target === "client" ? clientSlug : "platform";
+  const filePath = `${folder}/logo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.svg`;
+  const uploaded = await db.storage.from(LOGO_STORAGE_BUCKET).upload(filePath, svgBytes, {
+    contentType: "image/svg+xml",
+    upsert: false,
+    cacheControl: "3600",
+  });
+  if (uploaded?.error) {
+    return {
+      status: 500,
+      body: { success: false, message: `تعذّر رفع شعار SVG: ${uploaded.error.message}` },
+    };
+  }
+
+  const { data } = db.storage.from(LOGO_STORAGE_BUCKET).getPublicUrl(filePath);
+  const publicUrl = data?.publicUrl;
+  if (!publicUrl) {
+    return {
+      status: 500,
+      body: { success: false, message: "تعذّر الحصول على رابط الشعار بعد الرفع" },
+    };
+  }
+
+  if (target === "client") {
+    const updated = await updateTenantLogo(clientSlug, publicUrl);
+    if (updated?.error || !updated?.client) {
+      return {
+        status: 500,
+        body: { success: false, message: updated?.error || "تعذّر حفظ رابط شعار المنشأة" },
+      };
+    }
+    return {
+      status: 200,
+      body: { success: true, logo: publicUrl, url: publicUrl },
+    };
+  }
+
+  const updated = await upsertPlatformLogo(publicUrl);
+  if (updated?.error) {
+    return {
+      status: 400,
+      body: { success: false, message: updated.error },
+    };
+  }
+  return {
+    status: 200,
+    body: { success: true, logo: updated?.logo ?? publicUrl, url: publicUrl },
+  };
 }
