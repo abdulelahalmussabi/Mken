@@ -20,7 +20,14 @@ const nextConfig: NextConfig = {
     "/api/v1/queue/[[...extra]]": ["../db/migrations/**/*.sql"],
     "/api/platform/[[...path]]": ["../db/migrations/**/*.sql"],
   },
-  serverExternalPackages: ["pg", "web-push"],
+  serverExternalPackages: [
+    "pg",
+    "web-push",
+    "@visioncortex/vtracer",
+    "isomorphic-dompurify",
+    "svgo",
+    "sharp",
+  ],
   turbopack: {
     root: repoRoot,
   },

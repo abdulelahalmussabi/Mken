@@ -466,6 +466,9 @@ export default function AdminSettingsPage() {
                 <div className="space-y-1.5 md:col-span-2">
                   <BrandLogoUploader
                     value={settings.brand.logo}
+                    enableSvgConvert={isSuperAdmin}
+                    svgTarget="client"
+                    svgClientSlug={tenant}
                     onPersist={persistLogo}
                     disabled={saving}
                   />

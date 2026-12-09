@@ -68,6 +68,7 @@ jobs:
         node tests/platform-auth-required.test.cjs
         node tests/password-recovery.test.cjs
         node tests/merchant-portal-audit.test.cjs
+        node tests/logo-to-svg.test.cjs
 
     - name: Prove legacy and queue URLs resolve in mkn
       run: node scripts/verify-api-routes.cjs
