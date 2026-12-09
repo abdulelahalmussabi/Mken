@@ -8,7 +8,7 @@ import {
 } from "@/lib/mken/preview";
 import { fetchTenantRow, writeTenantConfig } from "@/lib/mken/tenant";
 
-function isGoogleMapsShareUrl(value: string): boolean {
+export function isGoogleMapsShareUrl(value: string): boolean {
   const v = value.trim();
   if (!v) return false;
   if (/^(ChIJ|GhIJ|EhIJ)[A-Za-z0-9_-]+$/.test(v)) return true;
@@ -29,6 +29,44 @@ function isGoogleMapsShareUrl(value: string): boolean {
   }
 }
 
+export async function resolveMapsShareUrlToPlaceId(
+  mapsUrl: string,
+  hints?: { brandName?: string; city?: string }
+): Promise<{
+  placeId?: string;
+  expandedUrl?: string;
+  coords?: { lat: number; lng: number } | null;
+  error?: string;
+}> {
+  const trimmed = mapsUrl.trim();
+  if (!trimmed) return { error: "الصق رابط خرائط جوجل أو place_id" };
+  if (!isGoogleMapsShareUrl(trimmed)) {
+    return {
+      error: "هذا ليس رابط خرائط جوجل. الصق رابط maps.app.goo.gl أو google.com/maps.",
+    };
+  }
+
+  let expanded = trimmed;
+  try {
+    expanded = await expandMapsShortUrl(trimmed);
+  } catch (err) {
+    console.error("resolveMapsShareUrlToPlaceId expand", err);
+  }
+  const coords = extractLatLngFromMapsUrl(expanded) || extractLatLngFromMapsUrl(trimmed);
+  const listingName = extractPlaceNameFromMapsUrl(expanded);
+  const looked = await resolvePlaceIdFromListing({
+    mapsUrl: trimmed,
+    name: listingName || hints?.brandName || "",
+    city: hints?.city || "",
+    lat: coords?.lat,
+    lng: coords?.lng,
+  });
+  if (!looked.placeId) {
+    return { error: looked.error || "تعذّر قراءة بيانات الخرائط لهذا الرابط." };
+  }
+  return { placeId: looked.placeId, expandedUrl: expanded, coords };
+}
+
 export async function bindMapsListing(
   slug: string,
   mapsUrl: string
@@ -46,30 +84,20 @@ export async function bindMapsListing(
   const config = { ...(row.config_data || {}) };
   const preview = { ...(config.preview && typeof config.preview === "object" ? config.preview : {}) };
 
-  let expanded = trimmed;
-  try {
-    expanded = await expandMapsShortUrl(trimmed);
-  } catch (err) {
-    console.error("bindMapsListing expand", err);
-  }
-  const coords = extractLatLngFromMapsUrl(expanded) || extractLatLngFromMapsUrl(trimmed);
-  const listingName = extractPlaceNameFromMapsUrl(expanded);
   const brandName = typeof config.brand?.name === "string" ? config.brand.name : "";
   const currentCity =
     config.serviceArea && typeof config.serviceArea === "object" && typeof config.serviceArea.city === "string"
       ? config.serviceArea.city.trim()
       : "";
-  const looked = await resolvePlaceIdFromListing({
-    mapsUrl: trimmed,
-    name: listingName || brandName,
+  const resolved = await resolveMapsShareUrlToPlaceId(trimmed, {
+    brandName,
     city: currentCity,
-    lat: coords?.lat,
-    lng: coords?.lng,
   });
-  const placeId = looked.placeId || null;
+  const placeId = resolved.placeId || null;
   if (!placeId) {
-    return { error: looked.error || "تعذّر قراءة بيانات الخرائط لهذا الرابط." };
+    return { error: resolved.error || "تعذّر قراءة بيانات الخرائط لهذا الرابط." };
   }
+  const coords = resolved.coords || null;
   preview.placeId = placeId;
   config.mapsUrl = trimmed;
   config.preview = preview;

@@ -1,5 +1,5 @@
 import { fetchTenantRow, getTenantDb, writeTenantConfig } from "@/lib/mken/tenant";
-import { loadNapSiteSnapshot } from "@/lib/mken/gbp";
+import { listCompetitorAudits, loadNapSiteSnapshot, runNapAudit } from "@/lib/mken/gbp";
 import { tenantWebsiteUrl } from "@/lib/mken/custom-domain";
 import { generateGeminiImage, generateGeminiText } from "@/lib/mken/gemini";
 import { readFile } from "node:fs/promises";
@@ -204,25 +204,68 @@ export function clampScore(value: number): number {
   return Math.min(100, Math.max(0, value));
 }
 
-/** Mken Competitor Score — weights calibrated for Saudi local maps. */
+export function computeReviewVolumeScore(
+  ownReviews: number | null | undefined,
+  competitorReviews: number[]
+): number | null {
+  const own = Number(ownReviews);
+  if (ownReviews == null || !Number.isFinite(own) || own < 0) return null;
+  const validCompetitors = competitorReviews
+    .map((v) => Number(v))
+    .filter((v) => Number.isFinite(v) && v >= 0)
+    .sort((a, b) => a - b);
+  if (validCompetitors.length === 0) return null;
+  const mid = Math.floor(validCompetitors.length / 2);
+  const median =
+    validCompetitors.length % 2 === 1
+      ? validCompetitors[mid]
+      : (validCompetitors[mid - 1] + validCompetitors[mid]) / 2;
+  if (median <= 0) return own > 0 ? 100 : 0;
+  return clampScore((own / (median * 2)) * 100);
+}
+
+/** Mken Competitor Score — weights calibrated for Saudi local maps.
+ *  Unknown components (null/undefined) are excluded and remaining weights are re-normalized. */
 export function computeMcs(input: {
-  rating: number;
-  volume: number;
-  grid: number;
-  nap: number;
-  activity: number;
-}): { score: number; breakdown: Record<keyof typeof MCS_WEIGHTS, number> } {
-  const breakdown = {
-    rating: clampScore(input.rating) * MCS_WEIGHTS.rating,
-    volume: clampScore(input.volume) * MCS_WEIGHTS.volume,
-    grid: clampScore(input.grid) * MCS_WEIGHTS.grid,
-    nap: clampScore(input.nap) * MCS_WEIGHTS.nap,
-    activity: clampScore(input.activity) * MCS_WEIGHTS.activity,
-  };
-  const score = Math.round(
-    (breakdown.rating + breakdown.volume + breakdown.grid + breakdown.nap + breakdown.activity) * 100
-  ) / 100;
-  return { score, breakdown };
+  rating?: number | null;
+  volume?: number | null;
+  grid?: number | null;
+  nap?: number | null;
+  activity?: number | null;
+}): {
+  score: number;
+  breakdown: Record<keyof typeof MCS_WEIGHTS, number | null>;
+  effectiveWeights: Record<keyof typeof MCS_WEIGHTS, number>;
+} {
+  const keys = Object.keys(MCS_WEIGHTS) as Array<keyof typeof MCS_WEIGHTS>;
+  let knownWeightSum = 0;
+  for (const key of keys) {
+    const val = input[key];
+    if (val != null && Number.isFinite(val)) {
+      knownWeightSum += MCS_WEIGHTS[key];
+    }
+  }
+
+  const breakdown = {} as Record<keyof typeof MCS_WEIGHTS, number | null>;
+  const effectiveWeights = {} as Record<keyof typeof MCS_WEIGHTS, number>;
+  let total = 0;
+
+  for (const key of keys) {
+    const val = input[key];
+    if (val != null && Number.isFinite(val) && knownWeightSum > 0) {
+      const weight = MCS_WEIGHTS[key] / knownWeightSum;
+      effectiveWeights[key] = weight;
+      const contrib = clampScore(val) * weight;
+      breakdown[key] = contrib;
+      total += contrib;
+    } else {
+      effectiveWeights[key] = 0;
+      breakdown[key] = null;
+    }
+  }
+
+  const score = knownWeightSum > 0 ? Math.round(total * 100) / 100 : 0;
+  return { score, breakdown, effectiveWeights };
 }
 
 function isPlatform(value: string): value is AdPlatformId {
@@ -447,9 +490,10 @@ export function pickWinningVariantIndex(
   return best;
 }
 
-function ratingScore(raw: unknown): number {
+function ratingScore(raw: unknown): number | null {
+  if (raw == null || raw === "") return null;
   const value = Number(raw);
-  if (!Number.isFinite(value) || value <= 0) return 0;
+  if (!Number.isFinite(value) || value <= 0) return null;
   if (value <= 5) return clampScore((value / 5) * 100);
   return clampScore(value);
 }
@@ -462,26 +506,60 @@ export type AdLocalIntel = {
 };
 
 export async function collectAdIntel(slug: string, knownCampaigns?: AdCampaign[]): Promise<AdLocalIntel> {
-  const [row, listed, scans] = await Promise.all([
+  const [row, listed, scans, auditsRes] = await Promise.all([
     fetchTenantRow(slug),
     knownCampaigns ? Promise.resolve({ campaigns: knownCampaigns }) : listAdCampaigns(slug),
     listRecentRankScans(slug),
+    listCompetitorAudits(slug).catch(() => ({ audits: [] })),
   ]);
   const scan = scans.scans?.[0];
-  const grid =
+  const grid: number | null =
     scan?.top3Percentage != null
       ? clampScore(scan.top3Percentage)
       : scan?.averageRank != null
         ? clampScore(Math.max(0, 100 - (scan.averageRank - 1) * 5))
-        : 0;
-  const geo = readTenantAdGeo(row?.config_data);
-  const phone = String(row?.config_data?.phone || row?.phone || "").trim();
-  const nap = geo && phone ? 90 : geo || phone ? 55 : 0;
+        : null;
+
+  // Score NAP from real field matches only (never guess from config presence).
+  let nap: number | null = null;
+  const gbpLocationId =
+    (row as { google_business_location_id?: string | null } | null)?.google_business_location_id || "";
+  const hasGbpBinding = Boolean(
+    gbpLocationId ||
+      row?.config_data?.mapsUrl ||
+      (row?.config_data?.preview && typeof row.config_data.preview === "object" && row.config_data.preview.placeId)
+  );
+  if (hasGbpBinding) {
+    try {
+      const napRes = await runNapAudit(slug, gbpLocationId);
+      if (napRes.report && napRes.report.summary.total > 0) {
+        nap = clampScore(napRes.report.summary.scorePercent);
+      }
+    } catch {
+      nap = null;
+    }
+  }
+
+  // Review volume relative to real Google Places competitor median (never simulated audits).
+  const realAudit = (auditsRes.audits || []).find(
+    (audit) => audit.source === "google_places" && Array.isArray(audit.competitors) && audit.competitors.length > 0
+  );
+  const competitorReviewCounts = realAudit
+    ? realAudit.competitors
+        .filter((c) => !realAudit.own || (c.placeId ? c.placeId !== realAudit.own.placeId : c.name !== realAudit.own.name))
+        .map((c) => c.userRatingsTotal)
+    : [];
+  const rawReviews = row?.config_data?.reviewsCount;
+  const volume =
+    rawReviews != null && rawReviews !== ""
+      ? computeReviewVolumeScore(Number(rawReviews), competitorReviewCounts)
+      : null;
+
   const campaigns = listed.campaigns || [];
   const activity = campaigns.some((item) => item.status === "ACTIVE") ? 75 : 35;
   const mcs = computeMcs({
     rating: ratingScore(row?.config_data?.rating),
-    volume: clampScore(Number(row?.config_data?.reviewsCount) / 8),
+    volume,
     grid,
     nap,
     activity,
@@ -498,15 +576,19 @@ export async function collectAdIntel(slug: string, knownCampaigns?: AdCampaign[]
         scan.source === "places_estimate" ? " (تقدير Places وليست نتائج خرائط)" : ""
       }`
     : "لا يوجد مسح رانك محفوظ";
+  const gridSummary = mcs.breakdown.grid != null ? `الشبكة ${Math.round(mcs.breakdown.grid)}` : "الشبكة غير متوفرة";
+  const ratingSummary = mcs.breakdown.rating != null ? `التقييم ${Math.round(mcs.breakdown.rating)}` : "التقييم غير متوفر";
   const promptBlock = [
-    `مؤشر المنافسة المحلي MCS: ${mcs.score}/100 (الشبكة ${Math.round(mcs.breakdown.grid)}، التقييم ${Math.round(mcs.breakdown.rating)}).`,
+    `مؤشر المنافسة المحلي MCS: ${mcs.score}/100 (${gridSummary}، ${ratingSummary}).`,
     `رانك الخرائط: ${gridNote}.`,
     winnerHeadlines.length
       ? `عناوين حملات حققت محادثات سابقاً: ${winnerHeadlines.join(" | ")}. قرّب النسخة الأولى من هذا الأسلوب دون نسخ حرفي.`
       : "لا توجد محادثات مسجّلة بعد؛ اكتب نسخاً محلية واضحة الدعوة.",
-    grid < 40
-      ? "الترتيب المحلي ضعيف: ركّز على الحي والقرب والحجز السريع لا على ادعاء الشهرة."
-      : "الترتيب المحلي مقبول: اذكر الثقة والقرب دون مبالغة.",
+    grid == null
+      ? "لا يوجد مسح ترتيب محلي بعد: ركّز على الحي والقرب والحجز السريع بوضوح."
+      : grid < 40
+        ? "الترتيب المحلي ضعيف: ركّز على الحي والقرب والحجز السريع لا على ادعاء الشهرة."
+        : "الترتيب المحلي مقبول: اذكر الثقة والقرب دون مبالغة.",
   ].join("\n");
 
   return { mcs: mcs.score, gridNote, winnerHeadlines, promptBlock };

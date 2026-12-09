@@ -90,7 +90,7 @@ export default function LocalCompetitorsPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        showToast(data.message || "تعذّر جلب المنافسين", "error");
+        showToast(data.message || "لا تتوفر بيانات المنافسين حاليًا", "error");
         return;
       }
       showToast("حُفظت لقطة المنافسين في الجدول القائم", "success");
@@ -137,7 +137,7 @@ export default function LocalCompetitorsPage() {
             </p>
             <p className="text-[11px] text-slate-500">
               {audit.auditedAt ? new Date(audit.auditedAt).toLocaleString("ar-SA") : ""}
-              {audit.source === "google_places" ? " · خرائط جوجل" : audit.source ? " · تقدير تقريبي" : ""}
+              {audit.source === "google_places" ? " · خرائط جوجل" : ""}
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-right">
