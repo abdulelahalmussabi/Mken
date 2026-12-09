@@ -874,19 +874,19 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
     client.locationConfig = {
       mode: "single",
       primaryLocation: {
-        name: "منتجع رواء الاستشفاء الرقمي",
+        name: "منتجع رواء الاستشفائي الرقمي",
         city: REWA_MAP_CITY,
         district: "الجماوات",
-        address: "حي الجماوات، المدينة المنورة، المملكة العربية السعودية",
+        address: "زيد الخيل بن مهلهل",
         googleMapsUrl: REWA_MAPS_URL,
         latitude: REWA_MAP_CENTER.lat,
         longitude: REWA_MAP_CENTER.lng,
-        workingHours: "السبت - الخميس: ٩:٠٠ ص - ١١:٠٠ م",
+        workingHours: "السبت - الأربعاء: 08:00 - 14:00 و 16:00 - 22:00 | الخميس: 08:00 - 14:00 و 16:00 - 20:00 | الجمعة: مغلق",
         isOpen: true,
       },
       branches: [],
       coverageRegions: [REWA_MAP_CITY],
-      coverageNote: "منتجع رواء الاستشفاء الرقمي — المدينة المنورة",
+      coverageNote: "منتجع رواء الاستشفائي الرقمي — المدينة المنورة",
     };
   }
   if (key === "almahrusa") {

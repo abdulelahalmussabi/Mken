@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { StorefrontFrame } from "@/components/storefront/StorefrontFrame";
+import { hostnameFromHeaders } from "@/lib/mken/tenant-host";
 import { PersistHead } from "@/components/seo/PersistHead";
 import { publicStoreName } from "@/lib/mken/public-name";
 import {
@@ -24,7 +26,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!client) {
     return { title: "المنشأة غير موجودة", robots: noIndexRobots };
   }
-  const origin = await tenantCanonicalOrigin(client.slug);
+  const reqHost = hostnameFromHeaders(await headers());
+  const origin = await tenantCanonicalOrigin(client.slug, reqHost);
   const name = publicStoreName(client.slug, client.name);
   if (client.claimStatus === "unclaimed" || client.claimStatus === "pending") {
     return {
@@ -44,8 +47,9 @@ export default async function SubscriberLayout({ children, params }: Props) {
       ? await localBusinessJsonLd(client)
       : null;
 
+  const reqHost = hostnameFromHeaders(await headers());
   const name = client ? publicStoreName(client.slug, client.name) : "";
-  const origin = client ? await tenantCanonicalOrigin(client.slug) : "";
+  const origin = client ? await tenantCanonicalOrigin(client.slug, reqHost) : "";
   const description = client?.subtitle || client?.tagline || (name ? name : "");
   const unclaimed = client?.claimStatus === "unclaimed" || client?.claimStatus === "pending";
 

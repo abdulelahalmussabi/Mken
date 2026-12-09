@@ -29,7 +29,7 @@ import { publicHeroSrc, publicStoreName } from "@/lib/mken/public-name";
 import { ColorSchemeToggle } from "@/components/ColorSchemeToggle";
 import { BrandCutout } from "@/components/PlatformMark";
 import { useColorScheme } from "@/context/ColorSchemeContext";
-import { applyDocumentIcon, brandIconPath, isUsableLogoSrc, publicMediaSrc } from "@/lib/mken/logo-crop";
+import { applyDocumentIcon, brandIconPath, isUsableLogoSrc, publicMediaSrc, resolveLogoRenderSrc } from "@/lib/mken/logo-crop";
 import { NeonSocialGlyph, WhatsappCta, WhatsappMark, type SocialPlatform } from "@/components/social/NeonSocialIcons";
 import NeonSocialRow from "@/components/social/NeonSocialRow";
 import {
@@ -284,8 +284,8 @@ export function StorefrontFrame({
           phone: foundClient.phone || "+966501234567",
           whatsapp: foundClient.whatsapp || "966501234567",
           location: foundClient.location || "المملكة العربية السعودية",
-          rating: foundClient.rating || "4.9",
-          reviewsCount: foundClient.reviewsCount || "120 تقييم",
+          rating: foundClient.rating || "",
+          reviewsCount: foundClient.reviewsCount || "",
           heroImage: foundClient.heroImage || "",
           logo: foundClient.logo || "",
           commercialRegistryName: foundClient.commercialRegistryName || "",
@@ -913,7 +913,7 @@ export function StorefrontFrame({
             <div className="flex items-center gap-2 min-w-0">
               <Link href={href("home") as Route} className="flex items-center gap-2.5 min-w-0">
                 {isUsableLogoSrc(storeInfo.logo) ? (
-                  <BrandCutout src={storeInfo.logo} alt={storeInfo.name} className="h-11 sm:h-12 max-w-[4.75rem]" />
+                  <BrandCutout src={resolveLogoRenderSrc(storeInfo.logo, slug)} alt={storeInfo.name} className="h-11 sm:h-12 max-w-[4.75rem]" />
                 ) : (
                   <div
                     className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center font-black text-xl text-white shadow-lg shrink-0 ring-1 ring-white/20"
@@ -1046,7 +1046,7 @@ export function StorefrontFrame({
               <div className="space-y-3">
                 <div className="flex items-center gap-2.5">
                   {isUsableLogoSrc(storeInfo.logo) ? (
-                    <BrandCutout src={storeInfo.logo} alt="" className="h-9 max-w-[3.5rem]" />
+                    <BrandCutout src={resolveLogoRenderSrc(storeInfo.logo, slug)} alt="" className="h-9 max-w-[3.5rem]" />
                   ) : null}
                   <h3 className="font-extrabold text-lg text-foreground">{storeInfo.name}</h3>
                 </div>

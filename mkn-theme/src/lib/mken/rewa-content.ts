@@ -390,10 +390,10 @@ export function hasRewaIdentityTheme(config: MkenConfig): boolean {
 }
 
 /** Official Google Maps pin: https://maps.app.goo.gl/LMtjeaD2SKHfdMYV8 */
-export const REWA_MAPS_URL = "https://maps.app.goo.gl/LMtjeaD2SKHfdMYV8";
-export const REWA_MAP_CENTER = { lat: 24.46624, lng: 39.550085 };
+export const REWA_MAPS_URL = "https://maps.app.goo.gl/bD3yL3rP5GyqRgH1A";
+export const REWA_MAP_CENTER = { lat: 24.466196, lng: 39.549985 };
 export const REWA_MAP_CITY = "المدينة المنورة";
-export const REWA_LOCATION = "الجماوات، المدينة المنورة، المملكة العربية السعودية";
+export const REWA_LOCATION = "زيد الخيل بن مهلهل، الجماوات، المدينة المنورة 42372";
 export const REWA_PHONE = "0148462524";
 export const REWA_WHATSAPP = "966148462524";
 /** Official Ministry of Commerce registration — distinct from the public brand name. */
@@ -489,9 +489,8 @@ const REWA_PAGES = {
     ctaHref: "",
     featuredServiceIds: REWA_FEATURED_SERVICE_IDS,
     stats: [
-      { value: "10", label: "أقسام متكاملة" },
+      { value: "5.0", label: "تقييم جوجل (12 تقييم)" },
       { value: "المدينة المنورة", label: "موقع المنتجع" },
-      { value: "4.9", label: "تقييم الضيوف" },
     ],
   },
   about: {
@@ -588,18 +587,7 @@ const REWA_PAGES = {
         result: "استراحة واضحة بين الجلسات والزيارات العائلية.",
       },
     ],
-    testimonials: [
-      {
-        name: "زائر للمنتجع",
-        text: "وضوح الأقسام ساعدني أختار بين الحجز الطبي والاستفسار عن السكن والكوفي دون تشتت.",
-        rating: "5",
-      },
-      {
-        name: "أسرة مقيمة",
-        text: "الشقق الخدمية قريبة من العيادات، والأطفال وجدوا نادي الفنون القتالية ضمن نفس المكان.",
-        rating: "5",
-      },
-    ],
+    testimonials: [],
   },
   contact: {
     formEnabled: true,
@@ -729,19 +717,19 @@ export function applyRewaDefaults(config: MkenConfig): MkenConfig {
   next.locationConfig = {
     mode: "single",
     primaryLocation: {
-      name: "منتجع رواء الاستشفاء الرقمي",
+      name: "منتجع رواء الاستشفائي الرقمي",
       city: REWA_MAP_CITY,
       district: "الجماوات",
-      address: "حي الجماوات، المدينة المنورة، المملكة العربية السعودية",
+      address: "زيد الخيل بن مهلهل",
       googleMapsUrl: REWA_MAPS_URL,
       latitude: REWA_MAP_CENTER.lat,
       longitude: REWA_MAP_CENTER.lng,
-      workingHours: "السبت - الخميس: ٩:٠٠ ص - ١١:٠٠ م",
+      workingHours: "السبت - الأربعاء: 08:00 - 14:00 و 16:00 - 22:00 | الخميس: 08:00 - 14:00 و 16:00 - 20:00 | الجمعة: مغلق",
       isOpen: true,
     },
     branches: [],
     coverageRegions: [REWA_MAP_CITY],
-    coverageNote: "منتجع رواء الاستشفاء الرقمي — المدينة المنورة",
+    coverageNote: "منتجع رواء الاستشفائي الرقمي — المدينة المنورة",
   };
 
   if (!hasRewaIdentityTheme(next)) {

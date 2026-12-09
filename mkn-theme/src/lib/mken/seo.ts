@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { DEFAULT_CLIENTS, storefrontClient } from "@/data/default-clients";
-import { tenantWebsiteUrl } from "@/lib/mken/custom-domain";
+import { tenantWebsiteUrl, normalizeHostname } from "@/lib/mken/custom-domain";
+import { hasVerifiedRating, resolveSafeOgImage } from "@/lib/mken/tenant-health";
 import { applyAlmahrusaDefaults } from "@/lib/mken/almahrusa-content";
 import { applyRewaqDefaults } from "@/lib/mken/rewaq-content";
 import { applyRewaDefaults } from "@/lib/mken/rewa-content";
-import { brandIconPath, isUsableLogoSrc, publicBrandSrc } from "@/lib/mken/logo-crop";
+import { brandIconPath, publicBrandSrc } from "@/lib/mken/logo-crop";
 import { publicStoreName } from "@/lib/mken/public-name";
 import { fetchTenantRow, isPlatformSlug, toClientRecord } from "@/lib/mken/tenant";
 import type { StorefrontClient } from "@/types/database";
@@ -35,11 +36,26 @@ export function siteOrigin(): string {
   }
 }
 
-export async function tenantCanonicalOrigin(slug: string): Promise<string> {
+export function resolveCanonicalOrigin(
+  slug: string,
+  opts?: { requestHost?: string | null; activeCustomHost?: string | null }
+): string {
+  const activeCustom = opts?.activeCustomHost ? normalizeHostname(opts.activeCustomHost) : null;
+  if (activeCustom) return `https://${activeCustom}`;
+  const reqCustom = opts?.requestHost ? normalizeHostname(opts.requestHost) : null;
+  if (reqCustom) return `https://${reqCustom}`;
+  return `https://${slug.trim().toLowerCase()}.mken.live`;
+}
+
+export async function tenantCanonicalOrigin(slug: string, requestHost?: string | null): Promise<string> {
   try {
-    return (await tenantWebsiteUrl(slug)).replace(/\/$/, "");
+    const website = (await tenantWebsiteUrl(slug)).replace(/\/$/, "");
+    const activeHost = website.replace(/^https?:\/\//i, "");
+    const isCustom = Boolean(normalizeHostname(activeHost));
+    if (isCustom) return website;
+    return resolveCanonicalOrigin(slug, { requestHost });
   } catch {
-    return `https://${slug}.mken.live`;
+    return resolveCanonicalOrigin(slug, { requestHost });
   }
 }
 
@@ -116,12 +132,9 @@ export function tenantPageMetadata(
     client.subtitle ||
     client.tagline ||
     `${name}${client.location ? ` — ${client.location}` : ""}`;
-  const icon = brandIconPath(client.slug);
-  const images = client.heroImage
-    ? [{ url: client.heroImage }]
-    : isUsableLogoSrc(client.logo)
-      ? [{ url: icon }]
-      : [{ url: PLATFORM_ICON }];
+  const safeOgImage = resolveSafeOgImage(client.heroImage, client.logo, client.slug, PLATFORM_ICON);
+  const images = [{ url: safeOgImage }];
+  const hasRichHeroOg = safeOgImage === client.heroImage;
 
   const localizedKeywords = [
     name,
@@ -151,7 +164,7 @@ export function tenantPageMetadata(
       images,
     },
     twitter: {
-      card: client.heroImage ? "summary_large_image" : "summary",
+      card: hasRichHeroOg ? "summary_large_image" : "summary",
       title,
       description,
       images: images.map((image) => image.url),
@@ -239,21 +252,6 @@ function extractNumericPrice(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const match = value.match(/\d+(?:\.\d+)?/);
   return match ? match[0] : undefined;
-}
-
-function extractRating(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value) && value >= 1 && value <= 5) return value;
-  if (typeof value !== "string") return null;
-  const num = parseFloat(value.replace(/[^\d.]/g, ""));
-  return !isNaN(num) && num >= 1 && num <= 5 ? Math.round(num * 10) / 10 : null;
-}
-
-function extractReviewCount(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value) && value > 0) return Math.round(value);
-  if (typeof value !== "string") return null;
-  const digits = value.replace(/[^\d]/g, "");
-  const num = parseInt(digits, 10);
-  return !isNaN(num) && num > 0 ? num : null;
 }
 
 function resolveSchemaType(client: StorefrontClient, config: Record<string, unknown>): string {
@@ -584,8 +582,6 @@ export async function localBusinessJsonLd(client: StorefrontClient) {
 
   const bookUrl = website.replace(/\/$/, "");
   const schemaType = resolveSchemaType(client, config);
-  const ratingVal = extractRating(client.rating);
-  const reviewCountVal = extractReviewCount(client.reviewsCount);
   const locationConfig = client.locationConfig || (config.locationConfig as import("@/types/database").TenantLocationConfig | undefined);
 
   // 1. الكيان الأساسي لنشاط العمل المحلي (LocalBusiness Schema)
@@ -659,11 +655,13 @@ export async function localBusinessJsonLd(client: StorefrontClient) {
   }
 
   // 2. إدراج تقييمات العملاء ونجوم الظهور المعتمدة (AggregateRating Schema)
-  if (ratingVal !== null) {
+  //    Only emit when both a real numeric rating and positive review count exist.
+  const verifiedRating = hasVerifiedRating(client.rating, client.reviewsCount);
+  if (verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null) {
     localBusinessEntity.aggregateRating = {
       "@type": "AggregateRating",
-      ratingValue: ratingVal,
-      reviewCount: reviewCountVal || 1,
+      ratingValue: verifiedRating.ratingNum,
+      reviewCount: verifiedRating.countNum,
       bestRating: 5,
       worstRating: 1,
     };
