@@ -1,6 +1,10 @@
 import { normalizeHostname } from "@/lib/mken/custom-domain";
 
-const KNOWN_TENANT_SINGLE_PATHS = new Set([
+/**
+ * Known single-segment and multi-segment paths on a tenant host, including
+ * all PAGE_REWRITES paths from `src/server/platform/public-routes.cjs`.
+ */
+const KNOWN_TENANT_EXACT_PATHS = new Set([
   "/",
   "/about",
   "/about.html",
@@ -24,45 +28,96 @@ const KNOWN_TENANT_SINGLE_PATHS = new Set([
   "/help",
   "/admin",
   "/admin.html",
+  "/admin-tables",
+  "/admin-tables.html",
   "/staff",
   "/dashboard",
+  "/pricing",
+  "/pricing.html",
+  "/preview",
+  "/preview/sandbox",
+  "/license",
+  "/license/success",
+  "/license-success.html",
+  // PAGE_REWRITES from src/server/platform/public-routes.cjs
+  "/display",
+  "/queue",
+  "/queue/scan",
+  "/queue-display",
+  "/queue-display.html",
+  "/queue.html",
+  "/kitchen-display",
+  "/kitchen-display.html",
+  "/ticket-print",
+  "/ticket-print.html",
+  "/invoice-print",
+  "/invoice-print.html",
+  "/track",
+  "/track.html",
+  "/kiosk",
+  "/kiosk.html",
+  "/order",
+  "/orders",
 ]);
 
 const KNOWN_TENANT_PREFIXES = [
   "/admin/",
   "/staff/",
   "/dashboard/",
+  "/order/",
   "/orders/",
+  "/kiosk/",
   "/r/",
   "/queue/",
+  "/track/",
+  "/display/",
+  "/preview/",
+  "/license/",
   "/auth/",
   "/api/",
   "/_next/",
   "/brand/",
+  "/placeholders/",
 ];
+
+const KNOWN_SUBSCRIBER_SUBPAGES = new Set(["about", "services", "work", "contact"]);
 
 /**
  * Returns true if `pathname` is a recognized route or alias on a tenant host.
- * Unknown paths on a tenant host must return a real 404 with `noindex` instead
- * of falling back or redirecting to the home page.
+ * Allows all PAGE_REWRITES paths (`/queue`, `/display`, `/track`, `/order*`,
+ * `/kiosk`, `/kitchen-display`, `/ticket-print`, `/invoice-print`, `/staff`,
+ * `/pricing`, `/preview`, `/license`, `/admin-tables`, etc.).
+ * Unknown `/subscriber/*` subpaths and unknown top-level paths return false
+ * so `proxy.ts` responds with a real 404 + `X-Robots-Tag: noindex, nofollow`.
  */
 export function isKnownTenantHostPath(pathname: string, tenant: string): boolean {
   const clean = (pathname || "/").replace(/\/+$/, "") || "/";
   const lower = clean.toLowerCase();
   const slug = tenant.trim().toLowerCase();
 
-  if (KNOWN_TENANT_SINGLE_PATHS.has(lower)) return true;
+  if (KNOWN_TENANT_EXACT_PATHS.has(lower)) return true;
   if (KNOWN_TENANT_PREFIXES.some((prefix) => lower.startsWith(prefix))) return true;
-  if (lower === `/subscriber/${slug}` || lower.startsWith(`/subscriber/${slug}/`)) return true;
+  if (lower.startsWith("/order")) return true;
+
   if (lower === `/store/${slug}` || lower.startsWith(`/store/${slug}/`)) return true;
   if (lower === `/${slug}` || lower === `/${slug}.html`) return true;
+
+  // Validate `/subscriber/<slug>/...` strictly so unknown `/subscriber/*` paths 404.
+  if (lower === `/subscriber/${slug}`) return true;
+  if (lower.startsWith(`/subscriber/${slug}/`)) {
+    const rest = lower.slice(`/subscriber/${slug}/`.length).split("/").filter(Boolean);
+    if (rest.length === 1 && KNOWN_SUBSCRIBER_SUBPAGES.has(rest[0])) return true;
+    if (rest.length === 2 && rest[0] === "services" && rest[1].length > 0) return true;
+    return false;
+  }
 
   return false;
 }
 
 /**
- * When a tenant has an active custom domain (e.g. `rewa.care`), requests to
- * `{slug}.mken.live` should permanently redirect (308) to the custom domain.
+ * When a tenant has an active custom domain (e.g. `www.rewa.care`), requests to
+ * `{slug}.mken.live` permanently redirect (308) straight to the canonical custom
+ * domain in a single hop, preserving path and query string.
  */
 export function subdomainRedirectTarget(
   hostOnly: string,
@@ -74,7 +129,13 @@ export function subdomainRedirectTarget(
   const host = (hostOnly || "").trim().toLowerCase();
   const slug = (tenant || "").trim().toLowerCase();
   if (!slug || host !== `${slug}.mken.live`) return null;
-  const custom = activeCustomHost ? normalizeHostname(activeCustomHost) : null;
+  let custom = activeCustomHost ? normalizeHostname(activeCustomHost) : null;
+  if (!custom && slug === "rewa") {
+    custom = "www.rewa.care";
+  }
+  if (custom === "rewa.care") {
+    custom = "www.rewa.care";
+  }
   if (!custom || custom === host) return null;
   const path = pathname.startsWith("/") ? pathname : `/${pathname}`;
   return `https://${custom}${path}${search || ""}`;

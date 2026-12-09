@@ -113,7 +113,7 @@ export const TENANT_ALLOWED_MEDICAL_SERVICES: Record<
 };
 
 const MEDICAL_SERVICE_DETECTOR_RE =
-  /أسنان|اسنان|أطفال|اطفال|نساء\s*وولادة|ولادة|طوارئ|حجامة|سرطان|إدمان|ادمان|جلطات|أزمات نفسية|نفسي|طب عام|طب بديل|طب تكميلي|عيادة|طبيب|مجمع طبي|dental|pediatric|obgyn|emergency|clinic|doctor|hijama|therapy|rehab|medical|psych/i;
+  /أسنان|اسنان|عيادة\s*(?:ال)?أطفال|طب\s*(?:ال)?أطفال|نساء\s*وولادة|ولادة|طوارئ|حجامة|سرطان|إدمان|ادمان|جلطات|أزمات نفسية|نفسي|طب عام|طب بديل|طب تكميلي|عيادة|طبيب|مجمع طبي|dental|pediatric|obgyn|emergency|clinic|doctor|hijama|therapy|rehab|medical|psych/i;
 
 export interface HealthAuditServiceInput {
   id: string;

@@ -223,7 +223,7 @@ export const REWA_CUSTOM_SERVICES: RewaCustomService[] = [
     shortTitle: "وجبات صحية",
     description: "اشتراك وجبات صحية ضمن مسار عيادة السمنة والدايت.",
     features: ["قائمة متوازنة", "اشتراك مرن", "تنسيق مع الأخصائي", "استلام منظم"],
-    category: "عيادة السمنة والدايت",
+    category: "اللياقة والوجبات الصحية",
     price: PRICE_BOOK,
     heroImage: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=800&q=80",
   },
@@ -233,9 +233,9 @@ export const REWA_CUSTOM_SERVICES: RewaCustomService[] = [
     icon: "🏋️",
     title: "اشتراك بالنادي",
     shortTitle: "اشتراك النادي",
-    description: "اشتراك في نادي رواء ضمن برنامج السمنة والدايت أو الرياضة العامة.",
-    features: ["دخول النادي", "برامج لياقة", "تنسيق غذائي اختياري", "مدة اشتراك واضحة"],
-    category: "عيادة السمنة والدايت",
+    description: "اشتراك في نادي رواء ضمن برامج اللياقة والرياضة العامة.",
+    features: ["دخول النادي", "برامج لياقة", "متابعة رياضية", "مدة اشتراك واضحة"],
+    category: "اللياقة والرياضة",
     price: PRICE_BOOK,
     heroImage: "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=800&q=80",
   },
@@ -301,44 +301,27 @@ export const REWA_CUSTOM_SERVICES: RewaCustomService[] = [
   },
 ];
 
-export const REWA_FEATURED_SERVICE_IDS = ["rewa-hijama", "rewa-healing-caves", "rewa-therapy-trips"];
+export const REWA_LICENSED_MEDICAL_SERVICE_IDS = ["rewa-physio", "rewa-nutritionist"] as const;
+
+export const REWA_DEFAULT_ENABLED_SERVICE_IDS = [
+  "rewa-physio",
+  "rewa-nutritionist",
+  "rewa-seniors-club",
+  "rewa-kids-martial-arts",
+  "rewa-healthy-meals",
+  "rewa-gym-membership",
+  "rewa-certified-courses",
+  "rewa-events",
+  "rewa-shop-library",
+  "rewa-apartments",
+  "rewa-maha-cafe",
+] as const;
+
+export const REWA_FEATURED_SERVICE_IDS = ["rewa-physio", "rewa-nutritionist", "rewa-apartments", "rewa-maha-cafe"];
 
 const AD_CTA = "احجز هذه الخدمة الآن";
 
 export const REWA_PROMO_ADS = [
-  {
-    id: "rewa-ad-general-medicine",
-    enabled: true,
-    title: "الطب العام",
-    text: "عيادات الطب العام في منتجع رواء — احجز موعدك مباشرة.",
-    image: "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80",
-    href: "",
-    features: ["الأسنان", "الأطفال", "النساء والولادة", "الطوارئ 24 ساعة"],
-    badge: "طب عام",
-    price: PRICE_BOOK,
-    ctaLabel: AD_CTA,
-    startDate: "",
-    endDate: "",
-  },
-  {
-    id: "rewa-ad-complementary",
-    enabled: true,
-    title: "الطب التكميلي",
-    text: "مسارات الطب التكميلي والاستشفاء داخل المنتجع — احجز جلستك.",
-    image: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80",
-    href: "",
-    features: [
-      "الكهوف العلاجية ملح",
-      "الكهوف العلاجية رمل",
-      "الكهوف العلاجية أكسجين",
-      "ممر مائي",
-    ],
-    badge: "تكميلي",
-    price: PRICE_BOOK,
-    ctaLabel: AD_CTA,
-    startDate: "",
-    endDate: "",
-  },
   {
     id: "rewa-ad-nutrition",
     enabled: true,
@@ -659,7 +642,7 @@ export function applyRewaDefaults(config: MkenConfig): MkenConfig {
 
   if (isLegacyRewaCatalog(next)) {
     next.enabledActivities = [...REWA_ACTIVITY_IDS];
-    next.enabled = REWA_CUSTOM_SERVICES.map((service) => service.id);
+    next.enabled = [...REWA_DEFAULT_ENABLED_SERVICE_IDS];
     next.featuredActivity = "healthcare";
     next.featured = REWA_FEATURED_SERVICE_IDS[0];
   }

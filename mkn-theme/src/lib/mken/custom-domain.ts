@@ -110,18 +110,27 @@ export async function listTenantDomains(slug: string): Promise<TenantDomain[]> {
   return data as TenantDomain[];
 }
 
+const slugHostCache = new Map<string, { host: string | null; exp: number }>();
+
 export async function activeHostnameForSlug(slug: string): Promise<string | null> {
+  const key = slug.trim().toLowerCase();
+  if (!key) return null;
+  const cached = slugHostCache.get(key);
+  if (cached && cached.exp > Date.now()) return cached.host;
+
   const db = getTenantDb();
   if (!db) return null;
   const { data } = await db
     .from(DOMAINS_TABLE)
     .select("hostname")
-    .eq("tenant_slug", slug)
+    .eq("tenant_slug", key)
     .eq("status", "active")
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
-  return data?.hostname || null;
+  const host = data?.hostname || null;
+  slugHostCache.set(key, { host, exp: Date.now() + HOST_CACHE_MS });
+  return host;
 }
 
 export async function tenantWebsiteUrl(slug: string): Promise<string> {
@@ -153,8 +162,15 @@ export async function resolveActiveCustomHost(hostname: string): Promise<string 
 }
 
 export function invalidateHostCache(hostname?: string): void {
-  if (hostname) hostCache.delete(hostname);
-  else hostCache.clear();
+  if (hostname) {
+    hostCache.delete(hostname);
+    for (const [slug, entry] of slugHostCache.entries()) {
+      if (entry.host === hostname) slugHostCache.delete(slug);
+    }
+  } else {
+    hostCache.clear();
+    slugHostCache.clear();
+  }
 }
 
 function vercelAuth(): { token: string; projectId: string; teamId: string } | null {

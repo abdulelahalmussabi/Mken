@@ -15,12 +15,15 @@ const CACHE = "public, max-age=300, stale-while-revalidate=86400";
 function imageResponse(body: Buffer, contentType: string): NextResponse {
   const bytes = Uint8Array.from(body);
   const payload = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  return new NextResponse(payload as ArrayBuffer, {
-    headers: {
-      "Content-Type": contentType,
-      "Cache-Control": CACHE,
-    },
-  });
+  const headers: Record<string, string> = {
+    "Content-Type": contentType,
+    "Cache-Control": CACHE,
+    "X-Content-Type-Options": "nosniff",
+  };
+  if (contentType.toLowerCase().includes("svg")) {
+    headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'";
+  }
+  return new NextResponse(payload as ArrayBuffer, { headers });
 }
 
 async function platformPng(): Promise<NextResponse> {

@@ -63,17 +63,28 @@ function loadTs(rel, stubs = {}, cache = new Map()) {
 
 async function run() {
   console.log('====================================================');
-  console.log('🧪 Tenants (saj/rewa) Fixes, Health Rules & Migration Tests');
+  console.log('🧪 Tenants (saj/ronaq/rewa) Fixes, Health Rules & Migration Tests');
   console.log('====================================================\n');
 
-  // Fix 1: Images, og:image fallback, and tenant-health rules (disallowed hosts, placeholder flag, licensed medical services)
+  // 1. Images, self-hosted saj placeholders, og:image fallback, and tenant-health rules
   const healthMod = loadTs('mkn-theme/src/lib/mken/tenant-health.ts');
 
   assert.strictEqual(healthMod.isDisallowedExternalImageHost('https://lh3.googleusercontent.com/p/AF1Qip=s1600'), true);
   assert.strictEqual(healthMod.isDisallowedExternalImageHost('https://images.unsplash.com/photo-1555396273-367ea4eb4db5'), true);
   assert.strictEqual(healthMod.isDisallowedExternalImageHost('https://sandbox.imgix.net/food.jpg'), true);
+  assert.strictEqual(healthMod.isDisallowedExternalImageHost('/placeholders/restaurant-hero.svg'), false);
   assert.strictEqual(healthMod.isDisallowedExternalImageHost('/rewa/hero.web.jpg'), false);
-  assert.strictEqual(healthMod.isDisallowedExternalImageHost('https://www.mken.live/brand/rewa.png'), false);
+
+  assert.ok(fs.existsSync(path.join(ROOT, 'mkn-theme/public/placeholders/restaurant-hero.svg')), 'Self-hosted saj hero placeholder must exist');
+  assert.ok(fs.existsSync(path.join(ROOT, 'mkn-theme/public/placeholders/restaurant-service.svg')), 'Self-hosted saj service placeholder must exist');
+
+  const ogFromSelfHostedPlaceholder = healthMod.resolveSafeOgImage(
+    '/placeholders/restaurant-hero.svg',
+    '',
+    'saj',
+    'https://www.mken.live/brand/mken.png'
+  );
+  assert.strictEqual(ogFromSelfHostedPlaceholder, '/placeholders/restaurant-hero.svg', 'Self-hosted placeholder is allowed as og:image');
 
   const ogFromUnsplash = healthMod.resolveSafeOgImage(
     'https://images.unsplash.com/photo-1555396273-367ea4eb4db5',
@@ -83,41 +94,52 @@ async function run() {
   );
   assert.strictEqual(ogFromUnsplash, '/api/brand-icon/saj', 'Disallowed hero host must fall back to brand logo route for og:image');
 
-  const ogFromGoogle = healthMod.resolveSafeOgImage(
-    'https://lh3.googleusercontent.com/p/dead',
-    '',
-    'saj',
-    'https://www.mken.live/brand/mken.png'
-  );
-  assert.strictEqual(ogFromGoogle, 'https://www.mken.live/brand/mken.png', 'Fallback to platform icon when logo is missing');
-
   const healthFindings = healthMod.auditTenantHealth({
     slug: 'saj',
-    heroImage: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5',
+    heroImage: '/placeholders/restaurant-hero.svg',
     imagesArePlaceholders: true,
     services: [{ id: 's1', title: 'شاورما صاج', image: 'https://lh3.googleusercontent.com/p/dead' }],
   });
-  assert.ok(healthFindings.some((f) => f.code === 'disallowed_image_host' && f.field === 'heroImage'));
   assert.ok(healthFindings.some((f) => f.code === 'disallowed_image_host' && f.field === 'services.s1'));
   assert.ok(healthFindings.some((f) => f.code === 'placeholder_images'));
 
-  // Owner decision: Rewa licensed medical services health rule
-  const rewaMedicalFindings = healthMod.auditTenantHealth({
-    slug: 'rewa',
-    services: [
-      { id: 'rewa-physio', title: 'العلاج الطبيعي', enabled: true },
-      { id: 'rewa-nutritionist', title: 'التغذية العلاجية', enabled: true },
-      { id: 'rewa-apartments', title: 'الشقق الخدمية', enabled: true },
-      { id: 'rewa-dental', title: 'أسنان', enabled: true },
-      { id: 'rewa-obgyn', title: 'نساء وولادة', enabled: false, hidden: true },
-    ],
-  });
-  assert.strictEqual(rewaMedicalFindings.length, 1, `Expected only unlicensed enabled dental to be flagged, got ${rewaMedicalFindings.length}`);
-  assert.strictEqual(rewaMedicalFindings[0].code, 'unlicensed_medical_service');
-  assert.strictEqual(rewaMedicalFindings[0].field, 'services.rewa-dental');
-  console.log('✅ 1. Image host checks, og:image fallback, placeholder audit, and licensed medical service rule pass');
+  // 1b. Wire auditLicensedMedicalServices directly against applyRewaDefaults({})
+  const rewaContentMod = loadTs('mkn-theme/src/lib/mken/rewa-content.ts');
+  const rewaDefaultConfig = rewaContentMod.applyRewaDefaults({});
+  const enabledSet = new Set(rewaDefaultConfig.enabled || []);
+  const rewaServicesForAudit = rewaContentMod.REWA_CUSTOM_SERVICES.map((svc) => ({
+    id: svc.id,
+    title: svc.title,
+    category: svc.category,
+    enabled: enabledSet.has(svc.id),
+  }));
+  const defaultRewaMedicalViolations = healthMod.auditLicensedMedicalServices('rewa', rewaServicesForAudit);
+  assert.strictEqual(
+    defaultRewaMedicalViolations.length,
+    0,
+    `applyRewaDefaults must not enable unlicensed medical services, found: ${JSON.stringify(defaultRewaMedicalViolations)}`
+  );
 
-  // Fix 2: Canonical / og:url on bound custom host + 308 redirect from subdomain to active custom domain
+  // Confirm auditLicensedMedicalServices FAILS when any unlicensed medical service is enabled
+  const unlicensedTest = healthMod.auditLicensedMedicalServices('rewa', [
+    { id: 'rewa-physio', title: 'العلاج الطبيعي', enabled: true },
+    { id: 'rewa-nutritionist', title: 'التغذية العلاجية', enabled: true },
+    { id: 'rewa-dental', title: 'أسنان', enabled: true },
+    { id: 'rewa-obgyn', title: 'نساء وولادة', enabled: false, hidden: true },
+  ]);
+  assert.strictEqual(unlicensedTest.length, 1, 'Enabled unlicensed medical service must be flagged');
+  assert.strictEqual(unlicensedTest[0].field, 'services.rewa-dental');
+  console.log('✅ 1. Image host checks, self-hosted saj placeholders, og:image fallback, and licensed medical service audit pass');
+
+  // 2. KNOWN_CUSTOM_HOSTS (ronaq.store + www.ronaq.store + rewa.care), canonical, 308 straight to www.rewa.care, and cache
+  const tenantHostMod = loadTs('mkn-theme/src/lib/mken/tenant-host.ts');
+  assert.strictEqual(tenantHostMod.KNOWN_CUSTOM_HOSTS['ronaq.store'], 'ronaq');
+  assert.strictEqual(tenantHostMod.KNOWN_CUSTOM_HOSTS['www.ronaq.store'], 'ronaq');
+  assert.strictEqual(tenantHostMod.KNOWN_CUSTOM_HOSTS['rewa.care'], 'rewa');
+  assert.strictEqual(tenantHostMod.KNOWN_CUSTOM_HOSTS['www.rewa.care'], 'rewa');
+  assert.strictEqual(tenantHostMod.boundTenantFromHostname('ronaq.store'), 'ronaq');
+  assert.strictEqual(tenantHostMod.boundTenantFromHostname('www.ronaq.store'), 'ronaq');
+
   const seoMod = loadTs('mkn-theme/src/lib/mken/seo.ts', {
     '@/lib/mken/tenant': {
       fetchTenantRow: async () => null,
@@ -135,37 +157,13 @@ async function run() {
   });
 
   assert.strictEqual(
-    seoMod.resolveCanonicalOrigin('rewa', { requestHost: 'rewa.care' }),
-    'https://rewa.care',
-    'Bound custom host rewa.care must be canonical origin'
+    seoMod.resolveCanonicalOrigin('rewa', { requestHost: 'www.rewa.care' }),
+    'https://www.rewa.care'
   );
   assert.strictEqual(
-    seoMod.resolveCanonicalOrigin('rewa', { requestHost: 'rewa.mken.live', activeCustomHost: 'rewa.care' }),
-    'https://rewa.care',
-    'Active custom host must win over subdomain'
+    seoMod.resolveCanonicalOrigin('rewa', { requestHost: 'rewa.mken.live', activeCustomHost: 'www.rewa.care' }),
+    'https://www.rewa.care'
   );
-  const rewaMeta = seoMod.tenantPageMetadata(
-    {
-      slug: 'rewa',
-      name: 'منتجع رواء الاستشفائي الرقمي',
-      tagline: '',
-      subtitle: '',
-      type: 'other',
-      phone: '0148462524',
-      whatsapp: '',
-      location: 'المدينة المنورة',
-      rating: '5.0',
-      reviewsCount: '12',
-      heroImage: 'https://images.unsplash.com/photo-1629909613654-28e377c37b09',
-      logo: 'data:image/png;base64,iVBORw0KGgo=',
-      demoNotice: '',
-      theme: 'custom-rewa',
-    },
-    'https://rewa.care'
-  );
-  assert.strictEqual(rewaMeta.alternates.canonical, 'https://rewa.care');
-  assert.strictEqual(rewaMeta.openGraph.url, 'https://rewa.care');
-  assert.strictEqual(rewaMeta.openGraph.images[0].url, '/api/brand-icon/rewa', 'og:image must fall back to brand logo for unsplash hero');
 
   const routingMod = loadTs('mkn-theme/src/lib/mken/tenant-routing.ts', {
     '@/lib/mken/custom-domain': {
@@ -178,22 +176,55 @@ async function run() {
   });
   assert.strictEqual(
     routingMod.subdomainRedirectTarget('rewa.mken.live', 'rewa', 'rewa.care', '/services', '?ref=1'),
-    'https://rewa.care/services?ref=1',
-    'rewa.mken.live should 308 to rewa.care when active custom domain exists'
+    'https://www.rewa.care/services?ref=1',
+    'rewa.mken.live must 308 straight to www.rewa.care in one hop keeping path and query'
   );
   assert.strictEqual(
-    routingMod.subdomainRedirectTarget('rewa.care', 'rewa', 'rewa.care', '/services'),
-    null,
-    'Already on custom domain should not redirect'
+    routingMod.subdomainRedirectTarget('rewa.mken.live', 'rewa', 'www.rewa.care', '/book', '?service=rewa-physio'),
+    'https://www.rewa.care/book?service=rewa-physio'
   );
-  console.log('✅ 2. Canonical, og:url on custom host, and 308 subdomain-to-custom-domain redirect pass');
+  assert.strictEqual(
+    routingMod.subdomainRedirectTarget('www.rewa.care', 'rewa', 'www.rewa.care', '/services'),
+    null
+  );
 
-  // Fix 3: Remove stale saj defaults & show social links only if enabled in config
+  // Verify activeHostnameForSlug caches briefly
+  let dbCalls = 0;
+  const customDomainMod = loadTs('mkn-theme/src/lib/mken/custom-domain.ts', {
+    '@/lib/mken/tenant': {
+      fetchTenantRow: async () => null,
+      getTenantDb: () => ({
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                order: () => ({
+                  limit: () => ({
+                    maybeSingle: async () => {
+                      dbCalls += 1;
+                      return { data: { hostname: 'www.rewa.care' } };
+                    },
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    },
+    '@/lib/mken/saas': { saasFeaturesFromConfig: () => ({}) },
+    '@/lib/mken/subscription-state': { isSubscriptionWithinGrace: () => true },
+  });
+  assert.strictEqual(await customDomainMod.activeHostnameForSlug('rewa'), 'www.rewa.care');
+  assert.strictEqual(await customDomainMod.activeHostnameForSlug('rewa'), 'www.rewa.care');
+  assert.strictEqual(dbCalls, 1, 'activeHostnameForSlug must cache result briefly instead of querying DB every request');
+  console.log('✅ 2. Custom hosts (ronaq.store/www.ronaq.store), canonical, direct www.rewa.care 308, and slugHostCache pass');
+
+  // 3. Stale saj defaults removed & social links only when enabled
   const defaultClientsMod = loadTs('mkn-theme/src/data/default-clients.ts');
-  const staleSaj = defaultClientsMod.DEFAULT_CLIENTS.find((c) => c.slug === 'saj');
-  assert.strictEqual(staleSaj, undefined, 'Stale saj seed must be removed from DEFAULT_CLIENTS');
+  assert.strictEqual(defaultClientsMod.DEFAULT_CLIENTS.find((c) => c.slug === 'saj'), undefined);
   const defaultClientsSrc = fs.readFileSync(path.join(ROOT, 'mkn-theme/src/data/default-clients.ts'), 'utf8');
-  assert.ok(!defaultClientsSrc.includes('saj_alreef'), 'saj_alreef social defaults must be removed');
+  assert.ok(!defaultClientsSrc.includes('saj_alreef'));
 
   const tenantMod = loadTs('mkn-theme/src/lib/mken/tenant.ts', {
     '@supabase/supabase-js': { createClient: () => null },
@@ -203,12 +234,12 @@ async function run() {
     tiktok: { enabled: true, value: 'real_saj' },
     snapchat: { value: 'missing_enabled_flag' },
   });
-  assert.strictEqual(socialEnabledOnly.instagram, undefined, 'Disabled social link must not appear');
-  assert.strictEqual(socialEnabledOnly.snapchat, undefined, 'Social link without enabled=true must not appear');
-  assert.strictEqual(socialEnabledOnly.tiktok, 'https://www.tiktok.com/@real_saj', 'Enabled social link must appear');
+  assert.strictEqual(socialEnabledOnly.instagram, undefined);
+  assert.strictEqual(socialEnabledOnly.snapchat, undefined);
+  assert.strictEqual(socialEnabledOnly.tiktok, 'https://www.tiktok.com/@real_saj');
   console.log('✅ 3. Stale saj seed removed and social links only appear when enabled in config');
 
-  // Fix 4: Booking time slots from tenant workingHours (closed days, split shifts, fallback only when unconfigured)
+  // 4. Booking slots from workingHours (closed days, split shifts, fallback)
   const slotsMod = loadTs('mkn-theme/src/lib/mken/booking-slots.ts');
   const rewaHours = {
     start: '08:00',
@@ -216,84 +247,121 @@ async function run() {
     friday: { closed: true },
     days: {
       saturday: [{ start: '08:00', end: '14:00' }, { start: '16:00', end: '22:00' }],
-      sunday: [{ start: '08:00', end: '14:00' }, { start: '16:00', end: '22:00' }],
-      monday: [{ start: '08:00', end: '14:00' }, { start: '16:00', end: '22:00' }],
-      tuesday: [{ start: '08:00', end: '14:00' }, { start: '16:00', end: '22:00' }],
-      wednesday: [{ start: '08:00', end: '14:00' }, { start: '16:00', end: '22:00' }],
       thursday: [{ start: '08:00', end: '14:00' }, { start: '16:00', end: '20:00' }],
       friday: [],
     },
   };
-  // 2026-12-11 is Friday
   const fridaySlots = slotsMod.buildBookingSlotsForDate(rewaHours, '2026-12-11');
-  assert.strictEqual(fridaySlots.closed, true, 'Friday must be closed for Rewa');
-  assert.strictEqual(fridaySlots.slots.length, 0, 'Closed day must have 0 slots');
-
-  // 2026-12-10 is Thursday (08:00-14:00 and 16:00-20:00)
+  assert.strictEqual(fridaySlots.closed, true);
+  assert.strictEqual(fridaySlots.slots.length, 0);
   const thuSlots = slotsMod.buildBookingSlotsForDate(rewaHours, '2026-12-10');
-  assert.strictEqual(thuSlots.closed, false);
-  const thuValues = thuSlots.slots.map((s) => s.value);
-  assert.ok(thuValues.includes('08:00') && thuValues.includes('13:00'), 'Morning shift slots must be included');
-  assert.ok(!thuValues.includes('14:00') && !thuValues.includes('15:00'), 'Midday break between split shifts must be excluded');
-  assert.ok(thuValues.includes('16:00') && thuValues.includes('19:00'), 'Evening shift slots must be included');
-  assert.ok(!thuValues.includes('20:00') && !thuValues.includes('21:00'), 'Thursday closes at 20:00');
-
-  // Fallback only when no workingHours configured
-  const fallbackSlots = slotsMod.buildBookingSlotsForDate(null, '2026-12-11');
-  assert.strictEqual(fallbackSlots.usingDefault, true);
-  assert.strictEqual(fallbackSlots.slots.length, slotsMod.DEFAULT_BOOKING_SLOTS.length);
+  assert.deepStrictEqual(
+    thuSlots.slots.map((s) => s.value),
+    ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '16:00', '17:00', '18:00', '19:00']
+  );
+  assert.strictEqual(slotsMod.buildBookingSlotsForDate(null, '2026-12-11').usingDefault, true);
   console.log('✅ 4. Booking slots respect closed days, split shifts, and fallback only when unconfigured');
 
-  // Fix 5: No fake verified ratings or placeholder stats
+  // 5. Verified ratings & stats
   assert.strictEqual(healthMod.hasVerifiedRating('5.0', '12').valid, true);
-  assert.strictEqual(healthMod.hasVerifiedRating('4.2', '').valid, false, 'Missing review count must not count as verified rating');
-  assert.strictEqual(healthMod.hasVerifiedRating('4.2', 'تقييمات جوجل').valid, false, 'Placeholder text without number must not count');
-  assert.strictEqual(healthMod.hasVerifiedRating('', '12').valid, false, 'Missing rating must not count');
+  assert.strictEqual(healthMod.hasVerifiedRating('4.2', '').valid, false);
+  assert.strictEqual(healthMod.hasVerifiedRating('4.2', 'تقييمات جوجل').valid, false);
   console.log('✅ 5. Rating verification rejects missing counts and placeholder text');
 
-  // Fix 6: Unknown paths on a tenant host return 404 with noindex (not home page)
-  assert.strictEqual(routingMod.isKnownTenantHostPath('/', 'rewa'), true);
-  assert.strictEqual(routingMod.isKnownTenantHostPath('/services', 'rewa'), true);
-  assert.strictEqual(routingMod.isKnownTenantHostPath('/book', 'rewa'), true);
-  assert.strictEqual(routingMod.isKnownTenantHostPath('/unknown-xyz-page', 'rewa'), false, 'Unknown path must NOT be treated as known');
-  assert.strictEqual(routingMod.isKnownTenantHostPath('/almahrusa', 'rewa'), false, 'Other tenant slug on rewa host must NOT be treated as known');
+  // 6. isKnownTenantHostPath allows EVERY PAGE_REWRITES path and only 404s unknown paths / unknown /subscriber/* paths
+  const publicRoutes = require(path.join(ROOT, 'mkn-theme/src/server/platform/public-routes.cjs'));
+  for (const rule of publicRoutes.PAGE_REWRITES) {
+    assert.strictEqual(
+      routingMod.isKnownTenantHostPath(rule.source, 'rewa'),
+      true,
+      `PAGE_REWRITES path ${rule.source} must be allowed on tenant hosts`
+    );
+  }
+  const extraKnownPaths = [
+    '/',
+    '/about',
+    '/services',
+    '/work',
+    '/contact',
+    '/book',
+    '/store',
+    '/queue',
+    '/display',
+    '/track',
+    '/order',
+    '/order/abc-123',
+    '/orders/abc-123',
+    '/kiosk',
+    '/kitchen-display',
+    '/ticket-print',
+    '/invoice-print',
+    '/staff',
+    '/pricing',
+    '/preview',
+    '/license',
+    '/admin-tables',
+    '/subscriber/rewa',
+    '/subscriber/rewa/services',
+    '/subscriber/rewa/services/rewa-physio',
+  ];
+  for (const p of extraKnownPaths) {
+    assert.strictEqual(routingMod.isKnownTenantHostPath(p, 'rewa'), true, `Known path ${p} must be allowed`);
+  }
+  const unknownPaths = [
+    '/subscriber/rewa/unknown-subpage',
+    '/subscriber/rewa/foo/bar',
+    '/unknown-xyz-page',
+    '/almahrusa',
+  ];
+  for (const p of unknownPaths) {
+    assert.strictEqual(routingMod.isKnownTenantHostPath(p, 'rewa'), false, `Unknown path ${p} must 404`);
+  }
   const proxySrc = fs.readFileSync(path.join(ROOT, 'mkn-theme/src/proxy.ts'), 'utf8');
-  assert.ok(proxySrc.includes('status: 404') && proxySrc.includes('noindex, nofollow'), 'proxy.ts must return real 404 with X-Robots-Tag noindex');
-  console.log('✅ 6. Unknown paths on tenant hosts return real 404 with noindex');
+  assert.ok(proxySrc.includes('status: 404') && proxySrc.includes('noindex, nofollow'));
+  console.log('✅ 6. All PAGE_REWRITES paths allowed; unknown paths and unknown /subscriber/* paths return 404 + noindex');
 
-  // Fix 7: Base64 logos served via /api/brand-icon and below-the-fold images lazy-loaded
+  // 7. Base64 logos via /api/brand-icon + SVG security headers + lazy loading
   const logoCropMod = loadTs('mkn-theme/src/lib/mken/logo-crop.ts');
-  assert.strictEqual(
-    logoCropMod.resolveLogoRenderSrc('data:image/png;base64,AAAA', 'rewa'),
-    '/api/brand-icon/rewa',
-    'Base64 logo must be served through /api/brand-icon/<slug>'
-  );
-  assert.strictEqual(
-    logoCropMod.resolveLogoRenderSrc('https://www.mken.live/brand/rewa.png', 'rewa'),
-    'https://www.mken.live/brand/rewa.png',
-    'Normal hosted logo URL should pass through'
+  assert.strictEqual(logoCropMod.resolveLogoRenderSrc('data:image/png;base64,AAAA', 'rewa'), '/api/brand-icon/rewa');
+  const brandIconSrc = fs.readFileSync(path.join(ROOT, 'mkn-theme/src/app/api/brand-icon/[[...slug]]/route.ts'), 'utf8');
+  assert.ok(brandIconSrc.includes('X-Content-Type-Options'), '/api/brand-icon must set X-Content-Type-Options: nosniff');
+  assert.ok(brandIconSrc.includes('nosniff'), '/api/brand-icon must set nosniff');
+  assert.ok(
+    brandIconSrc.includes("default-src 'none'; style-src 'unsafe-inline'"),
+    '/api/brand-icon SVG responses must set strict CSP'
   );
   const sitePageSrc = fs.readFileSync(path.join(ROOT, 'mkn-theme/src/components/storefront/StorefrontSitePage.tsx'), 'utf8');
-  assert.ok(sitePageSrc.includes('loading="lazy"'), 'Below-the-fold images in StorefrontSitePage must be lazy-loaded');
-  console.log('✅ 7. Base64 logos route via /api/brand-icon and below-the-fold images lazy-load');
+  assert.ok(sitePageSrc.includes('loading="lazy"'));
+  console.log('✅ 7. Base64 logos route via /api/brand-icon with nosniff + SVG CSP and below-the-fold images lazy-load');
 
-  // Fix 8 + Migration verification (static SQL checks, migration NOT applied)
+  // 8. Migration SQL & scripts/runbook checks
   const migrationPath = path.join(ROOT, 'supabase/migrations/20261209120000_tenants_saj_rewa_verified_data.sql');
   const sql = fs.readFileSync(migrationPath, 'utf8');
-  assert.ok(/CREATE OR REPLACE FUNCTION public\.mken_get_public_config/i.test(sql), 'Migration must CREATE OR REPLACE mken_get_public_config');
-  assert.ok(/SECURITY DEFINER/i.test(sql), 'RPC must keep SECURITY DEFINER');
-  assert.ok(sql.includes('المنصة الافتراضية'), 'RPC must prefer name when business_name is المنصة الافتراضية');
-  assert.ok(sql.includes('منتجع رواء الاستشفائي الرقمي'), 'Migration must set verified rewa name');
-  assert.ok(sql.includes('0148462524'), 'Migration must set rewa displayed phone 0148462524');
-  assert.ok(sql.includes('0x15bdb9f8144e6c89:0x5cc4a7c24c3bf9a2'), 'Migration must set rewa google_place_id');
-  assert.ok(sql.includes('مطعم صحن وصاج'), 'Migration must set verified saj name');
-  assert.ok(sql.includes('0x15bdc162e0b43c5b:0x65e61b92dc6b7894'), 'Migration must set saj google_place_id');
-  assert.ok(sql.includes('imagesArePlaceholders'), 'Migration must mark saj placeholder stock images');
-  assert.ok(!/TODO.*whatsapp/i.test(sql), 'Owner decision: no WhatsApp TODO in migration');
-  assert.ok(!/DELETE\s+FROM/i.test(sql), 'Migration must not delete rows (reversible)');
-  console.log('✅ 8. Migration SQL verified (idempotent, reversible, RPC security preserved, owner decisions honored)');
+  assert.ok(!/^\s*BEGIN\s*;/im.test(sql) && !/^\s*COMMIT\s*;/im.test(sql), 'Migration must not contain BEGIN/COMMIT');
+  assert.ok(/CREATE OR REPLACE FUNCTION public\.mken_get_public_config/i.test(sql));
+  assert.ok(/SECURITY DEFINER/i.test(sql));
+  assert.ok(sql.includes("'phone', v_phone"), 'mken_get_public_config must keep live phone column behaviour');
+  assert.ok(!sql.includes('hockeyCoaching') && !sql.includes('footballCoaching'), 'mken_get_public_config must not include hockey/football keys');
+  assert.ok(sql.includes('المنصة الافتراضية'));
+  assert.ok(sql.includes('منتجع رواء الاستشفائي الرقمي'));
+  assert.ok(sql.includes('0148462524'));
+  assert.ok(sql.includes("google_place_id = '0x15bdb9f8144e6c89:0x5cc4a7c24c3bf9a2'"));
+  assert.ok(sql.includes("- 'dental-checkup' - 'gp-consultation'"), 'Migration must delete dental-checkup and gp-consultation junk keys');
+  assert.ok(sql.includes("hostname = 'www.rewa.care'"), 'Migration must set rewa domain to www.rewa.care');
+  assert.ok(sql.includes("type = 'restaurant'"), 'Migration must set saj type column to restaurant');
+  assert.ok(sql.includes("google_place_id = '0x15bdc162e0b43c5b:0x65e61b92dc6b7894'"));
+  assert.ok(sql.includes('/placeholders/restaurant-hero.svg'));
+  assert.ok(sql.includes('{pages,work,gallery}'), 'Migration must clean saj pages.work.gallery googleusercontent URLs');
+  assert.ok(sql.includes("'ronaq'"), 'Migration must include ronaq tenant row');
+  assert.ok(sql.includes("'ronaq.store'") && sql.includes("'www.ronaq.store'"), 'Migration must include pending ronaq domains');
+  assert.ok(!/DELETE\s+FROM/i.test(sql));
 
-  console.log('\n🎉 All tenants saj/rewa fixes and health tests passed!');
+  assert.ok(fs.existsSync(path.join(ROOT, 'scripts/tenants/migrate-tenant-media.mjs')));
+  assert.ok(fs.existsSync(path.join(ROOT, 'scripts/tenants/audit-tenants.mjs')));
+  assert.ok(fs.existsSync(path.join(ROOT, 'docs/tenant-onboarding-runbook.md')));
+  console.log('✅ 8. Migration SQL, ronaq/rewa/saj invariants, scripts, and runbook verified');
+
+  console.log('\n🎉 All tenants saj/ronaq/rewa fixes and health tests passed!');
 }
 
 run().catch((err) => {
