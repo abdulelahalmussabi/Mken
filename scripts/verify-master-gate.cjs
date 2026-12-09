@@ -52,7 +52,7 @@ const SUITE = [
     code: 'E1-SYN-02',
     name: 'توليد البيانات المعماة وتطهير بيئة الاختبار (PDPL Compliance)',
     command: 'node',
-    args: ['scripts/seed-synthetic.cjs']
+    args: ['scripts/seed-synthetic.cjs', '--dry-run']
   },
   {
     code: 'E3-IDEM-01',

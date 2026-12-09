@@ -36,6 +36,7 @@ import {
   REWA_CR_NAME,
   REWA_CR_NUMBER,
   REWA_CUSTOM_SERVICES,
+  REWA_DEFAULT_ENABLED_SERVICE_IDS,
   REWA_LOCATION,
   REWA_MAP_CENTER,
   REWA_MAP_CITY,
@@ -466,9 +467,9 @@ const SEED_CONFIG: Record<string, MkenConfig> = {
   },
   rewa: {
     enabledActivities: [...REWA_ACTIVITY_IDS],
-    enabled: REWA_CUSTOM_SERVICES.map((service) => service.id),
+    enabled: [...REWA_DEFAULT_ENABLED_SERVICE_IDS],
     featuredActivity: "healthcare",
-    featured: "rewa-hijama",
+    featured: "rewa-physio",
     customServices: REWA_CUSTOM_SERVICES,
     ads: { secondary: [...REWA_PROMO_ADS] },
     social: {
@@ -774,7 +775,7 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
         city: REWA_MAP_CITY,
         center: { ...REWA_MAP_CENTER },
         radiusKm: 20,
-        coverageNote: "منتجع رواء الاستشفاء الرقمي — المدينة المنورة",
+        coverageNote: "منتجع رواء الاستشفائي الرقمي — المدينة المنورة",
         showAsFullCity: true,
       },
     };

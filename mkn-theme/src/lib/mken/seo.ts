@@ -359,6 +359,7 @@ function extractTenantOffers(
     const svc = rawSvc as Record<string, unknown>;
     const id = String(svc.id || key).trim();
     if (enabledList && !enabledList.includes(id)) continue;
+    if (svc.enabled === false || svc.hidden === true) continue;
     if (seenIds.has(id)) continue;
     seenIds.add(id);
 
@@ -393,11 +394,23 @@ function extractTenantOffers(
   }
 
   if (Array.isArray(config.customServices)) {
+    const servicesRecord = servicesObj as Record<string, unknown>;
     for (const rawSvc of config.customServices) {
       if (!rawSvc || typeof rawSvc !== "object") continue;
       const svc = rawSvc as Record<string, unknown>;
       const id = String(svc.id || "").trim();
       if (!id || seenIds.has(id)) continue;
+      if (enabledList && !enabledList.includes(id)) continue;
+      if (svc.enabled === false || svc.hidden === true) continue;
+      const override = servicesRecord[id];
+      if (
+        override &&
+        typeof override === "object" &&
+        ((override as Record<string, unknown>).enabled === false ||
+          (override as Record<string, unknown>).hidden === true)
+      ) {
+        continue;
+      }
       seenIds.add(id);
 
       const title =

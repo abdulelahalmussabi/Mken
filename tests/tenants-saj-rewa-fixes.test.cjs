@@ -32,6 +32,7 @@ function loadTs(rel, stubs = {}, cache = new Map()) {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.React,
       esModuleInterop: true,
     },
     fileName: fullPath,
@@ -44,8 +45,11 @@ function loadTs(rel, stubs = {}, cache = new Map()) {
     if (Object.prototype.hasOwnProperty.call(stubs, id)) return stubs[id];
     if (id.startsWith('@/')) {
       const base = path.join('mkn-theme/src', id.slice(2));
-      const candidates = [base + '.ts', base + '.tsx', base + '.js', base + '.json'];
-      const found = candidates.find((candidate) => fs.existsSync(path.join(ROOT, candidate)));
+      const candidates = [base, base + '.ts', base + '.tsx', base + '.js', base + '.json'];
+      const found = candidates.find((candidate) => {
+        const p = path.join(ROOT, candidate);
+        return fs.existsSync(p) && fs.statSync(p).isFile();
+      });
       if (!found) throw new Error('missing module ' + id);
       if (found.endsWith('.json')) {
         return JSON.parse(fs.readFileSync(path.join(ROOT, found), 'utf8'));
@@ -482,6 +486,7 @@ async function run() {
       },
       ads: {
         secondary: [
+          { id: 'rewa-ad-nutrition', enabled: true, title: 'السمنة والتغذية العلاجية', text: 'عيادة السمنة والتغذية العلاجية — احجز استشارتك أو اشتراك الوجبات.' },
           { id: 'rewa-ad-general-medicine', title: 'المجمع الطبي' },
           { id: 'rewa-ad-complementary', title: 'الطب البديل' },
           { id: 'rewa-ad-sports', title: 'النادي الرياضي' },
@@ -507,6 +512,14 @@ async function run() {
             { title: 'اختر القسم', text: 'طب بديل، مجمع طبي، تأهيل' },
             { title: 'احجز أو استفسر', text: 'خدمات الطب البديل تُحجز مباشرة' },
             { title: 'نرحب بك', text: 'عيادات وأندية' },
+          ],
+        },
+        work: {
+          cases: [
+            { title: 'الجمعية', challenge: 'الجمعية ليست عيادة؛ دورها الإعلان عن الدورات المعتمدة.', solution: 'مسار واضح', result: 'تنظيم' },
+            { title: 'فعاليات', challenge: 'تعلن في حينها', solution: 'بطاقة الفعاليات', result: 'وضوح' },
+            { title: 'ركن المبيعات والمكتبة', challenge: 'ركن داخلي', solution: 'واجهة تسويقية', result: 'امتداد لتجربة الاستشفاء: منتج وقراءة بجانب العيادة والنادي.' },
+            { title: 'الشقق الخدمية', challenge: 'بعض البرامج تحتاج مكوثاً قريباً من العيادات والأندية.', solution: 'سكن مهيأ', result: 'راحة' },
           ],
         },
       },
@@ -580,12 +593,24 @@ async function run() {
     assert.strictEqual(rewaRow.config_data.services['dental-checkup'], undefined);
     assert.strictEqual(rewaRow.config_data.services['gp-consultation'], undefined);
 
-    const forbiddenCopyRe = /حجامة|كهوف|الطب البديل|طب بديل|سرطان|إدمان|ادمان|جلطات|أزمات نفسية|نفسي|مجمع طبي|عيادة|عيادات/;
+    const forbiddenCopyRe = /حجام|كهف|كهوف|طب بديل|سرطان|إدمان|ادمان|جلطات|أزمات نفسية|نفسي|مجمع طبي|عياد/;
     const postMigrationRewaJson = JSON.stringify(rewaRow.config_data);
     assert.strictEqual(
       forbiddenCopyRe.test(postMigrationRewaJson),
       false,
       `Post-migration rewa config_data still contains forbidden medical/clinic copy: ${postMigrationRewaJson.match(forbiddenCopyRe)}`
+    );
+    assert.ok(
+      rewaRow.config_data.ads.secondary[0].text.includes('التغذية العلاجية والوجبات الصحية'),
+      'ads.secondary[0].text must replace عيادة السمنة والتغذية العلاجية'
+    );
+    assert.ok(
+      rewaRow.config_data.pages.work.cases[2].result.includes('العلاج الطبيعي والتغذية'),
+      'pages.work.cases[2].result must replace العيادة with العلاج الطبيعي والتغذية'
+    );
+    assert.ok(
+      rewaRow.config_data.pages.work.cases[3].challenge.includes('العلاج الطبيعي والتغذية'),
+      'pages.work.cases[3].challenge must replace العيادات with العلاج الطبيعي والتغذية'
     );
 
     const postMigrationEnabled = new Set(rewaRow.config_data.enabled || []);
@@ -645,6 +670,155 @@ async function run() {
       assert.deepStrictEqual(after, beforeConfigs[slug], `mken_get_public_config(${slug}) output must remain identical`);
     }
     console.log('✅ 9. Local Postgres (PGlite) live-schema migration test passed (domains, rewa copy/phone/audit, ronaq, saj PNG, RPC regression)');
+
+    // 10. Render loadPublicStorefront('rewa') + localBusinessJsonLd with NO DB (Supabase env unset)
+    //     AND with the post-migration PGlite config; assert zero forbidden terms and /subscriber/rewa/services/rewa-hijama 404.
+    const STRICT_FORBIDDEN_RE = /حجام|كهف|كهوف|طب بديل|سرطان|إدمان|نفسي|عياد|hijama|cave|cancer|addiction|psych/i;
+    const savedEnv = {};
+    for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_ANON_KEY', 'NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY']) {
+      savedEnv[k] = process.env[k];
+      delete process.env[k];
+    }
+    try {
+      const commonRenderStubs = {
+        '@supabase/supabase-js': { createClient: () => null },
+        '@/lib/mken/custom-domain': {
+          tenantWebsiteUrl: async () => 'https://www.rewa.care/',
+          normalizeHostname: (raw) => {
+            const h = String(raw || '').trim().toLowerCase().split(':')[0];
+            if (!h || h.endsWith('.mken.live') || h === 'mken.live' || h === 'www.mken.live' || h === 'localhost') return null;
+            return h;
+          },
+        },
+      };
+
+      // 10a. NO DB (Supabase env unset)
+      const noDbCache = new Map();
+      const catalogNoDb = loadTs('mkn-theme/src/lib/mken/catalog.ts', commonRenderStubs, noDbCache);
+      const seoNoDb = loadTs('mkn-theme/src/lib/mken/seo.ts', commonRenderStubs, noDbCache);
+      const sfNoDb = await catalogNoDb.loadPublicStorefront('rewa');
+      assert.ok(sfNoDb, 'loadPublicStorefront("rewa") must resolve without DB');
+      const ldNoDb = await seoNoDb.localBusinessJsonLd(sfNoDb.client);
+      const noDbBlob = JSON.stringify({ storefront: sfNoDb, jsonLd: ldNoDb });
+      assert.strictEqual(
+        STRICT_FORBIDDEN_RE.test(noDbBlob),
+        false,
+        `NO-DB storefront/JSON-LD for rewa leaked forbidden term: ${noDbBlob.match(STRICT_FORBIDDEN_RE)}`
+      );
+      assert.strictEqual(
+        sfNoDb.catalog.services.find((s) => s.id === 'rewa-hijama'),
+        undefined,
+        'rewa-hijama must not exist in NO-DB public catalog'
+      );
+
+      // 10b. Post-migration PGlite config
+      const postMigRow = {
+        tenant_slug: 'rewa',
+        slug: 'rewa',
+        name: 'منتجع رواء الاستشفائي الرقمي',
+        business_name: 'منتجع رواء الاستشفائي الرقمي',
+        phone: rewaRow.phone,
+        email: 'rewa@example.com',
+        subscription_status: 'active',
+        config_data: rewaRow.config_data,
+      };
+      const baseTenantMod = loadTs('mkn-theme/src/lib/mken/tenant.ts', commonRenderStubs);
+      const postMigStubs = {
+        ...commonRenderStubs,
+        '@/lib/mken/tenant': {
+          ...baseTenantMod,
+          fetchTenantRow: async (slug) => (slug === 'rewa' ? postMigRow : null),
+          writeTenantConfig: async () => true,
+        },
+      };
+      const postCache = new Map();
+      const catalogPost = loadTs('mkn-theme/src/lib/mken/catalog.ts', postMigStubs, postCache);
+      const seoPost = loadTs('mkn-theme/src/lib/mken/seo.ts', postMigStubs, postCache);
+      const sfPost = await catalogPost.loadPublicStorefront('rewa');
+      assert.ok(sfPost, 'loadPublicStorefront("rewa") must resolve with post-migration config');
+      const ldPost = await seoPost.localBusinessJsonLd(sfPost.client);
+      const postBlob = JSON.stringify({ storefront: sfPost, jsonLd: ldPost });
+      assert.strictEqual(
+        STRICT_FORBIDDEN_RE.test(postBlob),
+        false,
+        `Post-migration storefront/JSON-LD for rewa leaked forbidden term: ${postBlob.match(STRICT_FORBIDDEN_RE)}`
+      );
+      assert.strictEqual(
+        sfPost.catalog.services.find((s) => s.id === 'rewa-hijama'),
+        undefined,
+        'rewa-hijama must not exist in post-migration public catalog'
+      );
+
+      // 10c. Verify /subscriber/rewa/services/rewa-hijama triggers notFound()
+      const NOT_FOUND_ERR = new Error('NEXT_NOT_FOUND');
+      const servicePageMod = loadTs(
+        'mkn-theme/src/app/subscriber/[slug]/services/[serviceId]/page.tsx',
+        {
+          ...postMigStubs,
+          'next/navigation': {
+            notFound: () => {
+              throw NOT_FOUND_ERR;
+            },
+          },
+          'next/link': { __esModule: true, default: () => null },
+          'lucide-react': new Proxy({}, { get: () => () => null }),
+          '@/lib/mken/catalog': catalogPost,
+          '@/lib/mken/seo': seoPost,
+        },
+        new Map()
+      );
+      await assert.rejects(
+        () =>
+          servicePageMod.default({
+            params: Promise.resolve({ slug: 'rewa', serviceId: 'rewa-hijama' }),
+          }),
+        (err) => err === NOT_FOUND_ERR,
+        '/subscriber/rewa/services/rewa-hijama must call notFound()'
+      );
+      const hijamaMeta = await servicePageMod.generateMetadata({
+        params: Promise.resolve({ slug: 'rewa', serviceId: 'rewa-hijama' }),
+      });
+      assert.strictEqual(hijamaMeta.title, 'الخدمة غير موجودة');
+
+      // 10d. Verify extractTenantOffers omits customServices not in config.enabled or disabled/hidden
+      const customFilterTenantStubs = {
+        ...commonRenderStubs,
+        '@/lib/mken/tenant': {
+          ...baseTenantMod,
+          fetchTenantRow: async () => ({
+            tenant_slug: 'custom-test',
+            business_name: 'Test',
+            config_data: {
+              enabled: ['allowed-svc'],
+              services: { 'hidden-svc': { enabled: false, hidden: true } },
+              customServices: [
+                { id: 'allowed-svc', title: 'Allowed Service', price: '100' },
+                { id: 'unlisted-svc', title: 'Unlisted Service', price: '200' },
+                { id: 'hidden-svc', title: 'Hidden Service', price: '300' },
+              ],
+            },
+          }),
+        },
+      };
+      const seoFilterMod = loadTs('mkn-theme/src/lib/mken/seo.ts', customFilterTenantStubs, new Map());
+      const filterLd = await seoFilterMod.localBusinessJsonLd({
+        slug: 'custom-test',
+        name: 'Test',
+        type: 'other',
+      });
+      const emittedOffers = filterLd['@graph'][0].hasOfferCatalog?.itemListElement || [];
+      assert.deepStrictEqual(
+        emittedOffers.map((o) => o.itemOffered.name),
+        ['Allowed Service'],
+        'extractTenantOffers must only emit enabled, non-hidden customServices'
+      );
+
+      console.log('✅ 10. loadPublicStorefront + localBusinessJsonLd (NO DB & post-migration), /subscriber/rewa/services/rewa-hijama 404, and extractTenantOffers filter passed');
+    } finally {
+      for (const [k, v] of Object.entries(savedEnv)) {
+        if (v !== undefined) process.env[k] = v;
+      }
+    }
   } finally {
     await db.close();
   }

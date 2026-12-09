@@ -292,7 +292,18 @@ SET
                         'secondary',
                         COALESCE(
                             (
-                                SELECT jsonb_agg(ad_item)
+                                SELECT jsonb_agg(
+                                    CASE
+                                        WHEN COALESCE(ad_item->>'text', '') LIKE '%عيادة السمنة والتغذية العلاجية%'
+                                        THEN jsonb_set(
+                                            ad_item,
+                                            '{text}',
+                                            to_jsonb(replace(ad_item->>'text', 'عيادة السمنة والتغذية العلاجية', 'التغذية العلاجية والوجبات الصحية')),
+                                            true
+                                        )
+                                        ELSE ad_item
+                                    END
+                                )
                                 FROM jsonb_array_elements(COALESCE(config_data->'ads'->'secondary', '[]'::jsonb)) AS ad_item
                                 WHERE COALESCE(ad_item->>'id', '') NOT IN ('rewa-ad-general-medicine', 'rewa-ad-complementary')
                             ),
@@ -342,7 +353,20 @@ SET
                     ),
                     'work',
                     COALESCE(config_data->'pages'->'work', '{}'::jsonb) || jsonb_build_object(
-                        'testimonials', '[]'::jsonb
+                        'testimonials', '[]'::jsonb,
+                        'cases', COALESCE(
+                            (
+                                SELECT jsonb_agg(
+                                    case_item || jsonb_build_object(
+                                        'challenge', replace(replace(replace(replace(COALESCE(case_item->>'challenge', ''), 'الجمعية ليست عيادة؛ ', ''), 'العيادات', 'العلاج الطبيعي والتغذية'), 'العيادة', 'العلاج الطبيعي والتغذية'), 'عيادة', 'قسم'),
+                                        'solution',  replace(replace(replace(COALESCE(case_item->>'solution', ''), 'العيادات', 'العلاج الطبيعي والتغذية'), 'العيادة', 'العلاج الطبيعي والتغذية'), 'عيادة', 'قسم'),
+                                        'result',    replace(replace(replace(COALESCE(case_item->>'result', ''), 'العيادات', 'العلاج الطبيعي والتغذية'), 'العيادة', 'العلاج الطبيعي والتغذية'), 'عيادة', 'قسم')
+                                    )
+                                )
+                                FROM jsonb_array_elements(COALESCE(config_data->'pages'->'work'->'cases', '[]'::jsonb)) AS case_item
+                            ),
+                            '[]'::jsonb
+                        )
                     ),
                     'contact',
                     COALESCE(config_data->'pages'->'contact', '{}'::jsonb) || jsonb_build_object(
