@@ -50,6 +50,13 @@ export interface MkenConfig {
   emails?: Record<string, Toggle>;
   heroImage?: string;
   featuredActivity?: string;
+  passwordSetupInvite?: {
+    tokenHash: string;
+    expiresAt: string;
+    createdAt: string;
+    createdBy?: string;
+  };
+  passwordSetAt?: string;
   locationConfig?: import("@/types/database").TenantLocationConfig;
   serviceArea?: {
     enabled?: boolean;

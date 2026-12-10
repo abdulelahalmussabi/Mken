@@ -637,5 +637,30 @@
       "ctaLabel": "ابدأ تفصيل البدلة العسكرية",
       "requiresAddress": true
     }
+  },
+  {
+    "id": "drive-thru-cafe",
+    "icon": "☕",
+    "title": "كافيه شباك (Drive-Thru)",
+    "shortTitle": "كافيه شباك",
+    "tagline": "اطلب قبل وصولك واستلم من الشباك بدون انتظار",
+    "description": "كافيه شباك وخدمة سيارات — قهوة مختصة، مشروبات باردة ومخبوزات طازجة بطلب مسبق سريع، تخصيص كامل، وبطاقة ولاء رقمية.",
+    "uiProfile": "order-based",
+    "defaultTheme": "desert",
+    "serviceIds": [
+      "cafe-today-coffee",
+      "cafe-spanish-latte",
+      "cafe-iced-v60",
+      "cafe-flat-white",
+      "cafe-matcha-latte",
+      "cafe-morning-combo",
+      "cafe-gathering-box",
+      "cafe-monthly-pass"
+    ],
+    "order": {
+      "ctaLabel": "اطلب واستلم من الشباك",
+      "requiresAddress": false,
+      "supportsDriveThru": true
+    }
   }
 ]

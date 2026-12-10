@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createRequire } from "node:module";
 import { DEFAULT_CLIENTS, adminClientView } from "@/data/default-clients";
 import {
   TENANT_TABLE,
@@ -12,6 +13,30 @@ import {
 import { readAdminSession, sha256Hex } from "@/lib/auth/session";
 import type { ClientRecord } from "@/types/database";
 import { resolveBoundTenant } from "@/lib/mken/bound-host";
+import {
+  buildPasswordSetupUrl,
+  buildWhatsAppInviteUrl,
+  generatePasswordSetupInvite,
+  resolveRequestOrigin,
+} from "@/lib/auth/password-setup-invite";
+
+type CreateClientPayload = ClientRecord & {
+  sendPasswordSetupLink?: boolean;
+  activityId?: string;
+};
+
+function getActivityPresetSafe(activityId?: string): { activities: string[]; services: string[] } | null {
+  if (!activityId) return null;
+  try {
+    const require = createRequire(import.meta.url);
+    const trial = require("../../../server/platform/_lib/trial-subscription.js") as {
+      getActivityPreset?: (id: string) => { activities: string[]; services: string[] };
+    };
+    return trial.getActivityPreset ? trial.getActivityPreset(activityId) : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function GET(request: Request) {
   const session = await readAdminSession();
@@ -59,8 +84,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body: ClientRecord = await request.json();
-    if (!body.slug || !body.name || !body.adminEmail || !body.adminPassword) {
+    const body: CreateClientPayload = await request.json();
+    const useSetupLink = Boolean(body.sendPasswordSetupLink) || !body.adminPassword?.trim();
+    if (!body.slug || !body.name || !body.adminEmail || (!useSetupLink && !body.adminPassword)) {
       return NextResponse.json({ success: false, message: "بيانات ناقصة" }, { status: 400 });
     }
 
@@ -69,7 +95,28 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, message: "معرّف المنشأة غير صالح" }, { status: 400 });
     }
     const config = mergeIntoConfig({}, { ...body, slug });
-    config.adminPasswordHash = await sha256Hex(body.adminPassword);
+    const preset = getActivityPresetSafe(body.activityId);
+    if (preset) {
+      config.enabledActivities = preset.activities;
+      config.enabled = preset.services;
+      config.featuredActivity = preset.activities[0];
+    }
+
+    let setupUrl: string | undefined;
+    let setupExpiresAt: string | undefined;
+    let whatsappShareUrl: string | undefined;
+
+    if (useSetupLink) {
+      const { rawToken, invite } = await generatePasswordSetupInvite(session.email);
+      config.passwordSetupInvite = invite;
+      delete config.adminPasswordHash;
+      const origin = resolveRequestOrigin(request);
+      setupUrl = buildPasswordSetupUrl(origin, slug, rawToken);
+      setupExpiresAt = invite.expiresAt;
+      whatsappShareUrl = buildWhatsAppInviteUrl(body.whatsapp || body.phone, body.name, setupUrl);
+    } else if (body.adminPassword) {
+      config.adminPasswordHash = await sha256Hex(body.adminPassword);
+    }
 
     const oneYearOut = new Date();
     oneYearOut.setFullYear(oneYearOut.getFullYear() + 1);
@@ -94,6 +141,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       client: adminClientView(toClientRecord(data[0] as TenantRow)),
+      ...(setupUrl ? { setupUrl, setupExpiresAt, whatsappShareUrl } : {}),
     });
   } catch {
     return NextResponse.json({ success: false, message: "فشل حفظ البيانات" }, { status: 500 });

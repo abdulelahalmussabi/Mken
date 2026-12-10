@@ -51,7 +51,9 @@ interface AdminContextType {
   // Clients Management
   clients: ClientRecord[];
   clientsLoading: boolean;
-  addClient: (client: ClientRecord) => Promise<SaveResult>;
+  addClient: (
+    client: ClientRecord & { sendPasswordSetupLink?: boolean; activityId?: string }
+  ) => Promise<SaveResult>;
   updateClient: (slug: string, updates: Partial<ClientRecord>) => Promise<SaveResult>;
   removeClient: (slug: string) => void;
 }
@@ -59,6 +61,9 @@ interface AdminContextType {
 export interface SaveResult {
   success: boolean;
   message?: string;
+  setupUrl?: string;
+  setupExpiresAt?: string;
+  whatsappShareUrl?: string;
 }
 
 // ─── Context ────────────────────────────────────────────────────────────────
@@ -327,7 +332,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const addClient = useCallback(
-    async (client: ClientRecord): Promise<SaveResult> => {
+    async (
+      client: ClientRecord & { sendPasswordSetupLink?: boolean; activityId?: string }
+    ): Promise<SaveResult> => {
       if (session?.role !== "super") return { success: false, message: "غير مصرح" };
 
       try {
@@ -343,7 +350,12 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
 
         setClients((prev) => [...prev.filter((c) => c.slug !== data.client.slug), data.client]);
-        return { success: true };
+        return {
+          success: true,
+          setupUrl: data.setupUrl,
+          setupExpiresAt: data.setupExpiresAt,
+          whatsappShareUrl: data.whatsappShareUrl,
+        };
       } catch {
         return { success: false, message: "تعذّر الاتصال بالخادم" };
       }

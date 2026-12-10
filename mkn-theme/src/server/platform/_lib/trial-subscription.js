@@ -25,6 +25,17 @@ const ACTIVITY_PRESETS = {
     activities: ['restaurant'],
     services: ['table-booking', 'private-dining', 'buffet-reservation'],
   },
+  'drive-thru-cafe': {
+    activities: ['drive-thru-cafe'],
+    services: [
+      'cafe-today-coffee',
+      'cafe-spanish-latte',
+      'cafe-iced-v60',
+      'cafe-flat-white',
+      'cafe-morning-combo',
+      'cafe-gathering-box',
+    ],
+  },
   consulting: {
     activities: ['consulting'],
     services: ['business-consult', 'accounting-consult', 'hr-consult'],
@@ -153,7 +164,7 @@ function buildTrialTenantConfig(opts) {
       trialEndsAt: opts.trialEndsAt || null,
       customFeatures: {
         hasBooking: true,
-        hasCommerce: activities.indexOf('commerce') !== -1,
+        hasCommerce: activities.indexOf('commerce') !== -1 || activities.indexOf('drive-thru-cafe') !== -1,
         hasWhatsApp: true,
         hasInvoices: true,
       },

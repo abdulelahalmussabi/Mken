@@ -25,13 +25,16 @@ import {
   Sparkles,
   BarChart3,
   Gift,
+  KeyRound,
+  Copy,
+  MessageCircle,
 } from "lucide-react";
 
 const TYPE_LABELS: Record<string, string> = {
   hotel: "🏢 فندق / شقق",
   salon: "💈 صالون / حلاقة",
   restaurant: "🍽️ مطعم",
-  cafe: "☕ مقهى",
+  cafe: "☕ مقهى / كافيه شباك",
   other: "🏪 أخرى",
 };
 
@@ -78,8 +81,17 @@ export default function AdminDashboardPage() {
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [newClient, setNewClient] = useState<Partial<ClientRecord>>({
-    type: "hotel",
+  const [usePasswordSetupLink, setUsePasswordSetupLink] = useState(true);
+  const [inviteModal, setInviteModal] = useState<{
+    businessName: string;
+    setupUrl: string;
+    whatsappShareUrl?: string;
+    expiresAt?: string;
+  } | null>(null);
+  const [issuingInviteSlug, setIssuingInviteSlug] = useState<string | null>(null);
+  const [newClient, setNewClient] = useState<Partial<ClientRecord> & { activityId?: string }>({
+    type: "cafe",
+    activityId: "drive-thru-cafe",
     theme: "none",
     active: true,
   });
@@ -92,15 +104,20 @@ export default function AdminDashboardPage() {
   if (session?.role === "client") return null;
 
   const handleAddClient = async () => {
-    if (!newClient.slug || !newClient.name || !newClient.adminEmail || !newClient.adminPassword) {
+    if (!newClient.slug || !newClient.name || !newClient.adminEmail) {
+      return;
+    }
+    if (!usePasswordSetupLink && !newClient.adminPassword) {
       return;
     }
     const result = await addClient({
       slug: newClient.slug.toLowerCase().replace(/\s/g, "-"),
       name: newClient.name || "",
-      tagline: newClient.tagline || "احجز وادخل بدون انتظار",
+      tagline: newClient.tagline || "اطلب واستلم من الشباك بدون انتظار",
       subtitle: newClient.subtitle || "",
       type: (newClient.type as ClientRecord["type"]) || "other",
+      activityId: newClient.activityId,
+      sendPasswordSetupLink: usePasswordSetupLink,
       phone: newClient.phone || "0500000000",
       whatsapp: newClient.whatsapp || "966500000000",
       email: newClient.email,
@@ -112,7 +129,7 @@ export default function AdminDashboardPage() {
         "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=800&q=80",
       demoNotice: newClient.demoNotice || `✨ موقع ${newClient.name} على منصة مكّن`,
       adminEmail: newClient.adminEmail || "",
-      adminPassword: newClient.adminPassword || "",
+      adminPassword: usePasswordSetupLink ? "" : newClient.adminPassword || "",
       theme: newClient.theme || "none",
       active: true,
       createdAt: new Date().toISOString(),
@@ -123,9 +140,43 @@ export default function AdminDashboardPage() {
       return;
     }
 
-    setNewClient({ type: "hotel", theme: "none", active: true });
+    const createdName = newClient.name || newClient.slug;
+    setNewClient({ type: "cafe", activityId: "drive-thru-cafe", theme: "none", active: true });
     setShowAddForm(false);
     showToast("تمت إضافة المنشأة بنجاح", "success");
+    if (result.setupUrl) {
+      setInviteModal({
+        businessName: createdName,
+        setupUrl: result.setupUrl,
+        whatsappShareUrl: result.whatsappShareUrl,
+        expiresAt: result.setupExpiresAt,
+      });
+    }
+  };
+
+  const handleGenerateInviteLink = async (client: ClientRecord) => {
+    setIssuingInviteSlug(client.slug);
+    try {
+      const res = await fetch(`/api/clients/${encodeURIComponent(client.slug)}/invite`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.setupUrl) {
+        showToast(data.message || "تعذّر إنشاء رابط كلمة المرور", "error");
+        return;
+      }
+      setInviteModal({
+        businessName: data.businessName || client.name,
+        setupUrl: data.setupUrl,
+        whatsappShareUrl: data.whatsappShareUrl,
+        expiresAt: data.expiresAt,
+      });
+      showToast("تم توليد رابط تعيين كلمة المرور للعميل", "success");
+    } catch {
+      showToast("تعذّر الاتصال بالخادم", "error");
+    } finally {
+      setIssuingInviteSlug(null);
+    }
   };
 
   return (
@@ -276,7 +327,9 @@ export default function AdminDashboardPage() {
                   { key: "whatsapp", label: "رقم واتساب", placeholder: "966XXXXXXXXX", dir: "ltr" },
                   { key: "location", label: "الموقع", placeholder: "الرياض، المملكة العربية السعودية" },
                   { key: "adminEmail", label: "إيميل الأدمن *", placeholder: "client@mken.live", dir: "ltr" },
-                  { key: "adminPassword", label: "رمز الأدمن *", placeholder: "Client#123", dir: "ltr" },
+                  ...(usePasswordSetupLink
+                    ? []
+                    : [{ key: "adminPassword", label: "رمز الأدمن *", placeholder: "Client#123", dir: "ltr" }]),
                 ].map((field) => (
                   <div key={field.key} className="space-y-1">
                     <label className="block text-xs font-bold text-slate-300">{field.label}</label>
@@ -297,8 +350,24 @@ export default function AdminDashboardPage() {
                 <div className="space-y-1">
                   <label className="block text-xs font-bold text-slate-300">نوع المنشأة *</label>
                   <select
-                    value={newClient.type || "hotel"}
-                    onChange={(e) => setNewClient((prev) => ({ ...prev, type: e.target.value as ClientRecord["type"] }))}
+                    value={newClient.type || "cafe"}
+                    onChange={(e) => {
+                      const nextType = e.target.value as ClientRecord["type"];
+                      setNewClient((prev) => ({
+                        ...prev,
+                        type: nextType,
+                        activityId:
+                          nextType === "cafe"
+                            ? "drive-thru-cafe"
+                            : nextType === "restaurant"
+                              ? "restaurant"
+                              : nextType === "salon"
+                                ? "barber-salon"
+                                : nextType === "hotel"
+                                  ? "hotels"
+                                  : undefined,
+                      }));
+                    }}
                     className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
                   >
                     {Object.entries(TYPE_LABELS).map(([val, label]) => (
@@ -306,6 +375,25 @@ export default function AdminDashboardPage() {
                     ))}
                   </select>
                 </div>
+
+                {/* Password Setup Link Toggle */}
+                <label className="sm:col-span-2 flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 cursor-pointer">
+                  <div>
+                    <p className="text-xs font-extrabold text-emerald-300 flex items-center gap-1.5">
+                      <KeyRound className="w-3.5 h-3.5" />
+                      إنشاء الحساب برابط تعيين كلمة المرور عبر العميل (موصى به)
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      يُنشئ الحساب بدون كلمة مرور ويصدر رابطاً آمناً لمرة واحدة ترسله للعميل عبر واتساب لينشئ رمزه السري بنفسه.
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={usePasswordSetupLink}
+                    onChange={(e) => setUsePasswordSetupLink(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 shrink-0"
+                  />
+                </label>
 
                 {/* Theme Select */}
                 <div className="space-y-1">
@@ -324,11 +412,16 @@ export default function AdminDashboardPage() {
 
               <button
                 onClick={handleAddClient}
-                disabled={!newClient.slug || !newClient.name || !newClient.adminEmail || !newClient.adminPassword}
+                disabled={
+                  !newClient.slug ||
+                  !newClient.name ||
+                  !newClient.adminEmail ||
+                  (!usePasswordSetupLink && !newClient.adminPassword)
+                }
                 className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 <Plus className="w-4 h-4" />
-                إضافة العميل الآن
+                {usePasswordSetupLink ? "إنشاء الحساب وتوليد رابط كلمة المرور" : "إضافة العميل الآن"}
               </button>
             </div>
           )}
@@ -425,6 +518,16 @@ export default function AdminDashboardPage() {
                             </Link>
                             {isSuperAdmin && (
                               <button
+                                onClick={() => handleGenerateInviteLink(client)}
+                                disabled={issuingInviteSlug === client.slug}
+                                className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 transition-colors disabled:opacity-50"
+                                title="إنشاء رابط تعيين كلمة المرور للعميل"
+                              >
+                                <KeyRound className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {isSuperAdmin && (
+                              <button
                                 onClick={() => setConfirmDelete(client.slug)}
                                 className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 transition-colors"
                                 title="حذف العميل"
@@ -441,6 +544,61 @@ export default function AdminDashboardPage() {
               </table>
             </div>
           </div>
+
+          {/* Password Setup Invite Modal */}
+          {inviteModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
+              <div className="bg-slate-900 border border-emerald-500/40 rounded-3xl p-6 max-w-lg w-full text-right space-y-4 shadow-2xl">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-extrabold text-white flex items-center gap-2">
+                    <KeyRound className="w-5 h-5 text-emerald-400" />
+                    رابط تعيين كلمة المرور — {inviteModal.businessName}
+                  </h3>
+                  <button
+                    onClick={() => setInviteModal(null)}
+                    className="text-slate-400 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  أرسل هذا الرابط للعميل ليقوم بإنشاء كلمة المرور الخاصة به والدخول مباشرة إلى لوحة التحكم.
+                  الرابط آمن، صالح لمدة 72 ساعة، ويُستخدم لمرة واحدة فقط.
+                </p>
+                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 break-all font-mono text-[11px] text-emerald-300" dir="ltr">
+                  {inviteModal.setupUrl}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(inviteModal.setupUrl);
+                        showToast("تم نسخ رابط تعيين كلمة المرور", "success");
+                      } catch {
+                        showToast("تعذّر النسخ التلقائي — انسخ الرابط يدوياً", "error");
+                      }
+                    }}
+                    className="flex-1 py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    نسخ الرابط
+                  </button>
+                  {inviteModal.whatsappShareUrl && (
+                    <a
+                      href={inviteModal.whatsappShareUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      إرسال عبر واتساب
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Confirm Delete Modal */}
           {confirmDelete && (

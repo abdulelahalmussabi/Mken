@@ -2434,5 +2434,136 @@
     "is_fabric_roll": true,
     "roll_length_total": 40,
     "consumption_rate_per_thobe": 3.8
+  },
+  {
+    "id": "cafe-today-coffee",
+    "activityId": "drive-thru-cafe",
+    "icon": "☕",
+    "title": "قهوة اليوم (حار / بارد)",
+    "shortTitle": "قهوة اليوم",
+    "description": "قهوة مقطرة طازجة محمصة يومياً من محاصيل مختصة — جاهزة عند الشباك خلال 60 ثانية.",
+    "priceLabel": "12 ريال",
+    "featured": true,
+    "features": [
+      "محاصيل مختصة يومية",
+      "حار أو بارد",
+      "جاهز خلال دقيقة"
+    ],
+    "category": "قهوة ساخنة وباردة",
+    "svg": "<path d=\"M10 16h20v14a8 8 0 01-8 8h-4a8 8 0 01-8-8V16z\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M30 18h4a4 4 0 010 8h-4\" stroke=\"currentColor\" stroke-width=\"2\"/>"
+  },
+  {
+    "id": "cafe-spanish-latte",
+    "activityId": "drive-thru-cafe",
+    "icon": "🧊",
+    "title": "سبانش لاتيه (بارد / حار)",
+    "shortTitle": "سبانش لاتيه",
+    "description": "إسبريسو مزدوج مع حليب مكثف محلى ومزيج حليب كريمي — الأكثر طلباً عند شباك السيارة.",
+    "priceLabel": "19 ريال",
+    "featured": true,
+    "features": [
+      "خيارات حليب شوفان ولوز",
+      "تحكم بدرجة الثلج والسكر",
+      "شوت إسبريسو إضافي"
+    ],
+    "category": "المشروبات المميزة",
+    "svg": "<path d=\"M14 10h20l-2 28H16L14 10z\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M12 10h24M24 6v4\" stroke=\"currentColor\" stroke-width=\"2\"/>"
+  },
+  {
+    "id": "cafe-iced-v60",
+    "activityId": "drive-thru-cafe",
+    "icon": "⏳",
+    "title": "آيس دريب V60 (محصول مختص)",
+    "shortTitle": "V60 بارد",
+    "description": "تقطير يدوي بارد أو ساخن من محاصيل إثيوبية وكولومبية بإيحاءات فاكهية متوازنة.",
+    "priceLabel": "21 ريال",
+    "features": [
+      "تقطير يدوي طازج",
+      "اختيار المحصول",
+      "حار أو بارد"
+    ],
+    "category": "قهوة مقطرة",
+    "svg": "<path d=\"M12 12h24l-10 14v10h-4V26L12 12z\" stroke=\"currentColor\" stroke-width=\"2\"/>"
+  },
+  {
+    "id": "cafe-flat-white",
+    "activityId": "drive-thru-cafe",
+    "icon": "🥛",
+    "title": "فلات وايت / لاتيه كلاسيك",
+    "shortTitle": "فلات وايت",
+    "description": "شوت إسبريسو متوازن مع رغوة حليب مخملية ناعمة — مثالي لبداية صباحك.",
+    "priceLabel": "17 ريال",
+    "features": [
+      "إسبريسو مختص",
+      "حليب عادي أو بديل",
+      "تحضير فوري"
+    ],
+    "category": "قهوة ساخنة وباردة",
+    "svg": "<path d=\"M10 16h20v14a8 8 0 01-8 8h-4a8 8 0 01-8-8V16z\" stroke=\"currentColor\" stroke-width=\"2\"/>"
+  },
+  {
+    "id": "cafe-matcha-latte",
+    "activityId": "drive-thru-cafe",
+    "icon": "🍵",
+    "title": "ماتشا لاتيه ياباني",
+    "shortTitle": "ماتشا لاتيه",
+    "description": "ماتشا ياباني احتفالي مخفوق طازجاً مع اختيارك من الحليب البارد أو الساخن.",
+    "priceLabel": "22 ريال",
+    "features": [
+      "ماتشا ياباني أصلي",
+      "خيار فانيليا أو كراميل",
+      "بدون سكر مضاف اختياري"
+    ],
+    "category": "المشروبات المميزة",
+    "svg": "<path d=\"M14 12h20l-2 24H16L14 12z\" stroke=\"currentColor\" stroke-width=\"2\"/>"
+  },
+  {
+    "id": "cafe-morning-combo",
+    "activityId": "drive-thru-cafe",
+    "icon": "🥐",
+    "title": "كومبو الدوام (قهوة + كرواسون/كوكيز)",
+    "shortTitle": "كومبو الصباح",
+    "description": "قهوة اليوم أو لاتيه مع كرواسون زبدة فرنسية أو كوكيز محشو شوكولاتة — وفر وقتك الصباحي.",
+    "priceLabel": "24 ريال",
+    "featured": true,
+    "features": [
+      "توفير فوري 20%",
+      "مخبوزات طازجة يومياً",
+      "تسليم سريع للسيارة"
+    ],
+    "category": "باقات ومخبوزات",
+    "svg": "<rect x=\"10\" y=\"14\" width=\"28\" height=\"20\" rx=\"4\" stroke=\"currentColor\" stroke-width=\"2\"/>"
+  },
+  {
+    "id": "cafe-gathering-box",
+    "activityId": "drive-thru-cafe",
+    "icon": "📦",
+    "title": "بوكس قهوة الجمعات والمكاتب (1 لتر)",
+    "shortTitle": "بوكس 1 لتر",
+    "description": "بوكس قهوة ساخن أو بارد مع 8 أكواب وسكر ومناديل — جاهز للاستلام من الشباك خلال 10 دقائق.",
+    "priceLabel": "69 ريال",
+    "features": [
+      "يكفي 6–8 أشخاص",
+      "شامل الأكواب والإضافات",
+      "طلب مسبق قبل الوصول"
+    ],
+    "category": "بوكسات الجمعات",
+    "svg": "<rect x=\"10\" y=\"12\" width=\"28\" height=\"24\" rx=\"3\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M10 20h28\" stroke=\"currentColor\" stroke-width=\"2\"/>"
+  },
+  {
+    "id": "cafe-monthly-pass",
+    "activityId": "drive-thru-cafe",
+    "icon": "🎟️",
+    "title": "اشتراك القهوة الشهري (30 كوب)",
+    "shortTitle": "اشتراك شهري",
+    "description": "كوب قهوة يومياً لمدة 30 يوماً ببطاقة ولاء رقمية مرتبطة برقم جوالك — استلم من الشباك بلمسة واحدة.",
+    "priceLabel": "249 ريال",
+    "features": [
+      "30 كوب قهوة يومية",
+      "بطاقة رقمية في المحفظة",
+      "توفير يتجاوز 30%"
+    ],
+    "category": "اشتراكات وولاء",
+    "svg": "<rect x=\"8\" y=\"14\" width=\"32\" height=\"20\" rx=\"4\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M16 14v20\" stroke=\"currentColor\" stroke-width=\"2\" stroke-dasharray=\"3 3\"/>"
   }
 ]
