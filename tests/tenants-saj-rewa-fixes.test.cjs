@@ -283,12 +283,43 @@ async function run() {
 
   // 6. isKnownTenantHostPath allows EVERY PAGE_REWRITES path and only 404s unknown paths / unknown /subscriber/* paths
   const publicRoutes = require(path.join(ROOT, 'mkn-theme/src/server/platform/public-routes.cjs'));
+  assert.ok(
+    publicRoutes.PAGE_REWRITES.some((r) => r.source === '/order' && r.destination === '/order.html'),
+    'PAGE_REWRITES must map /order -> /order.html'
+  );
+  assert.ok(
+    publicRoutes.PAGE_REWRITES.some((r) => r.source === '/order/' && r.destination === '/order.html'),
+    'PAGE_REWRITES must map /order/ -> /order.html'
+  );
+  assert.ok(fs.existsSync(path.join(ROOT, 'mkn-theme/public/order.html')), 'mkn-theme/public/order.html must exist');
   for (const rule of publicRoutes.PAGE_REWRITES) {
     assert.strictEqual(
       routingMod.isKnownTenantHostPath(rule.source, 'rewa'),
       true,
       `PAGE_REWRITES path ${rule.source} must be allowed on tenant hosts`
     );
+    assert.strictEqual(
+      routingMod.isKnownTenantHostPath(rule.source, 'saj'),
+      true,
+      `PAGE_REWRITES path ${rule.source} must be allowed on saj tenant host`
+    );
+  }
+  // Verify /order and /order/ resolve (not 404) on saj.mken.live and www.rewa.care
+  for (const [host, expectedSlug] of [
+    ['saj.mken.live', 'saj'],
+    ['www.rewa.care', 'rewa'],
+  ]) {
+    const resolvedTenant = tenantHostMod.boundTenantFromHostname(host);
+    assert.strictEqual(resolvedTenant, expectedSlug, `${host} must resolve to tenant ${expectedSlug}`);
+    for (const p of ['/order', '/order/']) {
+      assert.strictEqual(
+        routingMod.isKnownTenantHostPath(p, resolvedTenant),
+        true,
+        `${host}${p} must resolve (not 404)`
+      );
+      const rewrite = publicRoutes.PAGE_REWRITES.find((r) => r.source === p);
+      assert.strictEqual(rewrite && rewrite.destination, '/order.html', `${host}${p} must rewrite to /order.html`);
+    }
   }
   const extraKnownPaths = [
     '/',
@@ -393,6 +424,7 @@ async function run() {
         business_name text,
         email text,
         phone text,
+        whatsapp text,
         subscription_status text,
         subscription_tier text,
         subscription_end timestamptz,
@@ -669,7 +701,23 @@ async function run() {
       const after = (await db.query('SELECT public.mken_get_public_config($1) AS cfg', [slug])).rows[0].cfg;
       assert.deepStrictEqual(after, beforeConfigs[slug], `mken_get_public_config(${slug}) output must remain identical`);
     }
-    console.log('✅ 9. Local Postgres (PGlite) live-schema migration test passed (domains, rewa copy/phone/audit, ronaq, saj PNG, RPC regression)');
+    // 9f. Execute 20261210020000_ronaq_phone_fix.sql twice (idempotency) and verify phone/whatsapp/config_data replacement
+    const ronaqFixSql = fs.readFileSync(
+      path.join(ROOT, 'supabase/migrations/20261210020000_ronaq_phone_fix.sql'),
+      'utf8'
+    );
+    await db.exec("UPDATE public.mken_saas_clients SET whatsapp = '9665056138908' WHERE tenant_slug = 'ronaq';");
+    await db.exec(ronaqFixSql);
+    await db.exec(ronaqFixSql);
+    const ronaqFixed = (
+      await db.query("SELECT phone, whatsapp, config_data FROM public.mken_saas_clients WHERE tenant_slug = 'ronaq'")
+    ).rows[0];
+    assert.strictEqual(ronaqFixed.phone, '966530006585', 'ronaq phone must be updated to 966530006585');
+    assert.strictEqual(ronaqFixed.whatsapp, '966530006585', 'ronaq whatsapp must be updated to 966530006585');
+    assert.strictEqual(ronaqFixed.config_data.phone, '966530006585', 'ronaq config_data.phone must be updated to 966530006585');
+    assert.strictEqual(ronaqFixed.config_data.social.whatsapp.value, '966530006585', 'ronaq social.whatsapp must be updated to 966530006585');
+
+    console.log('✅ 9. Local Postgres (PGlite) live-schema migration test passed (domains, rewa copy/phone/audit, ronaq + phone fix, saj PNG, RPC regression)');
 
     // 10. Render loadPublicStorefront('rewa') + localBusinessJsonLd with NO DB (Supabase env unset)
     //     AND with the post-migration PGlite config; assert zero forbidden terms and /subscriber/rewa/services/rewa-hijama 404.
@@ -775,10 +823,14 @@ async function run() {
         (err) => err === NOT_FOUND_ERR,
         '/subscriber/rewa/services/rewa-hijama must call notFound()'
       );
-      const hijamaMeta = await servicePageMod.generateMetadata({
-        params: Promise.resolve({ slug: 'rewa', serviceId: 'rewa-hijama' }),
-      });
-      assert.strictEqual(hijamaMeta.title, 'الخدمة غير موجودة');
+      await assert.rejects(
+        () =>
+          servicePageMod.generateMetadata({
+            params: Promise.resolve({ slug: 'rewa', serviceId: 'rewa-hijama' }),
+          }),
+        (err) => err === NOT_FOUND_ERR,
+        '/subscriber/rewa/services/rewa-hijama generateMetadata must call notFound() for real HTTP 404'
+      );
 
       // 10d. Verify extractTenantOffers omits customServices not in config.enabled or disabled/hidden
       const customFilterTenantStubs = {

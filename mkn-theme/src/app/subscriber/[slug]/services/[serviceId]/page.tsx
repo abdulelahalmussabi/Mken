@@ -40,10 +40,10 @@ function extractPriceNumber(priceStr?: string): string {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug, serviceId } = await params;
   const storefront = await loadPublicStorefront(slug);
-  if (!storefront) return { title: "المنشأة غير موجودة", robots: noIndexRobots };
+  if (!storefront) notFound();
 
   const service = storefront.catalog.services.find((s) => s.id === serviceId);
-  if (!service) return { title: "الخدمة غير موجودة", robots: noIndexRobots };
+  if (!service) notFound();
 
   // Anti-Doorway Pages Quality Gate
   const hasValidPrice = Boolean(service.price && /\d/.test(service.price));
