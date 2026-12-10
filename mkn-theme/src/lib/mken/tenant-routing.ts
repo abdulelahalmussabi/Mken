@@ -64,6 +64,25 @@ const KNOWN_TENANT_EXACT_PATHS = new Set([
   "/orders",
 ]);
 
+const STATIC_ASSET_EXACT_PATHS = new Set([
+  "/manifest.json",
+  "/manifest.webmanifest",
+  "/sw.js",
+  "/favicon.ico",
+  "/robots.txt",
+]);
+
+const STATIC_ASSET_PREFIXES = [
+  "/js/",
+  "/css/",
+  "/assets/",
+  "/data/",
+  "/brand/",
+  "/placeholders/",
+  "/fonts/",
+  "/icons/",
+];
+
 const KNOWN_TENANT_PREFIXES = [
   "/admin/",
   "/staff/",
@@ -80,17 +99,29 @@ const KNOWN_TENANT_PREFIXES = [
   "/auth/",
   "/api/",
   "/_next/",
-  "/brand/",
-  "/placeholders/",
+  ...STATIC_ASSET_PREFIXES,
 ];
 
 const KNOWN_SUBSCRIBER_SUBPAGES = new Set(["about", "services", "work", "contact"]);
 
 /**
+ * Returns true if `pathname` is a shared static asset path that must pass
+ * through on tenant hosts without 404 blocking or DB tenant lookups.
+ */
+export function isStaticAssetPath(pathname: string): boolean {
+  const clean = (pathname || "/").replace(/\/+$/, "") || "/";
+  const lower = clean.toLowerCase();
+  return (
+    STATIC_ASSET_EXACT_PATHS.has(lower) ||
+    STATIC_ASSET_PREFIXES.some((prefix) => lower.startsWith(prefix))
+  );
+}
+
+/**
  * Returns true if `pathname` is a recognized route or alias on a tenant host.
  * Allows all PAGE_REWRITES paths (`/queue`, `/display`, `/track`, `/order*`,
  * `/kiosk`, `/kitchen-display`, `/ticket-print`, `/invoice-print`, `/staff`,
- * `/pricing`, `/preview`, `/license`, `/admin-tables`, etc.).
+ * `/pricing`, `/preview`, `/license`, `/admin-tables`, etc.) and static assets.
  * Unknown `/subscriber/*` subpaths and unknown top-level paths return false
  * so `proxy.ts` responds with a real 404 + `X-Robots-Tag: noindex, nofollow`.
  */
@@ -99,12 +130,19 @@ export function isKnownTenantHostPath(pathname: string, tenant: string): boolean
   const lower = clean.toLowerCase();
   const slug = tenant.trim().toLowerCase();
 
-  if (KNOWN_TENANT_EXACT_PATHS.has(lower)) return true;
+  if (KNOWN_TENANT_EXACT_PATHS.has(lower) || STATIC_ASSET_EXACT_PATHS.has(lower)) return true;
   if (KNOWN_TENANT_PREFIXES.some((prefix) => lower.startsWith(prefix))) return true;
   if (lower.startsWith("/order")) return true;
 
   if (lower === `/store/${slug}` || lower.startsWith(`/store/${slug}/`)) return true;
   if (lower === `/${slug}` || lower === `/${slug}.html`) return true;
+
+  // Allow `/services/<serviceId>` on tenant hosts (validated against public catalog in proxy.ts).
+  if (lower.startsWith("/services/")) {
+    const rest = lower.slice("/services/".length).split("/").filter(Boolean);
+    if (rest.length === 1 && rest[0].length > 0) return true;
+    return false;
+  }
 
   // Validate `/subscriber/<slug>/...` strictly so unknown `/subscriber/*` paths 404.
   if (lower === `/subscriber/${slug}`) return true;
@@ -116,6 +154,56 @@ export function isKnownTenantHostPath(pathname: string, tenant: string): boolean
   }
 
   return false;
+}
+
+export interface ServiceRouteTarget {
+  slug: string;
+  serviceId: string;
+  isTenantAlias: boolean;
+}
+
+/**
+ * Extracts `{ slug, serviceId }` for `/subscriber/<slug>/services/<serviceId>`
+ * and tenant-host `/services/<serviceId>` routes so `proxy.ts` can verify the
+ * service against the public catalog and return a true pre-streaming HTTP 404
+ * when the service does not exist (or is disabled/hidden/unlicensed).
+ */
+export function extractServiceRouteTarget(
+  pathname: string,
+  tenant: string | null
+): ServiceRouteTarget | null {
+  const clean = (pathname || "/").replace(/\/+$/, "") || "/";
+  const subMatch = clean.match(/^\/subscriber\/([^/]+)\/services\/([^/]+)$/i);
+  if (subMatch) {
+    let serviceId = subMatch[2];
+    try {
+      serviceId = decodeURIComponent(serviceId);
+    } catch {
+      // keep raw segment
+    }
+    return {
+      slug: subMatch[1].trim().toLowerCase(),
+      serviceId,
+      isTenantAlias: false,
+    };
+  }
+  if (tenant) {
+    const aliasMatch = clean.match(/^\/services\/([^/]+)$/i);
+    if (aliasMatch) {
+      let serviceId = aliasMatch[1];
+      try {
+        serviceId = decodeURIComponent(serviceId);
+      } catch {
+        // keep raw segment
+      }
+      return {
+        slug: tenant.trim().toLowerCase(),
+        serviceId,
+        isTenantAlias: true,
+      };
+    }
+  }
+  return null;
 }
 
 /**
