@@ -38,6 +38,64 @@ function serviceNotFoundResponse(): NextResponse {
 const ADMIN_COOKIE = "mkn_admin_session";
 const SKIP_NESTED_WWW = new Set(["www", "admin", "mken", "license", "licenses", "api"]);
 const PLATFORM_ADMIN_PATHS = new Set(["/admin", "/admin/", "/admin/licenses"]);
+const STOREFRONT_CACHE_TTL_MS = 60_000;
+const STOREFRONT_CACHE_MAX_ENTRIES = 200;
+
+type StorefrontCacheEntry = {
+  serviceIds: Set<string> | null;
+  expiresAt: number;
+};
+
+const storefrontServiceCache = new Map<string, StorefrontCacheEntry>();
+
+function pruneStorefrontCache(now: number): void {
+  for (const [key, entry] of storefrontServiceCache) {
+    if (entry.expiresAt <= now) {
+      storefrontServiceCache.delete(key);
+    }
+  }
+  while (storefrontServiceCache.size >= STOREFRONT_CACHE_MAX_ENTRIES) {
+    const oldestKey = storefrontServiceCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    storefrontServiceCache.delete(oldestKey);
+  }
+}
+
+async function checkStorefrontServiceExists(
+  slug: string,
+  serviceId: string
+): Promise<"found" | "not_found" | "error"> {
+  const key = slug.trim().toLowerCase();
+  const now = Date.now();
+  const cached = storefrontServiceCache.get(key);
+  if (cached) {
+    if (cached.expiresAt > now) {
+      return cached.serviceIds && cached.serviceIds.has(serviceId) ? "found" : "not_found";
+    }
+    storefrontServiceCache.delete(key);
+  }
+
+  let storefront: Awaited<ReturnType<typeof loadPublicStorefront>>;
+  try {
+    storefront = await loadPublicStorefront(key);
+  } catch {
+    // Fail open on Supabase/network errors so the page can render instead of returning 404.
+    return "error";
+  }
+
+  const serviceIds = storefront
+    ? new Set(storefront.catalog.services.map((svc) => svc.id))
+    : null;
+  if (!storefrontServiceCache.has(key) && storefrontServiceCache.size >= STOREFRONT_CACHE_MAX_ENTRIES) {
+    pruneStorefrontCache(now);
+  }
+  storefrontServiceCache.set(key, {
+    serviceIds,
+    expiresAt: now + STOREFRONT_CACHE_TTL_MS,
+  });
+
+  return serviceIds && serviceIds.has(serviceId) ? "found" : "not_found";
+}
 
 /** www.{tenant}.mken.live is not on the wildcard cert — send browsers to {tenant}.mken.live. */
 function nestedWwwTenant(hostname: string): string | null {
@@ -249,17 +307,18 @@ export async function proxy(request: NextRequest) {
   // on both `/subscriber/<slug>/services/<serviceId>` and tenant-host `/services/<serviceId>`.
   const serviceRoute = extractServiceRouteTarget(pathname, tenant);
   if (serviceRoute) {
-    const storefront = await loadPublicStorefront(serviceRoute.slug);
-    const hasService = Boolean(
-      storefront &&
-        storefront.catalog.services.some((svc) => svc.id === serviceRoute.serviceId)
-    );
-    if (!hasService) {
+    const status = await checkStorefrontServiceExists(serviceRoute.slug, serviceRoute.serviceId);
+    if (status === "not_found") {
       return serviceNotFoundResponse();
     }
     if (serviceRoute.isTenantAlias) {
       url.pathname = `/subscriber/${serviceRoute.slug}/services/${serviceRoute.serviceId}`;
-      return attachUnclaimedRobotsHeader(NextResponse.rewrite(url), serviceRoute.slug);
+      const rewrite = NextResponse.rewrite(url);
+      try {
+        return await attachUnclaimedRobotsHeader(rewrite, serviceRoute.slug);
+      } catch {
+        return rewrite;
+      }
     }
   }
 
