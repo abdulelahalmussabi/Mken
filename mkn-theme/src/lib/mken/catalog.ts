@@ -50,6 +50,7 @@ import { isStaleSeedLogo, publicBrandSrc, publicMediaSrc } from "@/lib/mken/logo
 import {
   ensureTenantRow,
   fetchTenantRow,
+  fetchTenantRowResult,
   isPlatformSlug,
   toClientRecord,
   writeTenantConfig,
@@ -752,13 +753,17 @@ export function withPublicMedia(payload: PublicStorefront): PublicStorefront {
   };
 }
 
-export async function loadPublicStorefront(slug: string): Promise<PublicStorefront | null> {
+export async function loadPublicStorefrontResult(
+  slug: string
+): Promise<{ storefront: PublicStorefront | null; error?: string }> {
   const key = slug.trim().toLowerCase();
-  if (!key || isPlatformSlug(key)) return null;
+  if (!key || isPlatformSlug(key)) return { storefront: null };
 
-  const row = await fetchTenantRow(key);
+  const { row, error } = await fetchTenantRowResult(key);
   const fallback = DEFAULT_CLIENTS.find((client) => client.slug === key);
-  if (!row && !fallback) return null;
+  if (!row && !fallback) {
+    return error ? { storefront: null, error } : { storefront: null };
+  }
 
   let merged = mergeSeedConfig(key, row?.config_data || {});
   if (key === "rewa") {
@@ -793,7 +798,7 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
     const crSaved =
       String(stored.commercialRegistryNumber || "").replace(/\D/g, "") === REWA_CR_NUMBER &&
       String(stored.commercialRegistryName || "").trim() === REWA_CR_NAME;
-    if (row && (!pinAlreadySaved || !identitySaved || !socialSaved || !crSaved)) {
+    if (row && !error && (!pinAlreadySaved || !identitySaved || !socialSaved || !crSaved)) {
       void writeTenantConfig(key, applyRewaDefaults({
         ...stored,
         mapsUrl: REWA_MAPS_URL,
@@ -824,7 +829,7 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
         : "";
     const gallerySaved = gallery0.includes(".web.jpg");
     const discountOff = stored.occasionPack?.enabled !== true;
-    if (row && (!pinAlreadySaved || !phoneSaved || !identitySaved || !photosSaved || !gallerySaved || !discountOff)) {
+    if (row && !error && (!pinAlreadySaved || !phoneSaved || !identitySaved || !photosSaved || !gallerySaved || !discountOff)) {
       void writeTenantConfig(key, merged);
     }
   }
@@ -850,7 +855,7 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
         : "";
     const gallerySaved = gallery0.includes(".web.jpg");
     const discountOff = stored.occasionPack?.enabled !== true;
-    if (row && (!pinAlreadySaved || !phoneSaved || !identitySaved || !photosSaved || !gallerySaved || !discountOff)) {
+    if (row && !error && (!pinAlreadySaved || !phoneSaved || !identitySaved || !photosSaved || !gallerySaved || !discountOff)) {
       void writeTenantConfig(key, merged);
     }
   }
@@ -943,7 +948,7 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
     contactExtras.map = rewaqStorefrontMap();
   }
 
-  return withPublicMedia({
+  const storefront = withPublicMedia({
     client,
     catalog,
     appearance: publicAppearance,
@@ -951,4 +956,10 @@ export async function loadPublicStorefront(slug: string): Promise<PublicStorefro
     contactExtras,
     source: row ? "database" : "default",
   });
+  return error ? { storefront, error } : { storefront };
+}
+
+export async function loadPublicStorefront(slug: string): Promise<PublicStorefront | null> {
+  const { storefront } = await loadPublicStorefrontResult(slug);
+  return storefront;
 }

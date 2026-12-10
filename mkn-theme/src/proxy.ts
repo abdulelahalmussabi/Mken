@@ -11,7 +11,7 @@ import {
   isStaticAssetPath,
   subdomainRedirectTarget,
 } from "@/lib/mken/tenant-routing";
-import { loadPublicStorefront } from "@/lib/mken/catalog";
+import { loadPublicStorefrontResult } from "@/lib/mken/catalog";
 import { isReservedSlug, isValidTenantSlugPattern } from "@/lib/mken/reserved-slugs";
 
 function serviceNotFoundResponse(): NextResponse {
@@ -38,6 +38,76 @@ function serviceNotFoundResponse(): NextResponse {
 const ADMIN_COOKIE = "mkn_admin_session";
 const SKIP_NESTED_WWW = new Set(["www", "admin", "mken", "license", "licenses", "api"]);
 const PLATFORM_ADMIN_PATHS = new Set(["/admin", "/admin/", "/admin/licenses"]);
+const STOREFRONT_CACHE_TTL_MS = 60_000;
+const STOREFRONT_NOT_FOUND_TTL_MS = 10_000;
+const STOREFRONT_CACHE_MAX_ENTRIES = 200;
+
+type StorefrontCacheEntry = {
+  serviceIds: Set<string> | null;
+  fetchedAt: number;
+  expiresAt: number;
+};
+
+const storefrontServiceCache = new Map<string, StorefrontCacheEntry>();
+
+function pruneStorefrontCache(now: number): void {
+  for (const [key, entry] of storefrontServiceCache) {
+    if (entry.expiresAt <= now) {
+      storefrontServiceCache.delete(key);
+    }
+  }
+  while (storefrontServiceCache.size >= STOREFRONT_CACHE_MAX_ENTRIES) {
+    const oldestKey = storefrontServiceCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    storefrontServiceCache.delete(oldestKey);
+  }
+}
+
+async function checkStorefrontServiceExists(
+  slug: string,
+  serviceId: string
+): Promise<"found" | "not_found" | "error"> {
+  const key = slug.trim().toLowerCase();
+  const now = Date.now();
+  const cached = storefrontServiceCache.get(key);
+  if (cached) {
+    if (cached.expiresAt <= now) {
+      storefrontServiceCache.delete(key);
+    } else if (cached.serviceIds && cached.serviceIds.has(serviceId)) {
+      return "found";
+    } else if (now - cached.fetchedAt < STOREFRONT_NOT_FOUND_TTL_MS) {
+      return "not_found";
+    }
+  }
+
+  let result: Awaited<ReturnType<typeof loadPublicStorefrontResult>>;
+  try {
+    result = await loadPublicStorefrontResult(key);
+  } catch {
+    // Fail open on Supabase/network errors so the page can render instead of returning 404.
+    return "error";
+  }
+
+  if (result.error) {
+    // Fail open on Supabase/DB errors — never return 404 and never cache error results.
+    return "error";
+  }
+
+  const serviceIds = result.storefront
+    ? new Set(result.storefront.catalog.services.map((svc) => svc.id))
+    : null;
+  const ttlMs = serviceIds ? STOREFRONT_CACHE_TTL_MS : STOREFRONT_NOT_FOUND_TTL_MS;
+  if (!storefrontServiceCache.has(key) && storefrontServiceCache.size >= STOREFRONT_CACHE_MAX_ENTRIES) {
+    pruneStorefrontCache(now);
+  }
+  storefrontServiceCache.set(key, {
+    serviceIds,
+    fetchedAt: now,
+    expiresAt: now + ttlMs,
+  });
+
+  return serviceIds && serviceIds.has(serviceId) ? "found" : "not_found";
+}
 
 /** www.{tenant}.mken.live is not on the wildcard cert — send browsers to {tenant}.mken.live. */
 function nestedWwwTenant(hostname: string): string | null {
@@ -249,17 +319,18 @@ export async function proxy(request: NextRequest) {
   // on both `/subscriber/<slug>/services/<serviceId>` and tenant-host `/services/<serviceId>`.
   const serviceRoute = extractServiceRouteTarget(pathname, tenant);
   if (serviceRoute) {
-    const storefront = await loadPublicStorefront(serviceRoute.slug);
-    const hasService = Boolean(
-      storefront &&
-        storefront.catalog.services.some((svc) => svc.id === serviceRoute.serviceId)
-    );
-    if (!hasService) {
+    const status = await checkStorefrontServiceExists(serviceRoute.slug, serviceRoute.serviceId);
+    if (status === "not_found") {
       return serviceNotFoundResponse();
     }
     if (serviceRoute.isTenantAlias) {
       url.pathname = `/subscriber/${serviceRoute.slug}/services/${serviceRoute.serviceId}`;
-      return attachUnclaimedRobotsHeader(NextResponse.rewrite(url), serviceRoute.slug);
+      const rewrite = NextResponse.rewrite(url);
+      try {
+        return await attachUnclaimedRobotsHeader(rewrite, serviceRoute.slug);
+      } catch {
+        return rewrite;
+      }
     }
   }
 
