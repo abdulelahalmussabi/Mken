@@ -11,7 +11,7 @@ import {
   isStaticAssetPath,
   subdomainRedirectTarget,
 } from "@/lib/mken/tenant-routing";
-import { loadPublicStorefront } from "@/lib/mken/catalog";
+import { loadPublicStorefrontResult } from "@/lib/mken/catalog";
 import { isReservedSlug, isValidTenantSlugPattern } from "@/lib/mken/reserved-slugs";
 
 function serviceNotFoundResponse(): NextResponse {
@@ -39,10 +39,12 @@ const ADMIN_COOKIE = "mkn_admin_session";
 const SKIP_NESTED_WWW = new Set(["www", "admin", "mken", "license", "licenses", "api"]);
 const PLATFORM_ADMIN_PATHS = new Set(["/admin", "/admin/", "/admin/licenses"]);
 const STOREFRONT_CACHE_TTL_MS = 60_000;
+const STOREFRONT_NOT_FOUND_TTL_MS = 10_000;
 const STOREFRONT_CACHE_MAX_ENTRIES = 200;
 
 type StorefrontCacheEntry = {
   serviceIds: Set<string> | null;
+  fetchedAt: number;
   expiresAt: number;
 };
 
@@ -69,29 +71,39 @@ async function checkStorefrontServiceExists(
   const now = Date.now();
   const cached = storefrontServiceCache.get(key);
   if (cached) {
-    if (cached.expiresAt > now) {
-      return cached.serviceIds && cached.serviceIds.has(serviceId) ? "found" : "not_found";
+    if (cached.expiresAt <= now) {
+      storefrontServiceCache.delete(key);
+    } else if (cached.serviceIds && cached.serviceIds.has(serviceId)) {
+      return "found";
+    } else if (now - cached.fetchedAt < STOREFRONT_NOT_FOUND_TTL_MS) {
+      return "not_found";
     }
-    storefrontServiceCache.delete(key);
   }
 
-  let storefront: Awaited<ReturnType<typeof loadPublicStorefront>>;
+  let result: Awaited<ReturnType<typeof loadPublicStorefrontResult>>;
   try {
-    storefront = await loadPublicStorefront(key);
+    result = await loadPublicStorefrontResult(key);
   } catch {
     // Fail open on Supabase/network errors so the page can render instead of returning 404.
     return "error";
   }
 
-  const serviceIds = storefront
-    ? new Set(storefront.catalog.services.map((svc) => svc.id))
+  if (result.error) {
+    // Fail open on Supabase/DB errors — never return 404 and never cache error results.
+    return "error";
+  }
+
+  const serviceIds = result.storefront
+    ? new Set(result.storefront.catalog.services.map((svc) => svc.id))
     : null;
+  const ttlMs = serviceIds ? STOREFRONT_CACHE_TTL_MS : STOREFRONT_NOT_FOUND_TTL_MS;
   if (!storefrontServiceCache.has(key) && storefrontServiceCache.size >= STOREFRONT_CACHE_MAX_ENTRIES) {
     pruneStorefrontCache(now);
   }
   storefrontServiceCache.set(key, {
     serviceIds,
-    expiresAt: now + STOREFRONT_CACHE_TTL_MS,
+    fetchedAt: now,
+    expiresAt: now + ttlMs,
   });
 
   return serviceIds && serviceIds.has(serviceId) ? "found" : "not_found";

@@ -715,7 +715,7 @@ export async function fetchTenantRow(slug: string): Promise<TenantRow | null> {
   return result.row ?? null;
 }
 
-async function fetchTenantRowResult(
+export async function fetchTenantRowResult(
   slug: string
 ): Promise<{ row?: TenantRow; error?: string }> {
   slug = canonicalTenantSlug(slug);
@@ -732,17 +732,25 @@ async function fetchTenantRowResult(
     return {};
   }
 
-  const { data, error } = await db
-    .from(TENANT_TABLE)
-    .select(TENANT_COLUMNS)
-    .eq("tenant_slug", slug)
-    .maybeSingle();
+  let data: unknown = null;
+  let error: { message?: string } | null = null;
+  try {
+    const res = await db
+      .from(TENANT_TABLE)
+      .select(TENANT_COLUMNS)
+      .eq("tenant_slug", slug)
+      .maybeSingle();
+    data = res.data;
+    error = res.error;
+  } catch (err) {
+    error = { message: err instanceof Error ? err.message : String(err) };
+  }
 
   if (error) {
     if (mem) return { row: { tenant_slug: slug, config_data: mem, subscription_status: "active" } };
     const seed = DEFAULT_CLIENTS.find((c) => c.slug === slug);
     if (seed) return { row: { tenant_slug: slug, config_data: mergeIntoConfig({}, seed), subscription_status: "active" } };
-    return {};
+    return { error: error.message || "supabase_error" };
   }
   if (!data) {
     if (mem) return { row: { tenant_slug: slug, config_data: mem, subscription_status: "active" } };
