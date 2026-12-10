@@ -37,7 +37,9 @@ const PAGE_REWRITES = [
   { source: '/invoice-print', destination: '/invoice-print.html' },
   { source: '/invoice-print/', destination: '/invoice-print.html' },
   { source: '/track', destination: '/track.html' },
-  { source: '/track/', destination: '/track.html' }
+  { source: '/track/', destination: '/track.html' },
+  { source: '/order', destination: '/order.html' },
+  { source: '/order/', destination: '/order.html' }
 ];
 
 const OWN_API = ['/api/platform', '/api/v1/queue'];
