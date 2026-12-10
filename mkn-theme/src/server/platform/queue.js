@@ -11,6 +11,8 @@ const { handleCors } = require('./_lib/cors');
 const pushLib = require('./_lib/web-push');
 const { isRateLimited } = require('./_lib/rate-limit');
 const queueGuard = require('./_lib/queue-guard');
+const queuePin = require('./_lib/queue-pin');
+const queueAuthLimit = require('./_lib/queue-auth-limit');
 const queuePersist = require('./_lib/queue-persist');
 const queueDay = require('./_lib/queue-day');
 const queueGate = require('./_lib/queue-gate');
@@ -18,67 +20,6 @@ const onpremLicense = require('./_lib/onprem-license');
 const crypto = require('crypto');
 
 const MISSING_IP_LIMIT = queuePersist.MISSING_IP_LIMIT;
-const STAFF_ONLY_ACTIONS = new Set([
-  'save-config',
-  'billing-summary',
-  'purchase-extra-zones',
-  'enable-on-premise-addon',
-  'list-kiosks',
-  'upsert-kiosk',
-  'rotate-kiosk-token',
-  'create-queue',
-  'update-queue',
-  'delete-queue',
-  'staff-config',
-  'staff-board',
-  'add-counter',
-  'update-counter',
-  'delete-counter',
-  'save-onboarding-compliance',
-  'manual-ticket',
-  'search-tickets',
-  'list-tickets',
-  'call-next',
-  'dispatch-call',
-  'transfer-ticket',
-  'hold-ticket',
-  'recall-ticket',
-  'start-service',
-  'complete-service',
-  'snooze-no-show',
-  'counter-status',
-  'broadcast-notice',
-  'check-long-transactions',
-  'check-labor-compliance',
-  'hot-swap-authenticate',
-  'start-break',
-  'end-break',
-  'supervisor-force-signout',
-  'supervisor-reassign-counter',
-  'reception-shift-summary',
-  'reception-handover',
-  'cleanup-ghost-counters',
-  'manual-override',
-  'get-override-state',
-  'restore-ticket',
-  'notify-whatsapp',
-  'create-order-with-ticket',
-  'pos-ticket',
-  'create-pos-order',
-  'pos-complete-service',
-  'complete-pos-order',
-  'finalize-pos-invoice',
-  'loyalty',
-  'loyalty-balance',
-  'loyalty-redeem',
-  'loyalty-earn'
-]);
-
-function isStaffOnlyAction(action) {
-  const name = String(action || '');
-  if (STAFF_ONLY_ACTIONS.has(name)) return true;
-  return name.indexOf('loyalty-') === 0;
-}
 
 /**
  * ذاكرة احتياطية صريحة للتطوير والاختبار المحلي فقط.
@@ -278,12 +219,12 @@ function seedDemoTenant(slug) {
     }
   ];
   MEMORY_DB.users[slug] = [
-    { id: 'usr-rec-' + slug, full_name: 'موظف الاستقبال والمشرف', role: 'receptionist', pin_code: '1111', is_active: true },
-    { id: 'usr-c1-' + slug, full_name: 'د. أحمد', role: 'counter_agent', counter_id: 'cnt-1-' + slug, pin_code: '1234', is_active: true },
-    { id: 'usr-c2-' + slug, full_name: 'سارة علي', role: 'counter_agent', counter_id: 'cnt-2-' + slug, pin_code: '2345', is_active: true },
-    { id: 'usr-c3-' + slug, full_name: 'فهد ناصر', role: 'counter_agent', counter_id: 'cnt-3-' + slug, pin_code: '3456', is_active: true },
-    { id: 'usr-sub1-' + slug, full_name: 'خالد المنصور (موظف بديل)', role: 'counter_agent', pin_code: '9999', is_active: true },
-    { id: 'usr-rec2-' + slug, full_name: 'نورة السالم (استقبال وردية ثانية)', role: 'receptionist', pin_code: '8888', is_active: true }
+    { id: 'usr-rec-' + slug, full_name: 'موظف الاستقبال والمشرف', role: 'receptionist', is_active: true },
+    { id: 'usr-c1-' + slug, full_name: 'د. أحمد', role: 'counter_agent', counter_id: 'cnt-1-' + slug, is_active: true },
+    { id: 'usr-c2-' + slug, full_name: 'سارة علي', role: 'counter_agent', counter_id: 'cnt-2-' + slug, is_active: true },
+    { id: 'usr-c3-' + slug, full_name: 'فهد ناصر', role: 'counter_agent', counter_id: 'cnt-3-' + slug, is_active: true },
+    { id: 'usr-sub1-' + slug, full_name: 'خالد المنصور (موظف بديل)', role: 'counter_agent', is_active: true },
+    { id: 'usr-rec2-' + slug, full_name: 'نورة السالم (استقبال وردية ثانية)', role: 'receptionist', is_active: true }
   ];
   MEMORY_DB.counterSessions[slug] = [
     {
@@ -438,22 +379,255 @@ function getOrCreateMemoryTenant(tenantSlug) {
 }
 
 
-function staffSecret() {
-  return queueGuard.staffSecret();
-}
-
-function signStaffToken(payload) {
-  return queueGuard.signStaffToken(payload);
-}
-
-function readStaffToken(req) {
-  return queueGuard.readStaffToken(req);
-}
-
 function requirePolicyStaff(req) {
-  const tok = readStaffToken(req);
-  if (tok && (tok.role === 'admin' || tok.role === 'receptionist')) return tok;
-  return null;
+  const gate = queueGuard.staffTenantDecision(req, { allowedRoles: ['admin', 'receptionist'] });
+  if (!gate.ok || !gate.session) return null;
+  return {
+    id: gate.session.userId || gate.session.id || gate.session.email || 'supervisor',
+    role: gate.role,
+    tenant_slug: gate.slug
+  };
+}
+
+function isPlainObject(val) {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
+const SETTINGS_WHITELIST = new Set([
+  'is_enabled',
+  'setup_completed',
+  'service_mode',
+  'target_service_minutes',
+  'alert_threshold',
+  'safety_multiplier',
+  'snooze_minutes',
+  'max_daily_capacity',
+  'ewma_alpha',
+  'enable_web_push',
+  'enable_whatsapp_alerts',
+  'sound_notifications',
+  'saudi_compliance_enabled',
+  'city',
+  'timezone',
+  'operating_mode',
+  'closing_time',
+  'max_wait_hours',
+  'reset_hour',
+  'prayer_breaks',
+  'labor_law_compliance',
+  'display_mode',
+  'whatsapp_notifications'
+]);
+
+const NESTED_SETTINGS_KEYS = new Set([
+  'prayer_breaks',
+  'labor_law_compliance',
+  'display_mode',
+  'whatsapp_notifications'
+]);
+
+function validateAndMergeConfig(tenantSlug, existing, body) {
+  if (!isPlainObject(body)) {
+    return { error: 'صيغة الإعدادات غير صالحة.' };
+  }
+  const hasSettings = Object.prototype.hasOwnProperty.call(body, 'settings') && body.settings !== undefined;
+  const hasQueues = Object.prototype.hasOwnProperty.call(body, 'queues') && body.queues !== undefined;
+  const hasCounters = Object.prototype.hasOwnProperty.call(body, 'counters') && body.counters !== undefined;
+  if (!hasSettings && !hasQueues && !hasCounters) {
+    return { error: 'يلزم تمرير settings أو queues أو counters.' };
+  }
+
+  let nextSettings = existing.settings || {};
+  if (hasSettings) {
+    if (!isPlainObject(body.settings)) {
+      return { error: 'حقل settings يجب أن يكون كائناً صالحاً.' };
+    }
+    const incoming = body.settings;
+    const cleanPatch = {};
+    const keys = Object.keys(incoming);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (!SETTINGS_WHITELIST.has(k)) continue;
+      const v = incoming[k];
+      if (v === undefined) continue;
+      if (NESTED_SETTINGS_KEYS.has(k)) {
+        if (!isPlainObject(v)) return { error: 'قيمة الحقل ' + k + ' غير صالحة.' };
+        const nestedCopy = Object.assign({}, existing.settings && existing.settings[k]);
+        const subKeys = Object.keys(v);
+        for (let j = 0; j < subKeys.length; j++) {
+          const sk = subKeys[j];
+          if (sk === '__proto__' || sk === 'constructor' || sk === 'prototype') continue;
+          nestedCopy[sk] = v[sk];
+        }
+        cleanPatch[k] = nestedCopy;
+        continue;
+      }
+      if (k === 'safety_multiplier') {
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < 0.5 || n > 5) return { error: 'معامل الأمان يجب أن يكون بين 0.5 و 5.' };
+        cleanPatch[k] = n;
+      } else if (k === 'target_service_minutes') {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 1 || n > 240) return { error: 'الوقت المستهدف للخدمة يجب أن يكون بين 1 و 240 دقيقة.' };
+        cleanPatch[k] = n;
+      } else if (k === 'alert_threshold') {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 0 || n > 100) return { error: 'عتبة التنبيه يجب أن تكون بين 0 و 100.' };
+        cleanPatch[k] = n;
+      } else if (k === 'snooze_minutes') {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 1 || n > 120) return { error: 'مهلة الغياب يجب أن تكون بين 1 و 120 دقيقة.' };
+        cleanPatch[k] = n;
+      } else if (k === 'max_daily_capacity') {
+        if (v === null) {
+          cleanPatch[k] = null;
+        } else {
+          const n = Number(v);
+          if (!Number.isInteger(n) || n < 0 || n > 100000) return { error: 'السعة اليومية غير صالحة.' };
+          cleanPatch[k] = n;
+        }
+      } else if (k === 'ewma_alpha') {
+        const n = Number(v);
+        if (!Number.isFinite(n) || n <= 0 || n > 1) return { error: 'معامل EWMA غير صالح.' };
+        cleanPatch[k] = n;
+      } else if (k === 'operating_mode') {
+        if (!['fixed_close', 'always_open', '24h'].includes(String(v))) {
+          return { error: 'وضع التشغيل غير صالح.' };
+        }
+        cleanPatch[k] = String(v);
+      } else if (k === 'reset_hour') {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 0 || n > 23) return { error: 'ساعة إعادة الترقيم يجب أن تكون بين 0 و 23.' };
+        cleanPatch[k] = n;
+      } else if (k === 'max_wait_hours') {
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < 0.5 || n > 72) return { error: 'الحد الأقصى للانتظار غير صالح.' };
+        cleanPatch[k] = n;
+      } else if (k === 'closing_time') {
+        const s = String(v || '').trim();
+        const m = /^(\d{1,2}):(\d{2})$/.exec(s);
+        if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return { error: 'صيغة وقت الإغلاق غير صالحة.' };
+        cleanPatch[k] = s;
+      } else if (k === 'service_mode') {
+        const s = String(v || '').trim();
+        if (!['hybrid', 'queue', 'booking', 'virtual', 'kiosk'].includes(s)) {
+          return { error: 'وضع الخدمة غير صالح.' };
+        }
+        cleanPatch[k] = s;
+      } else if (['is_enabled', 'setup_completed', 'enable_web_push', 'enable_whatsapp_alerts', 'sound_notifications', 'saudi_compliance_enabled'].includes(k)) {
+        cleanPatch[k] = Boolean(v);
+      } else if (k === 'city' || k === 'timezone') {
+        const s = String(v || '').trim().slice(0, 64);
+        if (!s) return { error: 'قيمة الحقل ' + k + ' مطلوبة.' };
+        cleanPatch[k] = s;
+      }
+    }
+    const merged = Object.assign({}, existing.settings, cleanPatch, { tenant_slug: tenantSlug });
+    delete merged._bootstrap;
+    nextSettings = Object.assign(merged, queueDay.normalizeSettings(merged));
+  }
+
+  let nextQueues = existing.queues;
+  if (hasQueues) {
+    if (!Array.isArray(body.queues)) {
+      return { error: 'حقل queues يجب أن يكون مصفوفة.' };
+    }
+    const mergedQueues = (existing.queues || []).map(function (q) { return Object.assign({}, q); });
+    for (let i = 0; i < body.queues.length; i++) {
+      const q = body.queues[i];
+      if (!isPlainObject(q)) return { error: 'عنصر طابور غير صالح.' };
+      const name = String(q.name || '').trim();
+      const code = String(q.code || q.prefix || '').trim().toUpperCase().slice(0, 4);
+      if (!name || !code) return { error: 'اسم ورمز الطابور إلزاميان.' };
+      const targetMins = q.target_service_minutes !== undefined
+        ? Number(q.target_service_minutes)
+        : (q.targetServiceMinutes !== undefined ? Number(q.targetServiceMinutes) : 10);
+      if (!Number.isFinite(targetMins) || targetMins < 1 || targetMins > 240) {
+        return { error: 'مدة الخدمة المستهدفة للطابور غير صالحة.' };
+      }
+      const id = String(q.id || ('q-' + code.toLowerCase() + '-' + tenantSlug)).trim();
+      const idx = mergedQueues.findIndex(function (item) { return item.id === id; });
+      const patch = {
+        id: id,
+        tenant_slug: tenantSlug,
+        name: name,
+        code: code,
+        prefix: code,
+        target_service_minutes: Math.round(targetMins),
+        is_active: q.is_active !== undefined ? Boolean(q.is_active) : true
+      };
+      if (q.max_daily_capacity !== undefined) {
+        const cap = Number(q.max_daily_capacity);
+        if (!Number.isFinite(cap) || cap < 0) return { error: 'سعة الطابور غير صالحة.' };
+        patch.max_daily_capacity = Math.round(cap);
+      }
+      if (q.zone_id !== undefined) patch.zone_id = q.zone_id || null;
+      if (q.branch_id !== undefined) patch.branch_id = q.branch_id || 'default';
+      if (idx === -1) mergedQueues.push(patch);
+      else mergedQueues[idx] = Object.assign({}, mergedQueues[idx], patch);
+    }
+    nextQueues = mergedQueues;
+  }
+
+  let nextCounters = existing.counters;
+  if (hasCounters) {
+    if (!Array.isArray(body.counters)) {
+      return { error: 'حقل counters يجب أن يكون مصفوفة.' };
+    }
+    const mergedCounters = (existing.counters || []).map(function (c) { return Object.assign({}, c); });
+    for (let i = 0; i < body.counters.length; i++) {
+      const c = body.counters[i];
+      if (!isPlainObject(c)) return { error: 'عنصر كاونتر غير صالح.' };
+      const name = String(c.name || '').trim();
+      if (!name) return { error: 'اسم الكاونتر إلزامي.' };
+      const id = String(c.id || ('cnt-' + (mergedCounters.length + 1) + '-' + tenantSlug)).trim();
+      const idx = mergedCounters.findIndex(function (item) { return item.id === id; });
+      const patch = {
+        id: id,
+        tenant_slug: tenantSlug,
+        name: name
+      };
+      if (c.counter_number !== undefined) {
+        const num = Number(c.counter_number);
+        if (!Number.isInteger(num) || num < 1) return { error: 'رقم الكاونتر غير صالح.' };
+        patch.counter_number = num;
+      }
+      if (c.assigned_queue_ids !== undefined) {
+        if (!Array.isArray(c.assigned_queue_ids)) return { error: 'مسارات الكاونتر يجب أن تكون مصفوفة.' };
+        patch.assigned_queue_ids = c.assigned_queue_ids.map(String);
+      }
+      if (c.status !== undefined) {
+        if (!['active', 'on_break', 'offline'].includes(c.status)) return { error: 'حالة الكاونتر غير صالحة.' };
+        patch.status = c.status;
+      }
+      if (c.zone_id !== undefined) patch.zone_id = c.zone_id || null;
+      if (c.branch_id !== undefined) patch.branch_id = c.branch_id || 'default';
+      if (idx === -1) {
+        mergedCounters.push(Object.assign({
+          counter_number: patch.counter_number || (mergedCounters.length + 1),
+          operator_name: 'موظف متاح',
+          current_user_id: null,
+          assigned_queue_ids: [],
+          status: 'active',
+          current_ticket_id: null,
+          current_ticket_number: null,
+          current_session_started_at: null,
+          ewma_service_seconds: 300,
+          completed_today_count: 0,
+          current_break_id: null
+        }, patch));
+      } else {
+        mergedCounters[idx] = Object.assign({}, mergedCounters[idx], patch);
+      }
+    }
+    nextCounters = mergedCounters;
+  }
+
+  return {
+    settings: nextSettings,
+    queues: nextQueues,
+    counters: nextCounters
+  };
 }
 
 function issuedTodayCount(slug) {
@@ -952,8 +1126,7 @@ async function queueHandler(req, res) {
   const tenantSlug = getOrCreateMemoryTenant(resolved.slug);
   await queuePersist.prepare(tenantSlug, MEMORY_DB);
   const memoryFp = queuePersist.fingerprint(tenantSlug, MEMORY_DB);
-  const staffToken = readStaffToken(req);
-  const staff = resolved.staff || Boolean(staffToken && (!staffToken.tenant_slug || staffToken.tenant_slug === resolved.slug));
+  const staff = resolved.staff;
   const queueRole = queueGuard.queueRoleFromSession(resolved.session);
 
   const kioskTokenHeader = req.headers['x-kiosk-token'] || (req.query && req.query.kioskToken) || (req.body && req.body.kioskToken) || null;
@@ -1074,18 +1247,16 @@ async function queueHandler(req, res) {
   }
 
   try {
+    const authz = queueGuard.authorizeQueueAction(req, action, resolved);
+    if (!authz.ok) {
+      return res.status(authz.status).json(authz.body);
+    }
     const dayResult = await queuePersist.ensureRollover(tenantSlug, MEMORY_DB);
     if (dayResult && Array.isArray(dayResult.expiredIds) && dayResult.expiredIds.length) {
       broadcastSSE(tenantSlug, 'tickets_expired', {
         count: dayResult.expiredIds.length,
         period: dayResult.period
       });
-    }
-    if (isStaffOnlyAction(action)) {
-      const gate = queueGuard.staffTenantDecision(req);
-      if (!gate.ok) {
-        return res.status(gate.status).json(gate.body);
-      }
     }
     if (action === 'get-ticket-status' && byTicketId && !byToken && !staff) {
       return res.status(401).json({
@@ -1815,7 +1986,7 @@ async function queueHandler(req, res) {
       const settings = MEMORY_DB.settings[tenantSlug];
       const allQueues = (MEMORY_DB.queues[tenantSlug] || []).filter(q => q.is_active);
       const allCounters = MEMORY_DB.counters[tenantSlug] || [];
-      const allUsers = MEMORY_DB.users[tenantSlug] || [];
+      const allUsers = (MEMORY_DB.users[tenantSlug] || []).map(queuePin.sanitizeUser);
       const allZones = (MEMORY_DB.zones[tenantSlug] || []).filter(z => z.is_active !== false);
 
       const targetZone = resolveZone(tenantSlug, reqZoneId);
@@ -1855,25 +2026,27 @@ async function queueHandler(req, res) {
     }
 
     // ---------------------------------------------------------------
-    // 3. حفظ الإعدادات وتحديث وضع الخدمة (Service Mode)
+    // 3. حفظ الإعدادات وتحديث وضع الخدمة (Service Mode) — للمدير فقط بعد التحقق والدمج
     // ---------------------------------------------------------------
     if (action === 'save-config') {
-      const body = req.body || {};
-      if (body.settings) {
-        const merged = Object.assign({}, MEMORY_DB.settings[tenantSlug], body.settings);
-        delete merged._bootstrap;
-        MEMORY_DB.settings[tenantSlug] = Object.assign(merged, queueDay.normalizeSettings(merged));
-        releaseBootstrap(MEMORY_DB.settings[tenantSlug]);
+      const outcome = validateAndMergeConfig(tenantSlug, {
+        settings: MEMORY_DB.settings[tenantSlug],
+        queues: MEMORY_DB.queues[tenantSlug],
+        counters: MEMORY_DB.counters[tenantSlug]
+      }, req.body || {});
+      if (outcome.error) {
+        return res.status(400).json({ ok: false, error: outcome.error });
       }
-      if (Array.isArray(body.queues)) {
-        MEMORY_DB.queues[tenantSlug] = body.queues;
+      MEMORY_DB.settings[tenantSlug] = outcome.settings;
+      if (Array.isArray(outcome.queues)) {
+        MEMORY_DB.queues[tenantSlug] = outcome.queues;
       }
       if (MEMORY_DB.settings[tenantSlug] && (MEMORY_DB.queues[tenantSlug] || []).length) {
         MEMORY_DB.settings[tenantSlug].setup_completed = true;
-        releaseBootstrap(MEMORY_DB.settings[tenantSlug]);
       }
-      if (Array.isArray(body.counters)) {
-        MEMORY_DB.counters[tenantSlug] = body.counters;
+      releaseBootstrap(MEMORY_DB.settings[tenantSlug]);
+      if (Array.isArray(outcome.counters)) {
+        MEMORY_DB.counters[tenantSlug] = outcome.counters;
       }
       broadcastSSE(tenantSlug, 'config_updated', { settings: MEMORY_DB.settings[tenantSlug], counters: MEMORY_DB.counters[tenantSlug] });
       return res.status(200).json({ ok: true, settings: MEMORY_DB.settings[tenantSlug], counters: MEMORY_DB.counters[tenantSlug] });
@@ -2072,26 +2245,87 @@ async function queueHandler(req, res) {
     }
 
     if (action === 'staff-login') {
-      const pin = String(req.body?.pin || req.query.pin || '').trim();
-      const users = MEMORY_DB.users[tenantSlug] || [];
-      const user = users.find(u => u.pin_code === pin && u.is_active !== false);
-      if (!user) {
-        return res.status(401).json({ error: 'رمز الدخول PIN غير صحيح.' });
+      if (!queueGuard.staffSecret()) {
+        return res.status(503).json({
+          ok: false,
+          error: 'توقيع جلسة الطابور غير مهيأ على الخادم (ADMIN_SESSION_SECRET).'
+        });
       }
-      if (!staffSecret()) {
-        return res.status(503).json({ error: 'توقيع جلسة الطابور غير مهيأ على الخادم (QUEUE_STAFF_SECRET).' });
-      }
-      const token = signStaffToken({
-        id: user.id,
-        role: user.role,
-        name: user.full_name,
-        tenant_slug: tenantSlug,
-        exp: Date.now() + 86400000
+      const body = req.body || {};
+      const pin = String(body.pin || (req.query && req.query.pin) || '').trim();
+      const requestedUserId = String(body.userId || body.user_id || '').trim();
+      const requestedCounterId = String(body.counterId || body.counter_id || '').trim();
+      const ip = queueGuard.clientIp(req) || 'unknown';
+      const userKey = requestedUserId ? ('user:' + requestedUserId) : 'tenant_pin';
+
+      const gate = await queueAuthLimit.checkAttempt({
+        tenantSlug: tenantSlug,
+        userKey: userKey,
+        ip: ip
       });
+      if (!gate.allowed) {
+        res.setHeader('Retry-After', String(gate.retryAfterSec));
+        return res.status(429).json({
+          ok: false,
+          error: 'تم تجاوز الحد المسموح لمحاولات الدخول. يرجى المحاولة بعد 15 دقيقة.',
+          code: gate.code || 'LOGIN_LOCKED',
+          retryAfterSec: gate.retryAfterSec
+        });
+      }
+
+      const pinCheck = queuePin.validatePin(pin);
+      const users = MEMORY_DB.users[tenantSlug] || [];
+      const user = pinCheck.ok
+        ? await queuePin.findMatchingUser(users, pin, { userId: requestedUserId || null })
+        : null;
+
+      if (!user) {
+        const after = await queueAuthLimit.recordFailure({
+          tenantSlug: tenantSlug,
+          userKey: userKey
+        });
+        if (after.locked) {
+          res.setHeader('Retry-After', String(after.retryAfterSec));
+          return res.status(429).json({
+            ok: false,
+            error: 'تم قفل الدخول مؤقتاً بسبب تعدد الإخفاقات. حاول بعد 15 دقيقة.',
+            code: 'LOGIN_LOCKED',
+            retryAfterSec: after.retryAfterSec
+          });
+        }
+        return res.status(401).json({
+          ok: false,
+          error: pinCheck.ok ? 'رمز الدخول PIN غير صحيح.' : pinCheck.error,
+          code: pinCheck.ok ? 'INVALID_PIN' : pinCheck.code
+        });
+      }
+
+      await queueAuthLimit.clearFailures({ tenantSlug: tenantSlug, userKey: userKey });
+
+      let boundCounterId = user.counter_id ? String(user.counter_id).trim() : null;
+      if (!boundCounterId && requestedCounterId) {
+        const counters = MEMORY_DB.counters[tenantSlug] || [];
+        const matchedCounter = counters.find(function (c) { return c.id === requestedCounterId; });
+        if (matchedCounter) boundCounterId = matchedCounter.id;
+      }
+
+      const sessionToken = queueGuard.signQueueStaffSession({
+        userId: user.id,
+        name: user.full_name,
+        tenantSlug: tenantSlug,
+        queueRole: user.role,
+        counterId: boundCounterId
+      });
+      queueGuard.applyQueueStaffCookie(req, res, sessionToken);
+
       return res.status(200).json({
         ok: true,
-        token,
-        user: { id: user.id, name: user.full_name, role: user.role }
+        user: {
+          id: user.id,
+          name: user.full_name,
+          role: user.role,
+          counter_id: boundCounterId
+        }
       });
     }
 
@@ -3406,10 +3640,42 @@ async function queueHandler(req, res) {
           is_active: true
         };
       } else {
-        incomingUser = users.find(u => u.pin_code === incomingPin && u.is_active);
-      }
-      if (!incomingUser) {
-        return res.status(401).json({ error: 'رمز الدخول السريع (PIN) غير صحيح.' });
+        const ip = queueGuard.clientIp(req) || 'unknown';
+        const limitKey = body.incomingUserId ? ('hotswap:' + String(body.incomingUserId).trim()) : ('hotswap:' + String(counterId || 'counter'));
+        const gate = await queueAuthLimit.checkAttempt({
+          tenantSlug: tenantSlug,
+          userKey: limitKey,
+          ip: ip
+        });
+        if (!gate.allowed) {
+          res.setHeader('Retry-After', String(gate.retryAfterSec));
+          return res.status(429).json({
+            ok: false,
+            error: 'تم تجاوز الحد المسموح لمحاولات التحقق. يرجى المحاولة بعد 15 دقيقة.',
+            code: gate.code || 'LOGIN_LOCKED',
+            retryAfterSec: gate.retryAfterSec
+          });
+        }
+        incomingUser = await queuePin.findMatchingUser(users, incomingPin, {
+          userId: body.incomingUserId || null
+        });
+        if (!incomingUser) {
+          const after = await queueAuthLimit.recordFailure({
+            tenantSlug: tenantSlug,
+            userKey: limitKey
+          });
+          if (after.locked) {
+            res.setHeader('Retry-After', String(after.retryAfterSec));
+            return res.status(429).json({
+              ok: false,
+              error: 'تم قفل التحقق مؤقتاً بسبب تعدد الإخفاقات. حاول بعد 15 دقيقة.',
+              code: 'LOGIN_LOCKED',
+              retryAfterSec: after.retryAfterSec
+            });
+          }
+          return res.status(401).json({ error: 'رمز الدخول السريع (PIN) غير صحيح.' });
+        }
+        await queueAuthLimit.clearFailures({ tenantSlug: tenantSlug, userKey: limitKey });
       }
 
       // إذا كان هناك عميل قيد الخدمة وخيار الموظف إنهاء المعاملة أولاً
@@ -3459,6 +3725,17 @@ async function queueHandler(req, res) {
       counter.operator_name = incomingUser.full_name;
       counter.current_user_id = incomingUser.id;
       counter.status = 'active';
+
+      if (queueRole === 'counter_agent' && queueGuard.staffSecret()) {
+        const nextCookie = queueGuard.signQueueStaffSession({
+          userId: incomingUser.id,
+          name: incomingUser.full_name,
+          tenantSlug: tenantSlug,
+          queueRole: incomingUser.role,
+          counterId: counter.id
+        });
+        queueGuard.applyQueueStaffCookie(req, res, nextCookie);
+      }
 
       broadcastSSE(tenantSlug, 'counter_swapped', {
         counter,
@@ -3667,11 +3944,43 @@ async function queueHandler(req, res) {
           is_active: true
         };
       } else {
-        incomingUser = users.find(u => u.pin_code === incomingPin && ['receptionist', 'admin'].includes(u.role));
-      }
-
-      if (!incomingUser) {
-        return res.status(401).json({ error: 'رمز الدخول السريع (PIN) غير صحيح لموظف الاستقبال.' });
+        const ip = queueGuard.clientIp(req) || 'unknown';
+        const limitKey = body.incomingUserId ? ('handover:' + String(body.incomingUserId).trim()) : 'handover:reception';
+        const gate = await queueAuthLimit.checkAttempt({
+          tenantSlug: tenantSlug,
+          userKey: limitKey,
+          ip: ip
+        });
+        if (!gate.allowed) {
+          res.setHeader('Retry-After', String(gate.retryAfterSec));
+          return res.status(429).json({
+            ok: false,
+            error: 'تم تجاوز الحد المسموح لمحاولات التحقق. يرجى المحاولة بعد 15 دقيقة.',
+            code: gate.code || 'LOGIN_LOCKED',
+            retryAfterSec: gate.retryAfterSec
+          });
+        }
+        incomingUser = await queuePin.findMatchingUser(users, incomingPin, {
+          roles: ['receptionist', 'admin'],
+          userId: body.incomingUserId || null
+        });
+        if (!incomingUser) {
+          const after = await queueAuthLimit.recordFailure({
+            tenantSlug: tenantSlug,
+            userKey: limitKey
+          });
+          if (after.locked) {
+            res.setHeader('Retry-After', String(after.retryAfterSec));
+            return res.status(429).json({
+              ok: false,
+              error: 'تم قفل التحقق مؤقتاً بسبب تعدد الإخفاقات. حاول بعد 15 دقيقة.',
+              code: 'LOGIN_LOCKED',
+              retryAfterSec: after.retryAfterSec
+            });
+          }
+          return res.status(401).json({ error: 'رمز الدخول السريع (PIN) غير صحيح لموظف الاستقبال.' });
+        }
+        await queueAuthLimit.clearFailures({ tenantSlug: tenantSlug, userKey: limitKey });
       }
 
       const tickets = MEMORY_DB.tickets[tenantSlug] || [];

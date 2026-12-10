@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "generated_at": "2026-11-22T09:59:13.780Z",
+    "generated_at": "2026-12-07T09:13:38.649Z",
     "total_records": 100,
     "compliance_standard": "Saudi PDPL & NCA ECC-1:2018",
     "classification": "SYNTHETIC / ZERO-PII",
@@ -18,20 +18,20 @@
       "national_id_masked": "100****001",
       "city": "جدة",
       "district": "النرجس",
-      "date": "2026-11-16",
+      "date": "2026-12-01",
       "time": "10:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_d1942c7d0b4a4b03",
+      "payment_id": "pay_syn_613d8e3487379a24",
       "status": "confirmed",
-      "created_at": "2026-11-22T07:59:13.775Z",
+      "created_at": "2026-12-07T07:13:38.646Z",
       "invoice": {
         "id": "INV-SYN-1001",
-        "uuid": "97f81690-cc4b-4d87-92a8-671277356060",
+        "uuid": "bf04f698-2fe3-4102-909e-928da247e765",
         "invoice_number": "MKN-2026-00002",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0001",
-        "issue_date": "2026-11-22T08:59:13.775Z",
+        "issue_date": "2026-12-07T08:13:38.645Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -40,7 +40,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "9817d685aaca9df2d4c41075b33a49fb2537eab4cefef69576e1731acfbaf1f6"
+        "zatca_hash": "46d9e7b06afd15048d72a5e5400d8ecb88a2659d533e0464a16359139c1f0f48"
       }
     },
     {
@@ -54,20 +54,20 @@
       "national_id_masked": "100****002",
       "city": "الدمام",
       "district": "الياسمين",
-      "date": "2026-11-17",
+      "date": "2026-12-02",
       "time": "11:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_c9e75cf9bb74b607",
+      "payment_id": "pay_syn_7db676608135764a",
       "status": "confirmed",
-      "created_at": "2026-11-22T05:59:13.775Z",
+      "created_at": "2026-12-07T05:13:38.646Z",
       "invoice": {
         "id": "INV-SYN-1002",
-        "uuid": "68eda905-d45c-47e4-9e49-fea8a26e0f1e",
+        "uuid": "f773c4b0-4ef9-4ff0-8c0e-28b83074a192",
         "invoice_number": "MKN-2026-00003",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0002",
-        "issue_date": "2026-11-22T07:59:13.775Z",
+        "issue_date": "2026-12-07T07:13:38.646Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -76,7 +76,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "9d888fd44ae053da95dfac6a8bef9782e43cce2ce96f71681b99522dc6c925d8"
+        "zatca_hash": "5ff1bee3e84b2d2dc247d8e4b10d18b24d32305171e7302c5f87fcff54ba6bb6"
       }
     },
     {
@@ -90,20 +90,20 @@
       "national_id_masked": "100****003",
       "city": "مكة المكرمة",
       "district": "حطين",
-      "date": "2026-11-18",
+      "date": "2026-12-03",
       "time": "12:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_e2b1acc6d9521e9d",
+      "payment_id": "pay_syn_16d0ca6026671fef",
       "status": "confirmed",
-      "created_at": "2026-11-22T03:59:13.776Z",
+      "created_at": "2026-12-07T03:13:38.646Z",
       "invoice": {
         "id": "INV-SYN-1003",
-        "uuid": "8c432531-9112-4023-9b66-60464fb23e40",
+        "uuid": "e3966002-194c-4cc2-ba33-71c18e4f1bb2",
         "invoice_number": "MKN-2026-00004",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0003",
-        "issue_date": "2026-11-22T06:59:13.776Z",
+        "issue_date": "2026-12-07T06:13:38.646Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -112,7 +112,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "ddf46b20b6d20182f25e8ae53a8b928cf4da1a267e94605de90802d4ea4bcda5"
+        "zatca_hash": "701c3472523178926779a799b59c8b5e46dcb890385a27303de771894aee9603"
       }
     },
     {
@@ -126,20 +126,20 @@
       "national_id_masked": "100****004",
       "city": "المدينة المنورة",
       "district": "الملقا",
-      "date": "2026-11-19",
+      "date": "2026-12-04",
       "time": "13:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_a22728d9b948d4af",
+      "payment_id": "pay_syn_d8b8d2bee8968fce",
       "status": "completed",
-      "created_at": "2026-11-22T01:59:13.776Z",
+      "created_at": "2026-12-07T01:13:38.646Z",
       "invoice": {
         "id": "INV-SYN-1004",
-        "uuid": "b1a670c9-bcdb-4ef0-883a-5b22a7c7c7c1",
+        "uuid": "c03022a6-c9b6-4fa2-9ae5-656067985901",
         "invoice_number": "MKN-2026-00005",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0004",
-        "issue_date": "2026-11-22T05:59:13.776Z",
+        "issue_date": "2026-12-07T05:13:38.646Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -148,7 +148,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "087d83b4e43c1f0de7a9a182dd751c2157f9d1658ac33b587ca9f86c2cb266fe"
+        "zatca_hash": "c98197c232bf8d9a31504fdba8c28399cbfc08a09c3d50004db054ec5c06ecb4"
       }
     },
     {
@@ -162,20 +162,20 @@
       "national_id_masked": "100****005",
       "city": "الخبر",
       "district": "الشاطئ",
-      "date": "2026-11-20",
+      "date": "2026-12-05",
       "time": "14:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_5c02de7316ab2792",
+      "payment_id": "pay_syn_a35161be433a749f",
       "status": "confirmed",
-      "created_at": "2026-11-21T23:59:13.776Z",
+      "created_at": "2026-12-06T23:13:38.646Z",
       "invoice": {
         "id": "INV-SYN-1005",
-        "uuid": "942240db-a80f-4f06-9bb9-e5ff230ef963",
+        "uuid": "43e9b7ff-6bcc-4525-9d19-8bbe8966fb85",
         "invoice_number": "MKN-2026-00006",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0005",
-        "issue_date": "2026-11-22T04:59:13.776Z",
+        "issue_date": "2026-12-07T04:13:38.646Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -184,7 +184,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "7f3e213145dd0f5d4836916d7d798b273f74b584de59255db64b42e30e99c4ea"
+        "zatca_hash": "20d7328a68ac517a6ed89f5bfdeb937503290833ea6445a8e6b725120e805d54"
       }
     },
     {
@@ -198,20 +198,20 @@
       "national_id_masked": "100****006",
       "city": "الرياض",
       "district": "الروضة",
-      "date": "2026-11-21",
+      "date": "2026-12-06",
       "time": "15:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_8802f4c24ca469e8",
+      "payment_id": "pay_syn_1bca141de4e83c80",
       "status": "confirmed",
-      "created_at": "2026-11-21T21:59:13.776Z",
+      "created_at": "2026-12-06T21:13:38.646Z",
       "invoice": {
         "id": "INV-SYN-1006",
-        "uuid": "ba5e8228-fccf-4c69-b011-7cea7c01849e",
+        "uuid": "35c8b8d3-8a55-4b53-9e60-7007b258eb69",
         "invoice_number": "MKN-2026-00007",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0006",
-        "issue_date": "2026-11-22T03:59:13.776Z",
+        "issue_date": "2026-12-07T03:13:38.646Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -220,7 +220,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "6a4a58e06fe1b8a01ad98d0ea587dece59af327899f668d3f9f4a02e8dea3066"
+        "zatca_hash": "76b7f1c3fe65f69548fa643f4b67a21de86e7969d6ac94145a7f765b39ecda4c"
       }
     },
     {
@@ -234,20 +234,20 @@
       "national_id_masked": "100****007",
       "city": "جدة",
       "district": "العليا",
-      "date": "2026-11-22",
+      "date": "2026-12-07",
       "time": "16:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_a56af8ef0b8856d6",
+      "payment_id": "pay_syn_1a80eba74fc438de",
       "status": "confirmed",
-      "created_at": "2026-11-21T19:59:13.776Z",
+      "created_at": "2026-12-06T19:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1007",
-        "uuid": "658afc1f-d0b8-4978-aa1a-08377f5ac646",
+        "uuid": "ebcadfdf-2499-4525-9311-6ab29df132ae",
         "invoice_number": "MKN-2026-00008",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0007",
-        "issue_date": "2026-11-22T02:59:13.776Z",
+        "issue_date": "2026-12-07T02:13:38.647Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -256,7 +256,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "11563a4b0adccbb0b9e74575b11a22a42029cbf8adff646852806bf08766a2ba"
+        "zatca_hash": "c3f0d093a4800becd49eda1c371f3bc77ae65b6a03754accd62ecebf0c6d9630"
       }
     },
     {
@@ -270,20 +270,20 @@
       "national_id_masked": "100****008",
       "city": "الدمام",
       "district": "النرجس",
-      "date": "2026-11-23",
+      "date": "2026-12-08",
       "time": "17:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_8ccdb5ac0f5a84e7",
+      "payment_id": "pay_syn_fafc86a37d53e9fe",
       "status": "completed",
-      "created_at": "2026-11-21T17:59:13.776Z",
+      "created_at": "2026-12-06T17:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1008",
-        "uuid": "af2d45ab-93fa-40e6-b55c-499b07256b65",
+        "uuid": "dad74201-d631-4220-b7d0-f30b68b1a65b",
         "invoice_number": "MKN-2026-00009",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0008",
-        "issue_date": "2026-11-22T01:59:13.776Z",
+        "issue_date": "2026-12-07T01:13:38.647Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -292,7 +292,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "bdad1b45a288134b8c122b2807d0ee5c4c91425e0c5e9d48d2007e8dc148ee5b"
+        "zatca_hash": "6dd14e6d2f5899b4158b3da219fce2dfb9b4001243ebc3cba4417f5f02a7b033"
       }
     },
     {
@@ -306,20 +306,20 @@
       "national_id_masked": "100****009",
       "city": "مكة المكرمة",
       "district": "الياسمين",
-      "date": "2026-11-24",
+      "date": "2026-12-09",
       "time": "18:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_ff4ca7b4d27bcf29",
+      "payment_id": "pay_syn_8846214a3c8f6612",
       "status": "confirmed",
-      "created_at": "2026-11-21T15:59:13.776Z",
+      "created_at": "2026-12-06T15:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1009",
-        "uuid": "b546192f-8842-4bd7-986e-473e0cbab5f9",
+        "uuid": "504a9f7b-9928-4b3d-904d-96331a35f4c3",
         "invoice_number": "MKN-2026-00010",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0009",
-        "issue_date": "2026-11-22T00:59:13.776Z",
+        "issue_date": "2026-12-07T00:13:38.647Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -328,7 +328,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "ce3b1d26f799580276889a320e0739fadf06cbe1ed9f574e57cc6b656604db6b"
+        "zatca_hash": "8e58b0a38c55354ba06d30243c49e8161857aa985a2ec5e477ce87beade5a402"
       }
     },
     {
@@ -342,20 +342,20 @@
       "national_id_masked": "100****010",
       "city": "المدينة المنورة",
       "district": "حطين",
-      "date": "2026-11-25",
+      "date": "2026-12-10",
       "time": "19:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_01cbb2c670b3bc95",
+      "payment_id": "pay_syn_2be07bb461291e04",
       "status": "confirmed",
-      "created_at": "2026-11-21T13:59:13.776Z",
+      "created_at": "2026-12-06T13:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1010",
-        "uuid": "244d5890-8923-451a-8273-100be7d457bd",
+        "uuid": "76a11077-d7db-430e-bb3f-fbcbfca1671a",
         "invoice_number": "MKN-2026-00011",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0010",
-        "issue_date": "2026-11-21T23:59:13.776Z",
+        "issue_date": "2026-12-06T23:13:38.647Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -364,7 +364,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "06e552663a2093839ba876940c012cdb366e8096379fc69594d33710e6691d72"
+        "zatca_hash": "336e93eea87cc8c35b7c28ffd5a908d8bfa4eb48a3048eabc63d15b16094ab2f"
       }
     },
     {
@@ -378,20 +378,20 @@
       "national_id_masked": "100****011",
       "city": "الخبر",
       "district": "الملقا",
-      "date": "2026-11-26",
+      "date": "2026-12-11",
       "time": "09:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_30cf23aeb22b2881",
+      "payment_id": "pay_syn_ebbd3763191b6aeb",
       "status": "confirmed",
-      "created_at": "2026-11-21T11:59:13.776Z",
+      "created_at": "2026-12-06T11:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1011",
-        "uuid": "571c9fd3-0b7b-4dba-8cec-c7c3d76a9adb",
+        "uuid": "05fdc625-790f-4b03-81a9-1a6daff81429",
         "invoice_number": "MKN-2026-00012",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0011",
-        "issue_date": "2026-11-21T22:59:13.776Z",
+        "issue_date": "2026-12-06T22:13:38.647Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -400,7 +400,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "81f4b875ecf2f075aed5e9255419f0102413d3c154fa3febd4827ed7e7c55c55"
+        "zatca_hash": "41f1ecc0564bc17ff3d6cae22519e46d6755af904a6eaa7c822cb86e2e7448b8"
       }
     },
     {
@@ -414,20 +414,20 @@
       "national_id_masked": "100****012",
       "city": "الرياض",
       "district": "الشاطئ",
-      "date": "2026-11-27",
+      "date": "2026-12-12",
       "time": "10:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_31b6ec1828987c3f",
+      "payment_id": "pay_syn_62a1838ebb2e844b",
       "status": "completed",
-      "created_at": "2026-11-21T09:59:13.776Z",
+      "created_at": "2026-12-06T09:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1012",
-        "uuid": "c6df9447-dec2-4e7d-951f-471c477295cf",
+        "uuid": "c2aea942-44e0-4fcf-8131-88f0472e358d",
         "invoice_number": "MKN-2026-00013",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0012",
-        "issue_date": "2026-11-21T21:59:13.776Z",
+        "issue_date": "2026-12-06T21:13:38.647Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -436,7 +436,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "dc176b0e77fa2d83d209c7750f5a6935a5acdc265866e2d2569dc9f4deeefc1a"
+        "zatca_hash": "dc9a560c043b0a19276d74885ef10ef3e778130dc500738bc6b72b39c59ac18d"
       }
     },
     {
@@ -450,20 +450,20 @@
       "national_id_masked": "100****013",
       "city": "جدة",
       "district": "الروضة",
-      "date": "2026-11-28",
+      "date": "2026-12-13",
       "time": "11:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_0250731d2a13899a",
+      "payment_id": "pay_syn_a79055fe074e2907",
       "status": "confirmed",
-      "created_at": "2026-11-21T07:59:13.776Z",
+      "created_at": "2026-12-06T07:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1013",
-        "uuid": "100f7501-1875-4528-97fb-4e485c11ac09",
+        "uuid": "48990edf-de1e-41bd-89a0-3b3d97c0d29c",
         "invoice_number": "MKN-2026-00014",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0013",
-        "issue_date": "2026-11-21T20:59:13.776Z",
+        "issue_date": "2026-12-06T20:13:38.647Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -472,7 +472,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "40679856aeea428730777b36bb290a82b93b2fe24b4b173b1bca01eb22715436"
+        "zatca_hash": "b3187ac17916fc40cf746d46890cca70d6a45ba4ddc0d50ec8f28511254e79b8"
       }
     },
     {
@@ -486,20 +486,20 @@
       "national_id_masked": "100****014",
       "city": "الدمام",
       "district": "العليا",
-      "date": "2026-11-15",
+      "date": "2026-11-30",
       "time": "12:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_7b5907d3d6cbaeb2",
+      "payment_id": "pay_syn_4e25c1f80fc00d22",
       "status": "confirmed",
-      "created_at": "2026-11-21T05:59:13.776Z",
+      "created_at": "2026-12-06T05:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1014",
-        "uuid": "567cc019-7634-430b-ac5a-08fc944c7319",
+        "uuid": "55a85531-1bbb-4a9b-b9c4-e6ad78640057",
         "invoice_number": "MKN-2026-00015",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0014",
-        "issue_date": "2026-11-21T19:59:13.776Z",
+        "issue_date": "2026-12-06T19:13:38.647Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -508,7 +508,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "62503068ca111168f11151521d0c6198ff205ad572686271d72d06aee4ffe0bf"
+        "zatca_hash": "d99bd6bfde0efb0d8f771009cd5d15a48aab69e3071f3ab549abb24b9d03aa12"
       }
     },
     {
@@ -522,20 +522,20 @@
       "national_id_masked": "100****015",
       "city": "مكة المكرمة",
       "district": "النرجس",
-      "date": "2026-11-16",
+      "date": "2026-12-01",
       "time": "13:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_5090a7e42ec469b7",
+      "payment_id": "pay_syn_26ef55b8f7cc318a",
       "status": "confirmed",
-      "created_at": "2026-11-21T03:59:13.776Z",
+      "created_at": "2026-12-06T03:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1015",
-        "uuid": "3678005c-aaa6-4554-a40f-15548c798867",
+        "uuid": "f1de1f76-443b-4d18-9b21-bff5a46995a6",
         "invoice_number": "MKN-2026-00016",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0015",
-        "issue_date": "2026-11-21T18:59:13.776Z",
+        "issue_date": "2026-12-06T18:13:38.647Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -544,7 +544,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "dbe93d74d90c92cb7db1900665d6ded059d32a2fdb65252b7252669f1593755e"
+        "zatca_hash": "17584dfedcb089629b2b660fd0895fb15ae541ad50cd01105e83e3fb4f106c1a"
       }
     },
     {
@@ -558,20 +558,20 @@
       "national_id_masked": "100****016",
       "city": "المدينة المنورة",
       "district": "الياسمين",
-      "date": "2026-11-17",
+      "date": "2026-12-02",
       "time": "14:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_fac0e8e6184a182a",
+      "payment_id": "pay_syn_39c4c1d2d87a23c4",
       "status": "completed",
-      "created_at": "2026-11-21T01:59:13.776Z",
+      "created_at": "2026-12-06T01:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1016",
-        "uuid": "b454b4d0-e6e8-4590-993f-8e2ce92d9bd2",
+        "uuid": "dcd6d4fc-9162-4856-a026-49526dd7264c",
         "invoice_number": "MKN-2026-00017",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0016",
-        "issue_date": "2026-11-21T17:59:13.776Z",
+        "issue_date": "2026-12-06T17:13:38.647Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -580,7 +580,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "45b09301bb5b84166bbded90ec1e778877e66b42a88787183ae9f082c00142a9"
+        "zatca_hash": "a4b3d4bfbf26de0c754b7c14b72c2251ccc0ba2a695a7eb4d79cdb87a175d27a"
       }
     },
     {
@@ -594,20 +594,20 @@
       "national_id_masked": "100****017",
       "city": "الخبر",
       "district": "حطين",
-      "date": "2026-11-18",
+      "date": "2026-12-03",
       "time": "15:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_3ccb8efddc96cf05",
+      "payment_id": "pay_syn_016f276e343202f8",
       "status": "confirmed",
-      "created_at": "2026-11-20T23:59:13.776Z",
+      "created_at": "2026-12-05T23:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1017",
-        "uuid": "51b1c5a0-7bb9-4c8b-8cff-93a90cd96df5",
+        "uuid": "9e31e81c-d0b4-4a62-a4e9-097786ee6da9",
         "invoice_number": "MKN-2026-00018",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0017",
-        "issue_date": "2026-11-21T16:59:13.776Z",
+        "issue_date": "2026-12-06T16:13:38.647Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -616,7 +616,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "00c62be59f9bb07d76ce7168abe7ff8375a84be0b31e30cf0c82dbbe67f28f49"
+        "zatca_hash": "a27c78da7b4b54df6ee9e40d147ebb8e415f988985351a35f61d4d4ec5336c75"
       }
     },
     {
@@ -630,20 +630,20 @@
       "national_id_masked": "100****018",
       "city": "الرياض",
       "district": "الملقا",
-      "date": "2026-11-19",
+      "date": "2026-12-04",
       "time": "16:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_bf16bcbaa96ab091",
+      "payment_id": "pay_syn_2ace5cab1bbac094",
       "status": "confirmed",
-      "created_at": "2026-11-20T21:59:13.776Z",
+      "created_at": "2026-12-05T21:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1018",
-        "uuid": "d1707c64-296c-4b9a-b950-c25def6f6502",
+        "uuid": "f7132a56-aeb3-4886-b687-007459b7119e",
         "invoice_number": "MKN-2026-00019",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0018",
-        "issue_date": "2026-11-21T15:59:13.776Z",
+        "issue_date": "2026-12-06T15:13:38.647Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -652,7 +652,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "a4f177d2a034d01f1bd06871423c9e11a260d171eb6881846e2ab8bdfb2e6805"
+        "zatca_hash": "eaaf8f33cd75a1acc3a028e872659b7309540a1d8bc84de0fc64e80771562316"
       }
     },
     {
@@ -666,20 +666,20 @@
       "national_id_masked": "100****019",
       "city": "جدة",
       "district": "الشاطئ",
-      "date": "2026-11-20",
+      "date": "2026-12-05",
       "time": "17:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_ba6eaace19d172b8",
+      "payment_id": "pay_syn_779fcae03af41da1",
       "status": "confirmed",
-      "created_at": "2026-11-20T19:59:13.776Z",
+      "created_at": "2026-12-05T19:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1019",
-        "uuid": "a40fdb66-0a37-4c68-b7c1-ab242372c380",
+        "uuid": "75747c9e-6773-46a4-9c01-d2ca2be0032a",
         "invoice_number": "MKN-2026-00020",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0019",
-        "issue_date": "2026-11-21T14:59:13.776Z",
+        "issue_date": "2026-12-06T14:13:38.647Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -688,7 +688,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "e2afc9c3a5cea894f823ffe48521c3002412d311db95260207061b8dab8e3475"
+        "zatca_hash": "37145a500a96b806288195de7d215491e51f55902d561abed37a76bf98199123"
       }
     },
     {
@@ -702,20 +702,20 @@
       "national_id_masked": "100****020",
       "city": "الدمام",
       "district": "الروضة",
-      "date": "2026-11-21",
+      "date": "2026-12-06",
       "time": "18:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_ac2ed1e510994586",
+      "payment_id": "pay_syn_83b02ba5dc926bf9",
       "status": "completed",
-      "created_at": "2026-11-20T17:59:13.776Z",
+      "created_at": "2026-12-05T17:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1020",
-        "uuid": "9e3f3614-e638-4d8e-a77e-73c1b30bcbed",
+        "uuid": "bcdee1ee-cfad-4cca-94ba-c703958000a4",
         "invoice_number": "MKN-2026-00021",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0020",
-        "issue_date": "2026-11-21T13:59:13.776Z",
+        "issue_date": "2026-12-06T13:13:38.647Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -724,7 +724,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "9a3ee11060b371a98a3eb1756afb87fbcbad20fcaeb88bc76e4c4d2509c1a662"
+        "zatca_hash": "aff09399b42f78eba67c5267045ecc9c79c63288eb7b5eeb9956966283ab0858"
       }
     },
     {
@@ -738,20 +738,20 @@
       "national_id_masked": "100****021",
       "city": "مكة المكرمة",
       "district": "العليا",
-      "date": "2026-11-22",
+      "date": "2026-12-07",
       "time": "19:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_d9ea70474766749b",
+      "payment_id": "pay_syn_3ca8d9301c5f9e5b",
       "status": "confirmed",
-      "created_at": "2026-11-20T15:59:13.776Z",
+      "created_at": "2026-12-05T15:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1021",
-        "uuid": "109fe5a7-13ba-4011-82a1-b4dce218b80f",
+        "uuid": "5d33e510-8a86-45ec-b70c-ce691cbe3bc7",
         "invoice_number": "MKN-2026-00022",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0021",
-        "issue_date": "2026-11-21T12:59:13.776Z",
+        "issue_date": "2026-12-06T12:13:38.647Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -760,7 +760,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "582ad7f914a91baa751e9b9de6c1a3e372be0e184e0dfe2b63cb9318c8be99b4"
+        "zatca_hash": "f965cc96a9c0114d580a9f206d4343a1b4974ca63d8c680930154ff4e8901809"
       }
     },
     {
@@ -774,20 +774,20 @@
       "national_id_masked": "100****022",
       "city": "المدينة المنورة",
       "district": "النرجس",
-      "date": "2026-11-23",
+      "date": "2026-12-08",
       "time": "09:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_7d1b0e0cf18a027f",
+      "payment_id": "pay_syn_db8e3641f1fb2783",
       "status": "confirmed",
-      "created_at": "2026-11-20T13:59:13.776Z",
+      "created_at": "2026-12-05T13:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1022",
-        "uuid": "69c63bdf-9837-4f75-b5c2-0ea6a49caf7c",
+        "uuid": "f6a9846d-169b-4710-a333-b294b748b216",
         "invoice_number": "MKN-2026-00023",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0022",
-        "issue_date": "2026-11-21T11:59:13.776Z",
+        "issue_date": "2026-12-06T11:13:38.647Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -796,7 +796,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "c55345ed3eb8c1a34b02682a0f83aaa39c72a9695d88fe443596e8232bb18e8a"
+        "zatca_hash": "54131a2847295ed8697bb8ec66eec72c69e023aeab594027e5f074d40a726e05"
       }
     },
     {
@@ -810,20 +810,20 @@
       "national_id_masked": "100****023",
       "city": "الخبر",
       "district": "الياسمين",
-      "date": "2026-11-24",
+      "date": "2026-12-09",
       "time": "10:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_7eeb71ee05f912dc",
+      "payment_id": "pay_syn_07183b0a7e39ff62",
       "status": "confirmed",
-      "created_at": "2026-11-20T11:59:13.776Z",
+      "created_at": "2026-12-05T11:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1023",
-        "uuid": "1a5684ae-7562-441b-be33-41555d9b29d4",
+        "uuid": "23e3f214-6a26-465d-aad2-30074ee9147b",
         "invoice_number": "MKN-2026-00024",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0023",
-        "issue_date": "2026-11-21T10:59:13.776Z",
+        "issue_date": "2026-12-06T10:13:38.647Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -832,7 +832,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "a7228ccfd4bb2a044ac18e01685bfd39a58c0ca92e569527a9dc8169539815d1"
+        "zatca_hash": "4479d39491c52deff70bcdef6ed2ccfd0adc467fdd975b996f11e7f956bce3cf"
       }
     },
     {
@@ -846,20 +846,20 @@
       "national_id_masked": "100****024",
       "city": "الرياض",
       "district": "حطين",
-      "date": "2026-11-25",
+      "date": "2026-12-10",
       "time": "11:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_0507001f5b698782",
+      "payment_id": "pay_syn_1fa3b939b0104c75",
       "status": "completed",
-      "created_at": "2026-11-20T09:59:13.776Z",
+      "created_at": "2026-12-05T09:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1024",
-        "uuid": "4ca020d1-4564-4615-93fc-425a6b8b3d43",
+        "uuid": "e76c52da-bf65-44cc-9d40-15b2a297c69e",
         "invoice_number": "MKN-2026-00025",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0024",
-        "issue_date": "2026-11-21T09:59:13.776Z",
+        "issue_date": "2026-12-06T09:13:38.647Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -868,7 +868,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "ac328df946e292f48cef6a70c4da01b04c2c7d450e5522f187ef353928184001"
+        "zatca_hash": "01a9a07fa4289f8d8ace37a6d57059a6450a28906d52b136c3254316b7af9a43"
       }
     },
     {
@@ -882,20 +882,20 @@
       "national_id_masked": "100****025",
       "city": "جدة",
       "district": "الملقا",
-      "date": "2026-11-26",
+      "date": "2026-12-11",
       "time": "12:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_92702f394aab3179",
+      "payment_id": "pay_syn_d4eef7bdc7686e8a",
       "status": "confirmed",
-      "created_at": "2026-11-20T07:59:13.776Z",
+      "created_at": "2026-12-05T07:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1025",
-        "uuid": "489f77d5-3c46-42c5-b32c-879f14553e1d",
+        "uuid": "51ae6aa0-02b3-440f-98be-6ae36d41ed04",
         "invoice_number": "MKN-2026-00026",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0025",
-        "issue_date": "2026-11-21T08:59:13.776Z",
+        "issue_date": "2026-12-06T08:13:38.647Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -904,7 +904,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "3cd785acf30d1dc24340a2df2cba09ee20ddfda1d6824f781d8790a0690280d1"
+        "zatca_hash": "5dd4d916759d009d6f40768c7f0e8ab3304619996f55a9625669386058e7b223"
       }
     },
     {
@@ -918,20 +918,20 @@
       "national_id_masked": "100****026",
       "city": "الدمام",
       "district": "الشاطئ",
-      "date": "2026-11-27",
+      "date": "2026-12-12",
       "time": "13:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_3047468d615d6bb9",
+      "payment_id": "pay_syn_afc16fadb5ba0b8b",
       "status": "confirmed",
-      "created_at": "2026-11-20T05:59:13.776Z",
+      "created_at": "2026-12-05T05:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1026",
-        "uuid": "ba782c93-f176-4e69-9482-9ff62c188e68",
+        "uuid": "0ac150d2-69e4-4b85-af37-3c77135c64e3",
         "invoice_number": "MKN-2026-00027",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0026",
-        "issue_date": "2026-11-21T07:59:13.776Z",
+        "issue_date": "2026-12-06T07:13:38.647Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -940,7 +940,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "2e73e78b5f205ff53794b67748826c6977a983de0671b847a44f4ae88ca5b1a6"
+        "zatca_hash": "c02e3c37712b906aad04d1f1c1162dee0221b2a6b838e33b68bc159bf6973cae"
       }
     },
     {
@@ -954,20 +954,20 @@
       "national_id_masked": "100****027",
       "city": "مكة المكرمة",
       "district": "الروضة",
-      "date": "2026-11-28",
+      "date": "2026-12-13",
       "time": "14:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_fa6555a38359c8fa",
+      "payment_id": "pay_syn_acb3c0f02e8f9474",
       "status": "confirmed",
-      "created_at": "2026-11-20T03:59:13.777Z",
+      "created_at": "2026-12-05T03:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1027",
-        "uuid": "f9deaea6-4d36-4baa-b547-49dfee2114d5",
+        "uuid": "b8fad225-9895-4f43-a03a-c9158f0a3c45",
         "invoice_number": "MKN-2026-00028",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0027",
-        "issue_date": "2026-11-21T06:59:13.776Z",
+        "issue_date": "2026-12-06T06:13:38.647Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -976,7 +976,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "6c82c7d079324b50444213a0f071ae3e4786dda2e0429de5476cf38564ce27ce"
+        "zatca_hash": "25802c8d54cb7fd5daa7a2925a85fed41c800d70606f929164e5eea8a9009d5a"
       }
     },
     {
@@ -990,20 +990,20 @@
       "national_id_masked": "100****028",
       "city": "المدينة المنورة",
       "district": "العليا",
-      "date": "2026-11-15",
+      "date": "2026-11-30",
       "time": "15:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_629af219dfa78609",
+      "payment_id": "pay_syn_3cb19c245a9be8f0",
       "status": "completed",
-      "created_at": "2026-11-20T01:59:13.777Z",
+      "created_at": "2026-12-05T01:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1028",
-        "uuid": "1626a64a-cbf5-4aa2-b7d7-381fef90c574",
+        "uuid": "c4bc216c-e3d4-4b9b-97bc-7e4d75bf6eb0",
         "invoice_number": "MKN-2026-00029",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0028",
-        "issue_date": "2026-11-21T05:59:13.777Z",
+        "issue_date": "2026-12-06T05:13:38.647Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -1012,7 +1012,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "dd42b35dea401050d69bb9226cf051e2ea84915cc40400c1dccb3fd7d697c25c"
+        "zatca_hash": "0acb938c9e8c787536483cbd3ec992742aa861649decf6bf0581df2d1ca7204e"
       }
     },
     {
@@ -1026,20 +1026,20 @@
       "national_id_masked": "100****029",
       "city": "الخبر",
       "district": "النرجس",
-      "date": "2026-11-16",
+      "date": "2026-12-01",
       "time": "16:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_fab82601476dfb1b",
+      "payment_id": "pay_syn_033a4934a52ca781",
       "status": "confirmed",
-      "created_at": "2026-11-19T23:59:13.777Z",
+      "created_at": "2026-12-04T23:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1029",
-        "uuid": "97fb5816-6f05-40c4-ba91-37fc8aaa11b4",
+        "uuid": "d680ab02-3692-452b-beb3-60b7f84e64cc",
         "invoice_number": "MKN-2026-00030",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0029",
-        "issue_date": "2026-11-21T04:59:13.777Z",
+        "issue_date": "2026-12-06T04:13:38.647Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -1048,7 +1048,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "5b6df0634d527def15adb52363f6b74154cd0e3b257fca15a372af2ee9049376"
+        "zatca_hash": "04adf985ed6d82dbed8ff48943efc27992f997af680ff69d82836c6081cfeb96"
       }
     },
     {
@@ -1062,20 +1062,20 @@
       "national_id_masked": "100****030",
       "city": "الرياض",
       "district": "الياسمين",
-      "date": "2026-11-17",
+      "date": "2026-12-02",
       "time": "17:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_2ad58ed3fe99ed84",
+      "payment_id": "pay_syn_a84a5f6bffe4eeb6",
       "status": "confirmed",
-      "created_at": "2026-11-19T21:59:13.777Z",
+      "created_at": "2026-12-04T21:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1030",
-        "uuid": "12813d08-0ec4-437d-bc72-226384746e2e",
+        "uuid": "6585b93a-4c66-4a75-90df-f164d346d291",
         "invoice_number": "MKN-2026-00031",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0030",
-        "issue_date": "2026-11-21T03:59:13.777Z",
+        "issue_date": "2026-12-06T03:13:38.647Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -1084,7 +1084,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "e1f9b80551cae30992fcb66acca303a801035776d51bf4e7818974e4e37d78ff"
+        "zatca_hash": "0c1f0f99ed0a951b85d63f42fccfc7f4cac177050d4046f89242a28b29ef40a3"
       }
     },
     {
@@ -1098,20 +1098,20 @@
       "national_id_masked": "100****031",
       "city": "جدة",
       "district": "حطين",
-      "date": "2026-11-18",
+      "date": "2026-12-03",
       "time": "18:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_e1503194b6c1f9bd",
+      "payment_id": "pay_syn_395e69af05aba337",
       "status": "confirmed",
-      "created_at": "2026-11-19T19:59:13.777Z",
+      "created_at": "2026-12-04T19:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1031",
-        "uuid": "b32035c0-79a1-4046-9364-48549228aa3c",
+        "uuid": "0550242f-5188-4f05-a736-a73319a3454c",
         "invoice_number": "MKN-2026-00032",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0031",
-        "issue_date": "2026-11-21T02:59:13.777Z",
+        "issue_date": "2026-12-06T02:13:38.647Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -1120,7 +1120,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "ce7d861e0e1f9cb6db1216cf10ff726f00033bde24db9b0e744bf2c60fe1fc04"
+        "zatca_hash": "162eeec27dcf657a5145c641a43697f292bd5a66acce01e607350c3d8f793d52"
       }
     },
     {
@@ -1134,20 +1134,20 @@
       "national_id_masked": "100****032",
       "city": "الدمام",
       "district": "الملقا",
-      "date": "2026-11-19",
+      "date": "2026-12-04",
       "time": "19:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_0d465854b424f185",
+      "payment_id": "pay_syn_6b915d735ac52a7b",
       "status": "completed",
-      "created_at": "2026-11-19T17:59:13.777Z",
+      "created_at": "2026-12-04T17:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1032",
-        "uuid": "0a71ec4a-59c1-4278-8b35-2bd168b27516",
+        "uuid": "0edd583c-c8f7-4906-beb3-d36b34133117",
         "invoice_number": "MKN-2026-00033",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0032",
-        "issue_date": "2026-11-21T01:59:13.777Z",
+        "issue_date": "2026-12-06T01:13:38.647Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -1156,7 +1156,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "168474b32904a12a9888267574d418ac22411505162dbadb5eb34cea3d0eb403"
+        "zatca_hash": "40e99917f01414ada7257006d716fadc8697ace383a37ecb77ed94260016c8eb"
       }
     },
     {
@@ -1170,20 +1170,20 @@
       "national_id_masked": "100****033",
       "city": "مكة المكرمة",
       "district": "الشاطئ",
-      "date": "2026-11-20",
+      "date": "2026-12-05",
       "time": "09:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_799900ad1ae3022c",
+      "payment_id": "pay_syn_445f94fd0decb1c3",
       "status": "confirmed",
-      "created_at": "2026-11-19T15:59:13.777Z",
+      "created_at": "2026-12-04T15:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1033",
-        "uuid": "e0dd739d-bb73-4de4-ba76-6ad10cf2fb19",
+        "uuid": "32bb87b4-b624-402e-81e9-e27251992efc",
         "invoice_number": "MKN-2026-00034",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0033",
-        "issue_date": "2026-11-21T00:59:13.777Z",
+        "issue_date": "2026-12-06T00:13:38.647Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -1192,7 +1192,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "6e6e910d519ae9f35353cb8b415af4dc02b966671fab31d6c967c7e18d736580"
+        "zatca_hash": "1bbaed9d0430be3eda47db170ef2d6472e1efb078693832856ccf592e09ab70e"
       }
     },
     {
@@ -1206,20 +1206,20 @@
       "national_id_masked": "100****034",
       "city": "المدينة المنورة",
       "district": "الروضة",
-      "date": "2026-11-21",
+      "date": "2026-12-06",
       "time": "10:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_9700baaa998863fe",
+      "payment_id": "pay_syn_277de5f068fefc5a",
       "status": "confirmed",
-      "created_at": "2026-11-19T13:59:13.777Z",
+      "created_at": "2026-12-04T13:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1034",
-        "uuid": "de14a676-210e-4e81-a87f-b669a2808277",
+        "uuid": "7241b49e-b2f3-4bf5-874e-d9d63f62fcf3",
         "invoice_number": "MKN-2026-00035",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0034",
-        "issue_date": "2026-11-20T23:59:13.777Z",
+        "issue_date": "2026-12-05T23:13:38.647Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -1228,7 +1228,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "5877197947e836756343003b444883a261b9d39a13000785d445e87c86116544"
+        "zatca_hash": "ff3f58c981cc1dd1fd9b0148c327b2f5f0e80479747a5589588cd8dc812fa2cb"
       }
     },
     {
@@ -1242,20 +1242,20 @@
       "national_id_masked": "100****035",
       "city": "الخبر",
       "district": "العليا",
-      "date": "2026-11-22",
+      "date": "2026-12-07",
       "time": "11:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_c65e4d43a889ee34",
+      "payment_id": "pay_syn_50618c7aca7e583f",
       "status": "confirmed",
-      "created_at": "2026-11-19T11:59:13.777Z",
+      "created_at": "2026-12-04T11:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1035",
-        "uuid": "d9ce7918-9a87-4fd3-b09d-d4ee4d15e1c6",
+        "uuid": "3432b888-9381-4570-8957-a7a575730bc5",
         "invoice_number": "MKN-2026-00036",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0035",
-        "issue_date": "2026-11-20T22:59:13.777Z",
+        "issue_date": "2026-12-05T22:13:38.647Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -1264,7 +1264,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "d3e4672ac653d6554d36b6029a31da6a797404ef17189d472072df03beaa7732"
+        "zatca_hash": "4c0c759d43f4a29c13179e5f4798f5218d471989f89446c36ff53b841d1eba5d"
       }
     },
     {
@@ -1278,20 +1278,20 @@
       "national_id_masked": "100****036",
       "city": "الرياض",
       "district": "النرجس",
-      "date": "2026-11-23",
+      "date": "2026-12-08",
       "time": "12:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_b7ab50b924f08be6",
+      "payment_id": "pay_syn_d75c0bf1f6105805",
       "status": "completed",
-      "created_at": "2026-11-19T09:59:13.777Z",
+      "created_at": "2026-12-04T09:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1036",
-        "uuid": "3cad6c2e-e25a-425e-bf78-1f9dc9cb1aab",
+        "uuid": "0b291e98-c092-4712-827e-7ea21bc0690a",
         "invoice_number": "MKN-2026-00037",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0036",
-        "issue_date": "2026-11-20T21:59:13.777Z",
+        "issue_date": "2026-12-05T21:13:38.647Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -1300,7 +1300,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "3df102e648b5354ca349b56d0c1adb2ed297809809c120cc6b7684f3dfcb2daa"
+        "zatca_hash": "de075b554d708da04f96c6bbdeaa3457613dacb490f45c79d507ab3adff00e1b"
       }
     },
     {
@@ -1314,20 +1314,20 @@
       "national_id_masked": "100****037",
       "city": "جدة",
       "district": "الياسمين",
-      "date": "2026-11-24",
+      "date": "2026-12-09",
       "time": "13:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_2359c53a3cdc1b72",
+      "payment_id": "pay_syn_e2670030c2c13d18",
       "status": "confirmed",
-      "created_at": "2026-11-19T07:59:13.777Z",
+      "created_at": "2026-12-04T07:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1037",
-        "uuid": "c258a813-85be-4bde-aece-36693540a636",
+        "uuid": "eedc7b44-64c1-4679-987e-bf83fa8c3b9f",
         "invoice_number": "MKN-2026-00038",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0037",
-        "issue_date": "2026-11-20T20:59:13.777Z",
+        "issue_date": "2026-12-05T20:13:38.647Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -1336,7 +1336,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "1f9de26efcd9ac2cb42420ca80055af53a026625e86f8bbafb46e6961fa0f736"
+        "zatca_hash": "f48b6e9d2ddc45bdc2639d4481c93e6ebd4937360fd7c70dd7db7363189a17d3"
       }
     },
     {
@@ -1350,20 +1350,20 @@
       "national_id_masked": "100****038",
       "city": "الدمام",
       "district": "حطين",
-      "date": "2026-11-25",
+      "date": "2026-12-10",
       "time": "14:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_fc0f7b2b4b0b0dcd",
+      "payment_id": "pay_syn_4840cb263cc9935c",
       "status": "confirmed",
-      "created_at": "2026-11-19T05:59:13.777Z",
+      "created_at": "2026-12-04T05:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1038",
-        "uuid": "1b2cd2a7-da1d-4b8d-a047-2c9a86b015fd",
+        "uuid": "e8a1d92a-e831-41e6-b52f-ab679b08d9f6",
         "invoice_number": "MKN-2026-00039",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0038",
-        "issue_date": "2026-11-20T19:59:13.777Z",
+        "issue_date": "2026-12-05T19:13:38.647Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -1372,7 +1372,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "63f29865482d8b48187ae7cea18a865104d9e9310bb9e8892461150184032f97"
+        "zatca_hash": "9363e546d321901c8fa1940f3d991c219a0bdd29e58d9e81935fe4cbff27fa86"
       }
     },
     {
@@ -1386,20 +1386,20 @@
       "national_id_masked": "100****039",
       "city": "مكة المكرمة",
       "district": "الملقا",
-      "date": "2026-11-26",
+      "date": "2026-12-11",
       "time": "15:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_7a6778dbad2f60f6",
+      "payment_id": "pay_syn_af5d07960b38c2fd",
       "status": "confirmed",
-      "created_at": "2026-11-19T03:59:13.777Z",
+      "created_at": "2026-12-04T03:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1039",
-        "uuid": "aaf2725e-d7c5-4a9d-8cab-59c3fb30cf34",
+        "uuid": "9fd70044-3501-4b8b-8179-9a1c7d01f934",
         "invoice_number": "MKN-2026-00040",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0039",
-        "issue_date": "2026-11-20T18:59:13.777Z",
+        "issue_date": "2026-12-05T18:13:38.647Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -1408,7 +1408,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "090e56ade56be18e4813627b5116a7a7ca4681443568d43115db5d6d1b19d96c"
+        "zatca_hash": "c07a2ca2418adcf1b8d9b5a4b2e47745479d5720a82361de90d113106b1690c1"
       }
     },
     {
@@ -1422,20 +1422,20 @@
       "national_id_masked": "100****040",
       "city": "المدينة المنورة",
       "district": "الشاطئ",
-      "date": "2026-11-27",
+      "date": "2026-12-12",
       "time": "16:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_9a088136f280ed94",
+      "payment_id": "pay_syn_8ab18b9293d27158",
       "status": "completed",
-      "created_at": "2026-11-19T01:59:13.777Z",
+      "created_at": "2026-12-04T01:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1040",
-        "uuid": "5ca5991a-6c99-4759-b83b-6a73117941d4",
+        "uuid": "78e85893-1dca-4c5a-a697-41810e13f013",
         "invoice_number": "MKN-2026-00041",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0040",
-        "issue_date": "2026-11-20T17:59:13.777Z",
+        "issue_date": "2026-12-05T17:13:38.647Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -1444,7 +1444,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "240c431fd268abaedafc4acb314cf58211241f5ed254c2acad3ef60d8c79ebeb"
+        "zatca_hash": "79b22172192493318daaa8d82b46c2a063529b7a6565d55c0fed3c77c4cac746"
       }
     },
     {
@@ -1458,20 +1458,20 @@
       "national_id_masked": "100****041",
       "city": "الخبر",
       "district": "الروضة",
-      "date": "2026-11-28",
+      "date": "2026-12-13",
       "time": "17:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_ba6c82b1cedab1be",
+      "payment_id": "pay_syn_d603f579d22b56be",
       "status": "confirmed",
-      "created_at": "2026-11-18T23:59:13.777Z",
+      "created_at": "2026-12-03T23:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1041",
-        "uuid": "37e3d50e-dc18-4094-87d5-ad6f400c6f68",
+        "uuid": "2209b1f5-7e75-402a-8954-9e032d87fa90",
         "invoice_number": "MKN-2026-00042",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0041",
-        "issue_date": "2026-11-20T16:59:13.777Z",
+        "issue_date": "2026-12-05T16:13:38.647Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -1480,7 +1480,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "d8fa306d3db36d79c8675232a1b55e24de56ec12958b2ab26cdf4af5930d5aac"
+        "zatca_hash": "eb9c8158df41bc8474dc0c9a5cf199bb374c072cbc1f73d9046aefd714b27c5f"
       }
     },
     {
@@ -1494,20 +1494,20 @@
       "national_id_masked": "100****042",
       "city": "الرياض",
       "district": "العليا",
-      "date": "2026-11-15",
+      "date": "2026-11-30",
       "time": "18:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_2113f1514dc5c039",
+      "payment_id": "pay_syn_fa0372806c0d41a3",
       "status": "confirmed",
-      "created_at": "2026-11-18T21:59:13.777Z",
+      "created_at": "2026-12-03T21:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1042",
-        "uuid": "d5e0a9db-5f77-4a29-9d78-bda925cd51a0",
+        "uuid": "0b9da715-2c2c-4b1e-8bf3-ce56a3cba16f",
         "invoice_number": "MKN-2026-00043",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0042",
-        "issue_date": "2026-11-20T15:59:13.777Z",
+        "issue_date": "2026-12-05T15:13:38.647Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -1516,7 +1516,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "46680bd121f7db55e9f66c62fc18d9de3b18549f6ee0660ac526901938499f49"
+        "zatca_hash": "0e2c115bebc0509522ff662a0fd566d1f91a6f0f329a77deb3f74653c93abcd0"
       }
     },
     {
@@ -1530,20 +1530,20 @@
       "national_id_masked": "100****043",
       "city": "جدة",
       "district": "النرجس",
-      "date": "2026-11-16",
+      "date": "2026-12-01",
       "time": "19:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_f48296c071684a5c",
+      "payment_id": "pay_syn_d1cb031944017764",
       "status": "confirmed",
-      "created_at": "2026-11-18T19:59:13.777Z",
+      "created_at": "2026-12-03T19:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1043",
-        "uuid": "4af75500-72ea-4c98-8020-cfa2f7a31c95",
+        "uuid": "60ded05b-7d4c-4286-9a35-e03a0065b20d",
         "invoice_number": "MKN-2026-00044",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0043",
-        "issue_date": "2026-11-20T14:59:13.777Z",
+        "issue_date": "2026-12-05T14:13:38.647Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -1552,7 +1552,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "7c382520ca9238f3c557a626dc8569f0173f5a35cd999ae83355cd656ecfb8c3"
+        "zatca_hash": "7fa74a54a67dfae1876997876adcb3f220cf8d5a215ef8b39552fc84726b85e6"
       }
     },
     {
@@ -1566,20 +1566,20 @@
       "national_id_masked": "100****044",
       "city": "الدمام",
       "district": "الياسمين",
-      "date": "2026-11-17",
+      "date": "2026-12-02",
       "time": "09:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_93c5dced21ff4b72",
+      "payment_id": "pay_syn_4b58425084e73db0",
       "status": "completed",
-      "created_at": "2026-11-18T17:59:13.777Z",
+      "created_at": "2026-12-03T17:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1044",
-        "uuid": "965f49f3-d13d-4278-8ae7-3a505569e466",
+        "uuid": "04a64e7e-5b35-4989-97e4-f54b97aeb40a",
         "invoice_number": "MKN-2026-00045",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0044",
-        "issue_date": "2026-11-20T13:59:13.777Z",
+        "issue_date": "2026-12-05T13:13:38.647Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -1588,7 +1588,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "a0078e2ad83069431fe97963dba95a7fc8f50ebda9fc57e3c4c40f153358d6c4"
+        "zatca_hash": "97e6444fa849f1945d9ca159d3bdd178cf75811b535c20baedbd78fbc8d0f7ea"
       }
     },
     {
@@ -1602,20 +1602,20 @@
       "national_id_masked": "100****045",
       "city": "مكة المكرمة",
       "district": "حطين",
-      "date": "2026-11-18",
+      "date": "2026-12-03",
       "time": "10:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_f49fb117d9117816",
+      "payment_id": "pay_syn_7f86c6f29c9a0c0f",
       "status": "confirmed",
-      "created_at": "2026-11-18T15:59:13.777Z",
+      "created_at": "2026-12-03T15:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1045",
-        "uuid": "4aa3cdf5-456f-4339-95c0-a56a78393b3c",
+        "uuid": "c09a3fd1-fd3c-47be-91c9-b179edb25c08",
         "invoice_number": "MKN-2026-00046",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0045",
-        "issue_date": "2026-11-20T12:59:13.777Z",
+        "issue_date": "2026-12-05T12:13:38.647Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -1624,7 +1624,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "4d73db269c01be0bc0ab9264a1f47e37ed082f6090b8f3fa34fb7bb2db428fc2"
+        "zatca_hash": "9d991b6641ac4ec9a9cb287ef86013260f99f234b7b867801a71d7a0e4cc523b"
       }
     },
     {
@@ -1638,20 +1638,20 @@
       "national_id_masked": "100****046",
       "city": "المدينة المنورة",
       "district": "الملقا",
-      "date": "2026-11-19",
+      "date": "2026-12-04",
       "time": "11:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_59bbe9869e653382",
+      "payment_id": "pay_syn_6659aaf4f5676c05",
       "status": "confirmed",
-      "created_at": "2026-11-18T13:59:13.777Z",
+      "created_at": "2026-12-03T13:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1046",
-        "uuid": "b8e20102-51ec-4530-bf11-775d107421ee",
+        "uuid": "f871bb73-174d-4e25-9c07-6720fa06a901",
         "invoice_number": "MKN-2026-00047",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0046",
-        "issue_date": "2026-11-20T11:59:13.777Z",
+        "issue_date": "2026-12-05T11:13:38.647Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -1660,7 +1660,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "8bfa3dbd0036e8a2899761248181ac73d81a84d6afc241d0488e68715359ea25"
+        "zatca_hash": "a51d8e3aaff8b9c169e62d70770530d07b82f93710ffea63ff167af3aa2c315f"
       }
     },
     {
@@ -1674,20 +1674,20 @@
       "national_id_masked": "100****047",
       "city": "الخبر",
       "district": "الشاطئ",
-      "date": "2026-11-20",
+      "date": "2026-12-05",
       "time": "12:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_6c2cf80596ed40ed",
+      "payment_id": "pay_syn_8b8a3dfdc06c19a1",
       "status": "confirmed",
-      "created_at": "2026-11-18T11:59:13.777Z",
+      "created_at": "2026-12-03T11:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1047",
-        "uuid": "c04dcdab-51af-4f71-88d3-37d79ae5914f",
+        "uuid": "0d05a7d1-a48f-4503-bbff-6bad2272f20a",
         "invoice_number": "MKN-2026-00048",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0047",
-        "issue_date": "2026-11-20T10:59:13.777Z",
+        "issue_date": "2026-12-05T10:13:38.647Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -1696,7 +1696,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "7427d61920b4a9c8df2d1e86de3ee509cbc842666c533e8ef0879a490441677a"
+        "zatca_hash": "5d681b5d054b2a623ed406252277d948267b7d1051b4f5b6b4631d0beb259447"
       }
     },
     {
@@ -1710,20 +1710,20 @@
       "national_id_masked": "100****048",
       "city": "الرياض",
       "district": "الروضة",
-      "date": "2026-11-21",
+      "date": "2026-12-06",
       "time": "13:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_9fd1a674b1c2a791",
+      "payment_id": "pay_syn_208cd1139c73c365",
       "status": "completed",
-      "created_at": "2026-11-18T09:59:13.777Z",
+      "created_at": "2026-12-03T09:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1048",
-        "uuid": "09c27a80-2a18-4abb-b7af-baab956977a4",
+        "uuid": "2f556bfc-0718-48ee-ad67-a88620d809cc",
         "invoice_number": "MKN-2026-00049",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0048",
-        "issue_date": "2026-11-20T09:59:13.777Z",
+        "issue_date": "2026-12-05T09:13:38.647Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -1732,7 +1732,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "f9f0197d61abe9776e4375086515c6579324e7df9ec820a2b23559c77e1e1dbf"
+        "zatca_hash": "f233c98033e957d16a9b309fe569a0828307bd27beb2e642017694ffb0ac55ea"
       }
     },
     {
@@ -1746,20 +1746,20 @@
       "national_id_masked": "100****049",
       "city": "جدة",
       "district": "العليا",
-      "date": "2026-11-22",
+      "date": "2026-12-07",
       "time": "14:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_282d8380e6d6d5a0",
+      "payment_id": "pay_syn_fcc2dbc36c9a02b8",
       "status": "confirmed",
-      "created_at": "2026-11-18T07:59:13.777Z",
+      "created_at": "2026-12-03T07:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1049",
-        "uuid": "a0e7b28d-8094-468d-bc91-a8807f56dcf2",
+        "uuid": "ade5fb5b-591c-443e-ac47-92bbec6b8756",
         "invoice_number": "MKN-2026-00050",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0049",
-        "issue_date": "2026-11-20T08:59:13.777Z",
+        "issue_date": "2026-12-05T08:13:38.647Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -1768,7 +1768,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "49e418f0fe3d22f199bdfa1e1f9f09454c543e4b23c7725971dc8465268aa916"
+        "zatca_hash": "92317eaf67332cae8b75fb3e967543ea03b8bb667d43224aa2362adfe880f56a"
       }
     },
     {
@@ -1782,20 +1782,20 @@
       "national_id_masked": "100****050",
       "city": "الدمام",
       "district": "النرجس",
-      "date": "2026-11-23",
+      "date": "2026-12-08",
       "time": "15:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_7d5972f250d30d6e",
+      "payment_id": "pay_syn_505341bcdf790e75",
       "status": "confirmed",
-      "created_at": "2026-11-18T05:59:13.777Z",
+      "created_at": "2026-12-03T05:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1050",
-        "uuid": "1028529e-1617-44f3-ab3f-d9cf380f00bb",
+        "uuid": "1e7e05a4-8c2c-462a-a161-d7db29c950b9",
         "invoice_number": "MKN-2026-00051",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0050",
-        "issue_date": "2026-11-20T07:59:13.777Z",
+        "issue_date": "2026-12-05T07:13:38.647Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -1804,7 +1804,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "417f5f83d741cbc6a5d95a9ffd9b60a4af10d4501215cb13102cfeaf7cdd368b"
+        "zatca_hash": "84572f2ce5620b283c52ccded49aca8ade4d8cb0b40e342f581998dd3569e5d9"
       }
     },
     {
@@ -1818,20 +1818,20 @@
       "national_id_masked": "100****051",
       "city": "مكة المكرمة",
       "district": "الياسمين",
-      "date": "2026-11-24",
+      "date": "2026-12-09",
       "time": "16:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_69e396fa9aa2300d",
+      "payment_id": "pay_syn_975596020d971f40",
       "status": "confirmed",
-      "created_at": "2026-11-18T03:59:13.777Z",
+      "created_at": "2026-12-03T03:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1051",
-        "uuid": "dcb4ecb0-a03e-4b7a-bb85-b4ce153993e3",
+        "uuid": "3b2978f7-d27b-4e77-99c7-7a796140f0f2",
         "invoice_number": "MKN-2026-00052",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0051",
-        "issue_date": "2026-11-20T06:59:13.777Z",
+        "issue_date": "2026-12-05T06:13:38.647Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -1840,7 +1840,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "3436ded60471bdb546a9c204bc51d8286d1521906a2be00ce7c6570c2bd6adb6"
+        "zatca_hash": "088a5c173d55280627734d5d37e13514b90a86dd6451c041daf3e1f084b1400d"
       }
     },
     {
@@ -1854,20 +1854,20 @@
       "national_id_masked": "100****052",
       "city": "المدينة المنورة",
       "district": "حطين",
-      "date": "2026-11-25",
+      "date": "2026-12-10",
       "time": "17:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_847bbfe4f8d4a9c7",
+      "payment_id": "pay_syn_f9f2618a08e0bbde",
       "status": "completed",
-      "created_at": "2026-11-18T01:59:13.777Z",
+      "created_at": "2026-12-03T01:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1052",
-        "uuid": "6301e6fc-c4c7-44c8-9827-ee375298d403",
+        "uuid": "d73207db-57ca-463b-bc68-af27534f880b",
         "invoice_number": "MKN-2026-00053",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0052",
-        "issue_date": "2026-11-20T05:59:13.777Z",
+        "issue_date": "2026-12-05T05:13:38.647Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -1876,7 +1876,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "b42efa73398ed20f43611c1ab562256700ebede97b91bd5de9320f4ff8c703bd"
+        "zatca_hash": "e25702a2e1b55f5b1040613197c99f7041c6a4a6b27680326b45176edd2b474f"
       }
     },
     {
@@ -1890,20 +1890,20 @@
       "national_id_masked": "100****053",
       "city": "الخبر",
       "district": "الملقا",
-      "date": "2026-11-26",
+      "date": "2026-12-11",
       "time": "18:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_d29facf766a09721",
+      "payment_id": "pay_syn_3460f33f42a06cb0",
       "status": "confirmed",
-      "created_at": "2026-11-17T23:59:13.777Z",
+      "created_at": "2026-12-02T23:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1053",
-        "uuid": "52e2420c-0230-42a3-abbc-c5e3f73b9cd9",
+        "uuid": "32a74b98-8fa6-4513-9268-d3e1cf8c3af9",
         "invoice_number": "MKN-2026-00054",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0053",
-        "issue_date": "2026-11-20T04:59:13.777Z",
+        "issue_date": "2026-12-05T04:13:38.647Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -1912,7 +1912,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "72a5b2e2dbfd13711241a2f7cba38600314af479a36dcb9aaf328b4a7a9329d7"
+        "zatca_hash": "86b5368eee5bcbee8ae56f176038f5d14b9205de3268fef2758b58604adf7c3c"
       }
     },
     {
@@ -1926,20 +1926,20 @@
       "national_id_masked": "100****054",
       "city": "الرياض",
       "district": "الشاطئ",
-      "date": "2026-11-27",
+      "date": "2026-12-12",
       "time": "19:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_8f92a0c52c253a2c",
+      "payment_id": "pay_syn_f7793dc9fd1303d8",
       "status": "confirmed",
-      "created_at": "2026-11-17T21:59:13.777Z",
+      "created_at": "2026-12-02T21:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1054",
-        "uuid": "48b08ccc-8704-4c21-ba9d-fae9bf2f3ec3",
+        "uuid": "a6e9c332-d33d-43ca-b639-5bd240c5f4b6",
         "invoice_number": "MKN-2026-00055",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0054",
-        "issue_date": "2026-11-20T03:59:13.777Z",
+        "issue_date": "2026-12-05T03:13:38.647Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -1948,7 +1948,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "3149915dd2296b7297bb23b3f37b3cb1958052eb51dc0881b3fefdbe78ed75ea"
+        "zatca_hash": "e62a5ec5b5d38af847d8800fa05d2bd4f04871438612c32cb3f338a67ce5cf91"
       }
     },
     {
@@ -1962,20 +1962,20 @@
       "national_id_masked": "100****055",
       "city": "جدة",
       "district": "الروضة",
-      "date": "2026-11-28",
+      "date": "2026-12-13",
       "time": "09:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_cdfcf56598abe177",
+      "payment_id": "pay_syn_bf52066bc4bfc708",
       "status": "confirmed",
-      "created_at": "2026-11-17T19:59:13.777Z",
+      "created_at": "2026-12-02T19:13:38.647Z",
       "invoice": {
         "id": "INV-SYN-1055",
-        "uuid": "10b359ed-bb49-4f5b-8260-fd15244542ab",
+        "uuid": "dc5a21d3-9233-4a20-87fe-fa5ac2307956",
         "invoice_number": "MKN-2026-00056",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0055",
-        "issue_date": "2026-11-20T02:59:13.777Z",
+        "issue_date": "2026-12-05T02:13:38.647Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -1984,7 +1984,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "020961972de4a52201e23fda73b03845223a2c9d382bd6e919e8b6642c92827e"
+        "zatca_hash": "2aecb08e4d3b6ae47cc784a61b6f7af7811360a634a3eac8608afe03dd1e3486"
       }
     },
     {
@@ -1998,20 +1998,20 @@
       "national_id_masked": "100****056",
       "city": "الدمام",
       "district": "العليا",
-      "date": "2026-11-15",
+      "date": "2026-11-30",
       "time": "10:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_1f10fdcfa52896c0",
+      "payment_id": "pay_syn_3711c5615b453fdb",
       "status": "completed",
-      "created_at": "2026-11-17T17:59:13.777Z",
+      "created_at": "2026-12-02T17:13:38.648Z",
       "invoice": {
         "id": "INV-SYN-1056",
-        "uuid": "dc4421e6-c00a-459f-9ffd-1994d8e26f3d",
+        "uuid": "9f57a459-d6d9-4f37-93af-e67a7259b8f6",
         "invoice_number": "MKN-2026-00057",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0056",
-        "issue_date": "2026-11-20T01:59:13.777Z",
+        "issue_date": "2026-12-05T01:13:38.647Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -2020,7 +2020,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "41de063f074a65499296542121eb86d85d04a068a475a95785ebbf8880e45da0"
+        "zatca_hash": "8a460638566572d9dd129cb48106ac2714ba9765a56b3f9ace9fd9b10fa3fa04"
       }
     },
     {
@@ -2034,20 +2034,20 @@
       "national_id_masked": "100****057",
       "city": "مكة المكرمة",
       "district": "النرجس",
-      "date": "2026-11-16",
+      "date": "2026-12-01",
       "time": "11:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_a2e258a2f2fd6c85",
+      "payment_id": "pay_syn_5db16cd0fc378e8e",
       "status": "confirmed",
-      "created_at": "2026-11-17T15:59:13.777Z",
+      "created_at": "2026-12-02T15:13:38.648Z",
       "invoice": {
         "id": "INV-SYN-1057",
-        "uuid": "bc382a1a-46d4-452d-b3da-e2d1f800193d",
+        "uuid": "69929da0-3bb8-47d1-8ba7-055e450bbf53",
         "invoice_number": "MKN-2026-00058",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0057",
-        "issue_date": "2026-11-20T00:59:13.777Z",
+        "issue_date": "2026-12-05T00:13:38.648Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -2056,7 +2056,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "bea5d5f011c5a2ec62aa18ba68a394ea53bbc1ba0069747c0ca7266cb8b82127"
+        "zatca_hash": "6575c62db17440ca73959dc21c6d1cd0f81b5a4a308e5197c252fc149bdbd302"
       }
     },
     {
@@ -2070,20 +2070,20 @@
       "national_id_masked": "100****058",
       "city": "المدينة المنورة",
       "district": "الياسمين",
-      "date": "2026-11-17",
+      "date": "2026-12-02",
       "time": "12:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_6419be5abf99e06f",
+      "payment_id": "pay_syn_3cfc0786101e395d",
       "status": "confirmed",
-      "created_at": "2026-11-17T13:59:13.777Z",
+      "created_at": "2026-12-02T13:13:38.648Z",
       "invoice": {
         "id": "INV-SYN-1058",
-        "uuid": "22363a7d-8b88-4816-89a9-12163dc00dc3",
+        "uuid": "4d1bfb26-c3e7-419b-ba4b-3fdf95872d28",
         "invoice_number": "MKN-2026-00059",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0058",
-        "issue_date": "2026-11-19T23:59:13.777Z",
+        "issue_date": "2026-12-04T23:13:38.648Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -2092,7 +2092,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "408b9e5282d1f91f5930bd5cc951ebfc6a06d9be2d466036f6800ce4a650e4fd"
+        "zatca_hash": "75e35655f5d5fede82eeb94ad2b46ae305dcb8890e459a4ade4ae7dbb396fc68"
       }
     },
     {
@@ -2106,20 +2106,20 @@
       "national_id_masked": "100****059",
       "city": "الخبر",
       "district": "حطين",
-      "date": "2026-11-18",
+      "date": "2026-12-03",
       "time": "13:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_d3ff7453d27a317b",
+      "payment_id": "pay_syn_9a683a94724fad18",
       "status": "confirmed",
-      "created_at": "2026-11-17T11:59:13.777Z",
+      "created_at": "2026-12-02T11:13:38.648Z",
       "invoice": {
         "id": "INV-SYN-1059",
-        "uuid": "55986b04-1a74-47b1-bdd3-e5ace267eab9",
+        "uuid": "131e0cbb-2546-4f3c-8a82-4c8e29ff2deb",
         "invoice_number": "MKN-2026-00060",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0059",
-        "issue_date": "2026-11-19T22:59:13.777Z",
+        "issue_date": "2026-12-04T22:13:38.648Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -2128,7 +2128,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "671b062676df5ca8171a36cd3c1e4015af18776b74e4fae7558a97ba801d2ea7"
+        "zatca_hash": "e0cbafb0aa72b858a8d22585dc9a1a62c960c96b60fd5da50434b8fabdbfcf94"
       }
     },
     {
@@ -2142,20 +2142,20 @@
       "national_id_masked": "100****060",
       "city": "الرياض",
       "district": "الملقا",
-      "date": "2026-11-19",
+      "date": "2026-12-04",
       "time": "14:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_077bc33e83e5118a",
+      "payment_id": "pay_syn_51929f458fe37149",
       "status": "completed",
-      "created_at": "2026-11-17T09:59:13.779Z",
+      "created_at": "2026-12-02T09:13:38.648Z",
       "invoice": {
         "id": "INV-SYN-1060",
-        "uuid": "ea2032b0-6ae4-408f-9725-8c414a25fb9d",
+        "uuid": "4c0a7cff-f9d7-47f6-ab1a-efd4c3f3a7cb",
         "invoice_number": "MKN-2026-00061",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0060",
-        "issue_date": "2026-11-19T21:59:13.777Z",
+        "issue_date": "2026-12-04T21:13:38.648Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -2164,7 +2164,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "dc6504363ceb9f68eb4ad1331c9c21aeb346f4f211e12fb9245247233a1da025"
+        "zatca_hash": "b46e49c3b827a6739f39fd43b9ff667300ce9f03b17a504e0e41d47ef3f1a728"
       }
     },
     {
@@ -2178,20 +2178,20 @@
       "national_id_masked": "100****061",
       "city": "جدة",
       "district": "الشاطئ",
-      "date": "2026-11-20",
+      "date": "2026-12-05",
       "time": "15:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_f692a764c75bdf76",
+      "payment_id": "pay_syn_b818abcaa558f8ef",
       "status": "confirmed",
-      "created_at": "2026-11-17T07:59:13.779Z",
+      "created_at": "2026-12-02T07:13:38.648Z",
       "invoice": {
         "id": "INV-SYN-1061",
-        "uuid": "136403a8-f6ef-4827-a03f-693c65761a61",
+        "uuid": "22269438-4324-4d43-a546-697f5b421b59",
         "invoice_number": "MKN-2026-00062",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0061",
-        "issue_date": "2026-11-19T20:59:13.779Z",
+        "issue_date": "2026-12-04T20:13:38.648Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -2200,7 +2200,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "6ec033ac85d81c5ae66db85e4ef789978049dad844275570d2dd65ea673bd786"
+        "zatca_hash": "39a26337117b623a02d2a97d0c889eba99182cd94cabf8270453fe19b12d1a2c"
       }
     },
     {
@@ -2214,20 +2214,20 @@
       "national_id_masked": "100****062",
       "city": "الدمام",
       "district": "الروضة",
-      "date": "2026-11-21",
+      "date": "2026-12-06",
       "time": "16:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_7c1d7ca8b396d65b",
+      "payment_id": "pay_syn_2de1f26218d70e47",
       "status": "confirmed",
-      "created_at": "2026-11-17T05:59:13.779Z",
+      "created_at": "2026-12-02T05:13:38.648Z",
       "invoice": {
         "id": "INV-SYN-1062",
-        "uuid": "a9cca56d-7dea-4eb3-b174-0588e1ebddc6",
+        "uuid": "d8de678b-85a5-47ee-a950-f3baf8a9447b",
         "invoice_number": "MKN-2026-00063",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0062",
-        "issue_date": "2026-11-19T19:59:13.779Z",
+        "issue_date": "2026-12-04T19:13:38.648Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -2236,7 +2236,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "dff4853a0d3f4d9a33c9af1caed6ffde6122f7c00591b3b16eda508ceb71a1b6"
+        "zatca_hash": "a8657ee7cfeb7b4147c3c0f5cbd197305e773c68ea6b0d1de7171ae14927777a"
       }
     },
     {
@@ -2250,20 +2250,20 @@
       "national_id_masked": "100****063",
       "city": "مكة المكرمة",
       "district": "العليا",
-      "date": "2026-11-22",
+      "date": "2026-12-07",
       "time": "17:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_2c249952c8f7db85",
+      "payment_id": "pay_syn_e1093e2b9e821754",
       "status": "confirmed",
-      "created_at": "2026-11-17T03:59:13.779Z",
+      "created_at": "2026-12-02T03:13:38.648Z",
       "invoice": {
         "id": "INV-SYN-1063",
-        "uuid": "75d631d0-c0a9-4741-8a0c-d4c26dfca0fe",
+        "uuid": "cea6b0d4-05a4-4f94-90bc-d581b1d42931",
         "invoice_number": "MKN-2026-00064",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0063",
-        "issue_date": "2026-11-19T18:59:13.779Z",
+        "issue_date": "2026-12-04T18:13:38.648Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -2272,7 +2272,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "4a96acaad1409ed28dbcae2a04ccb2b262132a8220873c1e4e7d4c890eca49f2"
+        "zatca_hash": "b4f26b44df5ee04f67b96eb6a1f79786a4dcfd2b7b4d749c89d96820860a627f"
       }
     },
     {
@@ -2286,20 +2286,20 @@
       "national_id_masked": "100****064",
       "city": "المدينة المنورة",
       "district": "النرجس",
-      "date": "2026-11-23",
+      "date": "2026-12-08",
       "time": "18:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_86115d07c5813607",
+      "payment_id": "pay_syn_c051fb2a11bd103a",
       "status": "completed",
-      "created_at": "2026-11-17T01:59:13.779Z",
+      "created_at": "2026-12-02T01:13:38.648Z",
       "invoice": {
         "id": "INV-SYN-1064",
-        "uuid": "46a1939e-4166-497b-9171-88741e014f88",
+        "uuid": "7ed1d568-524d-4a50-82b9-ec436a070496",
         "invoice_number": "MKN-2026-00065",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0064",
-        "issue_date": "2026-11-19T17:59:13.779Z",
+        "issue_date": "2026-12-04T17:13:38.648Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -2308,7 +2308,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "67e68e0a110f28d53effd15d4560c97275a75b2f7eec437c824d7d0f390f1714"
+        "zatca_hash": "632a5540b847fe798fd1814bc949ec68d45e29a36917bd9c2bda1e832da6a408"
       }
     },
     {
@@ -2322,20 +2322,20 @@
       "national_id_masked": "100****065",
       "city": "الخبر",
       "district": "الياسمين",
-      "date": "2026-11-24",
+      "date": "2026-12-09",
       "time": "19:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_7635576c0f887d38",
+      "payment_id": "pay_syn_aa3579b147c3b71e",
       "status": "confirmed",
-      "created_at": "2026-11-16T23:59:13.779Z",
+      "created_at": "2026-12-01T23:13:38.648Z",
       "invoice": {
         "id": "INV-SYN-1065",
-        "uuid": "d6f96c46-acf5-4e6a-a096-ed2c0c482d87",
+        "uuid": "4edf9268-dc38-4f48-bab0-bd6e5396d937",
         "invoice_number": "MKN-2026-00066",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0065",
-        "issue_date": "2026-11-19T16:59:13.779Z",
+        "issue_date": "2026-12-04T16:13:38.648Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -2344,7 +2344,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "b497488375cb8dd1dd0d6ea34b3599caeeccf39fd974404a24999c19f74237b7"
+        "zatca_hash": "4dd1b546a669e969f26a9414504be1173322731de91792399ea3e0e91bc71638"
       }
     },
     {
@@ -2358,20 +2358,20 @@
       "national_id_masked": "100****066",
       "city": "الرياض",
       "district": "حطين",
-      "date": "2026-11-25",
+      "date": "2026-12-10",
       "time": "09:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_47967e094e32860e",
+      "payment_id": "pay_syn_ff0990b4a4d87bcc",
       "status": "confirmed",
-      "created_at": "2026-11-16T21:59:13.779Z",
+      "created_at": "2026-12-01T21:13:38.648Z",
       "invoice": {
         "id": "INV-SYN-1066",
-        "uuid": "5950bbaa-ea45-4838-89ec-f3df87923b2c",
+        "uuid": "7b173d4f-f518-4e6f-a864-080adc4b93fc",
         "invoice_number": "MKN-2026-00067",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0066",
-        "issue_date": "2026-11-19T15:59:13.779Z",
+        "issue_date": "2026-12-04T15:13:38.648Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -2380,7 +2380,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "af8929af34bf12c9e33e29a0dcb4a92482307a6941cd84eb2f846d72fc714de0"
+        "zatca_hash": "3e96356aabb4551ae57191d29a5a9a150a6c18321c211ca3c05465b3470d073e"
       }
     },
     {
@@ -2394,20 +2394,20 @@
       "national_id_masked": "100****067",
       "city": "جدة",
       "district": "الملقا",
-      "date": "2026-11-26",
+      "date": "2026-12-11",
       "time": "10:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_4d719b3f6ae0beb3",
+      "payment_id": "pay_syn_33426007ec34e454",
       "status": "confirmed",
-      "created_at": "2026-11-16T19:59:13.780Z",
+      "created_at": "2026-12-01T19:13:38.648Z",
       "invoice": {
         "id": "INV-SYN-1067",
-        "uuid": "cd9c3ab7-8942-420c-ab02-632006538f3a",
+        "uuid": "7502a142-78b8-40e1-b225-8280307c1cf5",
         "invoice_number": "MKN-2026-00068",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0067",
-        "issue_date": "2026-11-19T14:59:13.779Z",
+        "issue_date": "2026-12-04T14:13:38.648Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -2416,7 +2416,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "5d204a3ba43f2a62dae483d2f45f5b891d923d06c81ec500e3295d92217813f0"
+        "zatca_hash": "e6e60c1e0716ec3caf043ae754f6ac5b758049ad7fcb1ce08508295e6091c1aa"
       }
     },
     {
@@ -2430,20 +2430,20 @@
       "national_id_masked": "100****068",
       "city": "الدمام",
       "district": "الشاطئ",
-      "date": "2026-11-27",
+      "date": "2026-12-12",
       "time": "11:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_01314b31f092021e",
+      "payment_id": "pay_syn_c96824a18036fd7a",
       "status": "completed",
-      "created_at": "2026-11-16T17:59:13.780Z",
+      "created_at": "2026-12-01T17:13:38.648Z",
       "invoice": {
         "id": "INV-SYN-1068",
-        "uuid": "b543cbc4-d721-4b50-acd0-fe40bd212983",
+        "uuid": "bfc74d31-10c7-4819-ba80-209648597a80",
         "invoice_number": "MKN-2026-00069",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0068",
-        "issue_date": "2026-11-19T13:59:13.780Z",
+        "issue_date": "2026-12-04T13:13:38.648Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -2452,7 +2452,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "66bc5bb425c4396eea8d4379ce2e6659a9dd9d95164fdd4bee595534390c8794"
+        "zatca_hash": "b3e3a08a602826be83ebc38a2d24e3717f15b804eb94fd31e22f52637a6613d7"
       }
     },
     {
@@ -2466,20 +2466,20 @@
       "national_id_masked": "100****069",
       "city": "مكة المكرمة",
       "district": "الروضة",
-      "date": "2026-11-28",
+      "date": "2026-12-13",
       "time": "12:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_b4cc292052d2940d",
+      "payment_id": "pay_syn_2602f631c7d687a3",
       "status": "confirmed",
-      "created_at": "2026-11-16T15:59:13.780Z",
+      "created_at": "2026-12-01T15:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1069",
-        "uuid": "38e8cd86-d06a-4594-b002-aadb3449c32c",
+        "uuid": "764be0ab-8741-4ab4-a862-f4494d09ad6d",
         "invoice_number": "MKN-2026-00070",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0069",
-        "issue_date": "2026-11-19T12:59:13.780Z",
+        "issue_date": "2026-12-04T12:13:38.649Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -2488,7 +2488,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "508f33252da2439ab24f6a21a7ffb31d45dca517ca82d84d3ad47a9dafb4bf7a"
+        "zatca_hash": "0f021d71bc383d9e456ce5b29c9824195bafc1781fb33744ac5893b88fc001d5"
       }
     },
     {
@@ -2502,20 +2502,20 @@
       "national_id_masked": "100****070",
       "city": "المدينة المنورة",
       "district": "العليا",
-      "date": "2026-11-15",
+      "date": "2026-11-30",
       "time": "13:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_d023128bbfb2e6d9",
+      "payment_id": "pay_syn_dee4a6b895478ebf",
       "status": "confirmed",
-      "created_at": "2026-11-16T13:59:13.780Z",
+      "created_at": "2026-12-01T13:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1070",
-        "uuid": "d555392b-5110-410c-baa7-fad1675ba159",
+        "uuid": "6b471fed-7a4b-4164-b462-95863bbc568d",
         "invoice_number": "MKN-2026-00071",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0070",
-        "issue_date": "2026-11-19T11:59:13.780Z",
+        "issue_date": "2026-12-04T11:13:38.649Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -2524,7 +2524,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "ddfb966f67fb0e465cab16d1fe133b4073bd9dd7f5bd5adbcffdc75e08d8ff85"
+        "zatca_hash": "7c7179bf5db4feaca7542f08b55834f77059544ccb5c6dacf8bb8c1293c734ff"
       }
     },
     {
@@ -2538,20 +2538,20 @@
       "national_id_masked": "100****071",
       "city": "الخبر",
       "district": "النرجس",
-      "date": "2026-11-16",
+      "date": "2026-12-01",
       "time": "14:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_280f20ef7c968c09",
+      "payment_id": "pay_syn_67b8fe864c9a416b",
       "status": "confirmed",
-      "created_at": "2026-11-16T11:59:13.780Z",
+      "created_at": "2026-12-01T11:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1071",
-        "uuid": "919e04c7-62c5-4af8-88c2-20c3eed9a2b4",
+        "uuid": "90849c68-e1cd-44e6-b403-c7fbe9d0257c",
         "invoice_number": "MKN-2026-00072",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0071",
-        "issue_date": "2026-11-19T10:59:13.780Z",
+        "issue_date": "2026-12-04T10:13:38.649Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -2560,7 +2560,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "4831ab0c8be5cf0558a38fe8020d0f1a004c216f9045cd996e49e477dbde9be8"
+        "zatca_hash": "c8b462974a49c1ea5d2e624ba77e56f17b51033fb5d529bf6e3ff19b8fed45f8"
       }
     },
     {
@@ -2574,20 +2574,20 @@
       "national_id_masked": "100****072",
       "city": "الرياض",
       "district": "الياسمين",
-      "date": "2026-11-17",
+      "date": "2026-12-02",
       "time": "15:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_6de3f768b4335423",
+      "payment_id": "pay_syn_d006b30d671e63b8",
       "status": "completed",
-      "created_at": "2026-11-16T09:59:13.780Z",
+      "created_at": "2026-12-01T09:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1072",
-        "uuid": "79441ed7-3b7d-43ad-8ebb-36121cec807f",
+        "uuid": "6e24e13f-bf5c-4dd1-8e12-e90866f2251e",
         "invoice_number": "MKN-2026-00073",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0072",
-        "issue_date": "2026-11-19T09:59:13.780Z",
+        "issue_date": "2026-12-04T09:13:38.649Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -2596,7 +2596,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "673c18f9d8c54436bc43cd4a8de4a08422833d7cfe666be54ddd59fe63cf9b84"
+        "zatca_hash": "885e6d936de4991293fed001ce1ac7ad98f21081612217c70f01f5c1c51de69c"
       }
     },
     {
@@ -2610,20 +2610,20 @@
       "national_id_masked": "100****073",
       "city": "جدة",
       "district": "حطين",
-      "date": "2026-11-18",
+      "date": "2026-12-03",
       "time": "16:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_377b14be9dd1dd62",
+      "payment_id": "pay_syn_73f8db0483b2eca5",
       "status": "confirmed",
-      "created_at": "2026-11-16T07:59:13.780Z",
+      "created_at": "2026-12-01T07:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1073",
-        "uuid": "e01512b2-b8ac-46a6-a229-65a30d6757ac",
+        "uuid": "29d6beaf-a4e9-49fd-b2f4-5654aa70f148",
         "invoice_number": "MKN-2026-00074",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0073",
-        "issue_date": "2026-11-19T08:59:13.780Z",
+        "issue_date": "2026-12-04T08:13:38.649Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -2632,7 +2632,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "75d48173f354264d19eae765b13323a802174cc921fcf431ac0e17f5da814e8c"
+        "zatca_hash": "ff187383e4619492b305de75e6e105463448ca7e1863e0f7cd673523d0421182"
       }
     },
     {
@@ -2646,20 +2646,20 @@
       "national_id_masked": "100****074",
       "city": "الدمام",
       "district": "الملقا",
-      "date": "2026-11-19",
+      "date": "2026-12-04",
       "time": "17:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_72247eb3463662f0",
+      "payment_id": "pay_syn_c11655b049f152e8",
       "status": "confirmed",
-      "created_at": "2026-11-16T05:59:13.780Z",
+      "created_at": "2026-12-01T05:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1074",
-        "uuid": "133cced0-9f5c-4095-810c-1bb78682aad6",
+        "uuid": "86509413-6dd8-452e-ba87-9d928c9d9155",
         "invoice_number": "MKN-2026-00075",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0074",
-        "issue_date": "2026-11-19T07:59:13.780Z",
+        "issue_date": "2026-12-04T07:13:38.649Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -2668,7 +2668,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "44dc69d8a9d31732fb347dd43f6d0e23e241f2e488a0be82a790b3f5866fe32d"
+        "zatca_hash": "52fa31187d36666e224b521a08dcc00ef693899848dd9e066b2b5ccc05205226"
       }
     },
     {
@@ -2682,20 +2682,20 @@
       "national_id_masked": "100****075",
       "city": "مكة المكرمة",
       "district": "الشاطئ",
-      "date": "2026-11-20",
+      "date": "2026-12-05",
       "time": "18:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_bcf48407c9b38031",
+      "payment_id": "pay_syn_acd2d3a6a4b4b160",
       "status": "confirmed",
-      "created_at": "2026-11-16T03:59:13.780Z",
+      "created_at": "2026-12-01T03:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1075",
-        "uuid": "67e07dec-d95c-4d0e-a493-769fb256a772",
+        "uuid": "6d7ef366-5256-4d48-a113-1eb507b1dd91",
         "invoice_number": "MKN-2026-00076",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0075",
-        "issue_date": "2026-11-19T06:59:13.780Z",
+        "issue_date": "2026-12-04T06:13:38.649Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -2704,7 +2704,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "4c4bd5cce4fb33e233a5b745a0372e101008254c29c8a65aeac9033de523e299"
+        "zatca_hash": "439d31cd30d21d95776c00d15fba101eb6e242683efc1dec88c66d8cd9dcb692"
       }
     },
     {
@@ -2718,20 +2718,20 @@
       "national_id_masked": "100****076",
       "city": "المدينة المنورة",
       "district": "الروضة",
-      "date": "2026-11-21",
+      "date": "2026-12-06",
       "time": "19:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_c40aca93c5425ac1",
+      "payment_id": "pay_syn_7b8b13248042e048",
       "status": "completed",
-      "created_at": "2026-11-16T01:59:13.780Z",
+      "created_at": "2026-12-01T01:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1076",
-        "uuid": "2e337e8a-d3a3-429f-9317-5a5bdccec1ae",
+        "uuid": "7cf719a0-de5a-46e2-adcb-512b21e13c69",
         "invoice_number": "MKN-2026-00077",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0076",
-        "issue_date": "2026-11-19T05:59:13.780Z",
+        "issue_date": "2026-12-04T05:13:38.649Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -2740,7 +2740,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "5c171867c25a1b4cd8477fef7242cc45d54eb9c7a944ece5ffc9716ac5bf022e"
+        "zatca_hash": "88ec833d844ba60a94956cb3dc712093c2d7673f6b6c2cf3e0040b901cc1fb5a"
       }
     },
     {
@@ -2754,20 +2754,20 @@
       "national_id_masked": "100****077",
       "city": "الخبر",
       "district": "العليا",
-      "date": "2026-11-22",
+      "date": "2026-12-07",
       "time": "09:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_0e869f659cf11285",
+      "payment_id": "pay_syn_ce608916b7c76ceb",
       "status": "confirmed",
-      "created_at": "2026-11-15T23:59:13.780Z",
+      "created_at": "2026-11-30T23:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1077",
-        "uuid": "dc7b39af-97ab-4642-936f-44dfc4a1f4ff",
+        "uuid": "9fd66b4c-566e-40e1-a3dd-73800ccb9621",
         "invoice_number": "MKN-2026-00078",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0077",
-        "issue_date": "2026-11-19T04:59:13.780Z",
+        "issue_date": "2026-12-04T04:13:38.649Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -2776,7 +2776,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "26107b90fdd286de55fa55315677b883526ee5c7b6cc3b8ba92f0acbb6c1818e"
+        "zatca_hash": "04857ff4236ebeff3e23ddd9e9e517728ac2a927d5d0d586d16bb27fb4e1087e"
       }
     },
     {
@@ -2790,20 +2790,20 @@
       "national_id_masked": "100****078",
       "city": "الرياض",
       "district": "النرجس",
-      "date": "2026-11-23",
+      "date": "2026-12-08",
       "time": "10:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_3325f9985d8b30ce",
+      "payment_id": "pay_syn_fcf34484b20bb78f",
       "status": "confirmed",
-      "created_at": "2026-11-15T21:59:13.780Z",
+      "created_at": "2026-11-30T21:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1078",
-        "uuid": "39718985-de66-4278-9f1e-cd91954683f3",
+        "uuid": "b9def8c9-adec-45ea-a9c5-0b26a1145d19",
         "invoice_number": "MKN-2026-00079",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0078",
-        "issue_date": "2026-11-19T03:59:13.780Z",
+        "issue_date": "2026-12-04T03:13:38.649Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -2812,7 +2812,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "72ef92d35a356f9f673617895a2abde9468ed74cbc0547267677f93e9ad1c0c9"
+        "zatca_hash": "ce0d36966671947ddf577d009bdcdca8e71bc836dececf716b487576faaaddfa"
       }
     },
     {
@@ -2826,20 +2826,20 @@
       "national_id_masked": "100****079",
       "city": "جدة",
       "district": "الياسمين",
-      "date": "2026-11-24",
+      "date": "2026-12-09",
       "time": "11:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_0cd865840e59a5ec",
+      "payment_id": "pay_syn_6552fcc71d650343",
       "status": "confirmed",
-      "created_at": "2026-11-15T19:59:13.780Z",
+      "created_at": "2026-11-30T19:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1079",
-        "uuid": "4dbc3cc3-8ccc-4304-806b-fa4904f2c0d8",
+        "uuid": "23334b84-3665-4dcb-a743-a10b60f465a7",
         "invoice_number": "MKN-2026-00080",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0079",
-        "issue_date": "2026-11-19T02:59:13.780Z",
+        "issue_date": "2026-12-04T02:13:38.649Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -2848,7 +2848,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "0cb5ca249a02fa89c91063ce1e2ffbe82f1c3dc0d53cc6906c65d97c8e81b4db"
+        "zatca_hash": "34859ef79224f858707f06825b817340de7abc524376751b6cec50e330669f6f"
       }
     },
     {
@@ -2862,20 +2862,20 @@
       "national_id_masked": "100****080",
       "city": "الدمام",
       "district": "حطين",
-      "date": "2026-11-25",
+      "date": "2026-12-10",
       "time": "12:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_fc13cdcfedba0e9d",
+      "payment_id": "pay_syn_8a42557f595773c4",
       "status": "completed",
-      "created_at": "2026-11-15T17:59:13.780Z",
+      "created_at": "2026-11-30T17:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1080",
-        "uuid": "911b6c48-e21a-4ac1-a836-2179ca37b27f",
+        "uuid": "0ca18f70-d8db-4a24-b7f7-0fc1369f0f5b",
         "invoice_number": "MKN-2026-00081",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0080",
-        "issue_date": "2026-11-19T01:59:13.780Z",
+        "issue_date": "2026-12-04T01:13:38.649Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -2884,7 +2884,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "7b5ced4e0023f34a24b60d31344dd674538483e4a36d3122a3e17ef170f82462"
+        "zatca_hash": "1df5e3cb2a241c10219fdfeb25944656a19d46ae1f836d7699a3fc9600e28b5a"
       }
     },
     {
@@ -2898,20 +2898,20 @@
       "national_id_masked": "100****081",
       "city": "مكة المكرمة",
       "district": "الملقا",
-      "date": "2026-11-26",
+      "date": "2026-12-11",
       "time": "13:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_8eb2bb87d8008891",
+      "payment_id": "pay_syn_49317fde34473fa2",
       "status": "confirmed",
-      "created_at": "2026-11-15T15:59:13.780Z",
+      "created_at": "2026-11-30T15:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1081",
-        "uuid": "573497d3-a094-436d-967c-7e469e59c3e3",
+        "uuid": "7458f5d0-3786-4f51-bdfa-dcd61031dc4e",
         "invoice_number": "MKN-2026-00082",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0081",
-        "issue_date": "2026-11-19T00:59:13.780Z",
+        "issue_date": "2026-12-04T00:13:38.649Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -2920,7 +2920,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "b3eb9d5aacb81e5a279229812edfb2f9409160a5682b35ee8ae3296d61993cd6"
+        "zatca_hash": "9fb3e05956accb72abd81bba5ea26c5c9e48c0163d2249a16b6e45c5ee048146"
       }
     },
     {
@@ -2934,20 +2934,20 @@
       "national_id_masked": "100****082",
       "city": "المدينة المنورة",
       "district": "الشاطئ",
-      "date": "2026-11-27",
+      "date": "2026-12-12",
       "time": "14:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_af8cd2aecd3d070e",
+      "payment_id": "pay_syn_e077039e84ac6664",
       "status": "confirmed",
-      "created_at": "2026-11-15T13:59:13.780Z",
+      "created_at": "2026-11-30T13:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1082",
-        "uuid": "3cb23de1-b388-4df3-bd61-78ae3960373b",
+        "uuid": "294624ef-332c-4516-a95f-dd4d326ba625",
         "invoice_number": "MKN-2026-00083",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0082",
-        "issue_date": "2026-11-18T23:59:13.780Z",
+        "issue_date": "2026-12-03T23:13:38.649Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -2956,7 +2956,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "ad65b13235b2ba1d31a12fd04ecfc6ca3e170c8abdbef43502a6c00101c86179"
+        "zatca_hash": "e949cc160fb637d16e2362956b05155df558b73497ce6751297a88003d6efeaa"
       }
     },
     {
@@ -2970,20 +2970,20 @@
       "national_id_masked": "100****083",
       "city": "الخبر",
       "district": "الروضة",
-      "date": "2026-11-28",
+      "date": "2026-12-13",
       "time": "15:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_397f0b718c62d922",
+      "payment_id": "pay_syn_51ace3502830d927",
       "status": "confirmed",
-      "created_at": "2026-11-15T11:59:13.780Z",
+      "created_at": "2026-11-30T11:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1083",
-        "uuid": "2db4ee56-f78a-4450-a627-281a3b4c03a1",
+        "uuid": "729d592d-644a-4336-b081-d00c774bc244",
         "invoice_number": "MKN-2026-00084",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0083",
-        "issue_date": "2026-11-18T22:59:13.780Z",
+        "issue_date": "2026-12-03T22:13:38.649Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -2992,7 +2992,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "64caa833574316385f19cc19aeaf3352b241e53f525fc766f238b2d5c307d398"
+        "zatca_hash": "63317e8ff06338f0352120e6005a434a72d74e58510381cb3d41bba00f49dc8f"
       }
     },
     {
@@ -3006,20 +3006,20 @@
       "national_id_masked": "100****084",
       "city": "الرياض",
       "district": "العليا",
-      "date": "2026-11-15",
+      "date": "2026-11-30",
       "time": "16:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_a4596ee79db3d166",
+      "payment_id": "pay_syn_05b0e545cefeb989",
       "status": "completed",
-      "created_at": "2026-11-15T09:59:13.780Z",
+      "created_at": "2026-11-30T09:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1084",
-        "uuid": "8a010be6-6abd-4a9e-b721-33db584f7f03",
+        "uuid": "d406ce28-2d71-4cca-b09b-6e4a640c428a",
         "invoice_number": "MKN-2026-00085",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0084",
-        "issue_date": "2026-11-18T21:59:13.780Z",
+        "issue_date": "2026-12-03T21:13:38.649Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -3028,7 +3028,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "b2f517b5c2abd8388a6040fea97583cf4b5c2e899d6d643d5d8ba8244966228a"
+        "zatca_hash": "be3fd759bf3109d3c3700372dd7e5ee0c653c8272faea6b5a07ced896d0a7d8c"
       }
     },
     {
@@ -3042,20 +3042,20 @@
       "national_id_masked": "100****085",
       "city": "جدة",
       "district": "النرجس",
-      "date": "2026-11-16",
+      "date": "2026-12-01",
       "time": "17:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_b47bccdbcae01b17",
+      "payment_id": "pay_syn_34f39f7c16e99139",
       "status": "confirmed",
-      "created_at": "2026-11-15T07:59:13.780Z",
+      "created_at": "2026-11-30T07:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1085",
-        "uuid": "0a254b2c-4bdf-44e4-877f-1451aca4c245",
+        "uuid": "5eb00a4f-38f6-4829-9fca-d52f5efe2ed2",
         "invoice_number": "MKN-2026-00086",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0085",
-        "issue_date": "2026-11-18T20:59:13.780Z",
+        "issue_date": "2026-12-03T20:13:38.649Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -3064,7 +3064,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "c07ce875cb76bf4a9c9bb727c01895666e80eda2c93d103d66c2c692bb6b1eb7"
+        "zatca_hash": "175447cb793aff9e445bf7ff52798234701c52fb01f898975865f8a7cae87c46"
       }
     },
     {
@@ -3078,20 +3078,20 @@
       "national_id_masked": "100****086",
       "city": "الدمام",
       "district": "الياسمين",
-      "date": "2026-11-17",
+      "date": "2026-12-02",
       "time": "18:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_5274be3ddfee44b3",
+      "payment_id": "pay_syn_e90e5f4b96d6323d",
       "status": "confirmed",
-      "created_at": "2026-11-15T05:59:13.780Z",
+      "created_at": "2026-11-30T05:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1086",
-        "uuid": "eb185e95-3269-40a0-8267-237e1282c9d3",
+        "uuid": "a034a36b-3eae-4f53-b75c-69ff1ecdca8d",
         "invoice_number": "MKN-2026-00087",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0086",
-        "issue_date": "2026-11-18T19:59:13.780Z",
+        "issue_date": "2026-12-03T19:13:38.649Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -3100,7 +3100,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "9d48a32daaee9f3cfb8ef74c148f5f9e8ee2ff9efe2095d0c9a12acf92025dda"
+        "zatca_hash": "108729b886ad9920fa09ddfe3cb69ccf4572bc2025fc41e013ebf34fa3388449"
       }
     },
     {
@@ -3114,20 +3114,20 @@
       "national_id_masked": "100****087",
       "city": "مكة المكرمة",
       "district": "حطين",
-      "date": "2026-11-18",
+      "date": "2026-12-03",
       "time": "19:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_77752c638a937582",
+      "payment_id": "pay_syn_7b56631ae39c5970",
       "status": "confirmed",
-      "created_at": "2026-11-15T03:59:13.780Z",
+      "created_at": "2026-11-30T03:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1087",
-        "uuid": "9503d780-5d62-4ff2-91da-797132c6329a",
+        "uuid": "7fc44240-2157-4ed3-ac18-26082bff2793",
         "invoice_number": "MKN-2026-00088",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0087",
-        "issue_date": "2026-11-18T18:59:13.780Z",
+        "issue_date": "2026-12-03T18:13:38.649Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -3136,7 +3136,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "48a8588206715262eb8158c164d5e84055f5582e73ada9f13f96f6e71e899bc2"
+        "zatca_hash": "3200715e0c3c8077807de84f4bbd3e10c3d4956ad69d3d816177228b4d3b86f2"
       }
     },
     {
@@ -3150,20 +3150,20 @@
       "national_id_masked": "100****088",
       "city": "المدينة المنورة",
       "district": "الملقا",
-      "date": "2026-11-19",
+      "date": "2026-12-04",
       "time": "09:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_87c5a96902cf0818",
+      "payment_id": "pay_syn_0c2b1e882578fa13",
       "status": "completed",
-      "created_at": "2026-11-15T01:59:13.780Z",
+      "created_at": "2026-11-30T01:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1088",
-        "uuid": "bedd5189-1ec5-4b73-8a99-c366fd7d43ec",
+        "uuid": "eaddbd12-e9b7-47f2-ae16-9b9c914bb838",
         "invoice_number": "MKN-2026-00089",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0088",
-        "issue_date": "2026-11-18T17:59:13.780Z",
+        "issue_date": "2026-12-03T17:13:38.649Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -3172,7 +3172,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "386d7748a5f65ccd17ef34411b5e6f6d1fba454931e68b0b8646797119ce8019"
+        "zatca_hash": "fc6dacab4fa4ec5915e42b0ec258c4bb10bcee28fde0667bbbd2c446d6bc0198"
       }
     },
     {
@@ -3186,20 +3186,20 @@
       "national_id_masked": "100****089",
       "city": "الخبر",
       "district": "الشاطئ",
-      "date": "2026-11-20",
+      "date": "2026-12-05",
       "time": "10:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_0a39f8331259c05d",
+      "payment_id": "pay_syn_d38bb3f0294be7d7",
       "status": "confirmed",
-      "created_at": "2026-11-14T23:59:13.780Z",
+      "created_at": "2026-11-29T23:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1089",
-        "uuid": "abced4a8-c328-4ffe-920b-a65d79cdfcd6",
+        "uuid": "8655a076-cac6-4998-a061-5b9e4e37af9f",
         "invoice_number": "MKN-2026-00090",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0089",
-        "issue_date": "2026-11-18T16:59:13.780Z",
+        "issue_date": "2026-12-03T16:13:38.649Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -3208,7 +3208,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "a48ffe1948c091e92c91e49340368cbe4952a024ead4b40b347c61942d8c778a"
+        "zatca_hash": "c021eef5bdeb894fd1eb6d3decf812d2c0bd8eca340653c8fb49f50572e4959c"
       }
     },
     {
@@ -3222,20 +3222,20 @@
       "national_id_masked": "100****090",
       "city": "الرياض",
       "district": "الروضة",
-      "date": "2026-11-21",
+      "date": "2026-12-06",
       "time": "11:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_b4bc743f6cf7dc3b",
+      "payment_id": "pay_syn_73cef07fb6931f15",
       "status": "confirmed",
-      "created_at": "2026-11-14T21:59:13.780Z",
+      "created_at": "2026-11-29T21:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1090",
-        "uuid": "52fb1467-e032-4d0c-9707-f6d78152747f",
+        "uuid": "3f0dec24-8d50-4a06-83db-f652acc50e9b",
         "invoice_number": "MKN-2026-00091",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0090",
-        "issue_date": "2026-11-18T15:59:13.780Z",
+        "issue_date": "2026-12-03T15:13:38.649Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -3244,7 +3244,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "5a86f03edb5af1c228b4721ec116da3cffbb767c6bfe826515224ec92cbd7ddc"
+        "zatca_hash": "344c95f148fa9da3979ef4d1bddb5750698371f02dec19781f1ef30890538940"
       }
     },
     {
@@ -3258,20 +3258,20 @@
       "national_id_masked": "100****091",
       "city": "جدة",
       "district": "العليا",
-      "date": "2026-11-22",
+      "date": "2026-12-07",
       "time": "12:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_309567ce10fb6351",
+      "payment_id": "pay_syn_a949c898403ab341",
       "status": "confirmed",
-      "created_at": "2026-11-14T19:59:13.780Z",
+      "created_at": "2026-11-29T19:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1091",
-        "uuid": "41e7cbf5-fb90-44d3-9e10-3a62d434cbb3",
+        "uuid": "ed3b6405-e1f0-4ac5-8aad-8b11f696ccf9",
         "invoice_number": "MKN-2026-00092",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0091",
-        "issue_date": "2026-11-18T14:59:13.780Z",
+        "issue_date": "2026-12-03T14:13:38.649Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -3280,7 +3280,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "1be4f707bea0ac17a7220bb595845cec19950c6ba45515a9dffdef61e1a288c4"
+        "zatca_hash": "bc164a7f4d929e3dadabae9fd6e0f9593ca75a6c49e53034e31c94a798d51c57"
       }
     },
     {
@@ -3294,20 +3294,20 @@
       "national_id_masked": "100****092",
       "city": "الدمام",
       "district": "النرجس",
-      "date": "2026-11-23",
+      "date": "2026-12-08",
       "time": "13:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_64eb2b62d345da41",
+      "payment_id": "pay_syn_8412bee1d25bae65",
       "status": "completed",
-      "created_at": "2026-11-14T17:59:13.780Z",
+      "created_at": "2026-11-29T17:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1092",
-        "uuid": "70334026-b3b6-45ae-8a80-38985478a2fc",
+        "uuid": "596c50ae-398a-4200-88e0-956131dd9621",
         "invoice_number": "MKN-2026-00093",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0092",
-        "issue_date": "2026-11-18T13:59:13.780Z",
+        "issue_date": "2026-12-03T13:13:38.649Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -3316,7 +3316,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "9dbb8240fd3f846eeca9ee11546bd9c1c4eb80a623a6657194c4fdb87dcc0bad"
+        "zatca_hash": "6cb2dfba4554b8468a8ade89d3a56c1542bc3bff135e926ad3efe31ddd5f37bf"
       }
     },
     {
@@ -3330,20 +3330,20 @@
       "national_id_masked": "100****093",
       "city": "مكة المكرمة",
       "district": "الياسمين",
-      "date": "2026-11-24",
+      "date": "2026-12-09",
       "time": "14:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_ec7de9d689a0e77c",
+      "payment_id": "pay_syn_e1f5f1b7b85c3ed9",
       "status": "confirmed",
-      "created_at": "2026-11-14T15:59:13.780Z",
+      "created_at": "2026-11-29T15:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1093",
-        "uuid": "b4fa8172-9657-4c88-8528-c52b2ea3b3b7",
+        "uuid": "3282ce58-5c0d-4b9a-b549-122cef16db2f",
         "invoice_number": "MKN-2026-00094",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0093",
-        "issue_date": "2026-11-18T12:59:13.780Z",
+        "issue_date": "2026-12-03T12:13:38.649Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -3352,7 +3352,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "875688cf7a66a4832c61c81e4dc096ecd0ba331822a6acc65427162858a7e7c9"
+        "zatca_hash": "abce629d95141c8c031643a41f8efdfac154aa6f000dd76500e6492a17f5c68e"
       }
     },
     {
@@ -3366,20 +3366,20 @@
       "national_id_masked": "100****094",
       "city": "المدينة المنورة",
       "district": "حطين",
-      "date": "2026-11-25",
+      "date": "2026-12-10",
       "time": "15:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_131af7df9033933f",
+      "payment_id": "pay_syn_fe66e2f46a55d357",
       "status": "confirmed",
-      "created_at": "2026-11-14T13:59:13.780Z",
+      "created_at": "2026-11-29T13:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1094",
-        "uuid": "20b7c2ee-9030-4f84-8e75-81c96cf0df35",
+        "uuid": "6da17523-c5d1-48ed-aa9e-effe60326943",
         "invoice_number": "MKN-2026-00095",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0094",
-        "issue_date": "2026-11-18T11:59:13.780Z",
+        "issue_date": "2026-12-03T11:13:38.649Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -3388,7 +3388,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "2fae4115ac242d0fe522125fd66d54a4dc910432acf10296ae29dbf46dbb798b"
+        "zatca_hash": "b8fe23e3af817b3abffdab6202ad93560009e7e86d40e7ff0d7ae0e14d727db4"
       }
     },
     {
@@ -3402,20 +3402,20 @@
       "national_id_masked": "100****095",
       "city": "الخبر",
       "district": "الملقا",
-      "date": "2026-11-26",
+      "date": "2026-12-11",
       "time": "16:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_2c7fa85c04b76d70",
+      "payment_id": "pay_syn_25874eefe689204c",
       "status": "confirmed",
-      "created_at": "2026-11-14T11:59:13.780Z",
+      "created_at": "2026-11-29T11:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1095",
-        "uuid": "c1bd5379-7561-4e50-923f-43a7a860239e",
+        "uuid": "a95e1ddf-912f-4ec6-9e19-46a2b0cae756",
         "invoice_number": "MKN-2026-00096",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0095",
-        "issue_date": "2026-11-18T10:59:13.780Z",
+        "issue_date": "2026-12-03T10:13:38.649Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -3424,7 +3424,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "021ea782d8ef8d4e3eb18e3e7794960dad098ce4b63430fa21222b1d4863fc6b"
+        "zatca_hash": "378d46defbe7184ee4bef7dd14337644cc2216e978bdb779bd1419b61392e814"
       }
     },
     {
@@ -3438,20 +3438,20 @@
       "national_id_masked": "100****096",
       "city": "الرياض",
       "district": "الشاطئ",
-      "date": "2026-11-27",
+      "date": "2026-12-12",
       "time": "17:00",
       "payment_amount": 150,
       "payment_status": "paid",
-      "payment_id": "pay_syn_53dedc65fc20a05e",
+      "payment_id": "pay_syn_64523961c3914e4a",
       "status": "completed",
-      "created_at": "2026-11-14T09:59:13.780Z",
+      "created_at": "2026-11-29T09:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1096",
-        "uuid": "cac8a917-e73d-4502-afb2-f3395ee5a3b2",
+        "uuid": "9e4f222f-cd05-4f88-aa78-19677856a523",
         "invoice_number": "MKN-2026-00097",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0096",
-        "issue_date": "2026-11-18T09:59:13.780Z",
+        "issue_date": "2026-12-03T09:13:38.649Z",
         "subtotal": 150,
         "vat_rate": 15,
         "tax_amount": 22.5,
@@ -3460,7 +3460,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "8a5b1d9936584ed5c164e097d73548896537ecdddd4b14acd5e89b1edbc9fca7"
+        "zatca_hash": "e8c706c53f7b0445c58ab77c59a55240f59577dd180186072e963f32b1e73d4a"
       }
     },
     {
@@ -3474,20 +3474,20 @@
       "national_id_masked": "100****097",
       "city": "جدة",
       "district": "الروضة",
-      "date": "2026-11-28",
+      "date": "2026-12-13",
       "time": "18:00",
       "payment_amount": 225,
       "payment_status": "paid",
-      "payment_id": "pay_syn_bc705b03ac23bdfb",
+      "payment_id": "pay_syn_243191289c5df33f",
       "status": "confirmed",
-      "created_at": "2026-11-14T07:59:13.780Z",
+      "created_at": "2026-11-29T07:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1097",
-        "uuid": "72e9cbde-541c-4072-8106-7ebd81b6a3a8",
+        "uuid": "ae8f3882-b7dd-4cac-9d26-782b292774a6",
         "invoice_number": "MKN-2026-00098",
         "tenant_slug": "rewa",
         "appointment_id": "APT-SYN-0097",
-        "issue_date": "2026-11-18T08:59:13.780Z",
+        "issue_date": "2026-12-03T08:13:38.649Z",
         "subtotal": 225,
         "vat_rate": 15,
         "tax_amount": 33.75,
@@ -3496,7 +3496,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "89117487b7abeb8db9867bd49577cbfe13a5f02a5eace57b13cda63308c6ca1a"
+        "zatca_hash": "40bbe8cd0f26a3b74e213d0289684138f8eadee036ae26c846fbb6e374995b7f"
       }
     },
     {
@@ -3510,20 +3510,20 @@
       "national_id_masked": "100****098",
       "city": "الدمام",
       "district": "العليا",
-      "date": "2026-11-15",
+      "date": "2026-11-30",
       "time": "19:00",
       "payment_amount": 300,
       "payment_status": "paid",
-      "payment_id": "pay_syn_a9be964b51d65c11",
+      "payment_id": "pay_syn_3243efe5904bb860",
       "status": "confirmed",
-      "created_at": "2026-11-14T05:59:13.780Z",
+      "created_at": "2026-11-29T05:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1098",
-        "uuid": "5aacf1aa-76a7-44b0-b6d0-f9dbb3c77be5",
+        "uuid": "7f65671f-5265-40ed-8696-d897a45e8ffe",
         "invoice_number": "MKN-2026-00099",
         "tenant_slug": "almasabi",
         "appointment_id": "APT-SYN-0098",
-        "issue_date": "2026-11-18T07:59:13.780Z",
+        "issue_date": "2026-12-03T07:13:38.649Z",
         "subtotal": 300,
         "vat_rate": 15,
         "tax_amount": 45,
@@ -3532,7 +3532,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "0b37664ffb32d72ea164a240a41071626e3abb66bafad0026c838f9cff964687"
+        "zatca_hash": "6eb3574dd5f1956aac57264ec3ecd59c759cd3e44600f175a27db6f049b241bf"
       }
     },
     {
@@ -3546,20 +3546,20 @@
       "national_id_masked": "100****099",
       "city": "مكة المكرمة",
       "district": "النرجس",
-      "date": "2026-11-16",
+      "date": "2026-12-01",
       "time": "09:00",
       "payment_amount": 375,
       "payment_status": "paid",
-      "payment_id": "pay_syn_225b826b0b264377",
+      "payment_id": "pay_syn_707e3007c56cbc80",
       "status": "confirmed",
-      "created_at": "2026-11-14T03:59:13.780Z",
+      "created_at": "2026-11-29T03:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1099",
-        "uuid": "029e5389-3ace-489e-99cc-a8ee87efda92",
+        "uuid": "cf875a94-9872-436d-8b51-f97a91345b7e",
         "invoice_number": "MKN-2026-00100",
         "tenant_slug": "demo-salon",
         "appointment_id": "APT-SYN-0099",
-        "issue_date": "2026-11-18T06:59:13.780Z",
+        "issue_date": "2026-12-03T06:13:38.649Z",
         "subtotal": 375,
         "vat_rate": 15,
         "tax_amount": 56.25,
@@ -3568,7 +3568,7 @@
         "payment_method": "apple_pay",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "50a841fd1eb0fc5bf7a67f851eb781b5dd3d907c7fe5439c763a780e15916389"
+        "zatca_hash": "29a87188f26957cee282753f5b8af28cbfb90054d6549c7008c138b2ec851108"
       }
     },
     {
@@ -3582,20 +3582,20 @@
       "national_id_masked": "100****100",
       "city": "المدينة المنورة",
       "district": "الياسمين",
-      "date": "2026-11-17",
+      "date": "2026-12-02",
       "time": "10:00",
       "payment_amount": 75,
       "payment_status": "paid",
-      "payment_id": "pay_syn_4b6ecea59cad1418",
+      "payment_id": "pay_syn_d172221fd1da2e99",
       "status": "completed",
-      "created_at": "2026-11-14T01:59:13.780Z",
+      "created_at": "2026-11-29T01:13:38.649Z",
       "invoice": {
         "id": "INV-SYN-1100",
-        "uuid": "71605769-602d-4823-bd14-866f10f78d6d",
+        "uuid": "6bc8416a-aeed-4f7a-8bda-90b5ba85976b",
         "invoice_number": "MKN-2026-00101",
         "tenant_slug": "almahrusa",
         "appointment_id": "APT-SYN-0100",
-        "issue_date": "2026-11-18T05:59:13.780Z",
+        "issue_date": "2026-12-03T05:13:38.649Z",
         "subtotal": 75,
         "vat_rate": 15,
         "tax_amount": 11.25,
@@ -3604,7 +3604,7 @@
         "payment_method": "mada",
         "payment_status": "paid",
         "zatca_status": "reported",
-        "zatca_hash": "3a99752fc5140c925093e07bc3a1acca355d3d1ae2c673cc9636402a54c4b53b"
+        "zatca_hash": "879fa2979dd1434273edb65cd28671b12a32d37232d7e23122b76b68b39d082c"
       }
     }
   ]

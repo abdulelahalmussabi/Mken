@@ -15,6 +15,7 @@ const IDENTITY_KEYS = new Set([
   'customer_phone',
   'phone_number',
   'pin_code',
+  'pin_hash',
   'push_subscription',
   'session_token',
   'national_id',
@@ -25,6 +26,7 @@ const IDENTITY_KEYS = new Set([
 ]);
 const SECRET_KEYS = new Set([
   'pin_code',
+  'pin_hash',
   'push_subscription',
   'session_token',
   'token_hash',
@@ -34,6 +36,108 @@ const SECRET_KEYS = new Set([
   'hardware_fingerprint'
 ]);
 const SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+const QUEUE_STAFF_COOKIE = 'mkn_queue_staff';
+const QUEUE_STAFF_TTL_SECONDS = 60 * 60 * 12;
+const QUEUE_ROLES = new Set(['admin', 'receptionist', 'counter_agent']);
+const COUNTER_OR_HIGHER = ['counter_agent', 'receptionist', 'admin'];
+const RECEPTION_OR_ADMIN = ['receptionist', 'admin'];
+const ADMIN_ONLY = ['admin'];
+
+const COUNTER_SCOPED_ACTIONS = new Set([
+  'call-next',
+  'start-service',
+  'complete-service',
+  'hold-ticket',
+  'recall-ticket',
+  'snooze-no-show',
+  'counter-status',
+  'start-break',
+  'end-break',
+  'transfer-ticket',
+  'hot-swap-authenticate'
+]);
+
+const ACTION_ROLES = Object.freeze({
+  'list-queues': 'public',
+  'get-config': 'public',
+  'join-queue': 'public',
+  'intake-status': 'public',
+  'get-ticket-status': 'public',
+  'events': 'public',
+  'public-gate': 'public',
+  'get-prayer-status': 'public',
+  'list-zones': 'public',
+  'appointment-checkin': 'public',
+  'staff-login': 'public',
+
+  'staff-config': COUNTER_OR_HIGHER,
+  'staff-board': COUNTER_OR_HIGHER,
+  'list-tickets': COUNTER_OR_HIGHER,
+  'call-next': COUNTER_OR_HIGHER,
+  'start-service': COUNTER_OR_HIGHER,
+  'complete-service': COUNTER_OR_HIGHER,
+  'hold-ticket': COUNTER_OR_HIGHER,
+  'recall-ticket': COUNTER_OR_HIGHER,
+  'snooze-no-show': COUNTER_OR_HIGHER,
+  'counter-status': COUNTER_OR_HIGHER,
+  'start-break': COUNTER_OR_HIGHER,
+  'end-break': COUNTER_OR_HIGHER,
+  'transfer-ticket': COUNTER_OR_HIGHER,
+  'hot-swap-authenticate': COUNTER_OR_HIGHER,
+  'check-long-transactions': COUNTER_OR_HIGHER,
+  'check-labor-compliance': COUNTER_OR_HIGHER,
+  'get-override-state': COUNTER_OR_HIGHER,
+  'get-pos-ticket-details': COUNTER_OR_HIGHER,
+  'pos-ticket-details': COUNTER_OR_HIGHER,
+
+  'manual-ticket': RECEPTION_OR_ADMIN,
+  'search-tickets': RECEPTION_OR_ADMIN,
+  'dispatch-call': RECEPTION_OR_ADMIN,
+  'broadcast-notice': RECEPTION_OR_ADMIN,
+  'restore-ticket': RECEPTION_OR_ADMIN,
+  'reception-shift-summary': RECEPTION_OR_ADMIN,
+  'reception-handover': RECEPTION_OR_ADMIN,
+  'supervisor-force-signout': RECEPTION_OR_ADMIN,
+  'supervisor-reassign-counter': RECEPTION_OR_ADMIN,
+  'cleanup-ghost-counters': RECEPTION_OR_ADMIN,
+  'get-hall-policy': RECEPTION_OR_ADMIN,
+  'save-hall-policy': RECEPTION_OR_ADMIN,
+  'preview-display': RECEPTION_OR_ADMIN,
+  'bind-place': RECEPTION_OR_ADMIN,
+  'notify-whatsapp': RECEPTION_OR_ADMIN,
+  'create-order-with-ticket': RECEPTION_OR_ADMIN,
+  'pos-ticket': RECEPTION_OR_ADMIN,
+  'create-pos-order': RECEPTION_OR_ADMIN,
+  'pos-complete-service': RECEPTION_OR_ADMIN,
+  'complete-pos-order': RECEPTION_OR_ADMIN,
+  'finalize-pos-invoice': RECEPTION_OR_ADMIN,
+  'loyalty': RECEPTION_OR_ADMIN,
+  'loyalty-balance': RECEPTION_OR_ADMIN,
+  'loyalty-redeem': RECEPTION_OR_ADMIN,
+  'loyalty-earn': RECEPTION_OR_ADMIN,
+  'loyalty-adjust': RECEPTION_OR_ADMIN,
+  'his-appointment-sync': RECEPTION_OR_ADMIN,
+
+  'save-config': ADMIN_ONLY,
+  'save-onboarding-compliance': ADMIN_ONLY,
+  'create-queue': ADMIN_ONLY,
+  'update-queue': ADMIN_ONLY,
+  'delete-queue': ADMIN_ONLY,
+  'add-counter': ADMIN_ONLY,
+  'update-counter': ADMIN_ONLY,
+  'delete-counter': ADMIN_ONLY,
+  'upsert-zone': ADMIN_ONLY,
+  'delete-zone': ADMIN_ONLY,
+  'list-kiosks': ADMIN_ONLY,
+  'upsert-kiosk': ADMIN_ONLY,
+  'rotate-kiosk-token': ADMIN_ONLY,
+  'billing-summary': ADMIN_ONLY,
+  'purchase-extra-zones': ADMIN_ONLY,
+  'enable-on-premise-addon': ADMIN_ONLY,
+  'manual-override': ADMIN_ONLY,
+  'pdpl-anonymize': ADMIN_ONLY,
+  'pdpl-audit': ADMIN_ONLY
+});
 
 function sessionSecret() {
   const secret = String(process.env.ADMIN_SESSION_SECRET || '').trim();
@@ -139,6 +243,130 @@ function readStaffSession(req) {
   return null;
 }
 
+function signQueueStaffSession(session) {
+  const secret = sessionSecret();
+  if (!secret) {
+    throw new Error('ADMIN_SESSION_SECRET environment variable must be at least 16 characters.');
+  }
+  const role = session && QUEUE_ROLES.has(session.queueRole) ? session.queueRole : null;
+  if (!role) {
+    throw new Error('Invalid queue staff role.');
+  }
+  const slug = validSlug(session && (session.tenantSlug || session.tenant_slug || session.clientSlug));
+  if (!slug) {
+    throw new Error('Valid tenant slug is required for queue staff session.');
+  }
+  const userId = String((session && (session.userId || session.id)) || '').trim();
+  if (!userId) {
+    throw new Error('User ID is required for queue staff session.');
+  }
+  const payload = {
+    kind: 'queue_staff',
+    userId: userId,
+    name: String((session && (session.name || session.full_name)) || '').trim(),
+    tenantSlug: slug,
+    queueRole: role,
+    counterId: session && session.counterId ? String(session.counterId).trim() : null,
+    exp: Math.floor(Date.now() / 1000) + QUEUE_STAFF_TTL_SECONDS
+  };
+  const body = b64url(Buffer.from(JSON.stringify(payload), 'utf8'));
+  const sig = b64url(crypto.createHmac('sha256', secret).update(body).digest());
+  return body + '.' + sig;
+}
+
+function verifyQueueStaffSession(token) {
+  const secret = sessionSecret();
+  if (!secret) return null;
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const body = parts[0];
+  const signature = parts[1];
+  const expected = b64url(crypto.createHmac('sha256', secret).update(body).digest());
+  if (!safeEqual(signature, expected)) return null;
+  try {
+    const padded = body.replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+    if (!payload || payload.kind !== 'queue_staff') return null;
+    if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
+    if (!QUEUE_ROLES.has(payload.queueRole)) return null;
+    const slug = validSlug(payload.tenantSlug);
+    const userId = String(payload.userId || '').trim();
+    if (!slug || !userId) return null;
+    return {
+      kind: 'queue_staff',
+      role: 'queue_staff',
+      userId: userId,
+      id: userId,
+      name: String(payload.name || '').trim(),
+      tenantSlug: slug,
+      clientSlug: slug,
+      queueRole: payload.queueRole,
+      counterId: payload.counterId ? String(payload.counterId).trim() : null
+    };
+  } catch (err) {
+    return null;
+  }
+}
+
+function readQueueStaffSession(req) {
+  const cookie = readCookie(req, QUEUE_STAFF_COOKIE);
+  if (cookie) {
+    const fromCookie = verifyQueueStaffSession(cookie);
+    if (fromCookie) return fromCookie;
+  }
+  const auth = headerValue(req, 'authorization');
+  if (auth.toLowerCase().indexOf('bearer ') === 0) {
+    const fromBearer = verifyQueueStaffSession(auth.slice(7).trim());
+    if (fromBearer) return fromBearer;
+  }
+  return null;
+}
+
+function appendSetCookie(res, cookieValue) {
+  if (!res || typeof res.setHeader !== 'function') return;
+  const existing = typeof res.getHeader === 'function'
+    ? res.getHeader('Set-Cookie')
+    : (res.headers && (res.headers['Set-Cookie'] || res.headers['set-cookie']));
+  if (Array.isArray(existing)) {
+    res.setHeader('Set-Cookie', existing.concat(cookieValue));
+  } else if (existing) {
+    res.setHeader('Set-Cookie', [String(existing), cookieValue]);
+  } else {
+    res.setHeader('Set-Cookie', cookieValue);
+  }
+}
+
+function shouldUseSecureCookie(req) {
+  if (process.env.NODE_ENV === 'production') return true;
+  const proto = headerValue(req, 'x-forwarded-proto').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
+}
+
+function applyQueueStaffCookie(req, res, token) {
+  const attrs = [
+    QUEUE_STAFF_COOKIE + '=' + encodeURIComponent(token),
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    'Max-Age=' + QUEUE_STAFF_TTL_SECONDS
+  ];
+  if (shouldUseSecureCookie(req)) attrs.push('Secure');
+  appendSetCookie(res, attrs.join('; '));
+}
+
+function clearQueueStaffCookie(req, res) {
+  const attrs = [
+    QUEUE_STAFF_COOKIE + '=',
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    'Max-Age=0'
+  ];
+  if (shouldUseSecureCookie(req)) attrs.push('Secure');
+  appendSetCookie(res, attrs.join('; '));
+}
+
 function hostnameOf(req) {
   const forwarded = headerValue(req, 'x-forwarded-host') || headerValue(req, 'host');
   return forwarded.split(',')[0].trim().split(':')[0].toLowerCase();
@@ -170,39 +398,70 @@ function tenantSlugFromHost(hostname) {
 
 function queueRoleFromSession(session) {
   if (!session) return null;
-  if (session.queueRole === 'admin' || session.queueRole === 'receptionist' || session.queueRole === 'counter_agent') {
+  if (session.kind === 'queue_staff') {
+    return QUEUE_ROLES.has(session.queueRole) ? session.queueRole : null;
+  }
+  if (QUEUE_ROLES.has(session.queueRole)) {
     return session.queueRole;
   }
   if (session.role === 'super') return 'admin';
-  if (session.role === 'client') return 'receptionist';
+  if (session.role === 'client') {
+    if (session.access === 'sales') return null;
+    return 'admin';
+  }
   return null;
 }
 
 function isStaffForTenant(session, slug) {
   if (!session || !slug) return false;
+  if (session.kind === 'queue_staff') {
+    return session.tenantSlug === slug && QUEUE_ROLES.has(session.queueRole);
+  }
   if (session.role === 'super') return true;
-  return session.role === 'client' && session.clientSlug === slug;
+  if (session.role === 'client' && session.clientSlug === slug) {
+    return Boolean(queueRoleFromSession(session));
+  }
+  return false;
 }
 
 function resolveQueueTenant(req) {
-  const session = readStaffSession(req);
+  const queueSession = readQueueStaffSession(req);
+  const adminSession = readStaffSession(req);
   const hostSlug = tenantSlugFromHost(hostnameOf(req));
 
   if (hostSlug) {
-    const sessionMatches = !session || session.role === 'super' || session.clientSlug === hostSlug;
-    const boundSession = sessionMatches ? session : null;
+    let boundSession = null;
+    if (isStaffForTenant(queueSession, hostSlug)) {
+      boundSession = queueSession;
+    } else if (isStaffForTenant(adminSession, hostSlug)) {
+      boundSession = adminSession;
+    }
     return {
       slug: hostSlug,
       session: boundSession,
-      staff: isStaffForTenant(boundSession, hostSlug)
+      staff: Boolean(boundSession),
+      queueSession: queueSession,
+      adminSession: adminSession
     };
   }
 
-  if (session && session.role === 'client' && session.clientSlug) {
+  if (queueSession && queueSession.tenantSlug) {
     return {
-      slug: session.clientSlug,
-      session: session,
-      staff: true
+      slug: queueSession.tenantSlug,
+      session: queueSession,
+      staff: true,
+      queueSession: queueSession,
+      adminSession: adminSession
+    };
+  }
+
+  if (adminSession && adminSession.role === 'client' && adminSession.clientSlug && adminSession.access !== 'sales') {
+    return {
+      slug: adminSession.clientSlug,
+      session: adminSession,
+      staff: true,
+      queueSession: queueSession,
+      adminSession: adminSession
     };
   }
 
@@ -211,6 +470,127 @@ function resolveQueueTenant(req) {
     status: 400,
     code: 'TENANT_REQUIRED'
   };
+}
+
+function hasValidHisWebhookKey(req) {
+  const apiKey = String(
+    headerValue(req, 'x-his-api-key') ||
+    headerValue(req, 'x-api-key') ||
+    (req && req.query && req.query.apiKey) ||
+    ''
+  ).trim();
+  const expectedKey = String(process.env.HIS_WEBHOOK_API_KEY || '').trim();
+  if (!expectedKey || !apiKey) return false;
+  return safeEqual(apiKey, expectedKey);
+}
+
+function authorizeQueueAction(req, action, resolved) {
+  const act = String(action || '').trim();
+  const policy = Object.prototype.hasOwnProperty.call(ACTION_ROLES, act) ? ACTION_ROLES[act] : null;
+  if (!policy) {
+    return {
+      ok: false,
+      status: 403,
+      body: {
+        ok: false,
+        error: 'هذا الإجراء غير معرّف أو غير مسموح به.',
+        code: 'FORBIDDEN_ACTION'
+      }
+    };
+  }
+
+  const state = resolved || resolveQueueTenant(req);
+  if (state.error) {
+    return {
+      ok: false,
+      status: state.status || 400,
+      body: {
+        ok: false,
+        error: state.error,
+        code: state.code || 'TENANT_REQUIRED'
+      }
+    };
+  }
+
+  const role = queueRoleFromSession(state.session);
+  const counterId = state.session && state.session.counterId ? String(state.session.counterId).trim() : null;
+
+  if (policy === 'public') {
+    return { ok: true, role: role, counterId: counterId };
+  }
+
+  if (act === 'his-appointment-sync' && hasValidHisWebhookKey(req)) {
+    return { ok: true, role: role || 'admin', counterId: counterId, viaApiKey: true };
+  }
+
+  const queueSession = state.queueSession || readQueueStaffSession(req);
+  const adminSession = state.adminSession || readStaffSession(req);
+  if (!state.staff) {
+    if (queueSession && queueSession.tenantSlug && queueSession.tenantSlug !== state.slug) {
+      return {
+        ok: false,
+        status: 403,
+        body: {
+          ok: false,
+          error: 'جلسة موظف الطابور لا تطابق منشأة هذا الطلب.',
+          code: 'TENANT_MISMATCH'
+        }
+      };
+    }
+    if (adminSession && adminSession.role === 'client' && adminSession.clientSlug && adminSession.clientSlug !== state.slug) {
+      return {
+        ok: false,
+        status: 403,
+        body: {
+          ok: false,
+          error: 'جلسة الموظف لا تطابق منشأة هذا الطلب.',
+          code: 'TENANT_MISMATCH'
+        }
+      };
+    }
+    return {
+      ok: false,
+      status: 401,
+      body: {
+        ok: false,
+        error: 'يلزم تسجيل دخول موظف هذه المنشأة.',
+        code: 'AUTH_REQUIRED'
+      }
+    };
+  }
+
+  if (!role || policy.indexOf(role) === -1) {
+    return {
+      ok: false,
+      status: 403,
+      body: {
+        ok: false,
+        error: 'صلاحيات دورك لا تسمح بتنفيذ هذا الإجراء.',
+        code: 'ROLE_FORBIDDEN'
+      }
+    };
+  }
+
+  if (role === 'counter_agent' && COUNTER_SCOPED_ACTIONS.has(act)) {
+    const requestedCounterId = String(
+      (req && req.body && (req.body.counterId || req.body.counter_id)) ||
+      (req && req.query && (req.query.counterId || req.query.counter_id)) ||
+      ''
+    ).trim();
+    if (!counterId || !requestedCounterId || requestedCounterId !== counterId) {
+      return {
+        ok: false,
+        status: 403,
+        body: {
+          ok: false,
+          error: 'صلاحيتك مقيدة بالكاونتر المربوط بجلستك فقط.',
+          code: 'COUNTER_FORBIDDEN'
+        }
+      };
+    }
+  }
+
+  return { ok: true, role: role, counterId: counterId };
 }
 
 function clientIp(req) {
@@ -319,6 +699,7 @@ const PUBLIC_EVENT_KEYS = new Set([
   'customer_phone',
   'phone_number',
   'pin_code',
+  'pin_hash',
   'push_subscription',
   'session_token',
   'operator_name',
@@ -413,49 +794,15 @@ function minimalTicket(ticket) {
 }
 
 function staffSecret() {
-  const secret = String(process.env.QUEUE_STAFF_SECRET || '').trim();
-  return secret || null;
-}
-
-function signStaffToken(payload) {
-  const secret = staffSecret();
-  if (!secret) {
-    throw new Error('QUEUE_STAFF_SECRET غير مهيّأ في البيئة');
-  }
-  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
-  return body + '.' + sig;
-}
-
-function readStaffToken(req) {
-  const secret = staffSecret();
-  if (!secret) return null;
-  const h = (req && req.headers) || {};
-  const raw = String((h.authorization || '').replace(/^Bearer\s+/i, '') || h['x-queue-staff-token'] || '').trim();
-  if (!raw || raw.indexOf('.') === -1) return null;
-  const parts = raw.split('.');
-  if (parts.length !== 2) return null;
-  const body = parts[0];
-  const sig = parts[1];
-  const expect = crypto.createHmac('sha256', secret).update(body).digest('base64url');
-  const left = Buffer.from(sig);
-  const right = Buffer.from(expect);
-  if (left.length !== right.length || !crypto.timingSafeEqual(left, right)) return null;
-  try {
-    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    if (payload.exp && Date.now() > payload.exp) return null;
-    return payload;
-  } catch (err) {
-    return null;
-  }
+  return sessionSecret();
 }
 
 /**
  * Staff gate for queue/POS actions.
- * Tenant comes from the host or the signed staff session, never from body or query.
- * A client session or staff token for a different tenant is rejected.
+ * Tenant comes from the host or a verified staff session, never from body or query.
+ * A client or queue staff session for a different tenant is rejected.
  */
-function staffTenantDecision(req) {
+function staffTenantDecision(req, options) {
   const resolved = resolveQueueTenant(req);
   if (resolved.error) {
     return {
@@ -469,34 +816,32 @@ function staffTenantDecision(req) {
     };
   }
 
-  const rawSession = readStaffSession(req);
-  if (rawSession && rawSession.role === 'client' && rawSession.clientSlug && rawSession.clientSlug !== resolved.slug) {
-    return {
-      ok: false,
-      status: 403,
-      body: {
-        ok: false,
-        error: 'جلسة الموظف لا تطابق منشأة هذا الطلب.',
-        code: 'TENANT_MISMATCH'
-      }
-    };
-  }
+  const queueSession = resolved.queueSession || readQueueStaffSession(req);
+  const adminSession = resolved.adminSession || readStaffSession(req);
 
-  const token = readStaffToken(req);
-  const tokenOk = Boolean(token && (!token.tenant_slug || token.tenant_slug === resolved.slug));
-  if (!resolved.staff && token && token.tenant_slug && token.tenant_slug !== resolved.slug) {
-    return {
-      ok: false,
-      status: 403,
-      body: {
+  if (!resolved.staff) {
+    if (queueSession && queueSession.tenantSlug && queueSession.tenantSlug !== resolved.slug) {
+      return {
         ok: false,
-        error: 'رمز الموظف لا يطابق منشأة هذا الطلب.',
-        code: 'TENANT_MISMATCH'
-      }
-    };
-  }
-
-  if (!resolved.staff && !tokenOk) {
+        status: 403,
+        body: {
+          ok: false,
+          error: 'جلسة موظف الطابور لا تطابق منشأة هذا الطلب.',
+          code: 'TENANT_MISMATCH'
+        }
+      };
+    }
+    if (adminSession && adminSession.role === 'client' && adminSession.clientSlug && adminSession.clientSlug !== resolved.slug) {
+      return {
+        ok: false,
+        status: 403,
+        body: {
+          ok: false,
+          error: 'جلسة الموظف لا تطابق منشأة هذا الطلب.',
+          code: 'TENANT_MISMATCH'
+        }
+      };
+    }
     return {
       ok: false,
       status: 401,
@@ -508,18 +853,44 @@ function staffTenantDecision(req) {
     };
   }
 
+  const role = queueRoleFromSession(resolved.session);
+  const allowedRoles = options && Array.isArray(options.allowedRoles) ? options.allowedRoles : null;
+  if (allowedRoles && (!role || allowedRoles.indexOf(role) === -1)) {
+    return {
+      ok: false,
+      status: 403,
+      body: {
+        ok: false,
+        error: 'صلاحيات دورك لا تسمح بهذا الإجراء.',
+        code: 'ROLE_FORBIDDEN'
+      }
+    };
+  }
+
   return {
     ok: true,
     slug: resolved.slug,
+    role: role,
     session: resolved.session || null
   };
 }
 
 module.exports = {
+  QUEUE_STAFF_COOKIE: QUEUE_STAFF_COOKIE,
+  QUEUE_STAFF_TTL_SECONDS: QUEUE_STAFF_TTL_SECONDS,
+  ACTION_ROLES: ACTION_ROLES,
+  COUNTER_SCOPED_ACTIONS: COUNTER_SCOPED_ACTIONS,
   signStaffSession: signStaffSession,
   verifyStaffSession: verifyStaffSession,
   readStaffSession: readStaffSession,
+  signQueueStaffSession: signQueueStaffSession,
+  verifyQueueStaffSession: verifyQueueStaffSession,
+  readQueueStaffSession: readQueueStaffSession,
+  applyQueueStaffCookie: applyQueueStaffCookie,
+  clearQueueStaffCookie: clearQueueStaffCookie,
   queueRoleFromSession: queueRoleFromSession,
+  authorizeQueueAction: authorizeQueueAction,
+  hasValidHisWebhookKey: hasValidHisWebhookKey,
   resolveQueueTenant: resolveQueueTenant,
   tenantSlugFromHost: tenantSlugFromHost,
   clientIp: clientIp,
@@ -529,7 +900,5 @@ module.exports = {
   redactPublicEvent: redactPublicEvent,
   minimalTicket: minimalTicket,
   staffSecret: staffSecret,
-  signStaffToken: signStaffToken,
-  readStaffToken: readStaffToken,
   staffTenantDecision: staffTenantDecision
 };
