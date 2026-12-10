@@ -366,7 +366,19 @@ async function run() {
   }
   const proxySrc = fs.readFileSync(path.join(ROOT, 'mkn-theme/src/proxy.ts'), 'utf8');
   assert.ok(proxySrc.includes('status: 404') && proxySrc.includes('noindex, nofollow'));
-  console.log('✅ 6. All PAGE_REWRITES paths allowed; unknown paths and unknown /subscriber/* paths return 404 + noindex');
+  assert.ok(proxySrc.includes('extractServiceRouteTarget') && proxySrc.includes('loadPublicStorefront'));
+  assert.deepStrictEqual(
+    routingMod.extractServiceRouteTarget('/subscriber/rewa/services/rewa-hijama', null),
+    { slug: 'rewa', serviceId: 'rewa-hijama', isTenantAlias: false }
+  );
+  assert.deepStrictEqual(
+    routingMod.extractServiceRouteTarget('/services/rewa-hijama', 'rewa'),
+    { slug: 'rewa', serviceId: 'rewa-hijama', isTenantAlias: true }
+  );
+  assert.strictEqual(routingMod.extractServiceRouteTarget('/services/rewa-hijama', null), null);
+  assert.strictEqual(routingMod.isKnownTenantHostPath('/services/rewa-physio', 'rewa'), true);
+  assert.strictEqual(routingMod.isKnownTenantHostPath('/services/rewa-hijama', 'rewa'), true);
+  console.log('✅ 6. All PAGE_REWRITES paths allowed; unknown paths, unknown /subscriber/* and unknown service routes return pre-streaming 404 + noindex');
 
   // 7. Base64 logos via /api/brand-icon + SVG security headers + lazy loading
   const logoCropMod = loadTs('mkn-theme/src/lib/mken/logo-crop.ts');

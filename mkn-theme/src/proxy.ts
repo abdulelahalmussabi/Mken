@@ -5,8 +5,30 @@ import { boundTenantFromHostname } from "@/lib/mken/tenant-host";
 import { googleHtmlVerificationResponse } from "@/lib/mken/google-html-verification";
 import { attachUnclaimedRobotsHeader } from "@/lib/mken/preview";
 import { activeHostnameForSlug } from "@/lib/mken/custom-domain";
-import { isKnownTenantHostPath, subdomainRedirectTarget } from "@/lib/mken/tenant-routing";
+import { extractServiceRouteTarget, isKnownTenantHostPath, subdomainRedirectTarget } from "@/lib/mken/tenant-routing";
+import { loadPublicStorefront } from "@/lib/mken/catalog";
 import { isReservedSlug, isValidTenantSlugPattern } from "@/lib/mken/reserved-slugs";
+
+function serviceNotFoundResponse(): NextResponse {
+  const html = [
+    "<!DOCTYPE html>",
+    '<html lang="ar" dir="rtl">',
+    "<head>",
+    '<meta charset="utf-8">',
+    '<meta name="robots" content="noindex, nofollow">',
+    "<title>الخدمة غير موجودة | مكّن</title>",
+    "</head>",
+    "<body><h1>404 — الخدمة غير موجودة</h1></body>",
+    "</html>",
+  ].join("");
+  return new NextResponse(html, {
+    status: 404,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "X-Robots-Tag": "noindex, nofollow",
+    },
+  });
+}
 
 const ADMIN_COOKIE = "mkn_admin_session";
 const SKIP_NESTED_WWW = new Set(["www", "admin", "mken", "license", "licenses", "api"]);
@@ -216,6 +238,24 @@ export async function proxy(request: NextRequest) {
 
   if (pathname.startsWith("/api/")) {
     return NextResponse.next();
+  }
+
+  // Enforce true pre-streaming HTTP 404 for unknown/disabled/hidden services
+  // on both `/subscriber/<slug>/services/<serviceId>` and tenant-host `/services/<serviceId>`.
+  const serviceRoute = extractServiceRouteTarget(pathname, tenant);
+  if (serviceRoute) {
+    const storefront = await loadPublicStorefront(serviceRoute.slug);
+    const hasService = Boolean(
+      storefront &&
+        storefront.catalog.services.some((svc) => svc.id === serviceRoute.serviceId)
+    );
+    if (!hasService) {
+      return serviceNotFoundResponse();
+    }
+    if (serviceRoute.isTenantAlias) {
+      url.pathname = `/subscriber/${serviceRoute.slug}/services/${serviceRoute.serviceId}`;
+      return attachUnclaimedRobotsHeader(NextResponse.rewrite(url), serviceRoute.slug);
+    }
   }
 
   if (tenant && pathname === "/") {
