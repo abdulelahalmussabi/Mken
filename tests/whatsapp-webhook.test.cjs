@@ -197,6 +197,7 @@ async function run() {
     '@/lib/mken/review-funnel': { handleReviewRatingReply: async () => ({ handled: false }) },
     '@/lib/mken/slots': { listOpenSlots: async () => [] },
     '@/lib/mken/tenant': { fetchTenantRow: async () => null, getServiceRoleDb: () => null, TENANT_TABLE: 'mken_saas_clients' },
+    '@/lib/mken/tenant-secrets': { decryptTenantSecret: (v) => (typeof v === 'string' ? v : '') },
     '@/lib/mken/whatsapp-ai-agent': { generateAIReply: async () => '', resolveSiteDomain: async () => 'www.mken.live' },
     '@/lib/mken/whatsapp-canned-replies': { matchCannedReply: () => null },
     '@/lib/mken/whatsapp': {
@@ -525,6 +526,344 @@ async function run() {
       );
       assert.strictEqual(twilioRes.statusCode, 403, 'Twilio without token must fail closed with 403');
       assert.strictEqual(outboundCalls.length, 3, 'rejected Twilio request must not send any reply');
+
+      // 6. Live Next.js handleWhatsappInbound (mkn-theme/src/lib/mken/whatsapp-inbound.ts) tests.
+      const liveTenants = [
+        {
+          tenant_slug: 'default',
+          phone: '966500000000',
+          config_data: {
+            brand: { name: 'Default Tenant' },
+            whatsappApi: {
+              enabled: true,
+              provider: 'whatsapp_business',
+              phoneNumberId: '900000000000000',
+              token: 'mock-default-token',
+            },
+          },
+        },
+        {
+          tenant_slug: 'tenant-a',
+          phone: '966500000001',
+          config_data: {
+            brand: { name: 'Tenant A' },
+            whatsappApi: {
+              enabled: true,
+              provider: 'whatsapp_business',
+              phoneNumberId: '100000000000001',
+              token: 'mock-token-a',
+            },
+          },
+        },
+        {
+          tenant_slug: 'tenant-b',
+          phone: '966500000002',
+          config_data: {
+            brand: { name: 'Tenant B' },
+            whatsappApi: {
+              enabled: true,
+              provider: 'whatsapp_business',
+              instanceId: '200000000000002',
+              token: 'mock-token-b',
+            },
+          },
+        },
+        {
+          tenant_slug: 'tenant-disabled',
+          phone: '966500000004',
+          config_data: {
+            brand: { name: 'Disabled Tenant' },
+            whatsappApi: {
+              enabled: false,
+              provider: 'whatsapp_business',
+              phoneNumberId: '400000000000004',
+              token: 'mock-token-disabled',
+            },
+          },
+        },
+        {
+          tenant_slug: 'twilio-no-token',
+          phone: '966500000003',
+          config_data: {
+            brand: { name: 'Twilio Tenant' },
+            whatsappApi: {
+              enabled: true,
+              provider: 'twilio',
+              accountSid: 'AC00000000000000000000000000000000',
+              fromNumber: '+15550001111',
+              token: '',
+            },
+          },
+        },
+      ];
+
+      const liveInboundLogs = [];
+      const liveOutboundReplies = [];
+      const liveDb = {
+        from(table) {
+          if (table === 'mken_saas_clients') {
+            return {
+              select: async () => ({ data: liveTenants, error: null }),
+            };
+          }
+          const emptyBuilder = {
+            select() { return emptyBuilder; },
+            eq() { return emptyBuilder; },
+            in() { return emptyBuilder; },
+            order() { return emptyBuilder; },
+            limit() { return emptyBuilder; },
+            upsert: async () => ({ error: null }),
+            then(resolve) { return Promise.resolve({ data: [], error: null }).then(resolve); },
+          };
+          return emptyBuilder;
+        },
+      };
+
+      const liveInbound = loadTsModule('mkn-theme/src/lib/mken/whatsapp-inbound.ts', {
+        'next/server': { NextResponse: MockNextResponse },
+        '@/lib/mken/appointments': { createPublicAppointment: async () => ({}) },
+        '@/lib/mken/review-funnel': { handleReviewRatingReply: async () => ({ handled: false }) },
+        '@/lib/mken/slots': { listOpenSlots: async () => [] },
+        '@/lib/mken/tenant': {
+          TENANT_TABLE: 'mken_saas_clients',
+          getServiceRoleDb: () => liveDb,
+          fetchTenantRow: async (slug) => liveTenants.find((t) => t.tenant_slug === slug) || null,
+        },
+        '@/lib/mken/tenant-secrets': {
+          decryptTenantSecret: (v) => (typeof v === 'string' ? v : ''),
+        },
+        '@/lib/mken/whatsapp-ai-agent': {
+          generateAIReply: async (text, _config, tenantSlug) => {
+            if (text === 'TRIGGER_FAIL') {
+              throw new Error('simulated AI failure');
+            }
+            return `[${tenantSlug}] Reply to: ${text}`;
+          },
+          resolveSiteDomain: () => 'www.mken.live',
+        },
+        '@/lib/mken/whatsapp-canned-replies': { matchCannedReply: () => null },
+        '@/lib/mken/whatsapp': {
+          isWhatsappOptInMessage: () => false,
+          isWhatsappOptOutMessage: () => false,
+          logInboundWhatsapp: async (tenantSlug, phone, body, provider) => {
+            liveInboundLogs.push({ tenantSlug, phone, body, provider });
+          },
+          normalizeWaPhone: (p) => String(p || '').replace(/\D/g, ''),
+          sendOutboundWhatsapp: async (tenantSlug, phone, text) => {
+            liveOutboundReplies.push({ tenantSlug, phone, text });
+            return { ok: true };
+          },
+          whatsappApiIsReady: (raw) => Boolean(raw && raw.enabled === true && raw.provider && raw.provider !== 'none'),
+        },
+      });
+
+      // 6a. Mismatch phone_number_id (unknown or disabled) must NOT fall back to ?tenant=, "default", or any ready tenant.
+      const liveMismatchBodyText = 'CONFIDENTIAL_LIVE_MSG_99';
+      const liveMismatchPhone = '966511119999';
+      for (const unmatchedPhoneId of ['777777777777777', '400000000000004']) {
+        const liveMismatchPayload = JSON.stringify({
+          object: 'whatsapp_business_account',
+          entry: [
+            {
+              id: 'waba-unmatched',
+              changes: [
+                buildMetaTextChange(unmatchedPhoneId, liveMismatchPhone, 'wamid.live.mismatch', liveMismatchBodyText),
+              ],
+            },
+          ],
+        });
+        const liveMismatchSig = signMeta(liveMismatchPayload, process.env.WHATSAPP_APP_SECRET);
+
+        const liveWarns = [];
+        const prevWarn = console.warn;
+        console.warn = (...args) => {
+          liveWarns.push(args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' '));
+        };
+        let liveMismatchRes;
+        try {
+          liveMismatchRes = await liveInbound.handleWhatsappInbound(
+            new Request('https://www.mken.live/api/whatsapp-webhook?tenant=tenant-a', {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                'x-hub-signature-256': liveMismatchSig,
+              },
+              body: liveMismatchPayload,
+            })
+          );
+        } finally {
+          console.warn = prevWarn;
+        }
+
+        assert.strictEqual(liveMismatchRes.status, 200, 'live mismatch must return 200');
+        assert.strictEqual(liveMismatchRes.body.status, 'ignored');
+        assert.strictEqual(liveInboundLogs.length, 0, 'live mismatch must not log inbound');
+        assert.strictEqual(liveOutboundReplies.length, 0, 'live mismatch must not send reply');
+        assert.ok(liveWarns.length >= 1, 'live mismatch must log warning');
+        for (const w of liveWarns) {
+          assert.ok(!w.includes(liveMismatchPhone), 'live mismatch warning must not leak phone number');
+          assert.ok(!w.includes(liveMismatchBodyText), 'live mismatch warning must not leak message text');
+          assert.ok(!w.includes(unmatchedPhoneId), 'live mismatch warning must log tenant slug only');
+        }
+      }
+
+      // 6b. Match phone_number_id (both phoneNumberId and whatsapp_business instanceId fallback) is processed.
+      const liveMatchPayload = JSON.stringify({
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            id: 'waba-a',
+            changes: [
+              buildMetaTextChange('100000000000001', '966522223333', 'wamid.live.match.a', 'Hello Live A'),
+            ],
+          },
+        ],
+      });
+      const liveMatchRes = await liveInbound.handleWhatsappInbound(
+        new Request('https://www.mken.live/api/whatsapp-webhook', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-hub-signature-256': signMeta(liveMatchPayload, process.env.WHATSAPP_APP_SECRET),
+          },
+          body: liveMatchPayload,
+        })
+      );
+      assert.strictEqual(liveMatchRes.status, 200);
+      assert.strictEqual(liveMatchRes.body.status, 'success');
+      assert.strictEqual(liveMatchRes.body.processed, 1);
+      assert.strictEqual(liveOutboundReplies.length, 1);
+      assert.strictEqual(liveOutboundReplies[0].tenantSlug, 'tenant-a');
+      assert.strictEqual(liveOutboundReplies[0].text, '[tenant-a] Reply to: Hello Live A');
+
+      // 6c. Multi-entry / multi-change / multi-message (including instanceId fallback, interactive button reply,
+      // and sequential error isolation where one failing message does not drop the others).
+      const liveMultiPayload = JSON.stringify({
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            id: 'waba-multi-1',
+            changes: [
+              {
+                field: 'messages',
+                value: {
+                  messaging_product: 'whatsapp',
+                  metadata: { display_phone_number: '966500000001', phone_number_id: '100000000000001' },
+                  messages: [
+                    { from: '966533331111', id: 'wamid.m.1', type: 'text', text: { body: 'TRIGGER_FAIL' } },
+                    {
+                      from: '966533332222',
+                      id: 'wamid.m.2',
+                      type: 'interactive',
+                      interactive: { button_reply: { id: 'btn_book', title: 'Book Now' } },
+                    },
+                  ],
+                },
+              },
+              {
+                field: 'messages',
+                value: {
+                  messaging_product: 'whatsapp',
+                  metadata: { display_phone_number: '966500000001', phone_number_id: '100000000000001' },
+                  statuses: [{ id: 'wamid.status.1', status: 'delivered' }],
+                },
+              },
+            ],
+          },
+          {
+            id: 'waba-multi-2',
+            changes: [
+              buildMetaTextChange('200000000000002', '966544441111', 'wamid.m.3', 'Hello Tenant B via instanceId'),
+            ],
+          },
+        ],
+      });
+
+      const prevErr = console.error;
+      const multiErrors = [];
+      console.error = (...args) => {
+        multiErrors.push(args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' '));
+      };
+      let liveMultiRes;
+      try {
+        liveMultiRes = await liveInbound.handleWhatsappInbound(
+          new Request('https://www.mken.live/api/whatsapp-webhook', {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-hub-signature-256': signMeta(liveMultiPayload, process.env.WHATSAPP_APP_SECRET),
+            },
+            body: liveMultiPayload,
+          })
+        );
+      } finally {
+        console.error = prevErr;
+      }
+
+      assert.strictEqual(liveMultiRes.status, 200);
+      assert.strictEqual(liveMultiRes.body.status, 'success');
+      assert.strictEqual(liveMultiRes.body.processed, 2, '2 non-failing messages must succeed');
+      assert.strictEqual(liveMultiRes.body.total, 3, '3 total messages attempted');
+      assert.strictEqual(liveMultiRes.body.failed, 1, '1 failing message recorded without dropping others');
+      assert.strictEqual(liveOutboundReplies.length, 3);
+      assert.strictEqual(liveOutboundReplies[1].tenantSlug, 'tenant-a');
+      assert.strictEqual(liveOutboundReplies[1].text, '[tenant-a] Reply to: Book Now');
+      assert.strictEqual(liveOutboundReplies[2].tenantSlug, 'tenant-b');
+      assert.strictEqual(liveOutboundReplies[2].text, '[tenant-b] Reply to: Hello Tenant B via instanceId');
+      assert.ok(multiErrors.length >= 1, 'failing message error must be logged');
+      for (const e of multiErrors) {
+        assert.ok(!e.includes('966533331111'), 'error log must not leak phone number');
+        assert.ok(!e.includes('TRIGGER_FAIL'), 'error log must not leak message text');
+      }
+
+      // 6d. Status-only payload is ignored with 200.
+      const statusOnlyPayload = JSON.stringify({
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            id: 'waba-status',
+            changes: [
+              {
+                field: 'messages',
+                value: {
+                  messaging_product: 'whatsapp',
+                  metadata: { display_phone_number: '966500000001', phone_number_id: '100000000000001' },
+                  statuses: [{ id: 'wamid.st.only', status: 'read' }],
+                },
+              },
+            ],
+          },
+        ],
+      });
+      const prevRepliesLen = liveOutboundReplies.length;
+      const prevLogsLen = liveInboundLogs.length;
+      const statusOnlyRes = await liveInbound.handleWhatsappInbound(
+        new Request('https://www.mken.live/api/whatsapp-webhook', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-hub-signature-256': signMeta(statusOnlyPayload, process.env.WHATSAPP_APP_SECRET),
+          },
+          body: statusOnlyPayload,
+        })
+      );
+      assert.strictEqual(statusOnlyRes.status, 200);
+      assert.strictEqual(statusOnlyRes.body.status, 'ignored');
+      assert.strictEqual(liveOutboundReplies.length, prevRepliesLen, 'status-only must not send replies');
+      assert.strictEqual(liveInboundLogs.length, prevLogsLen, 'status-only must not log inbound messages');
+
+      // 6e. Twilio provider with no auth token fails closed with 403.
+      const liveTwilioRes = await liveInbound.handleWhatsappInbound(
+        new Request('https://www.mken.live/api/whatsapp-webhook?tenant=twilio-no-token', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+          },
+          body: 'From=whatsapp%3A%2B966577778888&Body=Hello+Twilio&MessageSid=SM00000000000000000000000000000002',
+        })
+      );
+      assert.strictEqual(liveTwilioRes.status, 403, 'live Twilio without auth token must return 403');
+      assert.strictEqual(liveOutboundReplies.length, prevRepliesLen, 'rejected live Twilio must not send replies');
     } finally {
       global.fetch = origFetch;
     }

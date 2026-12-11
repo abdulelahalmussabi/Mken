@@ -407,6 +407,9 @@ async function run() {
             getServiceRoleDb: () => inboundDb,
             fetchTenantRow: async () => inboundTenant,
           },
+          '@/lib/mken/tenant-secrets': {
+            decryptTenantSecret: (v) => (typeof v === 'string' ? v : ''),
+          },
           '@/lib/mken/whatsapp': {
             isWhatsappOptOutMessage: wa.isWhatsappOptOutMessage,
             isWhatsappOptInMessage: wa.isWhatsappOptInMessage,
@@ -464,6 +467,10 @@ async function run() {
     assert.strictEqual(optOutFail.res.status, 500, 'failed opt-out upsert must return error status');
     assert.strictEqual(optOutFail.outboundReplies.length, 0, 'must NOT send opt-out confirmation if upsert failed');
     assert.ok(optOutFail.loggedErrors.length > 0, 'failed opt-out upsert must be logged');
+    assert.ok(
+      !JSON.stringify(optOutFail.loggedErrors).includes('966558888888'),
+      'opt-out failure log must not contain customer phone number'
+    );
 
     // 4c. Opt-in ("تفعيل" and "START") succeeds -> upserts active:false and sends confirmation
     for (const optInText of ['تفعيل', 'START']) {
@@ -484,6 +491,10 @@ async function run() {
     assert.strictEqual(optInFail.res.status, 500);
     assert.strictEqual(optInFail.outboundReplies.length, 0, 'must NOT send opt-in confirmation if upsert failed');
     assert.ok(optInFail.loggedErrors.length > 0, 'failed opt-in upsert must be logged');
+    assert.ok(
+      !JSON.stringify(optInFail.loggedErrors).includes('966558888888'),
+      'opt-in failure log must not contain customer phone number'
+    );
 
     // 5. saveWhatsappApi encrypts token in config_data and NEVER exposes token to client
     const newSecret = 'NEW_ULTRA_SECRET_TOKEN_XYZ';
