@@ -155,12 +155,13 @@ function extractMetaMessageText(message: Json): string {
   return "[غير مقروء - ميديا/مستند/تفاعل]";
 }
 
-function parseNonMetaInbound(body: Json): { phone: string; text: string; provider: string } {
+function parseNonMetaInbound(body: Json): { phone: string; text: string; provider: string; messageId: string } {
   if (str(body.From) && str(body.Body)) {
     return {
       phone: str(body.From).replace("whatsapp:", "").replace("+", "").trim(),
       text: str(body.Body).trim(),
       provider: "twilio",
+      messageId: str(body.MessageSid).trim() || str(body.SmsMessageSid).trim(),
     };
   }
 
@@ -170,10 +171,11 @@ function parseNonMetaInbound(body: Json): { phone: string; text: string; provide
       phone: str(data.from).split("@")[0].replace("+", "").trim(),
       text: str(data.body).trim(),
       provider: "ultramsg",
+      messageId: data.id != null ? String(data.id).trim() : "",
     };
   }
 
-  return { phone: "", text: "", provider: "unknown" };
+  return { phone: "", text: "", provider: "unknown", messageId: "" };
 }
 
 async function findTenantByPhoneNumberId(phoneNumberId: string): Promise<TenantRow | null> {
@@ -206,6 +208,16 @@ async function resolveTenant(querySlug: string, phoneNumberId: string): Promise<
   if (normalizedPhoneNumberId) {
     // Strict tenant isolation: when payload specifies metadata.phone_number_id,
     // never fall back to ?tenant=, "default", or any ready tenant.
+    // When ?tenant= is explicitly specified, require that tenant's configured phone_number_id to match.
+    if (slug) {
+      const scoped = (await fetchTenantRow(slug)) as TenantRow | null;
+      if (!scoped?.config_data) return null;
+      const scopedConfig = asRecord(scoped.config_data);
+      const configuredId = waPhoneNumberId(scopedConfig);
+      return waEnabled(scopedConfig) && Boolean(configuredId) && safeEqual(configuredId, normalizedPhoneNumberId)
+        ? scoped
+        : null;
+    }
     return findTenantByPhoneNumberId(normalizedPhoneNumberId);
   }
   if (slug) {
@@ -338,6 +350,7 @@ export async function handleWhatsappInbound(request: Request): Promise<NextRespo
           const msg = asRecord(rawMsg);
           const phone = normalizeWaPhone(str(msg.from).replace("+", "").trim());
           const bodyText = extractMetaMessageText(msg);
+          const messageId = str(msg.id).trim();
           if (!phone || !bodyText) continue;
 
           totalMessages += 1;
@@ -349,6 +362,7 @@ export async function handleWhatsappInbound(request: Request): Promise<NextRespo
               phone,
               bodyText,
               provider: "whatsapp_business",
+              messageId,
             });
             if (result.status === "error") {
               failedCount += 1;
@@ -439,6 +453,7 @@ export async function handleWhatsappInbound(request: Request): Promise<NextRespo
     phone,
     bodyText,
     provider: parsed.provider,
+    messageId: parsed.messageId,
   });
   return NextResponse.json(
     { status: result.status, message: result.message },
@@ -453,6 +468,7 @@ async function processSingleInboundMessage({
   phone,
   bodyText,
   provider,
+  messageId,
 }: {
   db: ServiceDb;
   tenant: TenantRow;
@@ -460,8 +476,35 @@ async function processSingleInboundMessage({
   phone: string;
   bodyText: string;
   provider: string;
+  messageId?: string;
 }): Promise<MessageProcessResult> {
   const tenantSlug = tenant.tenant_slug;
+
+  if (messageId) {
+    try {
+      const { error: dedupErr } = await db.from("mken_whatsapp_inbound_dedup").insert({
+        provider,
+        message_id: messageId,
+        phone,
+        tenant_slug: tenantSlug,
+        received_at: new Date().toISOString(),
+      });
+      if (dedupErr) {
+        const errRecord = asRecord(dedupErr);
+        const errCode = str(errRecord.code);
+        const errMsg = str(errRecord.message).toLowerCase();
+        if (errCode === "23505" || errMsg.includes("unique") || errMsg.includes("duplicate")) {
+          console.info("whatsapp-webhook: duplicate inbound message ignored", { tenantSlug });
+          return { status: "ignored", message: "Duplicate message ignored" };
+        }
+      }
+    } catch (dedupEx) {
+      console.warn("whatsapp-webhook: dedup check skipped", {
+        tenantSlug,
+        error: dedupEx instanceof Error ? dedupEx.message : String(dedupEx),
+      });
+    }
+  }
 
   await logInboundWhatsapp(tenantSlug, phone, bodyText, provider);
 

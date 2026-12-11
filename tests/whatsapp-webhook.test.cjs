@@ -72,6 +72,14 @@ function signMeta(rawBody, appSecret) {
   return 'sha256=' + crypto.createHmac('sha256', appSecret).update(rawBody).digest('hex');
 }
 
+function signTwilio(fullUrl, params, authToken) {
+  let dataStr = fullUrl;
+  for (const key of Object.keys(params).sort()) {
+    dataStr += key + String(params[key] ?? '');
+  }
+  return crypto.createHmac('sha1', authToken).update(dataStr).digest('base64');
+}
+
 function loadLegacyHandlerWithMocks(mocks) {
   const fullPath = path.join(ROOT, 'mkn-theme/src/server/platform/_lib/handlers/whatsapp-webhook.js');
   const src = fs.readFileSync(fullPath, 'utf8');
@@ -340,6 +348,19 @@ async function run() {
           },
         },
       },
+      twilioWithToken: {
+        phone: '966500000005',
+        config_data: {
+          brand: { name: 'Twilio Signed Tenant' },
+          whatsappApi: {
+            enabled: true,
+            provider: 'twilio',
+            accountSid: 'AC00000000000000000000000000000001',
+            fromNumber: '+15550002222',
+            token: 'twilio_test_auth_token_123',
+          },
+        },
+      },
     });
 
     const outboundCalls = [];
@@ -527,6 +548,40 @@ async function run() {
       assert.strictEqual(twilioRes.statusCode, 403, 'Twilio without token must fail closed with 403');
       assert.strictEqual(outboundCalls.length, 3, 'rejected Twilio request must not send any reply');
 
+      // 5e. Twilio with valid token passes with valid signature and rejects invalid signature.
+      const twilioValidParams = {
+        From: 'whatsapp:+966577779999',
+        Body: 'Hello Signed Twilio',
+        MessageSid: 'SM00000000000000000000000000000009',
+      };
+      const twilioValidBody = new URLSearchParams(twilioValidParams).toString();
+      const twilioValidUrl = 'https://www.mken.live/api/whatsapp-webhook?tenant=twilioWithToken';
+      const twilioBadSigRes = mockNodeRes();
+      await mockedLegacyHandler(
+        mockNodeReq('POST', '/api/whatsapp-webhook?tenant=twilioWithToken', twilioValidBody, {
+          'content-type': 'application/x-www-form-urlencoded',
+          host: 'www.mken.live',
+          'x-twilio-signature': 'invalid-sig',
+        }),
+        twilioBadSigRes
+      );
+      assert.strictEqual(twilioBadSigRes.statusCode, 403, 'Twilio with invalid signature must return 403');
+      assert.strictEqual(outboundCalls.length, 3);
+
+      const twilioGoodSig = signTwilio(twilioValidUrl, twilioValidParams, 'twilio_test_auth_token_123');
+      const twilioGoodRes = mockNodeRes();
+      await mockedLegacyHandler(
+        mockNodeReq('POST', '/api/whatsapp-webhook?tenant=twilioWithToken', twilioValidBody, {
+          'content-type': 'application/x-www-form-urlencoded',
+          host: 'www.mken.live',
+          'x-twilio-signature': twilioGoodSig,
+        }),
+        twilioGoodRes
+      );
+      assert.strictEqual(twilioGoodRes.statusCode, 200, 'Twilio with valid token and signature must pass');
+      assert.strictEqual(twilioGoodRes.body.status, 'success');
+      assert.strictEqual(outboundCalls.length, 4);
+
       // 6. Live Next.js handleWhatsappInbound (mkn-theme/src/lib/mken/whatsapp-inbound.ts) tests.
       const liveTenants = [
         {
@@ -595,15 +650,44 @@ async function run() {
             },
           },
         },
+        {
+          tenant_slug: 'twilio-with-token',
+          phone: '966500000005',
+          config_data: {
+            brand: { name: 'Twilio Signed Tenant' },
+            whatsappApi: {
+              enabled: true,
+              provider: 'twilio',
+              accountSid: 'AC00000000000000000000000000000001',
+              fromNumber: '+15550002222',
+              token: 'live_twilio_auth_token_456',
+            },
+          },
+        },
       ];
 
       const liveInboundLogs = [];
       const liveOutboundReplies = [];
+      const liveDedupKeys = new Set();
+      const liveDedupInserts = [];
       const liveDb = {
         from(table) {
           if (table === 'mken_saas_clients') {
             return {
               select: async () => ({ data: liveTenants, error: null }),
+            };
+          }
+          if (table === 'mken_whatsapp_inbound_dedup') {
+            return {
+              async insert(row) {
+                const key = `${row.provider}:${row.message_id}`;
+                if (liveDedupKeys.has(key)) {
+                  return { error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
+                }
+                liveDedupKeys.add(key);
+                liveDedupInserts.push(row);
+                return { data: row, error: null };
+              },
             };
           }
           const emptyBuilder = {
@@ -657,10 +741,11 @@ async function run() {
         },
       });
 
-      // 6a. Mismatch phone_number_id (unknown or disabled) must NOT fall back to ?tenant=, "default", or any ready tenant.
+      // 6a. Mismatch phone_number_id (unknown, disabled, OR another active tenant's phone_number_id sent to ?tenant=tenant-a)
+      // must be ignored with 200, no logs, no reply, and no PII in warnings.
       const liveMismatchBodyText = 'CONFIDENTIAL_LIVE_MSG_99';
       const liveMismatchPhone = '966511119999';
-      for (const unmatchedPhoneId of ['777777777777777', '400000000000004']) {
+      for (const unmatchedPhoneId of ['777777777777777', '400000000000004', '200000000000002']) {
         const liveMismatchPayload = JSON.stringify({
           object: 'whatsapp_business_account',
           entry: [
@@ -816,6 +901,25 @@ async function run() {
         assert.ok(!e.includes('TRIGGER_FAIL'), 'error log must not leak message text');
       }
 
+      // 6c-replay. Replaying the same multi-entry payload must be deduplicated (0 new replies, 0 new inbound logs).
+      const beforeReplayReplies = liveOutboundReplies.length;
+      const beforeReplayLogs = liveInboundLogs.length;
+      const liveReplayRes = await liveInbound.handleWhatsappInbound(
+        new Request('https://www.mken.live/api/whatsapp-webhook', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-hub-signature-256': signMeta(liveMultiPayload, process.env.WHATSAPP_APP_SECRET),
+          },
+          body: liveMultiPayload,
+        })
+      );
+      assert.strictEqual(liveReplayRes.status, 200);
+      assert.strictEqual(liveReplayRes.body.status, 'ignored');
+      assert.strictEqual(liveReplayRes.body.processed, 0);
+      assert.strictEqual(liveOutboundReplies.length, beforeReplayReplies, 'replayed live messages must be deduplicated');
+      assert.strictEqual(liveInboundLogs.length, beforeReplayLogs, 'replayed live messages must not re-log inbound');
+
       // 6d. Status-only payload is ignored with 200.
       const statusOnlyPayload = JSON.stringify({
         object: 'whatsapp_business_account',
@@ -864,6 +968,56 @@ async function run() {
       );
       assert.strictEqual(liveTwilioRes.status, 403, 'live Twilio without auth token must return 403');
       assert.strictEqual(liveOutboundReplies.length, prevRepliesLen, 'rejected live Twilio must not send replies');
+
+      // 6f. Live Twilio with valid token rejects invalid signature (403), accepts valid signature (200), and deduplicates replay.
+      const liveTwilioUrl = 'https://www.mken.live/api/whatsapp-webhook?tenant=twilio-with-token';
+      const liveTwilioParams = {
+        From: 'whatsapp:+966577771234',
+        Body: 'Hello Live Signed Twilio',
+        MessageSid: 'SM00000000000000000000000000000010',
+      };
+      const liveTwilioBody = new URLSearchParams(liveTwilioParams).toString();
+      const liveTwilioBadSigRes = await liveInbound.handleWhatsappInbound(
+        new Request(liveTwilioUrl, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            'x-twilio-signature': 'bad-signature',
+          },
+          body: liveTwilioBody,
+        })
+      );
+      assert.strictEqual(liveTwilioBadSigRes.status, 403, 'live Twilio with bad signature must return 403');
+      assert.strictEqual(liveOutboundReplies.length, prevRepliesLen);
+
+      const liveTwilioGoodSig = signTwilio(liveTwilioUrl, liveTwilioParams, 'live_twilio_auth_token_456');
+      const liveTwilioGoodRes = await liveInbound.handleWhatsappInbound(
+        new Request(liveTwilioUrl, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            'x-twilio-signature': liveTwilioGoodSig,
+          },
+          body: liveTwilioBody,
+        })
+      );
+      assert.strictEqual(liveTwilioGoodRes.status, 200, 'live Twilio with valid token and signature must return 200');
+      assert.strictEqual(liveTwilioGoodRes.body.status, 'success');
+      assert.strictEqual(liveOutboundReplies.length, prevRepliesLen + 1);
+
+      const liveTwilioReplayRes = await liveInbound.handleWhatsappInbound(
+        new Request(liveTwilioUrl, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/x-www-form-urlencoded',
+            'x-twilio-signature': liveTwilioGoodSig,
+          },
+          body: liveTwilioBody,
+        })
+      );
+      assert.strictEqual(liveTwilioReplayRes.status, 200);
+      assert.strictEqual(liveTwilioReplayRes.body.status, 'ignored');
+      assert.strictEqual(liveOutboundReplies.length, prevRepliesLen + 1, 'replayed live Twilio MessageSid must be deduplicated');
     } finally {
       global.fetch = origFetch;
     }
