@@ -66,6 +66,7 @@ export default function InterfacePagesPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
+  const [heroStyle, setHeroStyle] = useState<"classic" | "fullbleed">("classic");
   const [heroVideoUrl, setHeroVideoUrl] = useState("");
   const [heroPosterUrl, setHeroPosterUrl] = useState("");
   const [heroVideoMobileUrl, setHeroVideoMobileUrl] = useState("");
@@ -92,6 +93,7 @@ export default function InterfacePagesPage() {
 
   const hydrate = (data: StorefrontPagesPublic) => {
     setPages(data);
+    setHeroStyle(data.home.heroStyle === "fullbleed" ? "fullbleed" : "classic");
     setHeroVideoUrl(data.home.heroVideoUrl);
     setHeroPosterUrl(data.home.heroPosterUrl);
     setHeroVideoMobileUrl(data.home.heroVideoMobileUrl);
@@ -266,6 +268,7 @@ export default function InterfacePagesPage() {
               void put(
                 {
                   home: {
+                    heroStyle,
                     heroVideoUrl,
                     heroPosterUrl,
                     heroVideoMobileUrl,
@@ -289,6 +292,15 @@ export default function InterfacePagesPage() {
             className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4"
           >
             <h2 className="text-sm font-extrabold text-white">محتوى الرئيسية</h2>
+            <label className="block text-xs font-bold text-slate-300">نمط واجهة البداية</label>
+            <select
+              className={ADMIN_INPUT}
+              value={heroStyle}
+              onChange={(e) => setHeroStyle(e.target.value === "fullbleed" ? "fullbleed" : "classic")}
+            >
+              <option value="classic">تقليدي — المحتوى تحت الترويسة</option>
+              <option value="fullbleed">ملء الشاشة — الوسائط خلف الترويسة الشفافة</option>
+            </select>
             <label className="block text-xs font-bold text-slate-300">رابط فيديو الواجهة (اختياري)</label>
             <input className={ADMIN_INPUT} value={heroVideoUrl} onChange={(e) => setHeroVideoUrl(e.target.value)} placeholder="https://... أو /tenant/hero.mp4" />
             <label className="block text-xs font-bold text-slate-300">صورة غلاف الفيديو (اختياري)</label>

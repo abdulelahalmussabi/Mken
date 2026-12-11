@@ -176,6 +176,7 @@ export const ALMAHRUSA_PAGES = {
     contact: "الحجز والتواصل",
   },
   home: {
+    heroStyle: "fullbleed" as const,
     ctaLabel: "احجز إقامتك",
     ctaHref: "",
     featuredServiceIds: ["deluxe-room", "suite-room", "standard-room"],
@@ -410,10 +411,15 @@ export function applyAlmahrusaDefaults(config: MkenConfig): MkenConfig {
 
   const emptyPages = !pagesStory(next);
   const currentPages = asRecord(next.pages);
+  const currentHome = asRecord(currentPages.home);
+  const heroStyle = currentHome.heroStyle === "classic" ? "classic" : "fullbleed";
   next.pages = {
     ...currentPages,
     ...(emptyPages ? ALMAHRUSA_PAGES : {}),
-    home: emptyPages ? { ...asRecord(currentPages.home), ...ALMAHRUSA_PAGES.home } : currentPages.home,
+    home: {
+      ...(emptyPages ? { ...currentHome, ...ALMAHRUSA_PAGES.home } : currentHome),
+      heroStyle,
+    },
     about: emptyPages ? { ...asRecord(currentPages.about), ...ALMAHRUSA_PAGES.about } : currentPages.about,
     work: {
       ...asRecord(currentPages.work),

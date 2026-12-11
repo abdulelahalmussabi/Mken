@@ -71,6 +71,8 @@ export interface HeroMediaProps {
   heroVideoMobileUrl?: string;
   heroImage?: string;
   alt: string;
+  /** `card` is the side media tile. `backdrop` fills a full-bleed hero. */
+  layout?: "card" | "backdrop";
 }
 
 export function HeroMedia({
@@ -79,6 +81,7 @@ export function HeroMedia({
   heroVideoMobileUrl,
   heroImage,
   alt,
+  layout = "card",
 }: HeroMediaProps) {
   const [skipVideo, setSkipVideo] = useState<boolean>(false);
   const [failedVideoKey, setFailedVideoKey] = useState<string | null>(null);
@@ -122,7 +125,22 @@ export function HeroMedia({
     el.muted = true;
   }, [directVideo, skipVideo, videoFailed]);
 
+  const backdrop = layout === "backdrop";
+
   if (yt) {
+    if (backdrop) {
+      return (
+        <div className="absolute inset-0 h-full w-full overflow-hidden">
+          <iframe
+            title={alt}
+            className="absolute inset-0 h-full w-full"
+            src={`https://www.youtube.com/embed/${yt}`}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+        </div>
+      );
+    }
     return (
       <div className="relative w-full aspect-[16/10] h-64 overflow-hidden rounded-2xl">
         <iframe
@@ -137,6 +155,37 @@ export function HeroMedia({
   }
 
   if (directVideo && !skipVideo && !videoFailed) {
+    if (backdrop) {
+      return (
+        <div className="absolute inset-0 h-full w-full overflow-hidden bg-slate-950">
+          <video
+            ref={videoRef}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            poster={poster || undefined}
+            aria-hidden="true"
+            className="absolute inset-0 h-full w-full object-cover"
+            onError={() => setFailedVideoKey(videoKey)}
+          >
+            {mobileVideo ? (
+              <source
+                src={mobileVideo}
+                media="(max-width: 767px)"
+                type={videoMimeType(mobileVideo) || "video/mp4"}
+              />
+            ) : null}
+            <source
+              src={directVideo}
+              type={videoMimeType(directVideo) || "video/mp4"}
+              onError={() => setFailedVideoKey(videoKey)}
+            />
+          </video>
+        </div>
+      );
+    }
     return (
       <div className="relative w-full aspect-[16/10] h-64 overflow-hidden rounded-2xl bg-slate-100 dark:bg-zinc-900">
         <video
@@ -170,6 +219,14 @@ export function HeroMedia({
 
   const fallbackImage = directVideo ? poster : heroImageNormalized;
   if (!fallbackImage) return null;
+
+  if (backdrop) {
+    return (
+      <div className="absolute inset-0 h-full w-full overflow-hidden">
+        <SizedHeroImage src={fallbackImage} alt={alt} priority fill />
+      </div>
+    );
+  }
 
   return (
     <div className="relative w-full aspect-[16/10] h-64 overflow-hidden rounded-2xl">

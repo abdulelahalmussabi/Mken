@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { motion, animate, useInView } from "framer-motion";
+import { motion, animate, useInView, useReducedMotion } from "framer-motion";
+import { Reveal } from "@/components/storefront/Reveal";
+import { REVEAL_STAGGER } from "@/lib/mken/storefront-reveal";
 
 const ONEPLUS_EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -88,7 +90,8 @@ export function AnimatedStatValue({
   onComplete,
 }: AnimatedStatValueProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, amount: 0.3 });
+  const reduce = useReducedMotion();
+  const inView = useInView(ref, { once: true, amount: "some", margin: "0px 0px -12% 0px" });
   const [isMounted, setIsMounted] = useState(false);
   const [displayVal, setDisplayVal] = useState<number>(0);
   const parsed = parseMetricValue(value);
@@ -98,7 +101,7 @@ export function AnimatedStatValue({
   }, []);
 
   useEffect(() => {
-    if (!inView || !parsed.isNumeric) return;
+    if (reduce !== false || !inView || !parsed.isNumeric) return;
 
     const controls = animate(0, parsed.targetNumber, {
       duration,
@@ -113,32 +116,22 @@ export function AnimatedStatValue({
     });
 
     return () => controls.stop();
-  }, [inView, parsed.isNumeric, parsed.targetNumber, duration, onComplete]);
+  }, [reduce, inView, parsed.isNumeric, parsed.targetNumber, duration, onComplete]);
 
   // If text-only (e.g. "المدينة المنورة")
   if (!parsed.isNumeric) {
-    return (
-      <motion.span
-        ref={ref}
-        initial={{ opacity: 1, y: 0 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, ease: ONEPLUS_EASE }}
-        className={`inline-block ${className}`}
-      >
-        {parsed.textValue}
-      </motion.span>
-    );
+    return <span className={`inline-block ${className}`}>{parsed.textValue}</span>;
   }
 
   // Pure Number or Number with Prefix/Suffix
-  const formattedNumber =
-    isMounted && inView
-      ? parsed.decimals > 0
-        ? displayVal.toFixed(parsed.decimals)
-        : Math.round(displayVal)
-      : parsed.decimals > 0
-        ? parsed.targetNumber.toFixed(parsed.decimals)
-        : parsed.targetNumber;
+  const counting = isMounted && inView && reduce === false;
+  const formattedNumber = counting
+    ? parsed.decimals > 0
+      ? displayVal.toFixed(parsed.decimals)
+      : Math.round(displayVal)
+    : parsed.decimals > 0
+      ? parsed.targetNumber.toFixed(parsed.decimals)
+      : parsed.targetNumber;
 
   return (
     <span
@@ -165,20 +158,10 @@ export interface TenantStatCardProps {
 
 export function TenantStatCard({ item, accentColor }: TenantStatCardProps) {
   const [glowPulse, setGlowPulse] = useState(false);
+  const reduce = useReducedMotion();
 
   return (
-    <motion.div
-      variants={{
-        hidden: { opacity: 1, y: 0 },
-        visible: {
-          opacity: 1,
-          y: 0,
-          transition: {
-            duration: 0.7,
-            ease: ONEPLUS_EASE,
-          },
-        },
-      }}
+    <div
       onMouseMove={(e) => {
         const rect = e.currentTarget.getBoundingClientRect();
         e.currentTarget.style.setProperty("--mouse-x", `${e.clientX - rect.left}px`);
@@ -208,14 +191,16 @@ export function TenantStatCard({ item, accentColor }: TenantStatCardProps) {
         <div className="font-display text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
           <AnimatedStatValue
             value={item.value}
-            onComplete={() => setGlowPulse(true)}
+            onComplete={() => {
+              if (reduce === false) setGlowPulse(true);
+            }}
           />
         </div>
         <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-400 font-medium">
           {item.label}
         </p>
       </div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -242,30 +227,13 @@ export function TenantStatsStrip({
 
   return (
     <section className={`py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${className}`}>
-      <motion.div
-        variants={{
-          hidden: { opacity: 1 },
-          visible: {
-            opacity: 1,
-            transition: {
-              staggerChildren: 0.15,
-              delayChildren: 0.1,
-            },
-          },
-        }}
-        initial="visible"
-        whileInView="visible"
-        viewport={{ once: true, amount: 0.2 }}
-        className={gridClass}
-      >
+      <div className={gridClass}>
         {stats.map((item, idx) => (
-          <TenantStatCard
-            key={`${item.label}-${idx}`}
-            item={item}
-            accentColor={accentColor}
-          />
+          <Reveal key={`${item.label}-${idx}`} delay={idx * REVEAL_STAGGER} className="h-full">
+            <TenantStatCard item={item} accentColor={accentColor} />
+          </Reveal>
         ))}
-      </motion.div>
+      </div>
     </section>
   );
 }

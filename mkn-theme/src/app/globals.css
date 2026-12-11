@@ -178,7 +178,7 @@ html, body {
   font-family: var(--font-cairo), system-ui, -apple-system, sans-serif;
   font-weight: 500;
   letter-spacing: 0.01em;
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100vw;
   transition: background-color 0.5s ease, color 0.5s ease;
 }
@@ -197,6 +197,44 @@ html, body {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .storefront-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* No-JS: reveal content must stay visible if framer never boots. */
+html:not(.js) .storefront-reveal {
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+/*
+ * Full-bleed home hero. 100svh is the fallback; 100dvh wins where supported
+ * so mobile browser chrome does not crop the CTAs. The negative margin pulls
+ * the media up behind the notice bar and the overlay header.
+ */
+.storefront-hero-fullbleed {
+  margin-top: calc(var(--storefront-chrome-h, 13.5rem) * -1);
+  min-height: 100svh;
+}
+
+@supports (min-height: 100dvh) {
+  .storefront-hero-fullbleed {
+    min-height: 100dvh;
+  }
+}
+
+.storefront-hero-fullbleed__content {
+  padding-top: calc(var(--storefront-chrome-h, 13.5rem) + 1.25rem);
+  /* Clears the fixed WhatsApp button (3.5rem) plus its offset and a gap. */
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8.5rem);
+}
+
+@media (max-width: 767px) {
+  .storefront-hero-fullbleed__content {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 11.5rem);
   }
 }
 

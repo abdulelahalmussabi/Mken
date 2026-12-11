@@ -1,0 +1,308 @@
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+
+function resolveFromTheme(pkg) {
+  const candidates = [
+    path.join(ROOT, 'mkn-theme/node_modules', pkg),
+    path.join(ROOT, '../../mkn-theme/node_modules', pkg),
+    pkg,
+  ];
+  for (const candidate of candidates) {
+    try {
+      return require(candidate);
+    } catch {
+      // try next
+    }
+  }
+  throw new Error(`Could not resolve ${pkg} for tests`);
+}
+
+const ts = resolveFromTheme('typescript');
+const React = resolveFromTheme('react');
+const ReactDOMServer = resolveFromTheme('react-dom/server');
+
+function loadTs(rel, stubs = {}, cache = new Map()) {
+  if (cache.has(rel)) return cache.get(rel);
+  const fullPath = path.join(ROOT, rel);
+  const src = fs.readFileSync(fullPath, 'utf8');
+  const transpiled = ts.transpileModule(src, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
+      esModuleInterop: true,
+    },
+    fileName: fullPath,
+  }).outputText;
+
+  const mod = { exports: {} };
+  cache.set(rel, mod.exports);
+  const localRequire = (id) => {
+    if (Object.prototype.hasOwnProperty.call(stubs, id)) return stubs[id];
+    if (id === 'react') return React;
+    if (id === 'react/jsx-runtime') return resolveFromTheme('react/jsx-runtime');
+    if (id.startsWith('@/')) {
+      const base = path.join('mkn-theme/src', id.slice(2));
+      const candidates = [base, base + '.ts', base + '.tsx', base + '.js'];
+      const found = candidates.find((candidate) => {
+        const p = path.join(ROOT, candidate);
+        return fs.existsSync(p) && fs.statSync(p).isFile();
+      });
+      if (!found) throw new Error('missing module ' + id);
+      return loadTs(found, stubs, cache);
+    }
+    return resolveFromTheme(id);
+  };
+  const fn = new Function('require', 'module', 'exports', '__filename', '__dirname', transpiled);
+  fn(localRequire, mod, mod.exports, fullPath, path.dirname(fullPath));
+  cache.set(rel, mod.exports);
+  return mod.exports;
+}
+
+function read(rel) {
+  return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+}
+
+function run() {
+  console.log('====================================================');
+  console.log('🧪 Full-bleed hero + scroll reveal tests');
+  console.log('====================================================\n');
+
+  const hero = loadTs('mkn-theme/src/lib/mken/hero-presentation.ts');
+  const reveal = loadTs('mkn-theme/src/lib/mken/storefront-reveal.ts');
+  const pages = loadTs('mkn-theme/src/lib/mken/pages.ts', {
+    '@/lib/mken/almahrusa-content': { applyAlmahrusaDefaults: (c) => c },
+    '@/lib/mken/rewaq-content': { applyRewaqDefaults: (c) => c },
+    '@/lib/mken/rewa-content': { applyRewaDefaults: (c) => c },
+    '@/lib/mken/tenant-host': { isPlatformHostname: () => true },
+    '@/lib/mken/settings': {
+      EMAIL_TYPES: [],
+      SOCIAL_PLATFORMS: [],
+      buildSocialUrl: () => '',
+      resolveSettings: () => ({ emails: {}, social: {}, serviceArea: { enabled: false, center: { lat: 0, lng: 0 }, city: '' } }),
+    },
+    '@/lib/mken/tenant': {
+      ensureTenantRow: async () => ({ row: null }),
+      writeTenantConfig: async () => ({ row: null }),
+    },
+  });
+
+  const media = {
+    heroVideoUrl: '/almahrusa/hero.mp4',
+    heroPosterUrl: '/almahrusa/hero.web.jpg',
+    heroImage: '/almahrusa/hero.web.jpg',
+  };
+
+  assert.strictEqual(
+    hero.isFullBleedHero({ heroStyle: 'fullbleed', isHome: true, ...media }),
+    true,
+    'fullbleed home with media is full-bleed'
+  );
+  assert.strictEqual(
+    hero.isFullBleedHero({ heroStyle: 'fullbleed', isHome: true, heroImage: '/almahrusa/hero.web.jpg' }),
+    true,
+    'a still hero image is enough media'
+  );
+  assert.strictEqual(
+    hero.isFullBleedHero({ heroStyle: 'classic', isHome: true, ...media }),
+    false,
+    'classic tenants stay on the standard hero'
+  );
+  assert.strictEqual(
+    hero.isFullBleedHero({ heroStyle: 'fullbleed', isHome: false, ...media }),
+    false,
+    'inner pages never use the overlay hero'
+  );
+  assert.strictEqual(
+    hero.isFullBleedHero({ heroStyle: 'fullbleed', isHome: true, heroVideoUrl: '  ', heroImage: '' }),
+    false,
+    'fullbleed without media stays classic'
+  );
+  assert.strictEqual(
+    hero.isFullBleedHero({ heroStyle: 'wide', isHome: true, ...media }),
+    false,
+    'unknown styles are not full-bleed'
+  );
+  console.log('✅ 1. isFullBleedHero gates on style, home, and media');
+
+  assert.strictEqual(hero.headerOverlayActive(false, 0), false);
+  assert.strictEqual(hero.headerOverlayActive(true, 0), true);
+  assert.strictEqual(hero.headerOverlayActive(true, hero.HEADER_SOLID_AFTER_PX), true);
+  assert.strictEqual(hero.headerOverlayActive(true, hero.HEADER_SOLID_AFTER_PX + 1), false);
+  assert.ok(hero.storefrontHeaderClass(false, 0).includes('bg-white/85'));
+  assert.ok(hero.storefrontHeaderClass(false, 0).includes('backdrop-blur-2xl'));
+  assert.ok(!hero.storefrontHeaderClass(false, 0).includes('bg-transparent'));
+  const overlay = hero.storefrontHeaderClass(true, 0);
+  assert.ok(overlay.includes('bg-transparent'), 'overlay header is transparent');
+  assert.ok(overlay.includes('text-white'), 'overlay header uses white type');
+  assert.ok(overlay.includes('backdrop-blur-none'));
+  const scrolled = hero.storefrontHeaderClass(true, 80);
+  assert.ok(scrolled.includes('bg-white/85'), 'scrolled header returns to frosted');
+  assert.ok(scrolled.includes('backdrop-blur-2xl'));
+  assert.ok(!scrolled.includes('bg-transparent'));
+  assert.ok(hero.desktopNavLinkClass(true, false).includes('text-white'));
+  assert.ok(hero.desktopNavLinkClass(false, false).includes('text-muted'));
+  assert.ok(hero.brandTitleClass(true).includes('drop-shadow'));
+  assert.ok(hero.brandTitleClass(false).includes('text-foreground'));
+  assert.ok(!hero.brandTitleClass(false).includes('drop-shadow'));
+  console.log('✅ 2. Header is transparent until ~40px, then frosted');
+
+  assert.ok(hero.promoBannerClass(false).includes('bg-amber-50'), 'solid promo stays amber');
+  assert.ok(!hero.promoBannerClass(false).includes('backdrop-blur-md'));
+  const glass = hero.promoBannerClass(true);
+  assert.ok(glass.includes('text-white'), 'glassy promo is white');
+  assert.ok(glass.includes('bg-black/40'));
+  assert.ok(glass.includes('backdrop-blur-md'));
+  assert.ok(glass.includes('border-white/25'));
+  assert.ok(hero.promoCouponClass(true).includes('text-white'));
+  assert.ok(hero.promoCouponClass(false).includes('bg-amber-100'));
+  console.log('✅ 3. Promo is amber unless full-bleed, then a glassy white strip');
+
+  const parsedClassic = pages.pagesFromConfig({ pages: { home: {} } });
+  assert.strictEqual(parsedClassic.home.heroStyle, 'classic');
+  const parsedBleed = pages.pagesFromConfig({ pages: { home: { heroStyle: 'fullbleed' } } });
+  assert.strictEqual(parsedBleed.home.heroStyle, 'fullbleed');
+  const parsedJunk = pages.pagesFromConfig({ pages: { home: { heroStyle: 'cinematic' } } });
+  assert.strictEqual(parsedJunk.home.heroStyle, 'classic');
+  assert.strictEqual(pages.validatePages({ home: { heroStyle: 'fullbleed' } }), null);
+  assert.strictEqual(pages.validatePages({ home: { heroStyle: 'classic' } }), null);
+  assert.strictEqual(typeof pages.validatePages({ home: { heroStyle: 'wide' } }), 'string');
+  console.log('✅ 4. pagesFromConfig normalizes heroStyle and rejects unknown values');
+
+  assert.ok(reveal.REVEAL_DURATION >= 0.95 && reveal.REVEAL_DURATION <= 1.15);
+  assert.deepStrictEqual([...reveal.REVEAL_EASE], [0.22, 1, 0.36, 1]);
+  assert.ok(reveal.REVEAL_RISE >= 44 && reveal.REVEAL_RISE <= 56);
+  assert.strictEqual(reveal.REVEAL_VIEWPORT.once, true);
+  assert.strictEqual(reveal.REVEAL_VIEWPORT.amount, 'some');
+  assert.ok(reveal.REVEAL_VIEWPORT.margin.includes('-12%'));
+  const reduced = reveal.revealMotion({ reduced: true, inView: false });
+  assert.strictEqual(reduced.animate, false);
+  assert.strictEqual(reduced.opacity, 1);
+  assert.strictEqual(reduced.y, 0);
+  assert.strictEqual(reduced.duration, 0);
+  const unknown = reveal.revealMotion({ reduced: null, inView: false });
+  assert.strictEqual(unknown.animate, false, 'unknown motion preference stays visible');
+  const hidden = reveal.revealMotion({ reduced: false, inView: false });
+  assert.strictEqual(hidden.opacity, 0);
+  assert.strictEqual(hidden.y, reveal.REVEAL_RISE);
+  const shown = reveal.revealMotion({ reduced: false, inView: true, delay: 0.12 });
+  assert.strictEqual(shown.opacity, 1);
+  assert.strictEqual(shown.y, 0);
+  assert.strictEqual(shown.duration, reveal.REVEAL_DURATION);
+  assert.strictEqual(shown.delay, 0.12);
+  console.log('✅ 5. Reveal timing, viewport margin, and reduced-motion immediate visibility');
+
+  const { Reveal } = loadTs('mkn-theme/src/components/storefront/Reveal.tsx', {
+    'framer-motion': {
+      motion: new Proxy({}, { get: () => 'div' }),
+      useReducedMotion: () => false,
+      animate: () => ({ stop: () => {} }),
+    },
+  });
+  const ssrHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(Reveal, null, React.createElement('p', null, 'ظاهر'))
+  );
+  assert.ok(ssrHtml.includes('ظاهر'));
+  assert.ok(!/opacity:\s*0/.test(ssrHtml), 'SSR reveal HTML must not hide content');
+  assert.ok(!ssrHtml.includes('translateY'), 'SSR reveal HTML must not offset content');
+  console.log('✅ 6. Reveal SSR markup stays visible (no stuck opacity: 0)');
+
+  const { HeroMedia } = loadTs('mkn-theme/src/components/storefront/HeroMedia.tsx', {
+    'next/image': {
+      __esModule: true,
+      default: function MockNextImage(props) {
+        const { priority: _p, fetchPriority: _fp, fill: _f, ...rest } = props;
+        return React.createElement('img', rest);
+      },
+    },
+    'lucide-react': {
+      ImageOff: () => React.createElement('span', { 'data-icon': 'image-off' }),
+    },
+  });
+  const cardHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, { heroImage: '/almahrusa/hero.web.jpg', alt: 'card' })
+  );
+  assert.ok(cardHtml.includes('h-64'), 'default hero media stays the card');
+  assert.ok(cardHtml.includes('rounded-2xl'));
+  const backdropHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, {
+      layout: 'backdrop',
+      heroImage: '/almahrusa/hero.web.jpg',
+      alt: 'backdrop',
+    })
+  );
+  assert.ok(backdropHtml.includes('absolute inset-0'), 'backdrop media fills the hero');
+  assert.ok(!backdropHtml.includes('h-64'));
+  assert.ok(!backdropHtml.includes('rounded-2xl'));
+  console.log('✅ 7. HeroMedia backdrop fills the frame; the card layout is unchanged');
+
+  const frame = read('mkn-theme/src/components/storefront/StorefrontFrame.tsx');
+  assert.ok(frame.includes('overflow-x-clip'), 'frame uses overflow-x-clip so sticky can stick');
+  assert.ok(!frame.includes('overflow-x-hidden'), 'frame must not use overflow-x-hidden');
+  assert.ok(frame.includes('storefrontHeaderClass'));
+  assert.ok(frame.includes('headerOverlayActive'));
+  assert.ok(frame.includes('MotionConfig'));
+  assert.ok(frame.includes('reducedMotion="user"') || frame.includes("reducedMotion={'user'}") || frame.includes('reducedMotion="user"'));
+  assert.ok(frame.includes('data-header-overlay'));
+  assert.ok(frame.includes('--storefront-chrome-h'));
+
+  const css = read('mkn-theme/src/app/globals.css');
+  assert.ok(css.includes('overflow-x: clip'));
+  assert.ok(!css.includes('overflow-x: hidden'));
+  assert.ok(css.includes('100svh'));
+  assert.ok(css.includes('100dvh'));
+  assert.ok(css.includes('safe-area-inset-bottom'));
+  assert.ok(css.includes('.storefront-hero-fullbleed'));
+  assert.ok(css.includes('html:not(.js) .storefront-reveal'));
+
+  const home = read('mkn-theme/src/app/subscriber/[slug]/page.tsx');
+  assert.ok(home.includes('isFullBleedHero'));
+  assert.ok(home.includes('data-promo={glass ? "glass" : "solid"}') || home.includes('data-promo='));
+  assert.ok(home.includes('<FullBleedHero'));
+  assert.ok(home.includes('pt-12 pb-20'), 'classic hero spacing remains');
+  assert.ok(home.includes('<Reveal'));
+
+  const bleed = read('mkn-theme/src/components/storefront/FullBleedHero.tsx');
+  assert.ok(bleed.includes('data-hero-style="fullbleed"'));
+  assert.ok(bleed.includes('layout="backdrop"'));
+  assert.ok(bleed.includes('storefront-hero-fullbleed__content'));
+  assert.ok(!bleed.includes('Reveal'), 'hero copy is not scroll-revealed');
+  assert.ok(!bleed.includes('opacity: 0'));
+
+  const revealSrc = read('mkn-theme/src/components/storefront/Reveal.tsx');
+  assert.ok(revealSrc.includes('useReducedMotion'));
+  assert.ok(revealSrc.includes('REVEAL_VIEWPORT'));
+  assert.ok(revealSrc.includes('IntersectionObserver'));
+  assert.ok(revealSrc.includes('animate('));
+
+  const stats = read('mkn-theme/src/components/storefront/AnimatedStatValue.tsx');
+  assert.ok(stats.includes('<Reveal'));
+  assert.ok(stats.includes('useReducedMotion'));
+  assert.ok(!stats.includes('initial="visible"'));
+  assert.ok(!stats.includes('whileInView="visible"'));
+
+  const location = read('mkn-theme/src/components/storefront/TenantLocationSection.tsx');
+  assert.ok(location.includes('<Reveal'));
+  assert.ok(location.includes('REVEAL_STAGGER'));
+  assert.ok(!location.includes('duration: 0.6'));
+  assert.ok(!location.includes('y: 20'));
+  assert.ok(!location.includes('y: 25'));
+
+  const almahrusa = read('mkn-theme/src/lib/mken/almahrusa-content.ts');
+  assert.ok(almahrusa.includes('heroStyle: "fullbleed"'));
+  assert.ok(almahrusa.includes('currentHome.heroStyle === "classic"'));
+
+  const admin = read('mkn-theme/src/app/admin/interface/pages/page.tsx');
+  assert.ok(admin.includes('heroStyle'));
+  assert.ok(admin.includes('ملء الشاشة'));
+
+  console.log('✅ 8. Frame, CSS, home page, stats, locations, and almahrusa wiring');
+  console.log('\n🎉 Full-bleed hero and reveal tests passed');
+}
+
+run();
