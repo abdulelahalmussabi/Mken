@@ -164,13 +164,16 @@ function run() {
   console.log('✅ 3. Promo is amber unless full-bleed, then a glassy white strip');
 
   const parsedClassic = pages.pagesFromConfig({ pages: { home: {} } });
-  assert.strictEqual(parsedClassic.home.heroStyle, 'classic');
+  assert.strictEqual(parsedClassic.home.heroStyle, 'card');
   const parsedBleed = pages.pagesFromConfig({ pages: { home: { heroStyle: 'fullbleed' } } });
   assert.strictEqual(parsedBleed.home.heroStyle, 'fullbleed');
+  const parsedCard = pages.pagesFromConfig({ pages: { home: { heroStyle: 'card' } } });
+  assert.strictEqual(parsedCard.home.heroStyle, 'card');
   const parsedJunk = pages.pagesFromConfig({ pages: { home: { heroStyle: 'cinematic' } } });
-  assert.strictEqual(parsedJunk.home.heroStyle, 'classic');
+  assert.strictEqual(parsedJunk.home.heroStyle, 'card');
   assert.strictEqual(pages.validatePages({ home: { heroStyle: 'fullbleed' } }), null);
-  assert.strictEqual(pages.validatePages({ home: { heroStyle: 'classic' } }), null);
+  assert.strictEqual(pages.validatePages({ home: { heroStyle: 'card' } }), null);
+  assert.strictEqual(typeof pages.validatePages({ home: { heroStyle: 'classic' } }), 'string');
   assert.strictEqual(typeof pages.validatePages({ home: { heroStyle: 'wide' } }), 'string');
   console.log('✅ 4. pagesFromConfig normalizes heroStyle and rejects unknown values');
 
@@ -231,12 +234,12 @@ function run() {
   assert.ok(cardHtml.includes('rounded-2xl'));
   const backdropHtml = ReactDOMServer.renderToStaticMarkup(
     React.createElement(HeroMedia, {
-      layout: 'backdrop',
+      variant: 'fullbleed',
       heroImage: '/almahrusa/hero.web.jpg',
       alt: 'backdrop',
     })
   );
-  assert.ok(backdropHtml.includes('absolute inset-0'), 'backdrop media fills the hero');
+  assert.ok(backdropHtml.includes('absolute inset-0 w-full h-full object-cover'), 'fullbleed media fills the hero');
   assert.ok(!backdropHtml.includes('h-64'));
   assert.ok(!backdropHtml.includes('rounded-2xl'));
   console.log('✅ 7. HeroMedia backdrop fills the frame; the card layout is unchanged');
@@ -261,7 +264,13 @@ function run() {
   assert.ok(css.includes('html:not(.js) .storefront-reveal'));
 
   const home = read('mkn-theme/src/app/subscriber/[slug]/page.tsx');
-  assert.ok(home.includes('isFullBleedHero'));
+  assert.ok(home.includes('pages.home.heroStyle === "fullbleed"'));
+  assert.ok(home.includes('variant="fullbleed"'));
+  assert.ok(home.includes('min-h-[70vh]'));
+  assert.ok(home.includes('md:min-h-[82vh]'));
+  assert.ok(home.includes('bg-gradient-to-t from-black/75 via-black/45 to-black/30'));
+  assert.ok(home.includes('lg:grid-cols-12'));
+  assert.ok(home.includes('lg:col-span-5'));
   assert.ok(home.includes('data-promo={glass ? "glass" : "solid"}') || home.includes('data-promo='));
   assert.ok(home.includes('<FullBleedHero'));
   assert.ok(home.includes('pt-12 pb-20'), 'classic hero spacing remains');
@@ -269,7 +278,6 @@ function run() {
 
   const bleed = read('mkn-theme/src/components/storefront/FullBleedHero.tsx');
   assert.ok(bleed.includes('data-hero-style="fullbleed"'));
-  assert.ok(bleed.includes('layout="backdrop"'));
   assert.ok(bleed.includes('storefront-hero-fullbleed__content'));
   assert.ok(!bleed.includes('Reveal'), 'hero copy is not scroll-revealed');
   assert.ok(!bleed.includes('opacity: 0'));
@@ -295,11 +303,13 @@ function run() {
 
   const almahrusa = read('mkn-theme/src/lib/mken/almahrusa-content.ts');
   assert.ok(almahrusa.includes('heroStyle: "fullbleed"'));
-  assert.ok(almahrusa.includes('currentHome.heroStyle === "classic"'));
+  assert.ok(almahrusa.includes('storedHeroStyle === "card"'));
+  assert.ok(almahrusa.includes('storedHeroStyle === "fullbleed"'));
 
   const admin = read('mkn-theme/src/app/admin/interface/pages/page.tsx');
   assert.ok(admin.includes('heroStyle'));
-  assert.ok(admin.includes('ملء الشاشة'));
+  assert.ok(admin.includes('بطاقة جانبية (الافتراضي)'));
+  assert.ok(admin.includes('خلفية كاملة بفيديو/صورة'));
 
   console.log('✅ 8. Frame, CSS, home page, stats, locations, and almahrusa wiring');
   console.log('\n🎉 Full-bleed hero and reveal tests passed');

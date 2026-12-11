@@ -10,6 +10,7 @@ import {
   emptyPages,
   isToggleablePageId,
   resolvePageLabel,
+  type HeroStyle,
   type StorefrontPageId,
   type StorefrontPagesPublic,
   type ToggleablePageId,
@@ -66,7 +67,7 @@ export default function InterfacePagesPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
-  const [heroStyle, setHeroStyle] = useState<"classic" | "fullbleed">("classic");
+  const [heroStyle, setHeroStyle] = useState<HeroStyle>("card");
   const [heroVideoUrl, setHeroVideoUrl] = useState("");
   const [heroPosterUrl, setHeroPosterUrl] = useState("");
   const [heroVideoMobileUrl, setHeroVideoMobileUrl] = useState("");
@@ -93,7 +94,7 @@ export default function InterfacePagesPage() {
 
   const hydrate = (data: StorefrontPagesPublic) => {
     setPages(data);
-    setHeroStyle(data.home.heroStyle === "fullbleed" ? "fullbleed" : "classic");
+    setHeroStyle(data.home.heroStyle === "fullbleed" ? "fullbleed" : "card");
     setHeroVideoUrl(data.home.heroVideoUrl);
     setHeroPosterUrl(data.home.heroPosterUrl);
     setHeroVideoMobileUrl(data.home.heroVideoMobileUrl);
@@ -143,7 +144,13 @@ export default function InterfacePagesPage() {
   }, [tenant, query]);
 
   useEffect(() => {
-    load();
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   const put = async (payload: unknown, message: string, key: string) => {
@@ -292,14 +299,15 @@ export default function InterfacePagesPage() {
             className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4"
           >
             <h2 className="text-sm font-extrabold text-white">محتوى الرئيسية</h2>
-            <label className="block text-xs font-bold text-slate-300">نمط واجهة البداية</label>
+            <label className="block text-xs font-bold text-slate-300" htmlFor="home-hero-style">نمط عرض الواجهة الرئيسية</label>
             <select
+              id="home-hero-style"
               className={ADMIN_INPUT}
               value={heroStyle}
-              onChange={(e) => setHeroStyle(e.target.value === "fullbleed" ? "fullbleed" : "classic")}
+              onChange={(e) => setHeroStyle(e.target.value === "fullbleed" ? "fullbleed" : "card")}
             >
-              <option value="classic">تقليدي — المحتوى تحت الترويسة</option>
-              <option value="fullbleed">ملء الشاشة — الوسائط خلف الترويسة الشفافة</option>
+              <option value="card">بطاقة جانبية (الافتراضي)</option>
+              <option value="fullbleed">خلفية كاملة بفيديو/صورة</option>
             </select>
             <label className="block text-xs font-bold text-slate-300">رابط فيديو الواجهة (اختياري)</label>
             <input className={ADMIN_INPUT} value={heroVideoUrl} onChange={(e) => setHeroVideoUrl(e.target.value)} placeholder="https://... أو /tenant/hero.mp4" />

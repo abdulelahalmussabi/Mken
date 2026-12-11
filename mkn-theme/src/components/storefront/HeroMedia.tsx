@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { SizedHeroImage } from "@/components/storefront/SizedHeroImage";
 
 export function youtubeId(url: string): string | null {
@@ -59,6 +59,40 @@ export function shouldSkipHeroVideo(env?: HeroVideoEnv): boolean {
   return false;
 }
 
+function subscribeHeroVideoPreference(onChange: () => void): () => void {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return () => {};
+  }
+  let mql: MediaQueryList | null = null;
+  try {
+    mql = window.matchMedia("(prefers-reduced-motion: reduce)");
+  } catch {
+    return () => {};
+  }
+  if (!mql) return () => {};
+  if (typeof mql.addEventListener === "function") {
+    mql.addEventListener("change", onChange);
+    return () => {
+      mql?.removeEventListener("change", onChange);
+    };
+  }
+  if (typeof mql.addListener === "function") {
+    mql.addListener(onChange);
+    return () => {
+      mql?.removeListener(onChange);
+    };
+  }
+  return () => {};
+}
+
+function heroVideoSkippedSnapshot(): boolean {
+  return shouldSkipHeroVideo();
+}
+
+function heroVideoSkippedServerSnapshot(): boolean {
+  return false;
+}
+
 function normalizePosterSrc(src?: string): string {
   const trimmed = (src || "").trim();
   if (!trimmed) return "";
@@ -71,8 +105,7 @@ export interface HeroMediaProps {
   heroVideoMobileUrl?: string;
   heroImage?: string;
   alt: string;
-  /** `card` is the side media tile. `backdrop` fills a full-bleed hero. */
-  layout?: "card" | "backdrop";
+  variant?: "card" | "fullbleed";
 }
 
 export function HeroMedia({
@@ -81,11 +114,16 @@ export function HeroMedia({
   heroVideoMobileUrl,
   heroImage,
   alt,
-  layout = "card",
+  variant = "card",
 }: HeroMediaProps) {
-  const [skipVideo, setSkipVideo] = useState<boolean>(false);
+  const skipVideo = useSyncExternalStore(
+    subscribeHeroVideoPreference,
+    heroVideoSkippedSnapshot,
+    heroVideoSkippedServerSnapshot
+  );
   const [failedVideoKey, setFailedVideoKey] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const fullBleed = variant === "fullbleed";
 
   const trimmedVideoUrl = (heroVideoUrl || "").trim();
   const yt = trimmedVideoUrl ? youtubeId(trimmedVideoUrl) : null;
@@ -100,23 +138,16 @@ export function HeroMedia({
     (posterCandidate && isSafeMediaSrc(posterCandidate) ? posterCandidate : "") ||
     heroImageNormalized;
 
-  useEffect(() => {
-    setSkipVideo(shouldSkipHeroVideo());
-    if (!directVideo) return;
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-      return;
-    }
-    const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const onChange = () => setSkipVideo(shouldSkipHeroVideo());
-    if (typeof mql.addEventListener === "function") {
-      mql.addEventListener("change", onChange);
-      return () => mql.removeEventListener("change", onChange);
-    }
-    if (typeof mql.addListener === "function") {
-      mql.addListener(onChange);
-      return () => mql.removeListener(onChange);
-    }
-  }, [directVideo]);
+  const frameClass = fullBleed
+    ? "absolute inset-0 w-full h-full object-cover"
+    : "relative w-full aspect-[16/10] h-64 overflow-hidden rounded-2xl";
+  const videoFrameClass = fullBleed ? frameClass : `${frameClass} bg-slate-100 dark:bg-zinc-900`;
+  const videoClass = fullBleed
+    ? "absolute inset-0 w-full h-full object-cover"
+    : "w-full h-64 object-cover rounded-2xl";
+  const iframeClass = fullBleed
+    ? "absolute inset-0 w-full h-full object-cover"
+    : "w-full h-64 rounded-2xl";
 
   useEffect(() => {
     const el = videoRef.current;
@@ -125,27 +156,12 @@ export function HeroMedia({
     el.muted = true;
   }, [directVideo, skipVideo, videoFailed]);
 
-  const backdrop = layout === "backdrop";
-
   if (yt) {
-    if (backdrop) {
-      return (
-        <div className="absolute inset-0 h-full w-full overflow-hidden">
-          <iframe
-            title={alt}
-            className="absolute inset-0 h-full w-full"
-            src={`https://www.youtube.com/embed/${yt}`}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-          />
-        </div>
-      );
-    }
     return (
-      <div className="relative w-full aspect-[16/10] h-64 overflow-hidden rounded-2xl">
+      <div className={frameClass}>
         <iframe
           title={alt}
-          className="w-full h-64 rounded-2xl"
+          className={iframeClass}
           src={`https://www.youtube.com/embed/${yt}`}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowFullScreen
@@ -155,39 +171,8 @@ export function HeroMedia({
   }
 
   if (directVideo && !skipVideo && !videoFailed) {
-    if (backdrop) {
-      return (
-        <div className="absolute inset-0 h-full w-full overflow-hidden bg-slate-950">
-          <video
-            ref={videoRef}
-            autoPlay
-            muted
-            loop
-            playsInline
-            preload="metadata"
-            poster={poster || undefined}
-            aria-hidden="true"
-            className="absolute inset-0 h-full w-full object-cover"
-            onError={() => setFailedVideoKey(videoKey)}
-          >
-            {mobileVideo ? (
-              <source
-                src={mobileVideo}
-                media="(max-width: 767px)"
-                type={videoMimeType(mobileVideo) || "video/mp4"}
-              />
-            ) : null}
-            <source
-              src={directVideo}
-              type={videoMimeType(directVideo) || "video/mp4"}
-              onError={() => setFailedVideoKey(videoKey)}
-            />
-          </video>
-        </div>
-      );
-    }
     return (
-      <div className="relative w-full aspect-[16/10] h-64 overflow-hidden rounded-2xl bg-slate-100 dark:bg-zinc-900">
+      <div className={videoFrameClass}>
         <video
           ref={videoRef}
           autoPlay
@@ -197,7 +182,7 @@ export function HeroMedia({
           preload="metadata"
           poster={poster || undefined}
           aria-hidden="true"
-          className="w-full h-64 object-cover rounded-2xl"
+          className={videoClass}
           onError={() => setFailedVideoKey(videoKey)}
         >
           {mobileVideo ? (
@@ -217,20 +202,13 @@ export function HeroMedia({
     );
   }
 
-  const fallbackImage = directVideo ? poster : heroImageNormalized;
+  const staticPoster = posterCandidate && isSafeMediaSrc(posterCandidate) ? posterCandidate : "";
+  const fallbackImage = directVideo ? poster : heroImageNormalized || (fullBleed ? staticPoster : "");
   if (!fallbackImage) return null;
 
-  if (backdrop) {
-    return (
-      <div className="absolute inset-0 h-full w-full overflow-hidden">
-        <SizedHeroImage src={fallbackImage} alt={alt} priority fill />
-      </div>
-    );
-  }
-
   return (
-    <div className="relative w-full aspect-[16/10] h-64 overflow-hidden rounded-2xl">
-      <SizedHeroImage src={fallbackImage} alt={alt} priority />
+    <div className={frameClass}>
+      <SizedHeroImage src={fallbackImage} alt={alt} priority variant={fullBleed ? "fullbleed" : "card"} />
     </div>
   );
 }

@@ -16,7 +16,7 @@ import { CalendarCheck, Clock, MapPin, Sparkles, Star } from "lucide-react";
 import { HeroMedia } from "@/components/storefront/HeroMedia";
 import { FullBleedHero } from "@/components/storefront/FullBleedHero";
 import { Reveal } from "@/components/storefront/Reveal";
-import { isFullBleedHero, promoBannerClass, promoCouponClass, promoCtaClass } from "@/lib/mken/hero-presentation";
+import { promoBannerClass, promoCouponClass, promoCtaClass } from "@/lib/mken/hero-presentation";
 import { REVEAL_STAGGER } from "@/lib/mken/storefront-reveal";
 
 const TenantLocationSection = dynamic(
@@ -109,14 +109,14 @@ export default function SubscriberStorefrontPage() {
     isCommerce,
     isSalon,
   });
-  const fullBleed = isFullBleedHero({
-    heroStyle: pages.home.heroStyle,
-    isHome: true,
-    heroVideoUrl: pages.home.heroVideoUrl,
-    heroPosterUrl: pages.home.heroPosterUrl,
-    heroVideoMobileUrl: pages.home.heroVideoMobileUrl,
-    heroImage: storeInfo.heroImage,
-  });
+  const fullBleed =
+    pages.home.heroStyle === "fullbleed" &&
+    Boolean(
+      pages.home.heroVideoUrl.trim() ||
+        pages.home.heroPosterUrl.trim() ||
+        pages.home.heroVideoMobileUrl.trim() ||
+        storeInfo.heroImage.trim()
+    );
 
   const promoBanner = (glass: boolean) =>
     showPromo ? (
@@ -170,15 +170,13 @@ export default function SubscriberStorefrontPage() {
           bookHref={`/book?tenant=${slug}`}
           whatsappHref={whatsappHref}
           onBook={() => openBooking()}
-          heroVideoUrl={pages.home.heroVideoUrl}
-          heroPosterUrl={pages.home.heroPosterUrl}
-          heroVideoMobileUrl={pages.home.heroVideoMobileUrl}
-          heroImage={storeInfo.heroImage}
           ratingLabel={
             verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null
               ? `${verifiedRating.ratingNum.toFixed(1)} (${verifiedRating.countNum})`
               : null
           }
+          sectionClassName="storefront-hero-fullbleed relative z-0 isolate flex min-h-[70vh] md:min-h-[82vh] flex-col bg-slate-950 text-white"
+          scrimClassName="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/45 to-black/30"
           promo={promoBanner(true)}
           filters={
             !servicesPageOn ? (
@@ -210,6 +208,16 @@ export default function SubscriberStorefrontPage() {
                 ))}
               </div>
             ) : null
+          }
+          media={
+            <HeroMedia
+              variant="fullbleed"
+              heroVideoUrl={pages.home.heroVideoUrl}
+              heroPosterUrl={pages.home.heroPosterUrl}
+              heroVideoMobileUrl={pages.home.heroVideoMobileUrl}
+              heroImage={storeInfo.heroImage}
+              alt={storeInfo.name}
+            />
           }
         />
       ) : null}

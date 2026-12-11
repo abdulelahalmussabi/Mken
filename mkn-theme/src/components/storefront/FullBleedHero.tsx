@@ -5,7 +5,6 @@ import Link from "next/link";
 import type { Route } from "next";
 import { CalendarCheck, Clock, MapPin, Sparkles, Star } from "lucide-react";
 import { OccasionSymbolsStrip } from "@/components/occasions/OccasionSymbolsStrip";
-import { HeroMedia } from "@/components/storefront/HeroMedia";
 import { WhatsappCta } from "@/components/social/NeonSocialIcons";
 
 export interface FullBleedHeroProps {
@@ -20,13 +19,12 @@ export interface FullBleedHeroProps {
   bookHref: string;
   whatsappHref: string;
   onBook: () => void;
-  heroVideoUrl?: string;
-  heroPosterUrl?: string;
-  heroVideoMobileUrl?: string;
-  heroImage?: string;
   ratingLabel: string | null;
   promo: ReactNode;
   filters: ReactNode;
+  media: ReactNode;
+  sectionClassName: string;
+  scrimClassName: string;
 }
 
 /**
@@ -45,13 +43,12 @@ export function FullBleedHero({
   bookHref,
   whatsappHref,
   onBook,
-  heroVideoUrl,
-  heroPosterUrl,
-  heroVideoMobileUrl,
-  heroImage,
   ratingLabel,
   promo,
   filters,
+  media,
+  sectionClassName,
+  scrimClassName,
 }: FullBleedHeroProps) {
   const place = location.split(/[-–,]/)[0]?.trim() || "مواقعنا وفروعنا";
 
@@ -59,18 +56,12 @@ export function FullBleedHero({
     <section
       id="hero"
       data-hero-style="fullbleed"
-      className="storefront-hero-fullbleed relative z-0 isolate flex flex-col bg-slate-950 text-white"
+      className={sectionClassName}
     >
-      <HeroMedia
-        layout="backdrop"
-        heroVideoUrl={heroVideoUrl}
-        heroPosterUrl={heroPosterUrl}
-        heroVideoMobileUrl={heroVideoMobileUrl}
-        heroImage={heroImage}
-        alt={name}
-      />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/65 via-black/25 to-black/75" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-black/60 via-black/20 to-transparent" />
+      {media}
+      <div className={scrimClassName} aria-hidden="true" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-transparent to-black/35" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-l from-black/50 via-transparent to-transparent" />
 
       <div className="storefront-hero-fullbleed__content relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 sm:px-6 lg:px-8">
         {promo}

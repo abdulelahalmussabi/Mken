@@ -106,11 +106,7 @@ export interface ContentTestimonial {
   rating: string;
 }
 
-export type HeroStyle = "classic" | "fullbleed";
-
-export function normalizeHeroStyle(value: unknown): HeroStyle {
-  return value === "fullbleed" ? "fullbleed" : "classic";
-}
+export type HeroStyle = "card" | "fullbleed";
 
 export interface StorefrontPagesPublic {
   enabled: Record<StorefrontPageId, boolean>;
@@ -188,7 +184,7 @@ const EMPTY_PAGES: StorefrontPagesPublic = {
   },
   labels: { ...EMPTY_LABELS },
   home: {
-    heroStyle: "classic",
+    heroStyle: "card",
     heroVideoUrl: "",
     heroPosterUrl: "",
     heroVideoMobileUrl: "",
@@ -333,7 +329,7 @@ export function pagesFromConfig(config: MkenConfig): StorefrontPagesPublic {
     },
     labels: readLabels(raw.labels),
     home: {
-      heroStyle: normalizeHeroStyle(home.heroStyle),
+      heroStyle: home.heroStyle === "fullbleed" ? "fullbleed" : "card",
       heroVideoUrl: clip(home.heroVideoUrl, 500),
       heroPosterUrl: clip(home.heroPosterUrl, 500),
       heroVideoMobileUrl: clip(home.heroVideoMobileUrl, 500),
@@ -553,9 +549,13 @@ export function validatePages(update: PagesUpdate): string | null {
       if (!isStorefrontPageId(key)) return "معرّف الصفحة غير صالح";
     }
   }
-  const heroStyle = update.home?.heroStyle;
-  if (heroStyle !== undefined && heroStyle !== "classic" && heroStyle !== "fullbleed") {
-    return "نمط واجهة البداية غير صالح";
+  if (
+    update.home &&
+    Object.prototype.hasOwnProperty.call(update.home, "heroStyle") &&
+    update.home.heroStyle !== "card" &&
+    update.home.heroStyle !== "fullbleed"
+  ) {
+    return "نمط الواجهة غير صالح";
   }
   const video = update.home?.heroVideoUrl;
   if (video && video.trim() && !isValidHeroMediaUrl(clip(video, 500))) {

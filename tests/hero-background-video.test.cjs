@@ -86,9 +86,12 @@ function loadHeroMedia() {
 
 function renderHeroAfterMount(props) {
   const states = [];
+  const snapshots = [];
   const refs = [];
   const effects = [];
+  const subscriptions = [];
   let stateIdx = 0;
+  let snapIdx = 0;
   let refIdx = 0;
   let changed = false;
 
@@ -116,6 +119,14 @@ function renderHeroAfterMount(props) {
     useEffect(cb) {
       effects.push(cb);
     },
+    useSyncExternalStore(_subscribe, getSnapshot, getServerSnapshot) {
+      const idx = snapIdx++;
+      if (idx >= snapshots.length) {
+        snapshots.push(typeof getServerSnapshot === 'function' ? getServerSnapshot() : getSnapshot());
+      }
+      subscriptions.push({ getSnapshot, idx });
+      return snapshots[idx];
+    },
   };
 
   const { HeroMedia: MountedHeroMedia } = loadTs(
@@ -136,19 +147,31 @@ function renderHeroAfterMount(props) {
   );
 
   stateIdx = 0;
+  snapIdx = 0;
   refIdx = 0;
   effects.length = 0;
+  subscriptions.length = 0;
   let tree = MountedHeroMedia(props);
   const initialHtml = tree ? ReactDOMServer.renderToStaticMarkup(tree) : '';
 
   for (const effect of effects.splice(0)) {
     effect();
   }
+  for (const sub of subscriptions.splice(0)) {
+    const next = sub.getSnapshot();
+    if (!Object.is(next, snapshots[sub.idx])) {
+      snapshots[sub.idx] = next;
+      changed = true;
+    }
+  }
 
   if (changed) {
     stateIdx = 0;
+    snapIdx = 0;
     refIdx = 0;
     changed = false;
+    effects.length = 0;
+    subscriptions.length = 0;
     tree = MountedHeroMedia(props);
   }
   const mountedHtml = tree ? ReactDOMServer.renderToStaticMarkup(tree) : '';
@@ -465,6 +488,217 @@ async function run() {
   assert.ok(storefrontSrc.includes('heroPosterUrl={pages.home.heroPosterUrl}'));
   assert.ok(storefrontSrc.includes('heroVideoMobileUrl={pages.home.heroVideoMobileUrl}'));
   console.log('✅ 8. Admin form fields and storefront HeroMedia wiring verified');
+
+  // 9. heroStyle normalization: only the exact string "fullbleed" opts in
+  assert.strictEqual(pagesMod.pagesFromConfig({}).home.heroStyle, 'card', 'missing pages defaults to card');
+  assert.strictEqual(pagesMod.pagesFromConfig({ pages: {} }).home.heroStyle, 'card');
+  assert.strictEqual(pagesMod.pagesFromConfig({ pages: { home: {} } }).home.heroStyle, 'card');
+  assert.strictEqual(
+    pagesMod.pagesFromConfig({ pages: { home: { heroStyle: 'card' } } }).home.heroStyle,
+    'card'
+  );
+  assert.strictEqual(
+    pagesMod.pagesFromConfig({ pages: { home: { heroStyle: 'fullbleed' } } }).home.heroStyle,
+    'fullbleed'
+  );
+  for (const bad of [undefined, null, '', 'Fullbleed', 'FULLBLEED', 'bleed', ' fullbleed', 1, true, false, {}, []]) {
+    assert.strictEqual(
+      pagesMod.pagesFromConfig({ pages: { home: { heroStyle: bad } } }).home.heroStyle,
+      'card',
+      `heroStyle ${JSON.stringify(bad)} must normalize to card`
+    );
+  }
+  const merged = pagesMod.mergePages({}, { home: { heroStyle: 'fullbleed' } });
+  assert.strictEqual(merged.pages.home.heroStyle, 'fullbleed', 'mergePages must keep a valid fullbleed style');
+  const mergedInvalid = pagesMod.mergePages(
+    { pages: { home: { heroStyle: 'fullbleed' } } },
+    { home: { heroStyle: 'nope' } }
+  );
+  assert.strictEqual(mergedInvalid.pages.home.heroStyle, 'card', 'invalid heroStyle must normalize back to card');
+  console.log('✅ 9. heroStyle normalization defaults to card unless the value is exactly "fullbleed"');
+
+  // 10. validatePages rejects a provided heroStyle that is not card or fullbleed
+  assert.strictEqual(pagesMod.validatePages({}), null);
+  assert.strictEqual(pagesMod.validatePages({ home: {} }), null);
+  assert.strictEqual(pagesMod.validatePages({ home: { heroStyle: 'card' } }), null);
+  assert.strictEqual(pagesMod.validatePages({ home: { heroStyle: 'fullbleed' } }), null);
+  assert.strictEqual(pagesMod.validatePages({ home: { ctaLabel: 'احجز' } }), null);
+  for (const bad of ['', 'Fullbleed', 'bleed', ' fullbleed', 1, true, null, undefined]) {
+    assert.strictEqual(
+      pagesMod.validatePages({ home: { heroStyle: bad } }),
+      'نمط الواجهة غير صالح',
+      `provided heroStyle ${JSON.stringify(bad)} must be rejected`
+    );
+  }
+  console.log('✅ 10. validatePages accepts card/fullbleed and rejects any other provided heroStyle');
+
+  // 11. full-bleed variant fills the parent; default card layout is unchanged
+  const cardExplicit = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, {
+      variant: 'card',
+      heroVideoUrl: '/almahrusa/hero.mp4',
+      heroVideoMobileUrl: '/almahrusa/hero-mobile.mp4',
+      heroPosterUrl: '/almahrusa/hero-poster.jpg',
+      alt: 'المحروسة',
+    })
+  );
+  assert.ok(cardExplicit.includes('aspect-[16/10]'), 'explicit card variant keeps the fixed aspect wrapper');
+  assert.ok(cardExplicit.includes('w-full h-64 object-cover rounded-2xl'), 'explicit card variant keeps card video classes');
+  assert.strictEqual(cardExplicit.includes('absolute inset-0'), false, 'card variant must not use full-bleed positioning');
+
+  const bleedVideo = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, {
+      variant: 'fullbleed',
+      heroVideoUrl: '/almahrusa/hero.mp4',
+      heroVideoMobileUrl: '/almahrusa/hero-mobile.mp4',
+      heroPosterUrl: '/almahrusa/hero-poster.jpg',
+      heroImage: '/almahrusa/hero.web.jpg',
+      alt: 'المحروسة',
+    })
+  );
+  assert.ok(bleedVideo.includes('<video'), 'fullbleed direct video must render <video>');
+  assert.ok(/\bautoPlay\b|autoplay=""/i.test(bleedVideo), 'fullbleed video must autoplay');
+  assert.ok(/muted=""/i.test(bleedVideo) && /loop=""/i.test(bleedVideo) && /playsinline=""/i.test(bleedVideo));
+  assert.ok(bleedVideo.includes('poster="/almahrusa/hero-poster.jpg"'));
+  assert.ok(
+    bleedVideo.includes('src="/almahrusa/hero-mobile.mp4"') && bleedVideo.includes('media="(max-width: 767px)"'),
+    'fullbleed must keep the mobile source'
+  );
+  assert.ok(bleedVideo.includes('absolute inset-0 w-full h-full object-cover'), 'fullbleed media must fill the parent');
+  assert.strictEqual(bleedVideo.includes('h-64'), false, 'fullbleed video must not use the card height');
+  assert.strictEqual(bleedVideo.includes('rounded-2xl'), false, 'fullbleed video must not use the card radius');
+  assert.strictEqual(bleedVideo.includes('aspect-[16/10]'), false, 'fullbleed video must not use the card aspect ratio');
+
+  const bleedImage = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, {
+      variant: 'fullbleed',
+      heroImage: '/almahrusa/hero.web.jpg',
+      alt: 'المحروسة',
+    })
+  );
+  assert.ok(bleedImage.includes('<img') && bleedImage.includes('src="/almahrusa/hero.web.jpg"'));
+  assert.ok(bleedImage.includes('absolute inset-0 w-full h-full object-cover'));
+  assert.strictEqual(bleedImage.includes('h-64'), false);
+  assert.strictEqual(bleedImage.includes('rounded-2xl'), false);
+  assert.strictEqual(bleedImage.includes('aspect-[16/10]'), false);
+
+  const bleedPosterOnly = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, {
+      variant: 'fullbleed',
+      heroPosterUrl: '/almahrusa/hero-poster.jpg',
+      alt: 'المحروسة',
+    })
+  );
+  assert.ok(
+    bleedPosterOnly.includes('<img') && bleedPosterOnly.includes('src="/almahrusa/hero-poster.jpg"'),
+    'fullbleed with only a poster must paint that poster'
+  );
+  assert.ok(bleedPosterOnly.includes('absolute inset-0 w-full h-full object-cover'));
+
+  const cardPosterOnly = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, {
+      heroPosterUrl: '/almahrusa/hero-poster.jpg',
+      alt: 'المحروسة',
+    })
+  );
+  assert.strictEqual(cardPosterOnly, '', 'card layout with only a poster and no hero image stays empty');
+
+  const bleedYt = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, {
+      variant: 'fullbleed',
+      heroVideoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      alt: 'المحروسة',
+    })
+  );
+  assert.ok(bleedYt.includes('<iframe'));
+  assert.ok(bleedYt.includes('absolute inset-0 w-full h-full object-cover'));
+  assert.strictEqual(bleedYt.includes('h-64'), false);
+  assert.strictEqual(bleedYt.includes('rounded-2xl'), false);
+  assert.strictEqual(bleedYt.includes('<video'), false);
+  console.log('✅ 11. full-bleed media fills the parent and the card variant stays unchanged');
+
+  // 12. reduced-motion and Save-Data still fall back to a poster, now full-bleed
+  const reducedBleed = withMockBrowserEnv(
+    {
+      matchMedia: (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' }),
+      connection: { saveData: false },
+    },
+    () =>
+      renderHeroAfterMount({
+        variant: 'fullbleed',
+        heroVideoUrl: '/almahrusa/hero.mp4',
+        heroPosterUrl: '/almahrusa/hero-poster.jpg',
+        heroImage: '/almahrusa/hero.web.jpg',
+        alt: 'المحروسة',
+      })
+  );
+  assert.strictEqual(reducedBleed.initialHtml.includes('<video'), true, 'fullbleed SSR must stay a video');
+  assert.ok(reducedBleed.initialHtml.includes('absolute inset-0 w-full h-full object-cover'));
+  assert.strictEqual(reducedBleed.mountedHtml.includes('<video'), false, 'fullbleed reduced-motion drops the video');
+  assert.ok(
+    reducedBleed.mountedHtml.includes('<img') &&
+      reducedBleed.mountedHtml.includes('src="/almahrusa/hero-poster.jpg"') &&
+      reducedBleed.mountedHtml.includes('absolute inset-0 w-full h-full object-cover'),
+    'fullbleed reduced-motion poster must fill the parent'
+  );
+  assert.strictEqual(reducedBleed.mountedHtml.includes('h-64'), false);
+  assert.strictEqual(reducedBleed.mountedHtml.includes('rounded-2xl'), false);
+
+  const saveDataBleed = withMockBrowserEnv(
+    {
+      matchMedia: () => ({ matches: false }),
+      connection: { saveData: true },
+    },
+    () =>
+      renderHeroAfterMount({
+        variant: 'fullbleed',
+        heroVideoUrl: '/almahrusa/hero.mp4',
+        heroPosterUrl: '',
+        heroImage: '/almahrusa/hero.web.jpg',
+        alt: 'المحروسة',
+      })
+  );
+  assert.strictEqual(saveDataBleed.initialHtml.includes('<video'), true, 'fullbleed Save-Data SSR stays a video');
+  assert.strictEqual(saveDataBleed.mountedHtml.includes('<video'), false);
+  assert.ok(
+    saveDataBleed.mountedHtml.includes('<img') &&
+      saveDataBleed.mountedHtml.includes('src="/almahrusa/hero.web.jpg"') &&
+      saveDataBleed.mountedHtml.includes('absolute inset-0 w-full h-full object-cover'),
+    'fullbleed Save-Data must show the hero image filling the parent'
+  );
+  assert.strictEqual(saveDataBleed.mountedHtml.includes('h-64'), false);
+  console.log('✅ 12. full-bleed reduced-motion and Save-Data poster fallback passed');
+
+  // 13. Admin select and storefront full-bleed gate
+  const styleLabelAt = adminSrc.indexOf('نمط عرض الواجهة الرئيسية');
+  const videoLabelAt = adminSrc.indexOf('رابط فيديو الواجهة');
+  assert.ok(styleLabelAt !== -1 && styleLabelAt < videoLabelAt, 'hero style select must sit above the video URL field');
+  assert.ok(adminSrc.includes('بطاقة جانبية (الافتراضي)'));
+  assert.ok(adminSrc.includes('خلفية كاملة بفيديو/صورة'));
+  assert.ok(adminSrc.includes('heroStyle'), 'admin save payload must include heroStyle');
+  assert.ok(adminSrc.includes('data.home.heroStyle') || adminSrc.includes('home.heroStyle'), 'admin must load heroStyle');
+
+  assert.ok(storefrontSrc.includes('pages.home.heroStyle === "fullbleed"'), 'storefront gates full-bleed on heroStyle');
+  assert.ok(storefrontSrc.includes('min-h-[70vh]'));
+  assert.ok(storefrontSrc.includes('md:min-h-[82vh]'));
+  assert.ok(storefrontSrc.includes('bg-gradient-to-t from-black/75 via-black/45 to-black/30'));
+  assert.ok(storefrontSrc.includes('variant="fullbleed"'));
+  assert.ok(storefrontSrc.includes('lg:grid-cols-12'), 'default card layout grid must remain');
+  assert.ok(storefrontSrc.includes('lg:col-span-5'), 'default side card column must remain');
+
+  const heroMediaSrc = fs.readFileSync(
+    path.join(ROOT, 'mkn-theme/src/components/storefront/HeroMedia.tsx'),
+    'utf8'
+  );
+  assert.ok(heroMediaSrc.includes('useSyncExternalStore'), 'skip-video preference must be an external store');
+  assert.ok(heroMediaSrc.includes('return false'), 'server snapshot must stay false for deterministic hydration');
+  const sizedSrc = fs.readFileSync(
+    path.join(ROOT, 'mkn-theme/src/components/storefront/SizedHeroImage.tsx'),
+    'utf8'
+  );
+  assert.ok(sizedSrc.includes('absolute inset-0 w-full h-full object-cover'), 'fullbleed image and placeholder must fill the parent');
+  assert.ok(sizedSrc.includes('w-full h-64 object-cover rounded-2xl'), 'card image classes must remain');
+  console.log('✅ 13. Admin hero-style select and storefront full-bleed source checks passed');
 
   console.log('\n🎉 All hero background video tests passed!');
 }

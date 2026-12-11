@@ -412,7 +412,9 @@ export function applyAlmahrusaDefaults(config: MkenConfig): MkenConfig {
   const emptyPages = !pagesStory(next);
   const currentPages = asRecord(next.pages);
   const currentHome = asRecord(currentPages.home);
-  const heroStyle = currentHome.heroStyle === "classic" ? "classic" : "fullbleed";
+  const storedHeroStyle = currentHome.heroStyle;
+  const heroStyle =
+    storedHeroStyle === "card" || storedHeroStyle === "fullbleed" ? storedHeroStyle : "fullbleed";
   next.pages = {
     ...currentPages,
     ...(emptyPages ? ALMAHRUSA_PAGES : {}),
