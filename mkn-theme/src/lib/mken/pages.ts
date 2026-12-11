@@ -106,11 +106,14 @@ export interface ContentTestimonial {
   rating: string;
 }
 
+export type HeroStyle = "card" | "fullbleed";
+
 export interface StorefrontPagesPublic {
   enabled: Record<StorefrontPageId, boolean>;
   /** Custom nav labels. Empty string means the default title for that page. */
   labels: Record<StorefrontPageId, string>;
   home: {
+    heroStyle: HeroStyle;
     heroVideoUrl: string;
     heroPosterUrl: string;
     heroVideoMobileUrl: string;
@@ -181,6 +184,7 @@ const EMPTY_PAGES: StorefrontPagesPublic = {
   },
   labels: { ...EMPTY_LABELS },
   home: {
+    heroStyle: "card",
     heroVideoUrl: "",
     heroPosterUrl: "",
     heroVideoMobileUrl: "",
@@ -325,6 +329,7 @@ export function pagesFromConfig(config: MkenConfig): StorefrontPagesPublic {
     },
     labels: readLabels(raw.labels),
     home: {
+      heroStyle: home.heroStyle === "fullbleed" ? "fullbleed" : "card",
       heroVideoUrl: clip(home.heroVideoUrl, 500),
       heroPosterUrl: clip(home.heroPosterUrl, 500),
       heroVideoMobileUrl: clip(home.heroVideoMobileUrl, 500),
@@ -543,6 +548,14 @@ export function validatePages(update: PagesUpdate): string | null {
     for (const key of Object.keys(update.labels)) {
       if (!isStorefrontPageId(key)) return "معرّف الصفحة غير صالح";
     }
+  }
+  if (
+    update.home &&
+    Object.prototype.hasOwnProperty.call(update.home, "heroStyle") &&
+    update.home.heroStyle !== "card" &&
+    update.home.heroStyle !== "fullbleed"
+  ) {
+    return "نمط الواجهة غير صالح";
   }
   const video = update.home?.heroVideoUrl;
   if (video && video.trim() && !isValidHeroMediaUrl(clip(video, 500))) {
