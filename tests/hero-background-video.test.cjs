@@ -1,0 +1,475 @@
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+
+function resolveFromTheme(pkg) {
+  const candidates = [
+    path.join(ROOT, 'mkn-theme/node_modules', pkg),
+    path.join(ROOT, '../../mkn-theme/node_modules', pkg),
+    pkg,
+  ];
+  for (const candidate of candidates) {
+    try {
+      return require(candidate);
+    } catch {
+      // try next
+    }
+  }
+  throw new Error(`Could not resolve ${pkg} for tests`);
+}
+
+const ts = resolveFromTheme('typescript');
+const React = resolveFromTheme('react');
+const ReactDOMServer = resolveFromTheme('react-dom/server');
+
+function loadTs(rel, stubs = {}, cache = new Map()) {
+  if (cache.has(rel)) return cache.get(rel);
+  const fullPath = path.join(ROOT, rel);
+  const src = fs.readFileSync(fullPath, 'utf8');
+  const transpiled = ts.transpileModule(src, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
+      esModuleInterop: true,
+    },
+    fileName: fullPath,
+  }).outputText;
+
+  const mod = { exports: {} };
+  cache.set(rel, mod.exports);
+
+  const localRequire = (id) => {
+    if (Object.prototype.hasOwnProperty.call(stubs, id)) return stubs[id];
+    if (id === 'react') return React;
+    if (id === 'react/jsx-runtime') return resolveFromTheme('react/jsx-runtime');
+    if (id.startsWith('@/')) {
+      const base = path.join('mkn-theme/src', id.slice(2));
+      const candidates = [base, base + '.ts', base + '.tsx', base + '.js', base + '.json'];
+      const found = candidates.find((candidate) => {
+        const p = path.join(ROOT, candidate);
+        return fs.existsSync(p) && fs.statSync(p).isFile();
+      });
+      if (!found) throw new Error('missing module ' + id);
+      if (found.endsWith('.json')) {
+        return JSON.parse(fs.readFileSync(path.join(ROOT, found), 'utf8'));
+      }
+      return loadTs(found, stubs, cache);
+    }
+    return resolveFromTheme(id);
+  };
+
+  const fn = new Function('require', 'module', 'exports', '__filename', '__dirname', transpiled);
+  fn(localRequire, mod, mod.exports, fullPath, path.dirname(fullPath));
+  cache.set(rel, mod.exports);
+  return mod.exports;
+}
+
+function loadHeroMedia() {
+  return loadTs('mkn-theme/src/components/storefront/HeroMedia.tsx', {
+    'next/image': {
+      __esModule: true,
+      default: function MockNextImage(props) {
+        const { priority: _p, fetchPriority: _fp, ...rest } = props;
+        return React.createElement('img', rest);
+      },
+    },
+    'lucide-react': {
+      ImageOff: () => React.createElement('span', { 'data-icon': 'image-off' }),
+    },
+  });
+}
+
+function renderHeroAfterMount(props) {
+  const states = [];
+  const refs = [];
+  const effects = [];
+  let stateIdx = 0;
+  let refIdx = 0;
+  let changed = false;
+
+  const reactShim = {
+    ...React,
+    useState(initial) {
+      const idx = stateIdx++;
+      if (idx >= states.length) {
+        states.push(typeof initial === 'function' ? initial() : initial);
+      }
+      const setState = (next) => {
+        const val = typeof next === 'function' ? next(states[idx]) : next;
+        if (!Object.is(val, states[idx])) {
+          states[idx] = val;
+          changed = true;
+        }
+      };
+      return [states[idx], setState];
+    },
+    useRef(initial) {
+      const idx = refIdx++;
+      if (idx >= refs.length) refs.push({ current: initial });
+      return refs[idx];
+    },
+    useEffect(cb) {
+      effects.push(cb);
+    },
+  };
+
+  const { HeroMedia: MountedHeroMedia } = loadTs(
+    'mkn-theme/src/components/storefront/HeroMedia.tsx',
+    {
+      react: reactShim,
+      'next/image': {
+        __esModule: true,
+        default: function MockNextImage(p) {
+          const { priority: _p, fetchPriority: _fp, ...rest } = p;
+          return React.createElement('img', rest);
+        },
+      },
+      'lucide-react': {
+        ImageOff: () => React.createElement('span', { 'data-icon': 'image-off' }),
+      },
+    }
+  );
+
+  stateIdx = 0;
+  refIdx = 0;
+  effects.length = 0;
+  let tree = MountedHeroMedia(props);
+  const initialHtml = tree ? ReactDOMServer.renderToStaticMarkup(tree) : '';
+
+  for (const effect of effects.splice(0)) {
+    effect();
+  }
+
+  if (changed) {
+    stateIdx = 0;
+    refIdx = 0;
+    changed = false;
+    tree = MountedHeroMedia(props);
+  }
+  const mountedHtml = tree ? ReactDOMServer.renderToStaticMarkup(tree) : '';
+  return { initialHtml, mountedHtml };
+}
+
+function loadPagesMod() {
+  return loadTs('mkn-theme/src/lib/mken/pages.ts', {
+    '@/lib/mken/almahrusa-content': { applyAlmahrusaDefaults: (c) => c },
+    '@/lib/mken/rewaq-content': { applyRewaqDefaults: (c) => c },
+    '@/lib/mken/rewa-content': { applyRewaDefaults: (c) => c },
+    '@/lib/mken/tenant-host': { isPlatformHostname: () => true },
+    '@/lib/mken/settings': {
+      EMAIL_TYPES: [],
+      SOCIAL_PLATFORMS: [],
+      buildSocialUrl: () => '',
+      resolveSettings: () => ({ emails: {}, social: {}, serviceArea: { enabled: false, center: { lat: 0, lng: 0 }, city: '' } }),
+    },
+    '@/lib/mken/tenant': {
+      ensureTenantRow: async () => ({ row: null }),
+      writeTenantConfig: async () => ({ row: null }),
+    },
+  });
+}
+
+function withMockBrowserEnv({ matchMedia, connection }, fn) {
+  const prevWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const prevNavDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    if (matchMedia !== undefined) {
+      Object.defineProperty(globalThis, 'window', {
+        value: { matchMedia },
+        configurable: true,
+        writable: true,
+      });
+    }
+    if (connection !== undefined) {
+      Object.defineProperty(globalThis, 'navigator', {
+        value: { connection },
+        configurable: true,
+        writable: true,
+      });
+    }
+    return fn();
+  } finally {
+    if (prevWindowDescriptor) {
+      Object.defineProperty(globalThis, 'window', prevWindowDescriptor);
+    } else {
+      delete globalThis.window;
+    }
+    if (prevNavDescriptor) {
+      Object.defineProperty(globalThis, 'navigator', prevNavDescriptor);
+    } else {
+      delete globalThis.navigator;
+    }
+  }
+}
+
+async function run() {
+  console.log('====================================================');
+  console.log('🧪 Hero Background Video & Pages Validation Tests');
+  console.log('====================================================\n');
+
+  const { HeroMedia, shouldSkipHeroVideo } = loadHeroMedia();
+  const pagesMod = loadPagesMod();
+
+  // 1. Direct mp4 video renders autoplay muted loop playsinline + poster + mobile source, no controls, fixed aspect wrapper
+  const videoHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, {
+      heroVideoUrl: '/almahrusa/hero.mp4',
+      heroVideoMobileUrl: '/almahrusa/hero-mobile.mp4',
+      heroPosterUrl: '/almahrusa/hero-poster.jpg',
+      heroImage: '/almahrusa/hero.web.jpg',
+      alt: 'المحروسة',
+    })
+  );
+  assert.ok(videoHtml.includes('aspect-[16/10]'), 'Wrapper must reserve space with a fixed aspect ratio');
+  assert.ok(videoHtml.includes('<video'), 'Must render <video> when heroVideoUrl is a direct video');
+  assert.ok(/\bautoPlay\b|autoplay=""/i.test(videoHtml), 'Video must have autoplay');
+  assert.ok(/muted=""/i.test(videoHtml), 'Video must be muted');
+  assert.ok(/loop=""/i.test(videoHtml), 'Video must loop');
+  assert.ok(/playsinline=""/i.test(videoHtml), 'Video must have playsinline');
+  assert.ok(videoHtml.includes('preload="metadata"'), 'Video must use preload="metadata"');
+  assert.ok(videoHtml.includes('poster="/almahrusa/hero-poster.jpg"'), 'Video must use heroPosterUrl as poster');
+  assert.ok(videoHtml.includes('aria-hidden="true"'), 'Video must have aria-hidden="true"');
+  assert.ok(videoHtml.includes('w-full h-64 object-cover rounded-2xl'), 'Video must match SizedHeroImage classes');
+  assert.strictEqual(/\bcontrols\b/i.test(videoHtml), false, 'Video must NOT have controls');
+  assert.ok(
+    videoHtml.includes('src="/almahrusa/hero-mobile.mp4"') && videoHtml.includes('media="(max-width: 767px)"'),
+    'Must render mobile <source> with max-width: 767px media query'
+  );
+  assert.ok(
+    videoHtml.includes('src="/almahrusa/hero.mp4"') && videoHtml.includes('type="video/mp4"'),
+    'Must render primary mp4 <source>'
+  );
+  console.log('✅ 1. Direct mp4 hero video renders autoplay muted loop playsinline + poster + mobile source without controls');
+
+  // 2. Poster falls back to storeInfo.heroImage and supports webm without empty mobile source
+  const webmHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, {
+      heroVideoUrl: 'https://cdn.example.com/hero.webm',
+      heroPosterUrl: '',
+      heroVideoMobileUrl: '',
+      heroImage: '/almahrusa/hero.web.jpg',
+      alt: 'المحروسة',
+    })
+  );
+  assert.ok(webmHtml.includes('poster="/almahrusa/hero.web.jpg"'), 'Poster must fall back to storeInfo.heroImage');
+  assert.ok(webmHtml.includes('type="video/webm"'), 'WebM source must set type="video/webm"');
+  assert.strictEqual(webmHtml.includes('max-width: 767px'), false, 'Empty mobile URL must not emit a mobile <source>');
+  console.log('✅ 2. Poster fallback to heroImage and webm source passed');
+
+  // 3. Empty heroVideoUrl falls back to SizedHeroImage exactly as before
+  const fallbackHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, {
+      heroVideoUrl: '',
+      heroPosterUrl: '/almahrusa/hero-poster.jpg',
+      heroImage: '/almahrusa/hero.web.jpg',
+      alt: 'المحروسة',
+    })
+  );
+  assert.strictEqual(fallbackHtml.includes('<video'), false, 'Must not render <video> when heroVideoUrl is empty');
+  assert.strictEqual(fallbackHtml.includes('<iframe'), false, 'Must not render <iframe> when heroVideoUrl is empty');
+  assert.ok(fallbackHtml.includes('<img') && fallbackHtml.includes('src="/almahrusa/hero.web.jpg"'), 'Must render heroImage fallback');
+  assert.ok(fallbackHtml.includes('w-full h-64 object-cover rounded-2xl'), 'Fallback image must keep SizedHeroImage classes');
+
+  const emptyHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, {
+      heroVideoUrl: '',
+      heroImage: '',
+      alt: 'المحروسة',
+    })
+  );
+  assert.strictEqual(emptyHtml, '', 'Empty video and empty heroImage must render nothing');
+  console.log('✅ 3. Empty heroVideoUrl image fallback passed');
+
+  // 4. YouTube URL keeps iframe behavior unchanged
+  const ytHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, {
+      heroVideoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      heroImage: '/almahrusa/hero.web.jpg',
+      alt: 'المحروسة',
+    })
+  );
+  assert.ok(ytHtml.includes('<iframe'), 'YouTube URL must render <iframe>');
+  assert.ok(ytHtml.includes('src="https://www.youtube.com/embed/dQw4w9WgXcQ"'), 'YouTube iframe must embed video ID');
+  assert.strictEqual(ytHtml.includes('<video'), false, 'YouTube URL must not render <video>');
+
+  const ytShortHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(HeroMedia, {
+      heroVideoUrl: 'https://youtu.be/abc123XYZ',
+      heroImage: '/almahrusa/hero.web.jpg',
+      alt: 'المحروسة',
+    })
+  );
+  assert.ok(ytShortHtml.includes('src="https://www.youtube.com/embed/abc123XYZ"'), 'youtu.be URL must embed video ID');
+  console.log('✅ 4. YouTube URLs still render iframe unchanged');
+
+  // 5. prefers-reduced-motion: reduce -> hydration-safe initial render, then poster/image only after mount effect
+  assert.strictEqual(
+    shouldSkipHeroVideo({
+      matchMedia: (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' }),
+      connection: { saveData: false },
+    }),
+    true
+  );
+  const reducedMotionRender = withMockBrowserEnv(
+    {
+      matchMedia: (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' }),
+      connection: { saveData: false },
+    },
+    () =>
+      renderHeroAfterMount({
+        heroVideoUrl: '/almahrusa/hero.mp4',
+        heroPosterUrl: '/almahrusa/hero-poster.jpg',
+        heroImage: '/almahrusa/hero.web.jpg',
+        alt: 'المحروسة',
+      })
+  );
+  assert.strictEqual(
+    reducedMotionRender.initialHtml.includes('<video'),
+    true,
+    'initial SSR/hydration render must stay deterministic (<video>)'
+  );
+  assert.strictEqual(
+    reducedMotionRender.mountedHtml.includes('<video'),
+    false,
+    'reduced-motion must NOT render <video> after mount'
+  );
+  assert.ok(
+    reducedMotionRender.mountedHtml.includes('<img') &&
+      reducedMotionRender.mountedHtml.includes('src="/almahrusa/hero-poster.jpg"'),
+    'reduced-motion must render poster image after mount'
+  );
+  console.log('✅ 5. prefers-reduced-motion: reduce shows poster only after mount without hydration mismatch');
+
+  // 6. Save-Data (navigator.connection.saveData === true) -> poster/image only after mount effect
+  assert.strictEqual(
+    shouldSkipHeroVideo({
+      matchMedia: () => ({ matches: false }),
+      connection: { saveData: true },
+    }),
+    true
+  );
+  const saveDataRender = withMockBrowserEnv(
+    {
+      matchMedia: () => ({ matches: false }),
+      connection: { saveData: true },
+    },
+    () =>
+      renderHeroAfterMount({
+        heroVideoUrl: '/almahrusa/hero.mp4',
+        heroPosterUrl: '',
+        heroImage: '/almahrusa/hero.web.jpg',
+        alt: 'المحروسة',
+      })
+  );
+  assert.strictEqual(
+    saveDataRender.mountedHtml.includes('<video'),
+    false,
+    'Save-Data must NOT render <video> after mount'
+  );
+  assert.ok(
+    saveDataRender.mountedHtml.includes('<img') &&
+      saveDataRender.mountedHtml.includes('src="/almahrusa/hero.web.jpg"'),
+    'Save-Data must render heroImage poster fallback after mount'
+  );
+  console.log('✅ 6. Save-Data shows poster only after mount without hydration mismatch');
+
+  // 7. Admin validation & pagesFromConfig clipping
+  assert.strictEqual(
+    pagesMod.validatePages({
+      home: {
+        heroVideoUrl: '/almahrusa/hero.mp4',
+        heroPosterUrl: '/almahrusa/hero.web.jpg',
+        heroVideoMobileUrl: '/almahrusa/hero-mobile.mp4',
+      },
+    }),
+    null,
+    'Admin validation must accept same-origin /almahrusa/... paths'
+  );
+  assert.strictEqual(
+    pagesMod.validatePages({
+      home: {
+        heroVideoUrl: 'https://cdn.example.com/hero.mp4',
+        heroPosterUrl: 'https://cdn.example.com/poster.jpg',
+        heroVideoMobileUrl: 'https://cdn.example.com/hero-mobile.mp4',
+      },
+    }),
+    null,
+    'Admin validation must accept https:// URLs'
+  );
+  assert.strictEqual(
+    pagesMod.validatePages({
+      home: {
+        heroVideoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      },
+    }),
+    null,
+    'Admin validation must accept https:// YouTube URLs'
+  );
+  assert.strictEqual(
+    pagesMod.validatePages({
+      home: { heroVideoUrl: '', heroPosterUrl: '', heroVideoMobileUrl: '' },
+    }),
+    null,
+    'Admin validation must accept empty optional fields'
+  );
+
+  for (const badUrl of ['javascript:alert(1)', 'http://insecure.example/a.mp4', '//evil.example/a.mp4', 'almahrusa/hero.mp4']) {
+    assert.ok(
+      typeof pagesMod.validatePages({ home: { heroVideoUrl: badUrl } }) === 'string',
+      `heroVideoUrl must reject ${badUrl}`
+    );
+    assert.ok(
+      typeof pagesMod.validatePages({ home: { heroPosterUrl: badUrl } }) === 'string',
+      `heroPosterUrl must reject ${badUrl}`
+    );
+    assert.ok(
+      typeof pagesMod.validatePages({ home: { heroVideoMobileUrl: badUrl } }) === 'string',
+      `heroVideoMobileUrl must reject ${badUrl}`
+    );
+  }
+
+  const longPath = '/almahrusa/' + 'a'.repeat(600) + '.mp4';
+  const parsed = pagesMod.pagesFromConfig({
+    pages: {
+      home: {
+        heroVideoUrl: longPath,
+        heroPosterUrl: longPath,
+        heroVideoMobileUrl: longPath,
+      },
+    },
+  });
+  assert.strictEqual(parsed.home.heroVideoUrl.length, 500, 'heroVideoUrl must clip to 500 chars');
+  assert.strictEqual(parsed.home.heroPosterUrl.length, 500, 'heroPosterUrl must clip to 500 chars');
+  assert.strictEqual(parsed.home.heroVideoMobileUrl.length, 500, 'heroVideoMobileUrl must clip to 500 chars');
+  console.log('✅ 7. Admin validation (same-origin "/" & https://) and 500-char clipping passed');
+
+  // 8. Admin UI & Storefront wiring checks
+  const adminSrc = fs.readFileSync(
+    path.join(ROOT, 'mkn-theme/src/app/admin/interface/pages/page.tsx'),
+    'utf8'
+  );
+  assert.ok(adminSrc.includes('صورة غلاف الفيديو'), 'Admin form must include poster field label');
+  assert.ok(adminSrc.includes('فيديو الجوال'), 'Admin form must include mobile video field label');
+  assert.ok(adminSrc.includes('heroPosterUrl') && adminSrc.includes('heroVideoMobileUrl'), 'Admin form must wire heroPosterUrl and heroVideoMobileUrl');
+
+  const storefrontSrc = fs.readFileSync(
+    path.join(ROOT, 'mkn-theme/src/app/subscriber/[slug]/page.tsx'),
+    'utf8'
+  );
+  assert.ok(storefrontSrc.includes('<HeroMedia'), 'Storefront hero must render HeroMedia');
+  assert.ok(storefrontSrc.includes('heroPosterUrl={pages.home.heroPosterUrl}'));
+  assert.ok(storefrontSrc.includes('heroVideoMobileUrl={pages.home.heroVideoMobileUrl}'));
+  console.log('✅ 8. Admin form fields and storefront HeroMedia wiring verified');
+
+  console.log('\n🎉 All hero background video tests passed!');
+}
+
+run().catch((err) => {
+  console.error('❌ Test failed:', err);
+  process.exit(1);
+});

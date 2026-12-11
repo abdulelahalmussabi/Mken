@@ -67,6 +67,8 @@ export default function InterfacePagesPage() {
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
   const [heroVideoUrl, setHeroVideoUrl] = useState("");
+  const [heroPosterUrl, setHeroPosterUrl] = useState("");
+  const [heroVideoMobileUrl, setHeroVideoMobileUrl] = useState("");
   const [ctaLabel, setCtaLabel] = useState("");
   const [ctaHref, setCtaHref] = useState("");
   const [featuredIds, setFeaturedIds] = useState("");
@@ -91,6 +93,8 @@ export default function InterfacePagesPage() {
   const hydrate = (data: StorefrontPagesPublic) => {
     setPages(data);
     setHeroVideoUrl(data.home.heroVideoUrl);
+    setHeroPosterUrl(data.home.heroPosterUrl);
+    setHeroVideoMobileUrl(data.home.heroVideoMobileUrl);
     setCtaLabel(data.home.ctaLabel);
     setCtaHref(data.home.ctaHref);
     setFeaturedIds(data.home.featuredServiceIds.join("\n"));
@@ -263,6 +267,8 @@ export default function InterfacePagesPage() {
                 {
                   home: {
                     heroVideoUrl,
+                    heroPosterUrl,
+                    heroVideoMobileUrl,
                     ctaLabel,
                     ctaHref,
                     featuredServiceIds: featuredIds.split("\n").map((id) => id.trim()).filter(Boolean),
@@ -284,7 +290,11 @@ export default function InterfacePagesPage() {
           >
             <h2 className="text-sm font-extrabold text-white">محتوى الرئيسية</h2>
             <label className="block text-xs font-bold text-slate-300">رابط فيديو الواجهة (اختياري)</label>
-            <input className={ADMIN_INPUT} value={heroVideoUrl} onChange={(e) => setHeroVideoUrl(e.target.value)} placeholder="https://..." />
+            <input className={ADMIN_INPUT} value={heroVideoUrl} onChange={(e) => setHeroVideoUrl(e.target.value)} placeholder="https://... أو /tenant/hero.mp4" />
+            <label className="block text-xs font-bold text-slate-300">صورة غلاف الفيديو (اختياري)</label>
+            <input className={ADMIN_INPUT} value={heroPosterUrl} onChange={(e) => setHeroPosterUrl(e.target.value)} placeholder="https://... أو /tenant/hero.web.jpg" />
+            <label className="block text-xs font-bold text-slate-300">فيديو الجوال (اختياري)</label>
+            <input className={ADMIN_INPUT} value={heroVideoMobileUrl} onChange={(e) => setHeroVideoMobileUrl(e.target.value)} placeholder="https://... أو /tenant/hero-mobile.mp4" />
             <label className="block text-xs font-bold text-slate-300">نص زر الدعوة</label>
             <input className={ADMIN_INPUT} value={ctaLabel} onChange={(e) => setCtaLabel(e.target.value)} placeholder="احجز استشارة" />
             <label className="block text-xs font-bold text-slate-300">رابط الزر (اتركه فارغاً لفتح الحجز)</label>

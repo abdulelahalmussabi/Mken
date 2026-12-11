@@ -13,7 +13,7 @@ import { isAdLive, liveAds, type SecondaryAd } from "@/lib/mken/appearance";
 import { hasVerifiedRating } from "@/lib/mken/tenant-health";
 import dynamic from "next/dynamic";
 import { CalendarCheck, Clock, MapPin, Sparkles, Star } from "lucide-react";
-import { SizedHeroImage } from "@/components/storefront/SizedHeroImage";
+import { HeroMedia } from "@/components/storefront/HeroMedia";
 
 const TenantLocationSection = dynamic(
   () => import("@/components/storefront/TenantLocationSection").then((mod) => mod.TenantLocationSection)
@@ -32,11 +32,6 @@ function adToServiceOption(ad: SecondaryAd): StorefrontServiceOption {
     image: ad.image,
     description: ad.text,
   };
-}
-
-function youtubeId(url: string): string | null {
-  const match = url.match(/(?:youtu\.be\/|v=)([A-Za-z0-9_-]{6,})/);
-  return match?.[1] || null;
 }
 
 export default function SubscriberStorefrontPage() {
@@ -90,8 +85,6 @@ export default function SubscriberStorefrontPage() {
             { label: "آراء العملاء", value: String(verifiedRating.countNum) },
           ]
         : [];
-  const videoUrl = pages.home.heroVideoUrl.trim();
-  const yt = videoUrl ? youtubeId(videoUrl) : null;
   const ctaHref = pages.home.ctaHref ? isolateTenantHref(pages.home.ctaHref, slug) : "";
 
   const primaryAd = appearance?.ads?.primary;
@@ -250,19 +243,13 @@ export default function SubscriberStorefrontPage() {
                   "--spotlight-color": `${accentColor}18`,
                 } as React.CSSProperties}
               >
-                {yt ? (
-                  <iframe
-                    title={storeInfo.name}
-                    className="w-full h-64 rounded-2xl"
-                    src={`https://www.youtube.com/embed/${yt}`}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
-                ) : videoUrl ? (
-                  <video src={videoUrl} className="w-full h-64 object-cover rounded-2xl" controls poster={storeInfo.heroImage} />
-                ) : storeInfo.heroImage ? (
-                  <SizedHeroImage src={storeInfo.heroImage} alt={storeInfo.name} priority />
-                ) : null}
+                <HeroMedia
+                  heroVideoUrl={pages.home.heroVideoUrl}
+                  heroPosterUrl={pages.home.heroPosterUrl}
+                  heroVideoMobileUrl={pages.home.heroVideoMobileUrl}
+                  heroImage={storeInfo.heroImage}
+                  alt={storeInfo.name}
+                />
                 <div className="space-y-3 text-right p-2 relative z-10">
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     {verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null ? (
