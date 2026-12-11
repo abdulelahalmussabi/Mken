@@ -80,7 +80,7 @@ export function HeroMedia({
   heroImage,
   alt,
 }: HeroMediaProps) {
-  const [skipVideo, setSkipVideo] = useState<boolean>(() => shouldSkipHeroVideo());
+  const [skipVideo, setSkipVideo] = useState<boolean>(false);
   const [failedVideoKey, setFailedVideoKey] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -98,6 +98,7 @@ export function HeroMedia({
     heroImageNormalized;
 
   useEffect(() => {
+    setSkipVideo(shouldSkipHeroVideo());
     if (!directVideo) return;
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
       return;

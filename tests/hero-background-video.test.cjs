@@ -84,6 +84,77 @@ function loadHeroMedia() {
   });
 }
 
+function renderHeroAfterMount(props) {
+  const states = [];
+  const refs = [];
+  const effects = [];
+  let stateIdx = 0;
+  let refIdx = 0;
+  let changed = false;
+
+  const reactShim = {
+    ...React,
+    useState(initial) {
+      const idx = stateIdx++;
+      if (idx >= states.length) {
+        states.push(typeof initial === 'function' ? initial() : initial);
+      }
+      const setState = (next) => {
+        const val = typeof next === 'function' ? next(states[idx]) : next;
+        if (!Object.is(val, states[idx])) {
+          states[idx] = val;
+          changed = true;
+        }
+      };
+      return [states[idx], setState];
+    },
+    useRef(initial) {
+      const idx = refIdx++;
+      if (idx >= refs.length) refs.push({ current: initial });
+      return refs[idx];
+    },
+    useEffect(cb) {
+      effects.push(cb);
+    },
+  };
+
+  const { HeroMedia: MountedHeroMedia } = loadTs(
+    'mkn-theme/src/components/storefront/HeroMedia.tsx',
+    {
+      react: reactShim,
+      'next/image': {
+        __esModule: true,
+        default: function MockNextImage(p) {
+          const { priority: _p, fetchPriority: _fp, ...rest } = p;
+          return React.createElement('img', rest);
+        },
+      },
+      'lucide-react': {
+        ImageOff: () => React.createElement('span', { 'data-icon': 'image-off' }),
+      },
+    }
+  );
+
+  stateIdx = 0;
+  refIdx = 0;
+  effects.length = 0;
+  let tree = MountedHeroMedia(props);
+  const initialHtml = tree ? ReactDOMServer.renderToStaticMarkup(tree) : '';
+
+  for (const effect of effects.splice(0)) {
+    effect();
+  }
+
+  if (changed) {
+    stateIdx = 0;
+    refIdx = 0;
+    changed = false;
+    tree = MountedHeroMedia(props);
+  }
+  const mountedHtml = tree ? ReactDOMServer.renderToStaticMarkup(tree) : '';
+  return { initialHtml, mountedHtml };
+}
+
 function loadPagesMod() {
   return loadTs('mkn-theme/src/lib/mken/pages.ts', {
     '@/lib/mken/almahrusa-content': { applyAlmahrusaDefaults: (c) => c },
@@ -236,7 +307,7 @@ async function run() {
   assert.ok(ytShortHtml.includes('src="https://www.youtube.com/embed/abc123XYZ"'), 'youtu.be URL must embed video ID');
   console.log('✅ 4. YouTube URLs still render iframe unchanged');
 
-  // 5. prefers-reduced-motion: reduce -> poster/image only, no <video>
+  // 5. prefers-reduced-motion: reduce -> hydration-safe initial render, then poster/image only after mount effect
   assert.strictEqual(
     shouldSkipHeroVideo({
       matchMedia: (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' }),
@@ -244,29 +315,37 @@ async function run() {
     }),
     true
   );
-  const reducedMotionHtml = withMockBrowserEnv(
+  const reducedMotionRender = withMockBrowserEnv(
     {
       matchMedia: (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' }),
       connection: { saveData: false },
     },
     () =>
-      ReactDOMServer.renderToStaticMarkup(
-        React.createElement(HeroMedia, {
-          heroVideoUrl: '/almahrusa/hero.mp4',
-          heroPosterUrl: '/almahrusa/hero-poster.jpg',
-          heroImage: '/almahrusa/hero.web.jpg',
-          alt: 'المحروسة',
-        })
-      )
+      renderHeroAfterMount({
+        heroVideoUrl: '/almahrusa/hero.mp4',
+        heroPosterUrl: '/almahrusa/hero-poster.jpg',
+        heroImage: '/almahrusa/hero.web.jpg',
+        alt: 'المحروسة',
+      })
   );
-  assert.strictEqual(reducedMotionHtml.includes('<video'), false, 'reduced-motion must NOT render <video>');
+  assert.strictEqual(
+    reducedMotionRender.initialHtml.includes('<video'),
+    true,
+    'initial SSR/hydration render must stay deterministic (<video>)'
+  );
+  assert.strictEqual(
+    reducedMotionRender.mountedHtml.includes('<video'),
+    false,
+    'reduced-motion must NOT render <video> after mount'
+  );
   assert.ok(
-    reducedMotionHtml.includes('<img') && reducedMotionHtml.includes('src="/almahrusa/hero-poster.jpg"'),
-    'reduced-motion must render poster image'
+    reducedMotionRender.mountedHtml.includes('<img') &&
+      reducedMotionRender.mountedHtml.includes('src="/almahrusa/hero-poster.jpg"'),
+    'reduced-motion must render poster image after mount'
   );
-  console.log('✅ 5. prefers-reduced-motion: reduce shows poster only without loading video');
+  console.log('✅ 5. prefers-reduced-motion: reduce shows poster only after mount without hydration mismatch');
 
-  // 6. Save-Data (navigator.connection.saveData === true) -> poster/image only, no <video>
+  // 6. Save-Data (navigator.connection.saveData === true) -> poster/image only after mount effect
   assert.strictEqual(
     shouldSkipHeroVideo({
       matchMedia: () => ({ matches: false }),
@@ -274,27 +353,30 @@ async function run() {
     }),
     true
   );
-  const saveDataHtml = withMockBrowserEnv(
+  const saveDataRender = withMockBrowserEnv(
     {
       matchMedia: () => ({ matches: false }),
       connection: { saveData: true },
     },
     () =>
-      ReactDOMServer.renderToStaticMarkup(
-        React.createElement(HeroMedia, {
-          heroVideoUrl: '/almahrusa/hero.mp4',
-          heroPosterUrl: '',
-          heroImage: '/almahrusa/hero.web.jpg',
-          alt: 'المحروسة',
-        })
-      )
+      renderHeroAfterMount({
+        heroVideoUrl: '/almahrusa/hero.mp4',
+        heroPosterUrl: '',
+        heroImage: '/almahrusa/hero.web.jpg',
+        alt: 'المحروسة',
+      })
   );
-  assert.strictEqual(saveDataHtml.includes('<video'), false, 'Save-Data must NOT render <video>');
+  assert.strictEqual(
+    saveDataRender.mountedHtml.includes('<video'),
+    false,
+    'Save-Data must NOT render <video> after mount'
+  );
   assert.ok(
-    saveDataHtml.includes('<img') && saveDataHtml.includes('src="/almahrusa/hero.web.jpg"'),
-    'Save-Data must render heroImage poster fallback'
+    saveDataRender.mountedHtml.includes('<img') &&
+      saveDataRender.mountedHtml.includes('src="/almahrusa/hero.web.jpg"'),
+    'Save-Data must render heroImage poster fallback after mount'
   );
-  console.log('✅ 6. Save-Data shows poster only without loading video');
+  console.log('✅ 6. Save-Data shows poster only after mount without hydration mismatch');
 
   // 7. Admin validation & pagesFromConfig clipping
   assert.strictEqual(
