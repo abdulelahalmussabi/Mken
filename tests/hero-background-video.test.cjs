@@ -235,8 +235,20 @@ async function run() {
   console.log('🧪 Hero Background Video & Pages Validation Tests');
   console.log('====================================================\n');
 
-  const { HeroMedia, shouldSkipHeroVideo } = loadHeroMedia();
+  const {
+    HeroMedia,
+    shouldSkipHeroVideo,
+    DEFAULT_HERO_VIDEO_URL,
+    DEFAULT_HERO_VIDEO_MOBILE_URL,
+    DEFAULT_HERO_POSTER_URL,
+    DEFAULT_HERO_POSTER_MOBILE_URL,
+  } = loadHeroMedia();
   const pagesMod = loadPagesMod();
+
+  assert.strictEqual(DEFAULT_HERO_VIDEO_URL, '/videos/default-hero-horizontal.mp4');
+  assert.strictEqual(DEFAULT_HERO_VIDEO_MOBILE_URL, '/videos/default-hero-vertical.mp4');
+  assert.strictEqual(DEFAULT_HERO_POSTER_URL, '/videos/default-hero-horizontal-poster.jpg');
+  assert.strictEqual(DEFAULT_HERO_POSTER_MOBILE_URL, '/videos/default-hero-vertical-poster.jpg');
 
   // 1. Direct mp4 video renders autoplay muted loop playsinline + poster + mobile source, no controls, fixed aspect wrapper
   const videoHtml = ReactDOMServer.renderToStaticMarkup(
@@ -267,9 +279,14 @@ async function run() {
     videoHtml.includes('src="/almahrusa/hero.mp4"') && videoHtml.includes('type="video/mp4"'),
     'Must render primary mp4 <source>'
   );
+  assert.strictEqual(
+    videoHtml.includes(DEFAULT_HERO_VIDEO_URL) || videoHtml.includes(DEFAULT_HERO_VIDEO_MOBILE_URL),
+    false,
+    'Merchant video must NOT render default hero videos'
+  );
   console.log('✅ 1. Direct mp4 hero video renders autoplay muted loop playsinline + poster + mobile source without controls');
 
-  // 2. Poster falls back to storeInfo.heroImage and supports webm without empty mobile source
+  // 2. Poster falls back to storeInfo.heroImage and supports webm without empty mobile source or default video
   const webmHtml = ReactDOMServer.renderToStaticMarkup(
     React.createElement(HeroMedia, {
       heroVideoUrl: 'https://cdn.example.com/hero.webm',
@@ -282,9 +299,14 @@ async function run() {
   assert.ok(webmHtml.includes('poster="/almahrusa/hero.web.jpg"'), 'Poster must fall back to storeInfo.heroImage');
   assert.ok(webmHtml.includes('type="video/webm"'), 'WebM source must set type="video/webm"');
   assert.strictEqual(webmHtml.includes('max-width: 767px'), false, 'Empty mobile URL must not emit a mobile <source>');
-  console.log('✅ 2. Poster fallback to heroImage and webm source passed');
+  assert.strictEqual(
+    webmHtml.includes('/videos/default-hero-'),
+    false,
+    'Merchant video set must NOT render any default hero asset'
+  );
+  console.log('✅ 2. Poster fallback to heroImage and webm source passed (no default video)');
 
-  // 3. Empty heroVideoUrl falls back to SizedHeroImage exactly as before
+  // 3. Merchant image only -> image renders, default video does NOT
   const fallbackHtml = ReactDOMServer.renderToStaticMarkup(
     React.createElement(HeroMedia, {
       heroVideoUrl: '',
@@ -293,20 +315,77 @@ async function run() {
       alt: 'المحروسة',
     })
   );
-  assert.strictEqual(fallbackHtml.includes('<video'), false, 'Must not render <video> when heroVideoUrl is empty');
+  assert.strictEqual(fallbackHtml.includes('<video'), false, 'Must not render <video> when merchant has heroImage and no heroVideoUrl');
   assert.strictEqual(fallbackHtml.includes('<iframe'), false, 'Must not render <iframe> when heroVideoUrl is empty');
+  assert.strictEqual(
+    fallbackHtml.includes('/videos/default-hero-'),
+    false,
+    'Merchant image only must NOT render default hero video or poster'
+  );
   assert.ok(fallbackHtml.includes('<img') && fallbackHtml.includes('src="/almahrusa/hero.web.jpg"'), 'Must render heroImage fallback');
   assert.ok(fallbackHtml.includes('w-full h-64 object-cover rounded-2xl'), 'Fallback image must keep SizedHeroImage classes');
+  console.log('✅ 3. Merchant image only renders image without default hero video');
 
-  const emptyHtml = ReactDOMServer.renderToStaticMarkup(
+  // 3b. No merchant video and no merchant image -> default horizontal + vertical videos render with media="(max-width: 767px)"
+  const defaultHeroHtml = ReactDOMServer.renderToStaticMarkup(
     React.createElement(HeroMedia, {
       heroVideoUrl: '',
+      heroVideoMobileUrl: '',
+      heroPosterUrl: '',
       heroImage: '',
-      alt: 'المحروسة',
+      alt: 'متجر جديد',
     })
   );
-  assert.strictEqual(emptyHtml, '', 'Empty video and empty heroImage must render nothing');
-  console.log('✅ 3. Empty heroVideoUrl image fallback passed');
+  assert.ok(defaultHeroHtml.includes('<video'), 'Must render <video> when merchant has no hero video and no hero image');
+  assert.ok(defaultHeroHtml.includes('aspect-[16/10]'), 'Default video must keep fixed aspect wrapper');
+  assert.ok(/\bautoPlay\b|autoplay=""/i.test(defaultHeroHtml), 'Default video must have autoplay');
+  assert.ok(/muted=""/i.test(defaultHeroHtml), 'Default video must be muted');
+  assert.ok(/loop=""/i.test(defaultHeroHtml), 'Default video must loop');
+  assert.ok(/playsinline=""/i.test(defaultHeroHtml), 'Default video must have playsinline');
+  assert.ok(defaultHeroHtml.includes('preload="metadata"'), 'Default video must use preload="metadata"');
+  assert.ok(defaultHeroHtml.includes('aria-hidden="true"'), 'Default video must have aria-hidden="true"');
+  assert.strictEqual(/\bcontrols\b/i.test(defaultHeroHtml), false, 'Default video must NOT have controls');
+  assert.ok(
+    defaultHeroHtml.includes(`src="${DEFAULT_HERO_VIDEO_URL}"`),
+    'Default hero must render default horizontal video source'
+  );
+  assert.ok(
+    defaultHeroHtml.includes(`src="${DEFAULT_HERO_VIDEO_MOBILE_URL}"`) &&
+      defaultHeroHtml.includes('media="(max-width: 767px)"'),
+    'Default hero must render default vertical mobile <source> with media="(max-width: 767px)"'
+  );
+  assert.ok(
+    defaultHeroHtml.includes(`poster="${DEFAULT_HERO_POSTER_URL}"`),
+    'Default hero must use horizontal default poster on initial SSR/desktop render'
+  );
+
+  // 3c. Default hero on mobile viewport + reduced-motion falls back to vertical default poster
+  const defaultMobileReduced = withMockBrowserEnv(
+    {
+      matchMedia: (q) => ({
+        matches: q === '(max-width: 767px)' || q === '(prefers-reduced-motion: reduce)',
+      }),
+      connection: { saveData: false },
+    },
+    () =>
+      renderHeroAfterMount({
+        heroVideoUrl: '',
+        heroVideoMobileUrl: '',
+        heroPosterUrl: '',
+        heroImage: '',
+        alt: 'متجر جديد',
+      })
+  );
+  assert.strictEqual(
+    defaultMobileReduced.mountedHtml.includes('<video'),
+    false,
+    'Default hero with reduced-motion must NOT render <video> after mount'
+  );
+  assert.ok(
+    defaultMobileReduced.mountedHtml.includes(`src="${DEFAULT_HERO_POSTER_MOBILE_URL}"`),
+    'Default hero on mobile viewport with reduced-motion must render vertical default poster'
+  );
+  console.log('✅ 3b. No merchant video/image renders default horizontal + vertical videos with mobile media query and matching default poster');
 
   // 4. YouTube URL keeps iframe behavior unchanged
   const ytHtml = ReactDOMServer.renderToStaticMarkup(

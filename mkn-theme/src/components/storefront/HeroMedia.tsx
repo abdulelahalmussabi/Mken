@@ -3,6 +3,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { SizedHeroImage } from "@/components/storefront/SizedHeroImage";
 
+export const DEFAULT_HERO_VIDEO_URL = "/videos/default-hero-horizontal.mp4";
+export const DEFAULT_HERO_VIDEO_MOBILE_URL = "/videos/default-hero-vertical.mp4";
+export const DEFAULT_HERO_POSTER_URL = "/videos/default-hero-horizontal-poster.jpg";
+export const DEFAULT_HERO_POSTER_MOBILE_URL = "/videos/default-hero-vertical-poster.jpg";
+
 export function youtubeId(url: string): string | null {
   const match = url.match(/(?:youtu\.be\/|v=)([A-Za-z0-9_-]{6,})/);
   return match?.[1] || null;
@@ -59,13 +64,13 @@ export function shouldSkipHeroVideo(env?: HeroVideoEnv): boolean {
   return false;
 }
 
-function subscribeHeroVideoPreference(onChange: () => void): () => void {
+function subscribeMediaQuery(query: string, onChange: () => void): () => void {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return () => {};
   }
   let mql: MediaQueryList | null = null;
   try {
-    mql = window.matchMedia("(prefers-reduced-motion: reduce)");
+    mql = window.matchMedia(query);
   } catch {
     return () => {};
   }
@@ -85,8 +90,27 @@ function subscribeHeroVideoPreference(onChange: () => void): () => void {
   return () => {};
 }
 
+function subscribeHeroVideoPreference(onChange: () => void): () => void {
+  return subscribeMediaQuery("(prefers-reduced-motion: reduce)", onChange);
+}
+
+function subscribeMobileViewport(onChange: () => void): () => void {
+  return subscribeMediaQuery("(max-width: 767px)", onChange);
+}
+
 function heroVideoSkippedSnapshot(): boolean {
   return shouldSkipHeroVideo();
+}
+
+function mobileViewportSnapshot(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  try {
+    return Boolean(window.matchMedia("(max-width: 767px)")?.matches);
+  } catch {
+    return false;
+  }
 }
 
 function heroVideoSkippedServerSnapshot(): boolean {
@@ -121,22 +145,34 @@ export function HeroMedia({
     heroVideoSkippedSnapshot,
     heroVideoSkippedServerSnapshot
   );
+  const isMobileViewport = useSyncExternalStore(
+    subscribeMobileViewport,
+    mobileViewportSnapshot,
+    heroVideoSkippedServerSnapshot
+  );
   const [failedVideoKey, setFailedVideoKey] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fullBleed = variant === "fullbleed";
 
   const trimmedVideoUrl = (heroVideoUrl || "").trim();
   const yt = trimmedVideoUrl ? youtubeId(trimmedVideoUrl) : null;
-  const directVideo = !yt && isDirectVideoUrl(trimmedVideoUrl) ? trimmedVideoUrl : "";
+  const merchantDirectVideo = !yt && isDirectVideoUrl(trimmedVideoUrl) ? trimmedVideoUrl : "";
   const rawMobileUrl = (heroVideoMobileUrl || "").trim();
-  const mobileVideo = rawMobileUrl && isDirectVideoUrl(rawMobileUrl) ? rawMobileUrl : "";
+  const merchantMobileVideo = rawMobileUrl && isDirectVideoUrl(rawMobileUrl) ? rawMobileUrl : "";
+  const posterCandidate = normalizePosterSrc(heroPosterUrl);
+  const staticPoster = posterCandidate && isSafeMediaSrc(posterCandidate) ? posterCandidate : "";
+  const heroImageNormalized = normalizePosterSrc(heroImage);
+
+  const usingDefaultVideo = !yt && !merchantDirectVideo && !heroImageNormalized && !staticPoster;
+  const directVideo = merchantDirectVideo || (usingDefaultVideo ? DEFAULT_HERO_VIDEO_URL : "");
+  const mobileVideo =
+    merchantMobileVideo || (usingDefaultVideo ? DEFAULT_HERO_VIDEO_MOBILE_URL : "");
   const videoKey = `${directVideo}|${mobileVideo}`;
   const videoFailed = failedVideoKey === videoKey;
-  const posterCandidate = normalizePosterSrc(heroPosterUrl);
-  const heroImageNormalized = normalizePosterSrc(heroImage);
-  const poster =
-    (posterCandidate && isSafeMediaSrc(posterCandidate) ? posterCandidate : "") ||
-    heroImageNormalized;
+  const defaultPoster = isMobileViewport
+    ? DEFAULT_HERO_POSTER_MOBILE_URL
+    : DEFAULT_HERO_POSTER_URL;
+  const poster = staticPoster || heroImageNormalized || (usingDefaultVideo ? defaultPoster : "");
 
   const frameClass = fullBleed
     ? "absolute inset-0 w-full h-full object-cover"
@@ -202,7 +238,6 @@ export function HeroMedia({
     );
   }
 
-  const staticPoster = posterCandidate && isSafeMediaSrc(posterCandidate) ? posterCandidate : "";
   const fallbackImage = directVideo ? poster : heroImageNormalized || (fullBleed ? staticPoster : "");
   if (!fallbackImage) return null;
 
