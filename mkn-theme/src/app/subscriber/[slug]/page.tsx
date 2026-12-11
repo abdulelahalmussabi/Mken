@@ -105,6 +105,13 @@ export default function SubscriberStorefrontPage() {
     isCommerce,
     isSalon,
   });
+  const fullBleedHero =
+    pages.home.heroStyle === "fullbleed" &&
+    Boolean(
+      pages.home.heroVideoUrl.trim() ||
+        pages.home.heroPosterUrl.trim() ||
+        storeInfo.heroImage.trim()
+    );
 
   return (
     <>
@@ -142,6 +149,109 @@ export default function SubscriberStorefrontPage() {
         </div>
       )}
 
+      {fullBleedHero ? (
+        <section id="hero" className="relative overflow-hidden min-h-[70vh] md:min-h-[82vh] flex items-center">
+          <HeroMedia
+            variant="fullbleed"
+            heroVideoUrl={pages.home.heroVideoUrl}
+            heroPosterUrl={pages.home.heroPosterUrl}
+            heroVideoMobileUrl={pages.home.heroVideoMobileUrl}
+            heroImage={storeInfo.heroImage}
+            alt={storeInfo.name}
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/45 to-black/30" aria-hidden="true" />
+          <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24">
+            <div className="max-w-3xl space-y-6 text-right">
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/15 backdrop-blur-xl border border-white/30 text-white text-xs font-bold">
+                <Sparkles className="w-4 h-4 text-amber-300" />
+                <span>{heroKicker}</span>
+              </div>
+              <OccasionSymbolsStrip />
+              <div className="space-y-2">
+                <h2 className="text-3xl sm:text-5xl font-black text-white leading-tight tracking-tight">{storeInfo.name}</h2>
+                <p className="text-lg sm:text-2xl font-bold text-white leading-snug">{storeInfo.tagline}</p>
+              </div>
+              <p className="text-base sm:text-lg text-white/90 leading-relaxed">{storeInfo.subtitle}</p>
+              {!servicesPageOn ? (
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory("all")}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                      selectedCategory === "all"
+                        ? "bg-white text-slate-950 border-transparent shadow-sm"
+                        : "bg-white/10 text-white border-white/30 hover:bg-white/20"
+                    }`}
+                  >
+                    الخدمات المتوفرة
+                  </button>
+                  {currentServices.map((srv) => (
+                    <button
+                      key={srv.id}
+                      type="button"
+                      onClick={() => setSelectedCategory(srv.id)}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                        selectedCategory === srv.id
+                          ? "bg-white text-slate-950 border-transparent shadow-sm"
+                          : "bg-white/10 text-white border-white/30 hover:bg-white/20"
+                      }`}
+                    >
+                      {srv.badge}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-4 pt-4">
+                {ctaHref ? (
+                  <a
+                    href={ctaHref}
+                    className="px-7 py-4 text-white font-extrabold text-base rounded-2xl shadow-xl shadow-black/30 ring-1 ring-white/30 flex items-center gap-2 transition-transform hover:scale-105 active:scale-95"
+                    style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
+                  >
+                    <CalendarCheck className="w-5 h-5" />
+                    {primaryCta}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openBooking()}
+                    className="px-7 py-4 text-white font-extrabold text-base rounded-2xl shadow-xl shadow-black/30 ring-1 ring-white/30 flex items-center gap-2 transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+                    style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
+                  >
+                    <CalendarCheck className="w-5 h-5" />
+                    {primaryCta}
+                  </button>
+                )}
+                <Link
+                  href={`/book?tenant=${slug}` as Route}
+                  className="px-6 py-4 bg-white/15 hover:bg-white/25 text-white border border-white/35 font-bold text-base rounded-2xl flex items-center gap-2 transition-colors backdrop-blur-xl"
+                >
+                  <Clock className="w-5 h-5 text-amber-300" />
+                  احجز موعد أونلاين
+                </Link>
+                {whatsappHref ? <WhatsappCta href={whatsappHref} size="lg" /> : null}
+              </div>
+              <div className="flex items-center flex-wrap gap-2">
+                {verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null ? (
+                  <span className="text-xs font-bold px-3 py-1 bg-white/10 text-amber-100 rounded-full border border-white/30 flex items-center gap-1">
+                    <Star className="w-3.5 h-3.5 fill-amber-300 text-amber-300" />
+                    {verifiedRating.ratingNum.toFixed(1)} ({verifiedRating.countNum})
+                  </span>
+                ) : null}
+                <a
+                  href="#tenant-locations"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/10 hover:bg-white/20 text-white rounded-full border border-white/30 text-xs font-bold transition-all cursor-pointer group"
+                  title="الانتقال إلى خريطة المواقع والفروع ونطاق الخدمة"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-emerald-300 group-hover:scale-110 transition-transform" />
+                  <span>{storeInfo.location.split(/[-–,]/)[0]?.trim() || "مواقعنا وفروعنا"}</span>
+                  <span className="text-[10px] text-white/70 font-normal">| الخريطة والفروع ↓</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : (
       <section id="hero" className="relative overflow-hidden pt-12 pb-20 border-b border-line bg-background">
         {/* Dynamic Multi-Layered Ambient Mesh Background Orbs */}
         <div
@@ -276,6 +386,7 @@ export default function SubscriberStorefrontPage() {
           </div>
         </div>
       </section>
+      )}
 
       <TenantStatsStrip stats={stats} accentColor={accentColor} />
 
