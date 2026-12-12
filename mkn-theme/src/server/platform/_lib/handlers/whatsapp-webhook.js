@@ -349,6 +349,12 @@ async function processInboundMessage({
             console.log(`[Webhook Dedup] Duplicate inbound message detected (${messageId}). Returning 200 OK.`);
             return { status: 'ignored', reason: 'duplicate_message_id', messageId: messageId };
           }
+          console.error('[Webhook Dedup Error] Failed to record inbound dedup:', {
+            tenantSlug,
+            provider,
+            code: dedupErr.code || undefined,
+            error: dedupErr.message || String(dedupErr)
+          });
         }
       } catch (dedupEx) {
         console.warn('[Webhook Dedup Warning]:', dedupEx.message);

@@ -497,6 +497,12 @@ async function processSingleInboundMessage({
           console.info("whatsapp-webhook: duplicate inbound message ignored", { tenantSlug });
           return { status: "ignored", message: "Duplicate message ignored" };
         }
+        console.error("whatsapp-webhook: dedup insert failed", {
+          tenantSlug,
+          provider,
+          code: errCode || undefined,
+          error: str(errRecord.message) || String(dedupErr),
+        });
       }
     } catch (dedupEx) {
       console.warn("whatsapp-webhook: dedup check skipped", {

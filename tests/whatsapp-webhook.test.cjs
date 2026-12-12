@@ -670,6 +670,7 @@ async function run() {
       const liveOutboundReplies = [];
       const liveDedupKeys = new Set();
       const liveDedupInserts = [];
+      let liveDedupForcedError = null;
       const liveDb = {
         from(table) {
           if (table === 'mken_saas_clients') {
@@ -680,6 +681,9 @@ async function run() {
           if (table === 'mken_whatsapp_inbound_dedup') {
             return {
               async insert(row) {
+                if (liveDedupForcedError) {
+                  return { error: liveDedupForcedError };
+                }
                 const key = `${row.provider}:${row.message_id}`;
                 if (liveDedupKeys.has(key)) {
                   return { error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
@@ -1018,6 +1022,55 @@ async function run() {
       assert.strictEqual(liveTwilioReplayRes.status, 200);
       assert.strictEqual(liveTwilioReplayRes.body.status, 'ignored');
       assert.strictEqual(liveOutboundReplies.length, prevRepliesLen + 1, 'replayed live Twilio MessageSid must be deduplicated');
+
+      // 6g. Missing dedup table (non-duplicate DB error like PGRST205 / 42P01) must NOT silently pass:
+      // the failure must be visibly logged via console.error without leaking PII.
+      const missingTablePhone = '966588887777';
+      const missingTableBody = 'SECRET_MISSING_TABLE_MSG';
+      const missingTablePayload = JSON.stringify({
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            id: 'waba-missing-table',
+            changes: [
+              buildMetaTextChange('100000000000001', missingTablePhone, 'wamid.missing.table.1', missingTableBody),
+            ],
+          },
+        ],
+      });
+      const dedupErrLogs = [];
+      const prevConsoleErr = console.error;
+      console.error = (...args) => {
+        dedupErrLogs.push(args.map((a) => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' '));
+      };
+      liveDedupForcedError = {
+        code: 'PGRST205',
+        message: "Could not find the table 'public.mken_whatsapp_inbound_dedup' in the schema cache",
+      };
+      try {
+        const missingTableRes = await liveInbound.handleWhatsappInbound(
+          new Request('https://www.mken.live/api/whatsapp-webhook', {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'x-hub-signature-256': signMeta(missingTablePayload, process.env.WHATSAPP_APP_SECRET),
+            },
+            body: missingTablePayload,
+          })
+        );
+        assert.strictEqual(missingTableRes.status, 200);
+      } finally {
+        liveDedupForcedError = null;
+        console.error = prevConsoleErr;
+      }
+      assert.ok(
+        dedupErrLogs.some((line) => line.includes('dedup insert failed') && line.includes('PGRST205')),
+        `expected visible console.error for missing dedup table, got: ${JSON.stringify(dedupErrLogs)}`
+      );
+      for (const line of dedupErrLogs) {
+        assert.ok(!line.includes(missingTablePhone), 'dedup error log must not leak phone number');
+        assert.ok(!line.includes(missingTableBody), 'dedup error log must not leak message body');
+      }
     } finally {
       global.fetch = origFetch;
     }
