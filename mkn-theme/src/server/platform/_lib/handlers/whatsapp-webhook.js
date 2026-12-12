@@ -185,13 +185,13 @@ module.exports = async function handler(req, res) {
   // Enforce Signature Verification based on provider
   if (wa.provider === 'twilio') {
     const twilioAuthToken = decryptTenantSecret(wa.token);
-    if (twilioAuthToken) {
-      if (!verifyTwilioSignature(req, twilioAuthToken)) {
-        console.warn(`Twilio signature verification failed for tenant ${tenantSlug}`);
-        return res.status(403).json({ error: 'Forbidden: Invalid Twilio signature' });
-      }
-    } else {
-      console.warn(`Twilio Auth Token not configured for tenant ${tenantSlug}, bypassing signature check`);
+    if (!twilioAuthToken || !String(twilioAuthToken).trim()) {
+      console.warn(`Twilio Auth Token not configured for tenant ${tenantSlug}; rejecting request`);
+      return res.status(403).json({ error: 'Forbidden: Twilio auth token not configured' });
+    }
+    if (!verifyTwilioSignature(req, String(twilioAuthToken).trim())) {
+      console.warn(`Twilio signature verification failed for tenant ${tenantSlug}`);
+      return res.status(403).json({ error: 'Forbidden: Invalid Twilio signature' });
     }
   } else if (wa.provider === 'whatsapp_business' && !isMetaRequest) {
     const appSecret = (process.env.WHATSAPP_APP_SECRET || '').trim();
@@ -206,54 +206,127 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    let phone = '';
-    let bodyText = '';
-    let provider = 'unknown';
-    let messageId = null;
+    const inboundMessages = [];
 
     // Parse incoming webhook based on payload signature
     // A. Twilio (x-www-form-urlencoded)
     if (req.body.From && req.body.Body) {
-      phone = req.body.From.replace('whatsapp:', '').replace('+', '').trim();
-      bodyText = req.body.Body.trim();
-      provider = 'twilio';
-      messageId = req.body.MessageSid || req.body.SmsMessageSid || null;
+      const phone = req.body.From.replace('whatsapp:', '').replace('+', '').trim();
+      const bodyText = req.body.Body.trim();
+      const messageId = req.body.MessageSid || req.body.SmsMessageSid || null;
+      if (phone && bodyText) {
+        inboundMessages.push({ phone, bodyText, provider: 'twilio', messageId });
+      }
     }
     // B. UltraMsg (JSON)
     else if (req.body.data && req.body.data.from && req.body.data.body) {
-      phone = req.body.data.from.split('@')[0].replace('+', '').trim();
-      bodyText = req.body.data.body.trim();
-      provider = 'ultramsg';
-      messageId = req.body.data.id ? String(req.body.data.id) : null;
+      const phone = req.body.data.from.split('@')[0].replace('+', '').trim();
+      const bodyText = req.body.data.body.trim();
+      const messageId = req.body.data.id ? String(req.body.data.id) : null;
+      if (phone && bodyText) {
+        inboundMessages.push({ phone, bodyText, provider: 'ultramsg', messageId });
+      }
     }
     // C. WhatsApp Cloud API (JSON)
-    else if (req.body.object === 'whatsapp_business_account' && req.body.entry) {
-      provider = 'whatsapp_business';
-      try {
-        const changes = req.body.entry[0].changes[0].value;
-        if (changes.messages && changes.messages[0]) {
-          const message = changes.messages[0];
-          phone = message.from.replace('+', '').trim();
-          messageId = message.id || null;
-          if (message.type === 'text') {
-            bodyText = message.text.body.trim();
-          } else {
-            bodyText = '[غير مقروء - ميديا/مستند/تفاعل]';
+    else if (req.body.object === 'whatsapp_business_account' && Array.isArray(req.body.entry)) {
+      const configuredPhoneNumberId = wa.phoneNumberId != null ? String(wa.phoneNumberId).trim() : '';
+      for (const entry of req.body.entry) {
+        const changes = entry && Array.isArray(entry.changes) ? entry.changes : [];
+        for (const change of changes) {
+          const value = change && change.value ? change.value : null;
+          if (!value) continue;
+
+          const incomingPhoneNumberId =
+            value.metadata && value.metadata.phone_number_id != null
+              ? String(value.metadata.phone_number_id).trim()
+              : '';
+
+          if (
+            !configuredPhoneNumberId ||
+            !incomingPhoneNumberId ||
+            !safeEqual(incomingPhoneNumberId, configuredPhoneNumberId)
+          ) {
+            console.warn(
+              `[Webhook Tenant Binding] Ignored Meta change for tenant ${tenantSlug}: phone_number_id missing or mismatched`
+            );
+            continue;
+          }
+
+          const messages = Array.isArray(value.messages) ? value.messages : [];
+          for (const message of messages) {
+            if (!message || !message.from) continue;
+            const phone = String(message.from).replace('+', '').trim();
+            const messageId = message.id || null;
+            let bodyText = '';
+            if (message.type === 'text') {
+              bodyText = message.text && message.text.body ? String(message.text.body).trim() : '';
+            } else {
+              bodyText = '[غير مقروء - ميديا/مستند/تفاعل]';
+            }
+            if (phone && bodyText) {
+              inboundMessages.push({
+                phone,
+                bodyText,
+                provider: 'whatsapp_business',
+                messageId
+              });
+            }
           }
         }
-      } catch (e) {
-        console.error('Failed to parse WhatsApp Business Cloud API webhook:', e);
       }
     }
 
-    if (!phone || !bodyText) {
-      // Silent success return for message status updates/delivery reports
+    if (inboundMessages.length === 0) {
+      // Silent success return for message status updates/delivery reports or tenant-mismatched changes
       return res.status(200).json({ status: 'ignored', message: 'No message contents found' });
     }
 
+    const results = [];
+    for (const item of inboundMessages) {
+      const result = await processInboundMessage({
+        phone: item.phone,
+        bodyText: item.bodyText,
+        provider: item.provider,
+        messageId: item.messageId,
+        tenantSlug,
+        supabase,
+        config,
+        wa,
+        clientRow
+      });
+      results.push(result);
+    }
+
+    if (results.length === 1) {
+      return res.status(200).json(results[0]);
+    }
+    const processedCount = results.filter((r) => r && r.status === 'success').length;
+    return res.status(200).json({
+      status: processedCount > 0 ? 'success' : 'ignored',
+      processed: processedCount,
+      total: results.length,
+      results
+    });
+  } catch (err) {
+    console.error('Error handling whatsapp webhook:', err);
+    return res.status(500).json({ error: 'Internal server error', details: err.message });
+  }
+};
+
+async function processInboundMessage({
+  phone,
+  bodyText,
+  provider,
+  messageId,
+  tenantSlug,
+  supabase,
+  config,
+  wa,
+  clientRow
+}) {
     const cleanPhoneStr = cleanPhone(phone);
     if (!cleanPhoneStr) {
-      return res.status(200).json({ status: 'ignored', message: 'Invalid phone number format' });
+      return { status: 'ignored', message: 'Invalid phone number format' };
     }
 
     // 1. قفل منع التكرار الحتمي (Inbound Deduplication Gate - O(1))
@@ -274,8 +347,14 @@ module.exports = async function handler(req, res) {
           const errMsg = String(dedupErr.message || '').toLowerCase();
           if (dedupErr.code === '23505' || errMsg.includes('unique') || errMsg.includes('duplicate')) {
             console.log(`[Webhook Dedup] Duplicate inbound message detected (${messageId}). Returning 200 OK.`);
-            return res.status(200).json({ status: 'ignored', reason: 'duplicate_message_id', messageId: messageId });
+            return { status: 'ignored', reason: 'duplicate_message_id', messageId: messageId };
           }
+          console.error('[Webhook Dedup Error] Failed to record inbound dedup:', {
+            tenantSlug,
+            provider,
+            code: dedupErr.code || undefined,
+            error: dedupErr.message || String(dedupErr)
+          });
         }
       } catch (dedupEx) {
         console.warn('[Webhook Dedup Warning]:', dedupEx.message);
@@ -287,7 +366,7 @@ module.exports = async function handler(req, res) {
       await cstGuard.setPhoneDncStatus(supabase, cleanPhoneStr, tenantSlug, true, 'customer_inbound_opt_out');
       const optOutReply = 'تم إلغاء اشتراكك وتحديث رغبتك بنجاح. لن تتلقى أي رسائل آلية أو تنبيهات تسويقية مستقبلاً. لإعادة التفعيل في أي وقت، يمكنك إرسال "تفعيل" أو "START". دمتم بخير 💚';
       await sendServerWhatsAppReply(cleanPhoneStr, optOutReply, wa, supabase, tenantSlug);
-      return res.status(200).json({ status: 'success', action: 'opt_out_recorded', phone: cleanPhoneStr });
+      return { status: 'success', action: 'opt_out_recorded', phone: cleanPhoneStr };
     }
 
     // 3. التحقق من رغبة إعادة الاشتراك (Opt-In / Resubscribe)
@@ -295,7 +374,7 @@ module.exports = async function handler(req, res) {
       await cstGuard.setPhoneDncStatus(supabase, cleanPhoneStr, tenantSlug, false, 'customer_inbound_opt_in');
       const optInReply = 'أهلاً بك مجدداً! تم إعادة تفعيل التنبيهات ورسائل الخدمة لرقمك بنجاح. نسعد بخدمتك دائماً 🌟';
       await sendServerWhatsAppReply(cleanPhoneStr, optInReply, wa, supabase, tenantSlug);
-      return res.status(200).json({ status: 'success', action: 'opt_in_recorded', phone: cleanPhoneStr });
+      return { status: 'success', action: 'opt_in_recorded', phone: cleanPhoneStr };
     }
 
     // === ACTIVITY DETECTION (Phase 1: keyword rules) ===
@@ -419,14 +498,14 @@ module.exports = async function handler(req, res) {
     if (session && session.status === 'human') {
       // Optionally notify the assigned staff (could be push notification later)
       // For now, just acknowledge silently — the human handles it.
-      return res.status(200).json({ status: 'success', message: 'Routed to human agent', sessionId: session.id });
+      return { status: 'success', message: 'Routed to human agent', sessionId: session.id };
     }
 
     try {
       const reviewReply = await reviewFunnel.handleRatingReply(supabase, tenantSlug, cleanPhoneStr, bodyText);
       if (reviewReply) {
         await sendServerWhatsAppReply(cleanPhoneStr, reviewReply, wa, supabase, tenantSlug);
-        return res.status(200).json({ status: 'success', message: 'Review funnel handled' });
+        return { status: 'success', message: 'Review funnel handled' };
       }
     } catch (e) {
       // Table may not exist yet — continue to the normal reply engine
@@ -469,7 +548,7 @@ module.exports = async function handler(req, res) {
       if (replyText) {
         await sendServerWhatsAppReply(cleanPhoneStr, replyText, wa, supabase, tenantSlug);
       }
-      return res.status(200).json({ status: 'success', message: 'Handoff processed', handoff: !!(session) });
+      return { status: 'success', message: 'Handoff processed', handoff: !!(session) };
     }
 
     // Detect explicit cancel command (must run locally — it mutates the DB)
@@ -631,12 +710,8 @@ module.exports = async function handler(req, res) {
       await sendServerWhatsAppReply(cleanPhoneStr, replyText, wa, supabase, tenantSlug);
     }
 
-    return res.status(200).json({ status: 'success', message: 'Inbound message processed' });
-  } catch (err) {
-    console.error('Error handling whatsapp webhook:', err);
-    return res.status(500).json({ error: 'Internal server error', details: err.message });
-  }
-};
+    return { status: 'success', message: 'Inbound message processed' };
+}
 
 async function sendServerWhatsAppReply(phone, messageText, wa, supabase, tenantSlug, options = {}) {
   const provider = wa.provider;
