@@ -3,10 +3,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { SizedHeroImage } from "@/components/storefront/SizedHeroImage";
 
-export const DEFAULT_HERO_VIDEO_URL = "/videos/default-hero-horizontal.mp4";
-export const DEFAULT_HERO_VIDEO_MOBILE_URL = "/videos/default-hero-vertical.mp4";
-export const DEFAULT_HERO_POSTER_URL = "/videos/default-hero-horizontal-poster.jpg";
-export const DEFAULT_HERO_POSTER_MOBILE_URL = "/videos/default-hero-vertical-poster.jpg";
+export const DEFAULT_HERO_VIDEO_URL =
+  "https://pub-7c4c04665a214cb6abae79133f064cdb.r2.dev/videos/default-hero-horizontal.mp4";
+export const DEFAULT_HERO_VIDEO_MOBILE_URL =
+  "https://pub-7c4c04665a214cb6abae79133f064cdb.r2.dev/videos/default-hero-vertical.mp4";
+export const DEFAULT_HERO_POSTER_URL =
+  "https://pub-7c4c04665a214cb6abae79133f064cdb.r2.dev/videos/default-hero-horizontal-poster.jpg";
+export const DEFAULT_HERO_POSTER_MOBILE_URL =
+  "https://pub-7c4c04665a214cb6abae79133f064cdb.r2.dev/videos/default-hero-vertical-poster.jpg";
 
 export function youtubeId(url: string): string | null {
   const match = url.match(/(?:youtu\.be\/|v=)([A-Za-z0-9_-]{6,})/);

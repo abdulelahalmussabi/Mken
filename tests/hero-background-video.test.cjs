@@ -245,10 +245,22 @@ async function run() {
   } = loadHeroMedia();
   const pagesMod = loadPagesMod();
 
-  assert.strictEqual(DEFAULT_HERO_VIDEO_URL, '/videos/default-hero-horizontal.mp4');
-  assert.strictEqual(DEFAULT_HERO_VIDEO_MOBILE_URL, '/videos/default-hero-vertical.mp4');
-  assert.strictEqual(DEFAULT_HERO_POSTER_URL, '/videos/default-hero-horizontal-poster.jpg');
-  assert.strictEqual(DEFAULT_HERO_POSTER_MOBILE_URL, '/videos/default-hero-vertical-poster.jpg');
+  assert.strictEqual(
+    DEFAULT_HERO_VIDEO_URL,
+    'https://pub-7c4c04665a214cb6abae79133f064cdb.r2.dev/videos/default-hero-horizontal.mp4'
+  );
+  assert.strictEqual(
+    DEFAULT_HERO_VIDEO_MOBILE_URL,
+    'https://pub-7c4c04665a214cb6abae79133f064cdb.r2.dev/videos/default-hero-vertical.mp4'
+  );
+  assert.strictEqual(
+    DEFAULT_HERO_POSTER_URL,
+    'https://pub-7c4c04665a214cb6abae79133f064cdb.r2.dev/videos/default-hero-horizontal-poster.jpg'
+  );
+  assert.strictEqual(
+    DEFAULT_HERO_POSTER_MOBILE_URL,
+    'https://pub-7c4c04665a214cb6abae79133f064cdb.r2.dev/videos/default-hero-vertical-poster.jpg'
+  );
 
   // 1. Direct mp4 video renders autoplay muted loop playsinline + poster + mobile source, no controls, fixed aspect wrapper
   const videoHtml = ReactDOMServer.renderToStaticMarkup(
