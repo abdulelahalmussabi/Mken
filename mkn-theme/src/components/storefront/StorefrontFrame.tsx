@@ -1,6 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { MotionConfig } from "framer-motion";
 import Link from "next/link";
 import type { Route } from "next";
 import { usePathname } from "next/navigation";
@@ -31,6 +32,20 @@ import { BrandCutout } from "@/components/PlatformMark";
 import { useColorScheme } from "@/context/ColorSchemeContext";
 import { applyDocumentIcon, brandIconPath, isUsableLogoSrc, publicMediaSrc, resolveLogoRenderSrc } from "@/lib/mken/logo-crop";
 import { NeonSocialGlyph, WhatsappCta, WhatsappMark, type SocialPlatform } from "@/components/social/NeonSocialIcons";
+import { Reveal } from "@/components/storefront/Reveal";
+import {
+  HEADER_SOLID_AFTER_PX,
+  brandTaglineClass,
+  brandTitleClass,
+  desktopNavLinkClass,
+  desktopNavShellClass,
+  headerOverlayActive,
+  isFullBleedHero,
+  mobileNavLinkClass,
+  mobileNavShellClass,
+  storefrontHeaderClass,
+  visitorLoginClass,
+} from "@/lib/mken/hero-presentation";
 import NeonSocialRow from "@/components/social/NeonSocialRow";
 import {
   buildBookingWhatsappText,
@@ -744,6 +759,65 @@ export function StorefrontFrame({
 
   const href = (page: StorefrontPageId) => storefrontPageHref(slug, page, pathname);
 
+  const homeHref = href("home");
+  const onHome = pathname === homeHref || pathname === `${homeHref}/`;
+  const fullBleedHome = Boolean(
+    storeInfo &&
+      isFullBleedHero({
+        heroStyle: pages.home.heroStyle,
+        isHome: onHome,
+        heroVideoUrl: pages.home.heroVideoUrl,
+        heroPosterUrl: pages.home.heroPosterUrl,
+        heroVideoMobileUrl: pages.home.heroVideoMobileUrl,
+        heroImage: storeInfo.heroImage,
+      })
+  );
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const claimRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const [chromeH, setChromeH] = useState<number | null>(null);
+  const [pastHeaderThreshold, setPastHeaderThreshold] = useState(false);
+  const headerOverlay = headerOverlayActive(
+    fullBleedHome,
+    pastHeaderThreshold ? HEADER_SOLID_AFTER_PX + 1 : 0
+  );
+
+  useEffect(() => {
+    if (!fullBleedHome) return;
+    const onScroll = () => {
+      const next = window.scrollY > HEADER_SOLID_AFTER_PX;
+      setPastHeaderThreshold((prev) => (prev === next ? prev : next));
+    };
+    const frameId = window.requestAnimationFrame(onScroll);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [fullBleedHome]);
+
+  useLayoutEffect(() => {
+    if (loadState !== "ready") return;
+    const measure = () => {
+      const next = Math.ceil(
+        (noticeRef.current?.offsetHeight ?? 0) +
+          (claimRef.current?.offsetHeight ?? 0) +
+          (headerRef.current?.offsetHeight ?? 0)
+      );
+      if (next <= 0) return;
+      setChromeH((prev) => (prev === next ? prev : next));
+    };
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    if (noticeRef.current) ro?.observe(noticeRef.current);
+    if (claimRef.current) ro?.observe(claimRef.current);
+    if (headerRef.current) ro?.observe(headerRef.current);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [loadState, fullBleedHome]);
+
   const inquiryWaHref = useMemo(
     () =>
       storeInfo?.whatsapp
@@ -886,34 +960,46 @@ export function StorefrontFrame({
   const dynamicAccent = accentColor || "#10B981";
 
   return (
+    <MotionConfig reducedMotion="user">
     <StorefrontContext.Provider value={value}>
       <div
-        className="min-h-screen flex flex-col bg-theme-main text-foreground font-sans transition-colors duration-500 relative overflow-x-hidden"
+        className="min-h-screen flex flex-col bg-theme-main text-foreground font-sans transition-colors duration-500 relative overflow-x-clip"
+        data-fullbleed={fullBleedHome ? "true" : "false"}
         style={{
           "--tenant-accent": dynamicAccent,
           "--specular-top": `${dynamicAccent}55`,
           "--specular-top-light": `${dynamicAccent}40`,
           "--spotlight-color": `${dynamicAccent}20`,
+          "--storefront-chrome-h": chromeH != null ? `${chromeH}px` : "13.5rem",
         } as React.CSSProperties}
       >
         {/* Subtle Frosted Noise Texture Overlay */}
         <div className="fixed inset-0 frosted-noise pointer-events-none opacity-[0.025] z-0" />
 
-        <div className="w-full py-2 bg-gradient-to-r from-cyan-600 via-sky-600 to-blue-700 text-white text-xs font-bold text-center flex items-center justify-center gap-2 px-4 shadow-md relative z-10">
+        <div
+          ref={noticeRef}
+          className={`w-full py-2 bg-gradient-to-r from-cyan-600 via-sky-600 to-blue-700 text-white text-xs font-bold text-center flex items-center justify-center gap-2 px-4 shadow-md relative ${fullBleedHome ? "z-40" : "z-10"}`}
+        >
           <span>{storeInfo.demoNotice}</span>
         </div>
         {value.storeClient.claimStatus === "unclaimed" || value.storeClient.claimStatus === "pending" ? (
-          <div className="relative z-10">
+          <div ref={claimRef} className={`relative ${fullBleedHome ? "z-40" : "z-10"}`}>
             <UnclaimedClaimBanner slug={slug} accentColor={dynamicAccent} />
           </div>
         ) : null}
 
-        <header className="sticky top-0 z-40 bg-white/85 dark:bg-[#09090B]/85 backdrop-blur-2xl border-b border-slate-200/80 dark:border-white/10 shadow-[inset_0_-1px_0_0_rgba(255,255,255,0.05)] transition-colors duration-300">
+        <header
+          ref={headerRef}
+          data-header-overlay={headerOverlay ? "true" : "false"}
+          className={storefrontHeaderClass(fullBleedHome, pastHeaderThreshold ? HEADER_SOLID_AFTER_PX + 1 : 0)}
+        >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-20 py-2 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
               <Link href={href("home") as Route} className="flex items-center gap-2.5 min-w-0">
                 {isUsableLogoSrc(storeInfo.logo) ? (
-                  <BrandCutout src={resolveLogoRenderSrc(storeInfo.logo, slug)} alt={storeInfo.name} className="h-11 sm:h-12 max-w-[4.75rem]" />
+                  <span className={headerOverlay ? "drop-shadow-[0_2px_10px_rgba(0,0,0,0.72)]" : undefined}>
+                    <BrandCutout src={resolveLogoRenderSrc(storeInfo.logo, slug)} alt={storeInfo.name} className="h-11 sm:h-12 max-w-[4.75rem]" />
+                  </span>
                 ) : (
                   <div
                     className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center font-black text-xl text-white shadow-lg shrink-0 ring-1 ring-white/20"
@@ -923,25 +1009,27 @@ export function StorefrontFrame({
                   </div>
                 )}
                 <div className="min-w-0">
-                  <h1 className="font-extrabold text-foreground tracking-tight leading-tight text-[clamp(0.72rem,1.7vw,1.05rem)] line-clamp-2">
+                  <h1 className={brandTitleClass(headerOverlay)}>
                     {storeInfo.name}
                   </h1>
-                  <p className="text-[11px] text-muted font-medium mt-0.5 truncate">{storeInfo.tagline}</p>
+                  <p className={brandTaglineClass(headerOverlay)}>{storeInfo.tagline}</p>
                 </div>
               </Link>
-              <ColorSchemeToggle />
+              <ColorSchemeToggle
+                className={
+                  headerOverlay
+                    ? "border-white/40 bg-white/15 text-white shadow-[0_1px_4px_rgba(0,0,0,0.35)]"
+                    : ""
+                }
+              />
             </div>
 
-            <nav className="hidden lg:flex items-center gap-1 bg-white/60 dark:bg-white/[0.04] p-1.5 rounded-full border border-slate-200/80 dark:border-white/10 backdrop-blur-xl shadow-xs">
+            <nav className={desktopNavShellClass(headerOverlay)}>
               {navItems.map((item) => (
                 <Link
                   key={item.id}
                   href={item.href as Route}
-                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition ${
-                    isActive(item.id)
-                      ? "text-foreground bg-surface-2 shadow-xs"
-                      : "text-muted hover:text-foreground hover:bg-surface-2"
-                  }`}
+                  className={desktopNavLinkClass(headerOverlay, isActive(item.id))}
                 >
                   {item.label}
                 </Link>
@@ -958,13 +1046,13 @@ export function StorefrontFrame({
             <div className="flex items-center gap-2 shrink-0">
               {user ? (
                 <div className="hidden sm:flex items-center gap-1.5">
-                  <span className="max-w-[7rem] truncate text-[11px] font-bold text-foreground">
+                  <span className={`max-w-[7rem] truncate text-[11px] font-bold ${headerOverlay ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]" : "text-foreground"}`}>
                     {user.full_name}
                   </span>
                   <button
                     type="button"
                     onClick={logout}
-                    className="p-2 rounded-xl bg-surface border border-line text-muted hover:text-foreground cursor-pointer"
+                    className={`p-2 rounded-xl border cursor-pointer ${headerOverlay ? "bg-white/10 border-white/30 text-white" : "bg-surface border-line text-muted hover:text-foreground"}`}
                     aria-label="تسجيل الخروج"
                     title="تسجيل الخروج"
                   >
@@ -974,7 +1062,7 @@ export function StorefrontFrame({
               ) : (
                 <Link
                   href={`/login?next=${encodeURIComponent("/")}` as Route}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface border border-line text-xs font-bold text-foreground hover:border-emerald-500/50"
+                  className={visitorLoginClass(headerOverlay)}
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   دخول الزائر
@@ -994,14 +1082,12 @@ export function StorefrontFrame({
               ) : null}
             </div>
           </div>
-          <nav className="lg:hidden overflow-x-auto border-t border-line px-3 py-2 flex items-center gap-1">
+          <nav className={mobileNavShellClass(headerOverlay)}>
             {navItems.map((item) => (
               <Link
                 key={item.id}
                 href={item.href as Route}
-                className={`shrink-0 px-3 py-1.5 text-[11px] font-bold rounded-full ${
-                  isActive(item.id) ? "bg-surface-2 text-foreground" : "text-muted bg-surface/80"
-                }`}
+                className={mobileNavLinkClass(headerOverlay, isActive(item.id))}
               >
                 {item.label}
               </Link>
@@ -1011,7 +1097,7 @@ export function StorefrontFrame({
 
         {children}
 
-        <section className="mt-auto border-t border-line bg-surface/70">
+        <Reveal as="section" disabled={!onHome} className="mt-auto border-t border-line bg-surface/70">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
@@ -1038,9 +1124,9 @@ export function StorefrontFrame({
               </Link>
             ) : null}
           </div>
-        </section>
+        </Reveal>
 
-        <footer className="bg-background border-t border-line pt-12 pb-8 text-right">
+        <Reveal as="footer" disabled={!onHome} className="bg-background border-t border-line pt-12 pb-8 text-right">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pb-8 border-b border-line">
               <div className="space-y-3">
@@ -1145,7 +1231,7 @@ export function StorefrontFrame({
               </div>
             </div>
           </div>
-        </footer>
+        </Reveal>
 
         {inquiryWaHref ? <WhatsappCta href={inquiryWaHref} floating /> : null}
 
@@ -1229,5 +1315,6 @@ export function StorefrontFrame({
         )}
       </div>
     </StorefrontContext.Provider>
+    </MotionConfig>
   );
 }

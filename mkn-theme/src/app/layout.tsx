@@ -79,6 +79,9 @@ export default function RootLayout({
   return (
     <html lang="ar" dir="rtl" data-scheme="dark" suppressHydrationWarning className={`${cairo.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans bg-theme-main text-foreground selection:bg-emerald-500 selection:text-white transition-colors duration-500">
+        <Script id="mken-js-flag" strategy="beforeInteractive">
+          {`document.documentElement.classList.add("js")`}
+        </Script>
         <Script id="mken-kill-legacy-sw" strategy="beforeInteractive">
           {`(function(){if(!("serviceWorker"in navigator))return;navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()});});if(window.caches){caches.keys().then(function(k){k.forEach(function(n){caches.delete(n)})})}})();`}
         </Script>

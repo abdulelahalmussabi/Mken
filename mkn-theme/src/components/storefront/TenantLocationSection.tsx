@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import { motion } from "framer-motion";
+import { Reveal } from "@/components/storefront/Reveal";
+import { REVEAL_STAGGER } from "@/lib/mken/storefront-reveal";
 import {
   MapPin,
   Navigation,
@@ -18,8 +19,6 @@ import {
 import type { TenantLocationConfig, TenantBranch } from "@/types/database";
 import { useStorefront } from "@/components/storefront/StorefrontFrame";
 import { buildWhatsappClickUrl, openWhatsappClick } from "@/lib/mken/wa-click";
-
-const ONEPLUS_EASE = [0.16, 1, 0.3, 1] as const;
 
 import {
   extractCoordinatesFromMapsUrl,
@@ -328,13 +327,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
       className={`py-16 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full space-y-10 scroll-mt-24 ${props.className || ""}`}
     >
       {/* 1. SECTION HEADER */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 0.6, ease: ONEPLUS_EASE }}
-        className="text-center space-y-3 max-w-2xl mx-auto"
-      >
+      <Reveal className="text-center space-y-3 max-w-2xl mx-auto">
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 shadow-xs">
           <MapPin className="w-3.5 h-3.5" />
           <span>مواقعنا ونطاق الخدمة</span>
@@ -345,22 +338,19 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
         <p className="text-sm text-slate-600 dark:text-zinc-400 leading-relaxed">
           {sectionSubtitle}
         </p>
-      </motion.div>
+      </Reveal>
 
       {/* 2-COLUMN BENTO SPLIT (RTL: Col 1 is Right 60%, Col 2 is Left 40%) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* RIGHT COLUMN: Interactive Selector (60% width on desktop = lg:col-span-7) */}
-        <motion.div
-          initial={{ opacity: 0, y: 25 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.15 }}
-          transition={{ duration: 0.6, ease: ONEPLUS_EASE }}
+        <Reveal className="lg:col-span-7 h-full">
+        <div
           onMouseMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             e.currentTarget.style.setProperty("--mouse-x", `${e.clientX - rect.left}px`);
             e.currentTarget.style.setProperty("--mouse-y", `${e.clientY - rect.top}px`);
           }}
-          className="lg:col-span-7 bg-white/90 dark:bg-[#141417]/85 backdrop-blur-2xl border-t border-emerald-400/35 border-x border-b border-slate-200/80 dark:border-white/10 rounded-3xl p-6 sm:p-8 shadow-xl shadow-slate-900/[0.03] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.95)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15)] flex flex-col justify-between space-y-6 spotlight-card overflow-hidden"
+          className="h-full bg-white/90 dark:bg-[#141417]/85 backdrop-blur-2xl border-t border-emerald-400/35 border-x border-b border-slate-200/80 dark:border-white/10 rounded-3xl p-6 sm:p-8 shadow-xl shadow-slate-900/[0.03] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.95)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15)] flex flex-col justify-between space-y-6 spotlight-card overflow-hidden"
           style={{
             borderTopColor: `${accentColor}55`,
             "--spotlight-color": `${accentColor}18`,
@@ -661,14 +651,12 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
               </div>
             </div>
           ) : null}
-        </motion.div>
+        </div>
+        </Reveal>
 
         {/* LEFT COLUMN: Luxury Google Maps Local Pack Preview Card (40% width on desktop = lg:col-span-5) */}
-        <motion.div
-          initial={{ opacity: 0, y: 25 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.15 }}
-          transition={{ duration: 0.6, delay: 0.1, ease: ONEPLUS_EASE }}
+        <Reveal
+          delay={REVEAL_STAGGER}
           className="lg:col-span-5 bg-white/90 dark:bg-[#141417]/85 backdrop-blur-2xl border-t border-emerald-400/35 border-x border-b border-slate-200/80 dark:border-white/10 rounded-3xl overflow-hidden shadow-xl shadow-slate-900/[0.03] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.95)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15)] flex flex-col relative min-h-[440px] lg:min-h-[520px]"
           style={{
             borderTopColor: `${accentColor}55`,
@@ -724,7 +712,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
               <ExternalLink className="w-3.5 h-3.5 opacity-60" />
             </a>
           </div>
-        </motion.div>
+        </Reveal>
       </div>
     </section>
   );

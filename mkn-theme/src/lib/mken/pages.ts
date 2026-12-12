@@ -106,12 +106,17 @@ export interface ContentTestimonial {
   rating: string;
 }
 
+export type HeroStyle = "card" | "fullbleed";
+
 export interface StorefrontPagesPublic {
   enabled: Record<StorefrontPageId, boolean>;
   /** Custom nav labels. Empty string means the default title for that page. */
   labels: Record<StorefrontPageId, string>;
   home: {
+    heroStyle: HeroStyle;
     heroVideoUrl: string;
+    heroPosterUrl: string;
+    heroVideoMobileUrl: string;
     ctaLabel: string;
     ctaHref: string;
     featuredServiceIds: string[];
@@ -179,7 +184,10 @@ const EMPTY_PAGES: StorefrontPagesPublic = {
   },
   labels: { ...EMPTY_LABELS },
   home: {
+    heroStyle: "card",
     heroVideoUrl: "",
+    heroPosterUrl: "",
+    heroVideoMobileUrl: "",
     ctaLabel: "",
     ctaHref: "",
     featuredServiceIds: [],
@@ -240,6 +248,12 @@ function bool(value: unknown, fallback: boolean): boolean {
 
 function isHttpUrl(value: string): boolean {
   return /^https?:\/\//i.test(value);
+}
+
+export function isValidHeroMediaUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  return /^https:\/\//i.test(trimmed) || (trimmed.startsWith("/") && !trimmed.startsWith("//"));
 }
 
 function asArray<T>(value: unknown, map: (item: unknown) => T | null, max: number): T[] {
@@ -315,7 +329,10 @@ export function pagesFromConfig(config: MkenConfig): StorefrontPagesPublic {
     },
     labels: readLabels(raw.labels),
     home: {
+      heroStyle: home.heroStyle === "fullbleed" ? "fullbleed" : "card",
       heroVideoUrl: clip(home.heroVideoUrl, 500),
+      heroPosterUrl: clip(home.heroPosterUrl, 500),
+      heroVideoMobileUrl: clip(home.heroVideoMobileUrl, 500),
       ctaLabel: clip(home.ctaLabel, LIMITS.short),
       ctaHref: clip(home.ctaHref, 500),
       featuredServiceIds: asArray(home.featuredServiceIds, (id) => clip(id, 80) || null, LIMITS.featured),
@@ -532,9 +549,25 @@ export function validatePages(update: PagesUpdate): string | null {
       if (!isStorefrontPageId(key)) return "معرّف الصفحة غير صالح";
     }
   }
+  if (
+    update.home &&
+    Object.prototype.hasOwnProperty.call(update.home, "heroStyle") &&
+    update.home.heroStyle !== "card" &&
+    update.home.heroStyle !== "fullbleed"
+  ) {
+    return "نمط الواجهة غير صالح";
+  }
   const video = update.home?.heroVideoUrl;
-  if (video && video.trim() && !isHttpUrl(video.trim()) && !/^https?:\/\/(www\.)?(youtube\.com|youtu\.be)\//i.test(video)) {
-    if (!isHttpUrl(clip(video, 500))) return "رابط فيديو الواجهة يجب أن يبدأ بـ http أو https";
+  if (video && video.trim() && !isValidHeroMediaUrl(clip(video, 500))) {
+    return "رابط فيديو الواجهة يجب أن يبدأ بـ https:// أو بمسار محلي /";
+  }
+  const poster = update.home?.heroPosterUrl;
+  if (poster && poster.trim() && !isValidHeroMediaUrl(clip(poster, 500))) {
+    return "رابط صورة غلاف الفيديو يجب أن يبدأ بـ https:// أو بمسار محلي /";
+  }
+  const mobileVideo = update.home?.heroVideoMobileUrl;
+  if (mobileVideo && mobileVideo.trim() && !isValidHeroMediaUrl(clip(mobileVideo, 500))) {
+    return "رابط فيديو الجوال يجب أن يبدأ بـ https:// أو بمسار محلي /";
   }
   return null;
 }

@@ -13,7 +13,11 @@ import { isAdLive, liveAds, type SecondaryAd } from "@/lib/mken/appearance";
 import { hasVerifiedRating } from "@/lib/mken/tenant-health";
 import dynamic from "next/dynamic";
 import { CalendarCheck, Clock, MapPin, Sparkles, Star } from "lucide-react";
-import { SizedHeroImage } from "@/components/storefront/SizedHeroImage";
+import { HeroMedia } from "@/components/storefront/HeroMedia";
+import { FullBleedHero } from "@/components/storefront/FullBleedHero";
+import { Reveal } from "@/components/storefront/Reveal";
+import { promoBannerClass, promoCouponClass, promoCtaClass } from "@/lib/mken/hero-presentation";
+import { REVEAL_STAGGER } from "@/lib/mken/storefront-reveal";
 
 const TenantLocationSection = dynamic(
   () => import("@/components/storefront/TenantLocationSection").then((mod) => mod.TenantLocationSection)
@@ -32,11 +36,6 @@ function adToServiceOption(ad: SecondaryAd): StorefrontServiceOption {
     image: ad.image,
     description: ad.text,
   };
-}
-
-function youtubeId(url: string): string | null {
-  const match = url.match(/(?:youtu\.be\/|v=)([A-Za-z0-9_-]{6,})/);
-  return match?.[1] || null;
 }
 
 export default function SubscriberStorefrontPage() {
@@ -90,8 +89,6 @@ export default function SubscriberStorefrontPage() {
             { label: "آراء العملاء", value: String(verifiedRating.countNum) },
           ]
         : [];
-  const videoUrl = pages.home.heroVideoUrl.trim();
-  const yt = videoUrl ? youtubeId(videoUrl) : null;
   const ctaHref = pages.home.ctaHref ? isolateTenantHref(pages.home.ctaHref, slug) : "";
 
   const primaryAd = appearance?.ads?.primary;
@@ -112,43 +109,120 @@ export default function SubscriberStorefrontPage() {
     isCommerce,
     isSalon,
   });
+  const fullBleed =
+    pages.home.heroStyle === "fullbleed" &&
+    Boolean(
+      pages.home.heroVideoUrl.trim() ||
+        pages.home.heroPosterUrl.trim() ||
+        pages.home.heroVideoMobileUrl.trim() ||
+        storeInfo.heroImage.trim()
+    );
+
+  const promoBanner = (glass: boolean) =>
+    showPromo ? (
+      <div data-promo={glass ? "glass" : "solid"} className={promoBannerClass(glass)}>
+        <Sparkles className={`w-4 h-4 shrink-0 ${glass ? "text-amber-200" : "text-amber-600 dark:text-amber-400"}`} />
+        <span className="font-extrabold">
+          {promoTitle || occasionDetails.slogan}
+          {(promoText || occasionDetails.discountText) ? (
+            <>
+              {" "}
+              — <span className="font-normal opacity-90">{promoText || occasionDetails.discountText}</span>
+            </>
+          ) : null}
+        </span>
+        {(promoCoupon || occasionDetails.couponCode) && (
+          <button
+            type="button"
+            onClick={() => copyCoupon(promoCoupon || occasionDetails.couponCode)}
+            className={promoCouponClass(glass)}
+            title="انقر لنسخ كود الخصم"
+          >
+            <span>كود الخصم:</span>
+            <strong className="font-mono font-black">{promoCoupon || occasionDetails.couponCode}</strong>
+          </button>
+        )}
+        {appearance?.ads?.primary?.ctaLabel && appearance.ads.primary.ctaHref && (
+          <a
+            href={isolateTenantHref(appearance.ads.primary.ctaHref, slug)}
+            className={promoCtaClass(glass)}
+          >
+            {appearance.ads.primary.ctaLabel}
+          </a>
+        )}
+      </div>
+    ) : null;
 
   return (
     <>
-      {showPromo && (
-        <div className="w-full py-3 px-4 text-center text-xs font-bold border-b border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/70 text-amber-950 dark:text-amber-100 flex items-center justify-center gap-2 flex-wrap shadow-xs transition-colors">
-          <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-          <span className="font-extrabold">
-            {promoTitle || occasionDetails.slogan}
-            {(promoText || occasionDetails.discountText) ? (
-              <>
-                {" "}
-                — <span className="font-normal opacity-90">{promoText || occasionDetails.discountText}</span>
-              </>
-            ) : null}
-          </span>
-          {(promoCoupon || occasionDetails.couponCode) && (
-            <button
-              type="button"
-              onClick={() => copyCoupon(promoCoupon || occasionDetails.couponCode)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-900/80 text-amber-950 dark:text-amber-200 border border-amber-300 dark:border-amber-700/80 hover:bg-amber-200 dark:hover:bg-amber-800 transition-colors cursor-pointer mr-2 shadow-xs"
-              title="انقر لنسخ كود الخصم"
-            >
-              <span>كود الخصم:</span>
-              <strong className="font-mono font-black">{promoCoupon || occasionDetails.couponCode}</strong>
-            </button>
-          )}
-          {appearance?.ads?.primary?.ctaLabel && appearance.ads.primary.ctaHref && (
-            <a
-              href={isolateTenantHref(appearance.ads.primary.ctaHref, slug)}
-              className="underline text-amber-800 hover:text-amber-950 dark:text-amber-300 dark:hover:text-amber-100 font-bold mr-2 transition-colors"
-            >
-              {appearance.ads.primary.ctaLabel}
-            </a>
-          )}
-        </div>
-      )}
+      {fullBleed ? null : promoBanner(false)}
 
+      {fullBleed ? (
+        <FullBleedHero
+          name={storeInfo.name}
+          tagline={storeInfo.tagline}
+          subtitle={storeInfo.subtitle}
+          location={storeInfo.location}
+          kicker={heroKicker}
+          accentColor={accentColor}
+          primaryCta={primaryCta}
+          ctaHref={ctaHref}
+          bookHref={`/book?tenant=${slug}`}
+          whatsappHref={whatsappHref}
+          onBook={() => openBooking()}
+          ratingLabel={
+            verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null
+              ? `${verifiedRating.ratingNum.toFixed(1)} (${verifiedRating.countNum})`
+              : null
+          }
+          sectionClassName="storefront-hero-fullbleed relative z-0 isolate flex min-h-[70vh] md:min-h-[82vh] flex-col bg-slate-950 text-white"
+          scrimClassName="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/45 to-black/30"
+          promo={promoBanner(true)}
+          filters={
+            !servicesPageOn ? (
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory("all")}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                    selectedCategory === "all"
+                      ? "bg-white text-slate-950 border-transparent shadow-sm"
+                      : "bg-white/10 text-white border-white/25 hover:bg-white/20"
+                  }`}
+                >
+                  الخدمات المتوفرة
+                </button>
+                {currentServices.map((srv) => (
+                  <button
+                    key={srv.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(srv.id)}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold border transition-colors ${
+                      selectedCategory === srv.id
+                        ? "bg-white text-slate-950 border-transparent shadow-sm"
+                        : "bg-white/10 text-white border-white/25 hover:bg-white/20"
+                    }`}
+                  >
+                    {srv.badge}
+                  </button>
+                ))}
+              </div>
+            ) : null
+          }
+          media={
+            <HeroMedia
+              variant="fullbleed"
+              heroVideoUrl={pages.home.heroVideoUrl}
+              heroPosterUrl={pages.home.heroPosterUrl}
+              heroVideoMobileUrl={pages.home.heroVideoMobileUrl}
+              heroImage={storeInfo.heroImage}
+              alt={storeInfo.name}
+            />
+          }
+        />
+      ) : null}
+
+      {fullBleed ? null : (
       <section id="hero" className="relative overflow-hidden pt-12 pb-20 border-b border-line bg-background">
         {/* Dynamic Multi-Layered Ambient Mesh Background Orbs */}
         <div
@@ -250,19 +324,13 @@ export default function SubscriberStorefrontPage() {
                   "--spotlight-color": `${accentColor}18`,
                 } as React.CSSProperties}
               >
-                {yt ? (
-                  <iframe
-                    title={storeInfo.name}
-                    className="w-full h-64 rounded-2xl"
-                    src={`https://www.youtube.com/embed/${yt}`}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
-                ) : videoUrl ? (
-                  <video src={videoUrl} className="w-full h-64 object-cover rounded-2xl" controls poster={storeInfo.heroImage} />
-                ) : storeInfo.heroImage ? (
-                  <SizedHeroImage src={storeInfo.heroImage} alt={storeInfo.name} priority />
-                ) : null}
+                <HeroMedia
+                  heroVideoUrl={pages.home.heroVideoUrl}
+                  heroPosterUrl={pages.home.heroPosterUrl}
+                  heroVideoMobileUrl={pages.home.heroVideoMobileUrl}
+                  heroImage={storeInfo.heroImage}
+                  alt={storeInfo.name}
+                />
                 <div className="space-y-3 text-right p-2 relative z-10">
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     {verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null ? (
@@ -289,33 +357,34 @@ export default function SubscriberStorefrontPage() {
           </div>
         </div>
       </section>
+      )}
 
       <TenantStatsStrip stats={stats} accentColor={accentColor} />
 
       {pages.home.partners.length > 0 ? (
-        <section className="pb-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <Reveal className="pb-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <p className="text-center text-xs text-slate-500 dark:text-zinc-400 mb-4">شركاؤنا وأبرز العملاء</p>
           <div className="flex flex-wrap items-center justify-center gap-3">
-            {pages.home.partners.map((item) => (
-              <div key={item.name} className="px-4 py-2 rounded-full bg-white dark:bg-[#141417] border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-zinc-200 shadow-xs">
+            {pages.home.partners.map((item, index) => (
+              <Reveal key={item.name} delay={index * REVEAL_STAGGER} className="px-4 py-2 rounded-full bg-white dark:bg-[#141417] border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-zinc-200 shadow-xs">
                 {item.image ? <img src={item.image} alt={item.name} loading="lazy" decoding="async" className="h-8 inline-block ml-2 rounded" /> : null}
                 {item.name}
-              </div>
+              </Reveal>
             ))}
           </div>
-        </section>
+        </Reveal>
       ) : null}
 
       {secondaryAds.length > 0 || gridServices.length > 0 ? (
         <section id="services" className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full space-y-10">
-          <div className="text-center space-y-3 max-w-2xl mx-auto">
+          <Reveal className="text-center space-y-3 max-w-2xl mx-auto">
             <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 dark:text-white leading-[1.35]">{servicesHeading}</h2>
             <p className="text-sm text-slate-600 dark:text-zinc-400">{servicesIntro}</p>
-          </div>
+          </Reveal>
           {secondaryAds.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-8">
-              {secondaryAds.map((ad) => (
-                <div key={ad.id}>
+              {secondaryAds.map((ad, index) => (
+                <Reveal key={ad.id} delay={index * REVEAL_STAGGER} className="h-full">
                   <ServiceCard
                     srv={adToServiceOption(ad)}
                     accentColor={accentColor}
@@ -323,14 +392,14 @@ export default function SubscriberStorefrontPage() {
                     bookLabel={ad.ctaLabel || "احجز هذه الخدمة الآن"}
                     onBook={() => openBooking(adToServiceOption(ad))}
                   />
-                </div>
+                </Reveal>
               ))}
             </div>
           ) : null}
           {gridServices.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {gridServices.map((srv) => (
-                <div key={srv.id}>
+              {gridServices.map((srv, index) => (
+                <Reveal key={srv.id} delay={(secondaryAds.length + index) * REVEAL_STAGGER} className="h-full">
                   <ServiceCard
                     srv={srv}
                     accentColor={accentColor}
@@ -338,14 +407,16 @@ export default function SubscriberStorefrontPage() {
                     detailsHref={servicesPageOn ? `${href("services")}` : undefined}
                     onBook={() => openBooking(srv)}
                   />
-                </div>
+                </Reveal>
               ))}
             </div>
           ) : null}
           {appearance?.interfaceCopy?.servicesFooter && !servicesPageOn ? (
-            <p className="text-center text-sm text-slate-600 dark:text-zinc-400 max-w-2xl mx-auto leading-relaxed">
-              {appearance.interfaceCopy.servicesFooter}
-            </p>
+            <Reveal delay={0.16}>
+              <p className="text-center text-sm text-slate-600 dark:text-zinc-400 max-w-2xl mx-auto leading-relaxed">
+                {appearance.interfaceCopy.servicesFooter}
+              </p>
+            </Reveal>
           ) : null}
         </section>
       ) : null}
