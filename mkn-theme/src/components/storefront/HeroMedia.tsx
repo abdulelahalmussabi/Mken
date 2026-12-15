@@ -154,7 +154,7 @@ export function HeroMedia({
     mobileViewportSnapshot,
     heroVideoSkippedServerSnapshot
   );
-  const [failedVideoKey, setFailedVideoKey] = useState<string | null>(null);
+  const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fullBleed = variant === "fullbleed";
 
@@ -171,8 +171,21 @@ export function HeroMedia({
   const directVideo = merchantDirectVideo || (usingDefaultVideo ? DEFAULT_HERO_VIDEO_URL : "");
   const mobileVideo =
     merchantMobileVideo || (usingDefaultVideo ? DEFAULT_HERO_VIDEO_MOBILE_URL : "");
-  const videoKey = `${directVideo}|${mobileVideo}`;
-  const videoFailed = failedVideoKey === videoKey;
+  const hasAnyVideo = Boolean(directVideo || mobileVideo);
+
+  // Pick a single source per viewport via matchMedia (`isMobileViewport`):
+  // - Desktop NEVER mounts or loads `mobileVideo`, so a failing mobile asset can never hide the desktop video.
+  // - Mobile prefers `mobileVideo`; if it fails, falls back to `directVideo` before falling back to the poster.
+  const activeVideoSrc = isMobileViewport
+    ? (mobileVideo && !failedSrcs[mobileVideo]
+        ? mobileVideo
+        : directVideo && !failedSrcs[directVideo]
+          ? directVideo
+          : "")
+    : directVideo && !failedSrcs[directVideo]
+      ? directVideo
+      : "";
+
   const defaultPoster = isMobileViewport
     ? DEFAULT_HERO_POSTER_MOBILE_URL
     : DEFAULT_HERO_POSTER_URL;
@@ -191,10 +204,19 @@ export function HeroMedia({
 
   useEffect(() => {
     const el = videoRef.current;
-    if (!el) return;
+    if (!el || !activeVideoSrc) return;
     el.defaultMuted = true;
     el.muted = true;
-  }, [directVideo, skipVideo, videoFailed]);
+    const playPromise = el.play?.();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(() => {});
+    }
+  }, [activeVideoSrc, skipVideo]);
+
+  const markActiveVideoFailed = () => {
+    if (!activeVideoSrc) return;
+    setFailedSrcs((prev) => (prev[activeVideoSrc] ? prev : { ...prev, [activeVideoSrc]: true }));
+  };
 
   if (yt) {
     return (
@@ -210,10 +232,11 @@ export function HeroMedia({
     );
   }
 
-  if (directVideo && !skipVideo && !videoFailed) {
+  if (activeVideoSrc && !skipVideo) {
     return (
       <div className={videoFrameClass}>
         <video
+          key={activeVideoSrc}
           ref={videoRef}
           autoPlay
           muted
@@ -223,26 +246,19 @@ export function HeroMedia({
           poster={poster || undefined}
           aria-hidden="true"
           className={videoClass}
-          onError={() => setFailedVideoKey(videoKey)}
+          onError={markActiveVideoFailed}
         >
-          {mobileVideo ? (
-            <source
-              src={mobileVideo}
-              media="(max-width: 767px)"
-              type={videoMimeType(mobileVideo) || "video/mp4"}
-            />
-          ) : null}
           <source
-            src={directVideo}
-            type={videoMimeType(directVideo) || "video/mp4"}
-            onError={() => setFailedVideoKey(videoKey)}
+            src={activeVideoSrc}
+            type={videoMimeType(activeVideoSrc) || "video/mp4"}
+            onError={markActiveVideoFailed}
           />
         </video>
       </div>
     );
   }
 
-  const fallbackImage = directVideo ? poster : heroImageNormalized || (fullBleed ? staticPoster : "");
+  const fallbackImage = hasAnyVideo ? poster : heroImageNormalized || (fullBleed ? staticPoster : "");
   if (!fallbackImage) return null;
 
   return (

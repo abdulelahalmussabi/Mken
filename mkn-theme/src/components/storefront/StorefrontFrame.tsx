@@ -1126,7 +1126,11 @@ export function StorefrontFrame({
           </div>
         </Reveal>
 
-        <Reveal as="footer" disabled={!onHome} className="bg-background border-t border-line pt-12 pb-8 text-right">
+        <Reveal
+          as="footer"
+          disabled={!onHome}
+          className="bg-background border-t border-line pt-12 pb-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] sm:pb-8 text-right"
+        >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pb-8 border-b border-line">
               <div className="space-y-3">

@@ -283,13 +283,37 @@ async function run() {
   assert.ok(videoHtml.includes('aria-hidden="true"'), 'Video must have aria-hidden="true"');
   assert.ok(videoHtml.includes('w-full h-64 object-cover rounded-2xl'), 'Video must match SizedHeroImage classes');
   assert.strictEqual(/\bcontrols\b/i.test(videoHtml), false, 'Video must NOT have controls');
-  assert.ok(
-    videoHtml.includes('src="/almahrusa/hero-mobile.mp4"') && videoHtml.includes('media="(max-width: 767px)"'),
-    'Must render mobile <source> with max-width: 767px media query'
+  assert.strictEqual(
+    videoHtml.includes('src="/almahrusa/hero-mobile.mp4"'),
+    false,
+    'Desktop/SSR render must NOT mount the mobile <source> (prevents mobile errors from hiding desktop video)'
   );
   assert.ok(
     videoHtml.includes('src="/almahrusa/hero.mp4"') && videoHtml.includes('type="video/mp4"'),
     'Must render primary mp4 <source>'
+  );
+  const mobileVideoRender = withMockBrowserEnv(
+    {
+      matchMedia: (q) => ({ matches: q === '(max-width: 767px)' }),
+      connection: { saveData: false },
+    },
+    () =>
+      renderHeroAfterMount({
+        heroVideoUrl: '/almahrusa/hero.mp4',
+        heroVideoMobileUrl: '/almahrusa/hero-mobile.mp4',
+        heroPosterUrl: '/almahrusa/hero-poster.jpg',
+        heroImage: '/almahrusa/hero.web.jpg',
+        alt: 'المحروسة',
+      })
+  );
+  assert.ok(
+    mobileVideoRender.mountedHtml.includes('src="/almahrusa/hero-mobile.mp4"'),
+    'Mobile viewport after mount must render mobile <source>'
+  );
+  assert.strictEqual(
+    mobileVideoRender.mountedHtml.includes('src="/almahrusa/hero.mp4"'),
+    false,
+    'Mobile viewport must render only one <source> (the mobile source)'
   );
   assert.strictEqual(
     videoHtml.includes(DEFAULT_HERO_VIDEO_URL) || videoHtml.includes(DEFAULT_HERO_VIDEO_MOBILE_URL),
@@ -359,16 +383,44 @@ async function run() {
   assert.strictEqual(/\bcontrols\b/i.test(defaultHeroHtml), false, 'Default video must NOT have controls');
   assert.ok(
     defaultHeroHtml.includes(`src="${DEFAULT_HERO_VIDEO_URL}"`),
-    'Default hero must render default horizontal video source'
+    'Default hero must render default horizontal video source on desktop/SSR'
   );
-  assert.ok(
-    defaultHeroHtml.includes(`src="${DEFAULT_HERO_VIDEO_MOBILE_URL}"`) &&
-      defaultHeroHtml.includes('media="(max-width: 767px)"'),
-    'Default hero must render default vertical mobile <source> with media="(max-width: 767px)"'
+  assert.strictEqual(
+    defaultHeroHtml.includes(`src="${DEFAULT_HERO_VIDEO_MOBILE_URL}"`),
+    false,
+    'Default hero on desktop/SSR must NOT mount the vertical mobile video source'
   );
   assert.ok(
     defaultHeroHtml.includes(`poster="${DEFAULT_HERO_POSTER_URL}"`),
     'Default hero must use horizontal default poster on initial SSR/desktop render'
+  );
+
+  const defaultMobilePlay = withMockBrowserEnv(
+    {
+      matchMedia: (q) => ({ matches: q === '(max-width: 767px)' }),
+      connection: { saveData: false },
+    },
+    () =>
+      renderHeroAfterMount({
+        heroVideoUrl: '',
+        heroVideoMobileUrl: '',
+        heroPosterUrl: '',
+        heroImage: '',
+        alt: 'متجر جديد',
+      })
+  );
+  assert.ok(
+    defaultMobilePlay.mountedHtml.includes(`src="${DEFAULT_HERO_VIDEO_MOBILE_URL}"`),
+    'Default hero on mobile viewport must render vertical video source'
+  );
+  assert.strictEqual(
+    defaultMobilePlay.mountedHtml.includes(`src="${DEFAULT_HERO_VIDEO_URL}"`),
+    false,
+    'Default hero on mobile viewport must render only the vertical video source'
+  );
+  assert.ok(
+    defaultMobilePlay.mountedHtml.includes(`poster="${DEFAULT_HERO_POSTER_MOBILE_URL}"`),
+    'Default hero on mobile viewport must use vertical default poster'
   );
 
   // 3c. Default hero on mobile viewport + reduced-motion falls back to vertical default poster
@@ -652,8 +704,28 @@ async function run() {
   assert.ok(/muted=""/i.test(bleedVideo) && /loop=""/i.test(bleedVideo) && /playsinline=""/i.test(bleedVideo));
   assert.ok(bleedVideo.includes('poster="/almahrusa/hero-poster.jpg"'));
   assert.ok(
-    bleedVideo.includes('src="/almahrusa/hero-mobile.mp4"') && bleedVideo.includes('media="(max-width: 767px)"'),
-    'fullbleed must keep the mobile source'
+    bleedVideo.includes('src="/almahrusa/hero.mp4"') && !bleedVideo.includes('src="/almahrusa/hero-mobile.mp4"'),
+    'fullbleed on desktop/SSR must render only the desktop source'
+  );
+  const bleedMobileVideo = withMockBrowserEnv(
+    {
+      matchMedia: (q) => ({ matches: q === '(max-width: 767px)' }),
+      connection: { saveData: false },
+    },
+    () =>
+      renderHeroAfterMount({
+        variant: 'fullbleed',
+        heroVideoUrl: '/almahrusa/hero.mp4',
+        heroVideoMobileUrl: '/almahrusa/hero-mobile.mp4',
+        heroPosterUrl: '/almahrusa/hero-poster.jpg',
+        heroImage: '/almahrusa/hero.web.jpg',
+        alt: 'المحروسة',
+      })
+  );
+  assert.ok(
+    bleedMobileVideo.mountedHtml.includes('src="/almahrusa/hero-mobile.mp4"') &&
+      !bleedMobileVideo.mountedHtml.includes('src="/almahrusa/hero.mp4"'),
+    'fullbleed on mobile viewport must render only the mobile source'
   );
   assert.ok(bleedVideo.includes('absolute inset-0 w-full h-full object-cover'), 'fullbleed media must fill the parent');
   assert.strictEqual(bleedVideo.includes('h-64'), false, 'fullbleed video must not use the card height');

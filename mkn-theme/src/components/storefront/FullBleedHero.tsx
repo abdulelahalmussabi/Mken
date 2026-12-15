@@ -115,7 +115,7 @@ export function FullBleedHero({
             </Link>
             {whatsappHref ? <WhatsappCta href={whatsappHref} size="lg" /> : null}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 pl-14 sm:pl-0">
             {ratingLabel ? (
               <span className="flex items-center gap-1 rounded-full border border-amber-200/40 bg-black/40 px-3 py-1 text-xs font-bold text-amber-100 backdrop-blur-md">
                 <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />

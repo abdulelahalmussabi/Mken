@@ -565,7 +565,8 @@ export function WhatsappCta({
         rel="noopener noreferrer"
         title="تواصل معنا عبر واتساب"
         aria-label={label}
-        className={`fixed bottom-5 left-5 z-50 w-14 h-14 rounded-2xl inline-flex items-center justify-center border shadow-2xl transition hover:-translate-y-0.5 hover:scale-105 ${className}`}
+        data-floating-whatsapp="true"
+        className={`fixed bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] left-3 sm:bottom-5 sm:left-5 z-50 w-11 h-11 sm:w-14 sm:h-14 rounded-full sm:rounded-2xl inline-flex items-center justify-center border shadow-2xl transition hover:-translate-y-0.5 hover:scale-105 [&_svg]:w-6 [&_svg]:h-6 sm:[&_svg]:w-8 sm:[&_svg]:h-8 ${className}`}
         style={{ borderColor: WA.borderGlow, backgroundColor: "rgba(6, 32, 20, 0.94)" }}
       >
         <WhatsappMark size={glyph} />

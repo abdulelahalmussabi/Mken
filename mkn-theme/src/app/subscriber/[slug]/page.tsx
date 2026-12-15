@@ -223,7 +223,7 @@ export default function SubscriberStorefrontPage() {
       ) : null}
 
       {fullBleed ? null : (
-      <section id="hero" className="relative overflow-hidden pt-12 pb-20 border-b border-line bg-background">
+      <section id="hero" className="relative overflow-hidden pt-12 pb-20 max-sm:pb-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] border-b border-line bg-background">
         {/* Dynamic Multi-Layered Ambient Mesh Background Orbs */}
         <div
           className="ambient-glow-orb-primary -top-24 right-1/4 -z-10 opacity-60"
