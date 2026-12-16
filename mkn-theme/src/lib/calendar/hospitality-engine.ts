@@ -998,8 +998,10 @@ export function isNightlyLicenseGateEnforced(
 }
 
 /**
- * Detects Postgres (42703) or PostgREST (PGRST204) errors caused by licensing columns
- * not existing yet when the migration has not been applied before code deploy.
+ * Detects Postgres (42703) or PostgREST (PGRST204) errors caused specifically by the
+ * new licensing columns not existing yet when the migration has not been applied.
+ * Only matches when the error message/details explicitly mentions one of:
+ * lodging_type, license_number, license_expires_on, classification.
  */
 export function isMissingLicensingColumnError(
   err: { code?: string; message?: string; details?: string } | null | undefined
@@ -1012,12 +1014,12 @@ export function isMissingLicensingColumnError(
     msg.includes("license_number") ||
     msg.includes("license_expires_on") ||
     msg.includes("classification");
-  if (code === "42703" || code === "PGRST204") {
-    return mentionsLicensingCol || msg.includes("column") || msg.includes("schema cache");
-  }
+  if (!mentionsLicensingCol) return false;
+  if (code === "42703" || code === "PGRST204") return true;
   return (
-    mentionsLicensingCol &&
-    (msg.includes("does not exist") || msg.includes("schema cache") || msg.includes("could not find"))
+    msg.includes("does not exist") ||
+    msg.includes("schema cache") ||
+    msg.includes("could not find")
   );
 }
 
@@ -1565,15 +1567,16 @@ export interface PaymentConfigNightlyEvalResult {
 
 /**
  * Evaluates online payment eligibility for /api/public/payment-config:
- * - When resourceKey is provided, enforces the unit's licensing gate.
- * - When the tenant has nightly units and resourceKey is missing, disables online payment
- *   for nightly context (fail-closed so private_hospitality cannot bypass via missing resource).
+ * - When resourceKey is absent (e.g. store orders via order.js), preserves base behavior
+ *   even if the tenant also has nightly units.
+ * - Only applies the nightly licensing gate when resourceKey is given AND resolves to a nightly unit.
+ * - When resourceKey is given but does not resolve to a nightly unit, keeps base behavior.
  */
 export function evaluatePaymentConfigForNightlyContext(params: {
   baseEnabled: boolean;
   basePublishableKey: string | null;
   resourceKey?: string | null;
-  hasNightlyUnits: boolean;
+  hasNightlyUnits?: boolean;
   unitGate?: {
     found: boolean;
     onlinePaymentAllowed: boolean;
@@ -1581,35 +1584,15 @@ export function evaluatePaymentConfigForNightlyContext(params: {
     message?: string;
   } | null;
 }): PaymentConfigNightlyEvalResult {
-  const { baseEnabled, basePublishableKey, resourceKey, hasNightlyUnits, unitGate } = params;
+  const { baseEnabled, basePublishableKey, resourceKey, unitGate } = params;
   const cleanResource = String(resourceKey || "").trim();
 
-  if (cleanResource) {
-    if (unitGate?.found && !unitGate.onlinePaymentAllowed) {
-      return {
-        enabled: false,
-        publishableKey: null,
-        disabledReason: unitGate.reason || "online_payment_disabled",
-        disabledMessage: unitGate.message || null,
-      };
-    }
-    if (unitGate && !unitGate.found && hasNightlyUnits) {
-      return {
-        enabled: false,
-        publishableKey: null,
-        disabledReason: "nightly_unit_not_found",
-        disabledMessage: "الوحدة الليلية غير موجودة",
-      };
-    }
-    return { enabled: baseEnabled, publishableKey: basePublishableKey };
-  }
-
-  if (hasNightlyUnits) {
+  if (cleanResource && unitGate?.found && !unitGate.onlinePaymentAllowed) {
     return {
       enabled: false,
       publishableKey: null,
-      disabledReason: "nightly_resource_required",
-      disabledMessage: "يرجى تحديد الوحدة الليلية للتحقق من أهلية الدفع الإلكتروني",
+      disabledReason: unitGate.reason || "online_payment_disabled",
+      disabledMessage: unitGate.message || null,
     };
   }
 

@@ -4,10 +4,7 @@ import {
   readStoredTenantMoyasar,
   resolveTenantCheckoutPublishableKey,
 } from "@/lib/mken/moyasar-tenant";
-import {
-  getPublicNightlyUnitGate,
-  tenantHasNightlyUnits,
-} from "@/lib/calendar/hospitality-service";
+import { getPublicNightlyUnitGate } from "@/lib/calendar/hospitality-service";
 import { evaluatePaymentConfigForNightlyContext } from "@/lib/calendar/hospitality-engine";
 
 export const dynamic = "force-dynamic";
@@ -30,19 +27,14 @@ export async function GET(request: Request) {
     typeof payment.currency === "string" && payment.currency ? payment.currency : "SAR";
   const baseEnabled = payment.enabled !== false && Boolean(publishableKey);
 
-  // Enforce Saudi Ministry of Tourism licensing gate server-side for nightly units:
-  // - If resource is provided, evaluate that unit's gate.
-  // - If tenant has nightly units and resource is missing, do NOT enable online payment for nightly context.
-  const [hasNightlyUnits, unitGate] = await Promise.all([
-    tenantHasNightlyUnits(slug),
-    resourceKey ? getPublicNightlyUnitGate(slug, resourceKey) : Promise.resolve(null),
-  ]);
+  // Only apply the nightly licensing gate when resource is given AND resolves to a nightly unit.
+  // Store orders (e.g. order.js calling without resource) keep baseEnabled/basePublishableKey.
+  const unitGate = resourceKey ? await getPublicNightlyUnitGate(slug, resourceKey) : null;
 
   const evaluated = evaluatePaymentConfigForNightlyContext({
     baseEnabled,
     basePublishableKey: publishableKey,
     resourceKey,
-    hasNightlyUnits,
     unitGate,
   });
 

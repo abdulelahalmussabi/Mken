@@ -14,7 +14,7 @@ import {
   validateNightlyMinStayForLodgingType,
   type LodgingType,
 } from "@/lib/calendar/hospitality-engine";
-import { fetchTenantRow, getServiceRoleDb, writeTenantConfig } from "@/lib/mken/tenant";
+import { TENANT_TABLE, getServiceRoleDb, writeTenantConfig } from "@/lib/mken/tenant";
 
 function normalizeUnitPublicSlug(raw: string): string {
   return String(raw || "")
@@ -347,8 +347,27 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    const tenantRow = await fetchTenantRow(tid);
-    const existingCfg = (tenantRow?.config_data || {}) as Record<string, unknown>;
+
+    // Read the stored tenant row directly from DB (never fall back to seed/default config as write base).
+    // Fail closed with 503 if the row cannot be read or does not exist.
+    const { data: storedTenantRow, error: readErr } = await db
+      .from(TENANT_TABLE)
+      .select("id, tenant_slug, config_data")
+      .eq("tenant_slug", tid)
+      .maybeSingle();
+
+    if (readErr || !storedTenantRow) {
+      return NextResponse.json(
+        { success: false, message: "تعذّر قراءة بيانات المنشأة من قاعدة البيانات" },
+        { status: 503 }
+      );
+    }
+
+    const storedConfigRaw = (storedTenantRow as Record<string, unknown>).config_data;
+    const existingCfg =
+      storedConfigRaw && typeof storedConfigRaw === "object"
+        ? (storedConfigRaw as Record<string, unknown>)
+        : {};
     const nextHospitality = {
       vatRegistered: Boolean(body.vatRegistered),
       pricesIncludeVat: body.pricesIncludeVat !== false,

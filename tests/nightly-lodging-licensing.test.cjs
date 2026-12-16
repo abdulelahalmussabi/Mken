@@ -87,7 +87,7 @@ async function runUnitTests(engine) {
   assert.strictEqual(legacyPrivateGate.reason, 'private_hospitality_direct_booking_disabled');
   assert.strictEqual(legacyPrivateGate.message, 'الحجز متاح عبر المنصات المرخّصة');
 
-  // Missing licensing columns error detector (Postgres 42703 & PostgREST PGRST204)
+  // Missing licensing columns error detector (ONLY matches when message mentions licensing columns)
   assert.strictEqual(
     engine.isMissingLicensingColumnError({ code: '42703', message: 'column "lodging_type" does not exist' }),
     true
@@ -98,6 +98,26 @@ async function runUnitTests(engine) {
       message: "Could not find the 'license_number' column of 'cal_nightly_units' in the schema cache",
     }),
     true
+  );
+  assert.strictEqual(
+    engine.isMissingLicensingColumnError({ code: '42703', message: 'column "license_expires_on" does not exist' }),
+    true
+  );
+  assert.strictEqual(
+    engine.isMissingLicensingColumnError({ code: '42703', message: 'column "classification" does not exist' }),
+    true
+  );
+  // Generic unrelated column / schema cache errors must NOT match
+  assert.strictEqual(
+    engine.isMissingLicensingColumnError({ code: '42703', message: 'column "unrelated_col" does not exist' }),
+    false
+  );
+  assert.strictEqual(
+    engine.isMissingLicensingColumnError({
+      code: 'PGRST204',
+      message: "Could not find the 'other_col' column of 'cal_nightly_units' in the schema cache",
+    }),
+    false
   );
   assert.strictEqual(
     engine.isMissingLicensingColumnError({ code: '23505', message: 'duplicate key value' }),
@@ -505,27 +525,27 @@ async function runUnitTests(engine) {
   assert.strictEqual(defaultSettingsWithZatcaVat.vatRegistered, true);
   assert.strictEqual(defaultSettingsWithZatcaVat.pricesIncludeVat, true);
 
-  // (f4) payment-config without resource when tenant has nightly units -> disabled fail-closed
-  const payNoResWithNightly = engine.evaluatePaymentConfigForNightlyContext({
+  // (f4) payment-config: store orders without resource stay enabled even for tenants with nightly units;
+  //      only apply gate when resource is given AND resolves to a nightly unit.
+  const payStoreOrderWithNightlyTenant = engine.evaluatePaymentConfigForNightlyContext({
     baseEnabled: true,
     basePublishableKey: 'pk_test_123',
     resourceKey: '',
     hasNightlyUnits: true,
     unitGate: null,
   });
-  assert.strictEqual(payNoResWithNightly.enabled, false);
-  assert.strictEqual(payNoResWithNightly.publishableKey, null);
-  assert.strictEqual(payNoResWithNightly.disabledReason, 'nightly_resource_required');
+  assert.strictEqual(payStoreOrderWithNightlyTenant.enabled, true);
+  assert.strictEqual(payStoreOrderWithNightlyTenant.publishableKey, 'pk_test_123');
 
-  const payNoResNonNightlyTenant = engine.evaluatePaymentConfigForNightlyContext({
+  const payUnknownResourceKeepsBase = engine.evaluatePaymentConfigForNightlyContext({
     baseEnabled: true,
     basePublishableKey: 'pk_test_123',
-    resourceKey: '',
-    hasNightlyUnits: false,
-    unitGate: null,
+    resourceKey: 'non-nightly-slug',
+    hasNightlyUnits: true,
+    unitGate: { found: false, onlinePaymentAllowed: false },
   });
-  assert.strictEqual(payNoResNonNightlyTenant.enabled, true);
-  assert.strictEqual(payNoResNonNightlyTenant.publishableKey, 'pk_test_123');
+  assert.strictEqual(payUnknownResourceKeepsBase.enabled, true);
+  assert.strictEqual(payUnknownResourceKeepsBase.publishableKey, 'pk_test_123');
 
   const payWithResAllowed = engine.evaluatePaymentConfigForNightlyContext({
     baseEnabled: true,
@@ -550,7 +570,7 @@ async function runUnitTests(engine) {
   });
   assert.strictEqual(payWithResPrivate.enabled, false);
   assert.strictEqual(payWithResPrivate.publishableKey, null);
-  console.log('   ✓ VAT modes (inclusive/exclusive/not-registered), neutral policies & payment-config without resource verified');
+  console.log('   ✓ VAT modes (inclusive/exclusive/not-registered), neutral policies & payment-config store-order compatibility verified');
 
   const policies = engine.resolveHospitalityPoliciesFromConfig({
     hospitality: {
@@ -635,9 +655,14 @@ async function runUnitTests(engine) {
   assert.ok(setupSrc.includes('validateAdminNightlyUnitInput'), 'setup route must validate nightly unit licensing server-side');
   assert.ok(setupSrc.includes('isMissingLicensingColumnError'), 'setup route must gracefully handle missing licensing columns during rollout');
   assert.ok(setupSrc.includes('validateNightlyMinStayForLodgingType'), 'setup route must reject min_stay > 1 for facility/hotel');
+  assert.ok(
+    setupSrc.includes('if (readErr || !storedTenantRow)') && setupSrc.includes('status: 503'),
+    'hospitality_settings must fail closed with 503 when stored tenant row cannot be read (never write seed config)'
+  );
+  assert.ok(!setupSrc.includes('fetchTenantRow('), 'setup route must not use seed-falling-back fetchTenantRow as write base');
   assert.ok(nightlyBookSrc.includes('confirmation: res.confirmation'), 'nightly-book route must return bilingual confirmation');
   assert.ok(paymentCfgSrc.includes('evaluatePaymentConfigForNightlyContext'), 'payment-config route must enforce nightly context guard');
-  assert.ok(paymentCfgSrc.includes('tenantHasNightlyUnits'), 'payment-config route must check tenantHasNightlyUnits when resource is missing');
+  assert.ok(!paymentCfgSrc.includes('tenantHasNightlyUnits'), 'payment-config must not disable store orders when resource is absent');
   assert.ok(adminCalSrc.includes('حدّد نوع الإيواء ورقم الترخيص'), 'admin calendar page must display rollout banner for unclassified/unlicensed units');
   assert.ok(bookingPageSrc.includes('PRIVATE_HOSPITALITY_BOOKING_NOTE_AR'), 'public booking page must render private hospitality Arabic note');
   assert.ok(bookingPageSrc.includes('unitInfo.licenseNumber'), 'public booking page must display license number');
