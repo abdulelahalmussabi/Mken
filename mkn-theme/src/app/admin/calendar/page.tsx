@@ -13,6 +13,7 @@ import type {
   CalendarSpecialHours,
   CalendarStaff,
 } from "@/lib/calendar/types";
+import type { LodgingType, NightlyUnitConfig } from "@/lib/calendar/hospitality-engine";
 import {
   CalendarDays,
   ChevronLeft,
@@ -50,6 +51,19 @@ import {
   riyadhMonthBounds,
   toRiyadhIsoDate,
 } from "@/lib/calendar/riyadh-date";
+
+const LODGING_TYPE_OPTIONS: Array<{ value: Exclude<LodgingType, "unset">; label: string }> = [
+  { value: "private_hospitality", label: "إيواء خاص" },
+  { value: "hospitality_facility", label: "مرفق ضيافة سياحية (شقق مخدومة، منتجع)" },
+  { value: "hotel", label: "فندق" },
+];
+
+const LODGING_TYPE_LABEL_MAP: Record<LodgingType, string> = {
+  unset: "غير محدد",
+  private_hospitality: "إيواء خاص",
+  hospitality_facility: "مرفق ضيافة سياحية (شقق مخدومة، منتجع)",
+  hotel: "فندق",
+};
 
 const HOURS = Array.from({ length: 15 }, (_, i) => i + 9); // 09:00 .. 23:00
 
@@ -94,6 +108,7 @@ export default function AdminUnifiedCalendarPage() {
   const [staff, setStaff] = useState<CalendarStaff[]>([]);
   const [services, setServices] = useState<CalendarService[]>([]);
   const [resources, setResources] = useState<CalendarResource[]>([]);
+  const [nightlyUnits, setNightlyUnits] = useState<NightlyUnitConfig[]>([]);
   const [specialHours, setSpecialHours] = useState<CalendarSpecialHours[]>([]);
   const [appointments, setAppointments] = useState<CalendarAppointment[]>([]);
   const [customers, setCustomers] = useState<CalendarCustomer[]>([]);
@@ -138,6 +153,24 @@ export default function AdminUnifiedCalendarPage() {
   const [specialDateFrom, setSpecialDateFrom] = useState(focusDate);
   const [specialLabel, setSpecialLabel] = useState("ساعات رمضان");
   const [specialClosed, setSpecialClosed] = useState(false);
+
+  // Nightly unit licensing setup form
+  const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
+  const [unitName, setUnitName] = useState("");
+  const [unitSlug, setUnitSlug] = useState("");
+  const [unitCapacity, setUnitCapacity] = useState("2");
+  const [unitLodgingType, setUnitLodgingType] = useState<"" | Exclude<LodgingType, "unset">>("");
+  const [unitLicenseNumber, setUnitLicenseNumber] = useState("");
+  const [unitLicenseExpiresOn, setUnitLicenseExpiresOn] = useState("");
+  const [unitClassification, setUnitClassification] = useState("");
+
+  // Tenant hospitality VAT & policy settings
+  const [hospVatRegistered, setHospVatRegistered] = useState(false);
+  const [hospPricesIncludeVat, setHospPricesIncludeVat] = useState(true);
+  const [hospCheckinTime, setHospCheckinTime] = useState("15:00");
+  const [hospCheckoutTime, setHospCheckoutTime] = useState("12:00");
+  const [hospCancelAr, setHospCancelAr] = useState("");
+  const [hospCancelEn, setHospCancelEn] = useState("");
 
   const tenantQuery = isSuperAdmin && tenant ? `client=${encodeURIComponent(tenant)}` : "";
   const withTenant = useCallback(
@@ -187,7 +220,16 @@ export default function AdminUnifiedCalendarPage() {
         setStaff(setupJson.staff || []);
         setServices(setupJson.services || []);
         setResources(setupJson.resources || []);
+        setNightlyUnits(setupJson.nightlyUnits || []);
         setSpecialHours(setupJson.specialHours || []);
+        if (setupJson.hospitalitySettings) {
+          setHospVatRegistered(Boolean(setupJson.hospitalitySettings.vatRegistered));
+          setHospPricesIncludeVat(setupJson.hospitalitySettings.pricesIncludeVat !== false);
+          setHospCheckinTime(String(setupJson.hospitalitySettings.checkinTime || "15:00"));
+          setHospCheckoutTime(String(setupJson.hospitalitySettings.checkoutTime || "12:00"));
+          setHospCancelAr(String(setupJson.hospitalitySettings.cancellationPolicyAr || ""));
+          setHospCancelEn(String(setupJson.hospitalitySettings.cancellationPolicyEn || ""));
+        }
         if (!quickServiceId && setupJson.services?.[0]?.id) {
           setQuickServiceId(setupJson.services[0].id);
         }
@@ -402,6 +444,16 @@ export default function AdminUnifiedCalendarPage() {
     }));
   }, [groupMode, staff, resources]);
 
+  const unclassifiedNightlyUnitsCount = useMemo(
+    () =>
+      nightlyUnits.filter((u) => {
+        const lType = u.lodgingType || (u.isPrivateHospitality ? "private_hospitality" : "unset");
+        const lic = (u.licenseNumber || u.licenceNumber || "").trim();
+        return lType === "unset" || !lic;
+      }).length,
+    [nightlyUnits]
+  );
+
   const selfBookingLink = tenant ? `/book/calendar?tenant=${encodeURIComponent(tenant)}` : "/book/calendar";
 
   return (
@@ -449,6 +501,30 @@ export default function AdminUnifiedCalendarPage() {
           </button>
         </div>
       </div>
+
+      {/* Rollout Safety Banner for Unclassified / Unlicensed Nightly Units */}
+      {unclassifiedNightlyUnitsCount > 0 ? (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-sm text-amber-200">
+            <AlertTriangle className="w-5 h-5 shrink-0 text-amber-400" />
+            <div>
+              <span className="font-bold">حدّد نوع الإيواء ورقم الترخيص</span>
+              <span className="text-xs text-amber-100/80 block">
+                توجد {unclassifiedNightlyUnitsCount} وحدة ليلية بدون تصنيف إيواء أو رقم ترخيص. أكمل بياناتها من تبويب الإعداد قبل تفعيل الإلزام الصارم.
+              </span>
+            </div>
+          </div>
+          {activeTab !== "setup" ? (
+            <button
+              type="button"
+              onClick={() => setActiveTab("setup")}
+              className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold"
+            >
+              الانتقال للإعداد
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Main Navigation Tabs */}
       <div className="flex flex-wrap gap-2">
@@ -861,6 +937,300 @@ export default function AdminUnifiedCalendarPage() {
             >
               حفظ المورد
             </button>
+          </div>
+
+          {/* Nightly Lodging Units & Saudi Ministry of Tourism Licensing */}
+          <div className="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-semibold text-sm">
+                  وحدات الإيواء الليلي وتراخيص وزارة السياحة
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  يلزم تحديد نوع الإيواء ورقم الترخيص الساري لتفعيل الحجز المباشر. وحدات الإيواء الخاص تُحجز عبر المنصات المرخّصة مع استمرار مزامنة iCal.
+                </p>
+              </div>
+              {editingUnitId ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingUnitId(null);
+                    setUnitName("");
+                    setUnitSlug("");
+                    setUnitCapacity("2");
+                    setUnitLodgingType("");
+                    setUnitLicenseNumber("");
+                    setUnitLicenseExpiresOn("");
+                    setUnitClassification("");
+                  }}
+                  className="text-xs text-slate-400 hover:text-slate-200 underline"
+                >
+                  إلغاء التعديل
+                </button>
+              ) : null}
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!unitName.trim()) {
+                  showToast("اسم الوحدة الليلية مطلوب", "error");
+                  return;
+                }
+                if (!unitLodgingType) {
+                  showToast("يرجى اختيار نوع الإيواء (إيواء خاص / مرفق ضيافة سياحية / فندق)", "error");
+                  return;
+                }
+                void createSetupEntity(
+                  {
+                    entity: "nightly_unit",
+                    ...(editingUnitId ? { id: editingUnitId } : {}),
+                    name: unitName.trim(),
+                    publicSlug: unitSlug.trim() || undefined,
+                    capacity: Math.max(1, Number(unitCapacity) || 1),
+                    lodgingType: unitLodgingType,
+                    licenseNumber: unitLicenseNumber.trim() || null,
+                    licenseExpiresOn: unitLicenseExpiresOn.trim() || null,
+                    classification: unitClassification.trim() || null,
+                  },
+                  editingUnitId ? "تم تحديث بيانات الوحدة والترخيص" : "تمت إضافة الوحدة الليلية"
+                );
+                setEditingUnitId(null);
+                setUnitName("");
+                setUnitSlug("");
+                setUnitCapacity("2");
+                setUnitLodgingType("");
+                setUnitLicenseNumber("");
+                setUnitLicenseExpiresOn("");
+                setUnitClassification("");
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                <input
+                  value={unitName}
+                  onChange={(e) => setUnitName(e.target.value)}
+                  placeholder="اسم الوحدة (مثال: شاليه 1 / جناح 201)"
+                  required
+                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+                />
+                <input
+                  value={unitSlug}
+                  onChange={(e) => setUnitSlug(e.target.value)}
+                  placeholder="الرمز العام (مثال: chalet-1)"
+                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={unitCapacity}
+                  onChange={(e) => setUnitCapacity(e.target.value)}
+                  placeholder="السعة (عدد الضيوف)"
+                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                <select
+                  value={unitLodgingType}
+                  onChange={(e) =>
+                    setUnitLodgingType(e.target.value as "" | Exclude<LodgingType, "unset">)
+                  }
+                  required
+                  aria-label="نوع الإيواء"
+                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+                >
+                  <option value="" disabled>
+                    اختر نوع الإيواء (مطلوب)
+                  </option>
+                  {LODGING_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  value={unitLicenseNumber}
+                  onChange={(e) => setUnitLicenseNumber(e.target.value)}
+                  placeholder="رقم ترخيص وزارة السياحة"
+                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono"
+                />
+                <input
+                  type="date"
+                  value={unitLicenseExpiresOn}
+                  onChange={(e) => setUnitLicenseExpiresOn(e.target.value)}
+                  aria-label="تاريخ انتهاء الترخيص"
+                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+                />
+                <input
+                  value={unitClassification}
+                  onChange={(e) => setUnitClassification(e.target.value)}
+                  placeholder="التصنيف (مثال: 4 نجوم / فئة أ)"
+                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+
+              {unitLodgingType === "private_hospitality" ? (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  تنبيه نظامي (إيواء خاص): سيتم تعطيل الحجز المباشر والدفع الإلكتروني على الموقع تلقائياً وعرض «الحجز متاح عبر المنصات المرخّصة»، مع استمرار عمل مزامنة iCal وتطبيق حد 29 ليلة متصلة / 90 ليلة خلال سنة الترخيص لكل نزيل.
+                </div>
+              ) : null}
+
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-semibold text-xs"
+              >
+                {editingUnitId ? "تحديث الوحدة الليلية" : "حفظ الوحدة الليلية"}
+              </button>
+            </form>
+
+            {nightlyUnits.length > 0 ? (
+              <div className="border-t border-slate-800 pt-3 divide-y divide-slate-800">
+                {nightlyUnits.map((u) => {
+                  const lType: LodgingType = u.lodgingType || (u.isPrivateHospitality ? "private_hospitality" : "unset");
+                  const lic = u.licenseNumber || u.licenceNumber || null;
+                  const exp = u.licenseExpiresOn || u.licencePeriodEnd || null;
+                  return (
+                    <div
+                      key={u.id}
+                      className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="font-semibold text-slate-100">
+                          {u.name}{" "}
+                          <span className="font-mono text-slate-400">({u.publicSlug})</span>
+                        </div>
+                        <div className="text-slate-400 flex flex-wrap gap-3">
+                          <span>النوع: {LODGING_TYPE_LABEL_MAP[lType]}</span>
+                          <span>الترخيص: {lic || "غير مسجّل"}</span>
+                          {exp ? <span>الانتهاء: {exp}</span> : null}
+                          {u.classification ? <span>التصنيف: {u.classification}</span> : null}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingUnitId(u.id);
+                          setUnitName(u.name);
+                          setUnitSlug(u.publicSlug);
+                          setUnitCapacity(String(u.capacity || 1));
+                          setUnitLodgingType(lType === "unset" ? "" : lType);
+                          setUnitLicenseNumber(lic || "");
+                          setUnitLicenseExpiresOn(exp || "");
+                          setUnitClassification(u.classification || "");
+                        }}
+                        className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200"
+                      >
+                        تعديل
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+
+          {/* Hospitality VAT & Policy Settings */}
+          <div className="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-4">
+            <div>
+              <h2 className="font-semibold text-sm">إعدادات الضريبة وسياسات الإيواء الليلي</h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                تظهر سياسة الإلغاء وأوقات تسجيل الدخول والمغادرة للضيف قبل الدفع وفي تأكيد الحجز (عربي + إنجليزي).
+              </p>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void createSetupEntity(
+                  {
+                    entity: "hospitality_settings",
+                    vatRegistered: hospVatRegistered,
+                    pricesIncludeVat: hospPricesIncludeVat,
+                    checkinTime: hospCheckinTime,
+                    checkoutTime: hospCheckoutTime,
+                    cancellationPolicyAr: hospCancelAr,
+                    cancellationPolicyEn: hospCancelEn,
+                  },
+                  "تم حفظ إعدادات الضريبة وسياسات الإيواء"
+                );
+              }}
+              className="space-y-3"
+            >
+              <div className="flex flex-wrap gap-5 text-xs text-slate-200">
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={hospVatRegistered}
+                    onChange={(e) => setHospVatRegistered(e.target.checked)}
+                  />
+                  <span>المنشأة مسجّلة في ضريبة القيمة المضافة (15%)</span>
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={hospPricesIncludeVat}
+                    onChange={(e) => setHospPricesIncludeVat(e.target.checked)}
+                    disabled={!hospVatRegistered}
+                  />
+                  <span className={!hospVatRegistered ? "text-slate-500" : ""}>
+                    الأسعار المعروضة شاملة ضريبة القيمة المضافة
+                  </span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label className="block space-y-1 text-xs">
+                  <span className="text-slate-400">وقت تسجيل الدخول (HH:MM)</span>
+                  <input
+                    type="time"
+                    value={hospCheckinTime}
+                    onChange={(e) => setHospCheckinTime(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="block space-y-1 text-xs">
+                  <span className="text-slate-400">وقت تسجيل المغادرة (HH:MM)</span>
+                  <input
+                    type="time"
+                    value={hospCheckoutTime}
+                    onChange={(e) => setHospCheckoutTime(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                <label className="block space-y-1 text-xs">
+                  <span className="text-slate-400">سياسة الإلغاء والاسترداد (عربي)</span>
+                  <textarea
+                    rows={2}
+                    value={hospCancelAr}
+                    onChange={(e) => setHospCancelAr(e.target.value)}
+                    placeholder="إلغاء مجاني قبل 24 ساعة من موعد تسجيل الدخول..."
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="block space-y-1 text-xs">
+                  <span className="text-slate-400">Cancellation &amp; Refund Policy (English)</span>
+                  <textarea
+                    rows={2}
+                    dir="ltr"
+                    value={hospCancelEn}
+                    onChange={(e) => setHospCancelEn(e.target.value)}
+                    placeholder="Free cancellation up to 24 hours before check-in..."
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+                  />
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-semibold text-xs"
+              >
+                حفظ إعدادات الضريبة والسياسات
+              </button>
+            </form>
           </div>
 
           {/* Special Hours / Closed Days / Ramadan */}

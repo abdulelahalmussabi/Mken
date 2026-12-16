@@ -9,6 +9,7 @@ import { riyadhDateOffset } from "@/lib/calendar/riyadh-date";
 
 interface PublicAvailabilityPayload {
   resourceSlug: string;
+  unitName?: string;
   available: boolean;
   nights: number;
   minStay: number;
@@ -17,6 +18,12 @@ interface PublicAvailabilityPayload {
   closedToDeparture: boolean;
   stopSell: boolean;
   lastSyncAt: string | null;
+  lodgingType?: string;
+  licenseNumber?: string | null;
+  classification?: string | null;
+  directBookingAllowed?: boolean;
+  onlinePaymentAllowed?: boolean;
+  bookingGateMessage?: string | null;
 }
 
 function defaultDateOffset(days: number): string {
@@ -211,13 +218,36 @@ function UnitAvailabilityContent() {
               </div>
             </dl>
 
+            {result.licenseNumber || result.classification ? (
+              <div className="flex flex-wrap gap-3 text-xs text-slate-300 border-t border-slate-800 pt-3">
+                {result.licenseNumber ? (
+                  <span>
+                    رقم الترخيص: <strong className="font-mono text-white">{result.licenseNumber}</strong>
+                  </span>
+                ) : null}
+                {result.classification ? (
+                  <span>
+                    التصنيف: <strong className="text-white">{result.classification}</strong>
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+
             {result.available ? (
-              <Link
-                href={directBookHref}
-                className="block w-full text-center rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 transition"
-              >
-                المتابعة للحجز المباشر
-              </Link>
+              result.directBookingAllowed === false ? (
+                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200 text-center font-medium">
+                  {result.lodgingType === "private_hospitality"
+                    ? "الحجز متاح عبر المنصات المرخّصة"
+                    : result.bookingGateMessage || "الحجز المباشر غير متاح لهذه الوحدة حالياً"}
+                </div>
+              ) : (
+                <Link
+                  href={directBookHref}
+                  className="block w-full text-center rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 transition"
+                >
+                  المتابعة للحجز المباشر
+                </Link>
+              )
             ) : null}
           </div>
         ) : null}

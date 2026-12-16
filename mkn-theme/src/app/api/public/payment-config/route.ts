@@ -4,6 +4,8 @@ import {
   readStoredTenantMoyasar,
   resolveTenantCheckoutPublishableKey,
 } from "@/lib/mken/moyasar-tenant";
+import { getPublicNightlyUnitGate } from "@/lib/calendar/hospitality-service";
+import { evaluatePaymentConfigForNightlyContext } from "@/lib/calendar/hospitality-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +13,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const rawSlug = (url.searchParams.get("tenant") || "default").trim();
   const slug = canonicalTenantSlug(rawSlug || "default");
+  const resourceKey = (url.searchParams.get("resource") || "").trim();
 
   const tenant = await fetchTenantRow(slug);
   const payment =
@@ -22,10 +25,33 @@ export async function GET(request: Request) {
   const { publishableKey, source } = resolveTenantCheckoutPublishableKey(tenant?.config_data);
   const currency =
     typeof payment.currency === "string" && payment.currency ? payment.currency : "SAR";
-  const enabled = payment.enabled !== false && Boolean(publishableKey);
+  const baseEnabled = payment.enabled !== false && Boolean(publishableKey);
+
+  // Only apply the nightly licensing gate when resource is given AND resolves to a nightly unit.
+  // Store orders (e.g. order.js calling without resource) keep baseEnabled/basePublishableKey.
+  const unitGate = resourceKey ? await getPublicNightlyUnitGate(slug, resourceKey) : null;
+
+  const evaluated = evaluatePaymentConfigForNightlyContext({
+    baseEnabled,
+    basePublishableKey: publishableKey,
+    resourceKey,
+    unitGate,
+  });
 
   return NextResponse.json({
     success: true,
-    payment: { enabled, publishableKey, currency, source, hasTenantMoyasar },
+    payment: {
+      enabled: evaluated.enabled,
+      publishableKey: evaluated.publishableKey,
+      currency,
+      source,
+      hasTenantMoyasar,
+      ...(evaluated.disabledReason
+        ? {
+            disabledReason: evaluated.disabledReason,
+            disabledMessage: evaluated.disabledMessage || null,
+          }
+        : {}),
+    },
   });
 }

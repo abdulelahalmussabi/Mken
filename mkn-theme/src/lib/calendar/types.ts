@@ -30,6 +30,72 @@ export type CalendarAppointmentSource = "merchant" | "customer";
 
 export type ResourceBookingUnit = "slot" | "nightly";
 
+export type LodgingType =
+  | "unset"
+  | "private_hospitality"
+  | "hospitality_facility"
+  | "hotel";
+
+export const LODGING_TYPE_LABELS_AR: Record<LodgingType, string> = {
+  unset: "غير محدد",
+  private_hospitality: "إيواء خاص",
+  hospitality_facility: "مرفق ضيافة سياحية (شقق مخدومة، منتجع)",
+  hotel: "فندق",
+};
+
+export const LODGING_TYPE_LABELS_EN: Record<LodgingType, string> = {
+  unset: "Unset",
+  private_hospitality: "Private Hospitality",
+  hospitality_facility: "Tourism Hospitality Facility (Serviced Apartments / Resort)",
+  hotel: "Hotel",
+};
+
+export const PRIVATE_HOSPITALITY_BOOKING_NOTE_AR = "الحجز متاح عبر المنصات المرخّصة";
+
+export interface NightlyHospitalityPolicies {
+  cancellationPolicyAr: string;
+  cancellationPolicyEn: string;
+  checkinTime: string;
+  checkoutTime: string;
+  checkinTimeAr: string;
+  checkinTimeEn: string;
+  checkoutTimeAr: string;
+  checkoutTimeEn: string;
+}
+
+export interface NightlyHospitalitySettings {
+  vatRegistered: boolean;
+  pricesIncludeVat: boolean;
+  cancellationPolicyAr: string;
+  cancellationPolicyEn: string;
+  checkinTime: string;
+  checkoutTime: string;
+}
+
+export interface NightlyBookingConfirmationSummary {
+  bookingId: string;
+  source: "direct" | "referral";
+  referralCode: string | null;
+  tradeNameAr: string;
+  tradeNameEn: string;
+  unitName: string;
+  licenseNumber: string | null;
+  classificationAr: string;
+  classificationEn: string;
+  checkinDate: string;
+  checkoutDate: string;
+  nights: number;
+  currency: string;
+  vatRegistered: boolean;
+  pricesIncludeVat: boolean;
+  vatRate: number;
+  vatPercent: number;
+  subtotal: number | null;
+  vatAmount: number | null;
+  totalInclVat: number | null;
+  policies: NightlyHospitalityPolicies;
+}
+
 export type SpecialHoursKind = "closed" | "ramadan" | "holiday" | "special";
 
 export type CalendarPaymentKind = "deposit" | "full" | "balance" | "refund";

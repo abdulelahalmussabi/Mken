@@ -4,25 +4,45 @@ import { resolveBoundTenant } from "@/lib/mken/bound-host";
 import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
 import { fetchTenantRow, getServiceRoleDb, isPlatformSlug } from "@/lib/mken/tenant";
 import { decryptTenantSecret, encryptTenantSecret } from "@/lib/mken/tenant-secrets";
+import { sellerFromConfig } from "@/lib/mken/sale-math";
 import { buildExistingCustomerPublicPatch, normalizeCustomerEmail } from "./engine";
 import {
+  buildNightlyBookingConfirmation,
   buildUnitIcalFeed,
+  computeLicenseYearWindow,
+  computeNightlyVatBreakdown,
+  enumerateStayDates,
+  evaluateLodgingBookingGate,
   evaluateNightlyAvailability,
+  evaluatePrivateHospitalityStayLimits,
   hashFeedToken,
   isNightlyCheckinInPast,
   isPrivateOrBlockedIp,
   isValidIsoDate,
+  isValidLodgingType,
+  normalizeGuestPhone,
   normalizeReferralCode,
   parseIcalEvents,
   reconcileIcalImport,
   redactFeedUrlForLog,
+  resolveHospitalitySettingsFromConfig,
+  resolveUnitLicenseExpiresOn,
+  resolveUnitLicenseNumber,
+  resolveUnitLodgingType,
   validateExternalIcalUrl,
+  validateNightlyMinStayForLodgingType,
   validateReferralCodeForTenant,
   verifyFeedTokenConstantTime,
+  type BilingualNightlyConfirmation,
+  type BilingualNightlyPolicies,
+  type LodgingGateReason,
+  type LodgingType,
   type NightlyBookingRecord,
   type NightlyInventoryDay,
   type NightlyUnitConfig,
+  type PrivateHospitalityStayLimitsResult,
   type ReferralCodeRecord,
+  type ResolvedHospitalitySettings,
 } from "./hospitality-engine";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -82,6 +102,18 @@ export async function resolvePublicTenantFailClosed(
 }
 
 function mapNightlyUnit(row: Record<string, unknown>): NightlyUnitConfig {
+  const isPrivateLegacy = row.is_private_hospitality === true;
+  const lodgingType: LodgingType = isValidLodgingType(row.lodging_type)
+    ? row.lodging_type
+    : isPrivateLegacy
+      ? "private_hospitality"
+      : "unset";
+  const licenseNumber =
+    ((row.license_number as string) || (row.licence_number as string) || "").trim() || null;
+  const licenseExpiresOn =
+    ((row.license_expires_on as string) || (row.licence_period_end as string) || "").trim() || null;
+  const classification = ((row.classification as string) || "").trim() || null;
+
   return {
     id: String(row.id),
     tenantId: String(row.tenant_id),
@@ -91,13 +123,74 @@ function mapNightlyUnit(row: Record<string, unknown>): NightlyUnitConfig {
     name: String(row.name),
     capacity: Number(row.capacity || 1),
     isActive: row.is_active !== false,
-    isPrivateHospitality: row.is_private_hospitality === true,
+    isPrivateHospitality: lodgingType === "private_hospitality" || isPrivateLegacy,
     hospitalityClassification: String(row.hospitality_classification || "unverified"),
-    licenceNumber: (row.licence_number as string) || null,
+    licenceNumber: (row.licence_number as string) || licenseNumber,
     licencePeriodStart: (row.licence_period_start as string) || null,
-    licencePeriodEnd: (row.licence_period_end as string) || null,
+    licencePeriodEnd: (row.licence_period_end as string) || licenseExpiresOn,
     shomoosStatus:
       (row.shomoos_status as NightlyUnitConfig["shomoosStatus"]) || "not_applicable",
+    lodgingType,
+    licenseNumber,
+    licenseExpiresOn,
+    classification,
+  };
+}
+
+export async function listTenantNightlyUnits(tenantId: string): Promise<NightlyUnitConfig[]> {
+  const { db } = requireDb();
+  if (!db) return [];
+  const { data } = await db
+    .from("cal_nightly_units")
+    .select("*")
+    .eq("tenant_id", tenantId)
+    .order("name", { ascending: true });
+  return (data || []).map((row) => mapNightlyUnit(row as Record<string, unknown>));
+}
+
+export async function tenantHasNightlyUnits(tenantId: string): Promise<boolean> {
+  const { db } = requireDb();
+  if (!db) return false;
+  const { data, error } = await db
+    .from("cal_nightly_units")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("is_active", true)
+    .limit(1);
+  if (error) return false;
+  return Array.isArray(data) && data.length > 0;
+}
+
+export async function getTenantHospitalitySettings(
+  tenantId: string
+): Promise<ResolvedHospitalitySettings> {
+  const tenantRow = await fetchTenantRow(tenantId);
+  return resolveHospitalitySettingsFromConfig(tenantRow?.config_data);
+}
+
+export async function getPublicNightlyUnitGate(
+  tenantId: string,
+  unitKey: string
+): Promise<{
+  found: boolean;
+  lodgingType?: LodgingType;
+  directBookingAllowed: boolean;
+  onlinePaymentAllowed: boolean;
+  reason?: LodgingGateReason;
+  message?: string;
+}> {
+  const unit = await findTenantUnit(tenantId, unitKey);
+  if (!unit || !unit.isActive) {
+    return { found: false, directBookingAllowed: false, onlinePaymentAllowed: false };
+  }
+  const gate = evaluateLodgingBookingGate({ unit });
+  return {
+    found: true,
+    lodgingType: gate.lodgingType,
+    directBookingAllowed: gate.directBookingAllowed,
+    onlinePaymentAllowed: gate.onlinePaymentAllowed,
+    reason: gate.reason,
+    message: gate.message,
   };
 }
 
@@ -570,6 +663,34 @@ export async function syncExternalIcalFeed(
 // Part E — Public Read-Only Availability Query
 // ---------------------------------------------------------------------------
 
+async function resolveTenantTradeAndPolicies(tenantId: string): Promise<{
+  tradeNameAr: string;
+  tradeNameEn: string;
+  vatRegistered: boolean;
+  pricesIncludeVat: boolean;
+  policies: BilingualNightlyPolicies;
+}> {
+  const tenantRow = await fetchTenantRow(tenantId);
+  const cfg = tenantRow?.config_data;
+  const seller = sellerFromConfig(cfg, tenantRow?.business_name || tenantId);
+  const brandBag =
+    cfg && typeof cfg === "object"
+      ? ((cfg as { brand?: Record<string, unknown> }).brand || {})
+      : {};
+  const tradeNameEn =
+    (typeof brandBag.nameEn === "string" && brandBag.nameEn.trim()) ||
+    (typeof brandBag.name_en === "string" && brandBag.name_en.trim()) ||
+    seller.sellerName;
+  const resolved = resolveHospitalitySettingsFromConfig(cfg);
+  return {
+    tradeNameAr: seller.sellerName,
+    tradeNameEn,
+    vatRegistered: resolved.vatRegistered,
+    pricesIncludeVat: resolved.pricesIncludeVat,
+    policies: resolved.policies,
+  };
+}
+
 export async function queryPublicUnitAvailability(params: {
   tenantId: string;
   resourceKey: string;
@@ -581,6 +702,8 @@ export async function queryPublicUnitAvailability(params: {
       ok: true;
       resourceSlug: string;
       unitName: string;
+      tradeNameAr: string;
+      tradeNameEn: string;
       capacity: number;
       available: boolean;
       nights: number;
@@ -590,6 +713,24 @@ export async function queryPublicUnitAvailability(params: {
       closedToDeparture: boolean;
       stopSell: boolean;
       lastSyncAt: string | null;
+      lodgingType: LodgingType;
+      licenseNumber: string | null;
+      classification: string | null;
+      directBookingAllowed: boolean;
+      onlinePaymentAllowed: boolean;
+      bookingGateReason: LodgingGateReason;
+      bookingGateMessage: string | null;
+      nightlyRate: number | null;
+      totalPrice: number | null;
+      subtotal: number | null;
+      vatRegistered: boolean;
+      pricesIncludeVat: boolean;
+      vatRate: number;
+      vatPercent: number;
+      vatAmount: number | null;
+      totalInclVat: number | null;
+      currency: string;
+      policies: BilingualNightlyPolicies;
     }
   | { ok: false; status: number }
 > {
@@ -675,10 +816,44 @@ export async function queryPublicUnitAvailability(params: {
     return { ok: false, status: 400 };
   }
 
+  const gate = evaluateLodgingBookingGate({ unit });
+  const stayDates = enumerateStayDates(checkin, checkout);
+  const invByDate = new Map(inventoryDays.map((d) => [d.stayDate, d]));
+  let currency = "SAR";
+  let rateSum = 0;
+  let ratedDays = 0;
+  let firstRate: number | null = null;
+  for (const day of stayDates) {
+    const inv = invByDate.get(day);
+    if (inv?.currency) currency = inv.currency;
+    if (inv && inv.nightlyRate !== null && inv.nightlyRate !== undefined) {
+      if (firstRate === null) firstRate = inv.nightlyRate;
+      rateSum += inv.nightlyRate;
+      ratedDays++;
+    }
+  }
+  const totalPrice =
+    stayDates.length > 0 && ratedDays === stayDates.length
+      ? Math.round(rateSum * 100) / 100
+      : null;
+  const nightlyRate =
+    totalPrice !== null && stayDates.length > 0
+      ? Math.round((totalPrice / stayDates.length) * 100) / 100
+      : firstRate;
+  const { tradeNameAr, tradeNameEn, vatRegistered, pricesIncludeVat, policies } =
+    await resolveTenantTradeAndPolicies(tenantId);
+  const vat = computeNightlyVatBreakdown(totalPrice, {
+    currency,
+    vatRegistered,
+    pricesIncludeVat,
+  });
+
   return {
     ok: true,
     resourceSlug: unit.publicSlug,
     unitName: unit.name,
+    tradeNameAr,
+    tradeNameEn,
     capacity: unit.capacity,
     available: evalRes.available,
     nights: evalRes.nights,
@@ -688,6 +863,24 @@ export async function queryPublicUnitAvailability(params: {
     closedToDeparture: evalRes.closedToDeparture,
     stopSell: evalRes.stopSell,
     lastSyncAt: evalRes.lastSyncAt,
+    lodgingType: gate.lodgingType,
+    licenseNumber: resolveUnitLicenseNumber(unit),
+    classification: unit.classification || null,
+    directBookingAllowed: gate.directBookingAllowed,
+    onlinePaymentAllowed: gate.onlinePaymentAllowed,
+    bookingGateReason: gate.reason,
+    bookingGateMessage: gate.allowed ? null : gate.message || null,
+    nightlyRate,
+    totalPrice,
+    subtotal: vat.subtotal,
+    vatRegistered: vat.vatRegistered,
+    pricesIncludeVat: vat.pricesIncludeVat,
+    vatRate: vat.vatRate,
+    vatPercent: vat.vatPercent,
+    vatAmount: vat.vatAmount,
+    totalInclVat: vat.totalInclVat,
+    currency: vat.currency,
+    policies,
   };
 }
 
@@ -742,6 +935,134 @@ export async function resolveTenantReferralCode(
   return validateReferralCodeForTenant({ record, tenantId, resourceId });
 }
 
+/**
+ * Server-side enforcement of Saudi Ministry of Tourism private hospitality 29/90-night limits
+ * per unit, matching guests by normalized phone on both sides within the license year
+ * (license_expires_on minus 1 year, else rolling 365 days).
+ * - Requires a valid guest phone for private_hospitality stays (400 if missing).
+ * - Fails closed (503) on database unavailability or query errors.
+ */
+export async function enforcePrivateHospitalityStayLimitsServer(params: {
+  tenantId: string;
+  unit: NightlyUnitConfig;
+  checkin: string;
+  checkout: string;
+  guestPhone?: string | null;
+  excludeBookingId?: string | null;
+}): Promise<PrivateHospitalityStayLimitsResult> {
+  const { tenantId, unit, checkin, checkout, guestPhone, excludeBookingId } = params;
+  if (resolveUnitLodgingType(unit) !== "private_hospitality") {
+    return evaluatePrivateHospitalityStayLimits({
+      unit,
+      checkin,
+      checkout,
+      guestPhone,
+      existingUnitBookings: [],
+      excludeBookingId,
+    });
+  }
+
+  // Validate dates, 29-night consecutive limit, and required guest phone before querying DB
+  const preCheck = evaluatePrivateHospitalityStayLimits({
+    unit,
+    checkin,
+    checkout,
+    guestPhone,
+    existingUnitBookings: [],
+    excludeBookingId,
+    requireGuestPhone: true,
+  });
+  if (!preCheck.allowed) return preCheck;
+
+  const normalizedPhone = normalizeGuestPhone(guestPhone);
+
+  const { db } = requireDb();
+  if (!db) {
+    return {
+      allowed: false,
+      reason: "db_error",
+      status: 503,
+      message: "تعذّر التحقق من سجل إقامات النزيل حالياً، يرجى المحاولة لاحقاً",
+      requestedNights: preCheck.requestedNights,
+      priorNightsInWindow: 0,
+      totalNightsInWindow: preCheck.requestedNights,
+    };
+  }
+
+  const window = computeLicenseYearWindow({
+    licenseExpiresOn: resolveUnitLicenseExpiresOn(unit),
+    checkin,
+    checkout,
+  });
+
+  const { data: unitBookings, error: bookingsErr } = await db
+    .from("cal_nightly_bookings")
+    .select("id, customer_id, checkin_date, checkout_date, status")
+    .eq("tenant_id", tenantId)
+    .eq("resource_id", unit.resourceId)
+    .in("status", ["booked", "confirmed", "checked_in", "checked_out"])
+    .lt("checkin_date", window.end)
+    .gt("checkout_date", window.start);
+
+  if (bookingsErr) {
+    return {
+      allowed: false,
+      reason: "db_error",
+      status: 503,
+      message: "تعذّر التحقق من سجل إقامات النزيل حالياً، يرجى المحاولة لاحقاً",
+      requestedNights: preCheck.requestedNights,
+      priorNightsInWindow: 0,
+      totalNightsInWindow: preCheck.requestedNights,
+    };
+  }
+
+  const rows = (unitBookings || []) as Array<Record<string, unknown>>;
+  const customerIds = Array.from(
+    new Set(rows.map((r) => (r.customer_id ? String(r.customer_id) : "")).filter(Boolean))
+  );
+
+  const phoneByCustomerId = new Map<string, string | null>();
+  if (customerIds.length > 0) {
+    const { data: custRows, error: custErr } = await db
+      .from("cal_customers")
+      .select("id, phone")
+      .eq("tenant_id", tenantId)
+      .in("id", customerIds);
+    if (custErr) {
+      return {
+        allowed: false,
+        reason: "db_error",
+        status: 503,
+        message: "تعذّر التحقق من سجل إقامات النزيل حالياً، يرجى المحاولة لاحقاً",
+        requestedNights: preCheck.requestedNights,
+        priorNightsInWindow: 0,
+        totalNightsInWindow: preCheck.requestedNights,
+      };
+    }
+    for (const c of (custRows || []) as Array<Record<string, unknown>>) {
+      phoneByCustomerId.set(String(c.id), (c.phone as string) || null);
+    }
+  }
+
+  return evaluatePrivateHospitalityStayLimits({
+    unit,
+    checkin,
+    checkout,
+    guestPhone: normalizedPhone,
+    excludeBookingId,
+    requireGuestPhone: true,
+    existingUnitBookings: rows.map((r) => ({
+      id: String(r.id),
+      checkinDate: String(r.checkin_date),
+      checkoutDate: String(r.checkout_date),
+      status: String(r.status),
+      customerPhone: r.customer_id
+        ? normalizeGuestPhone(phoneByCustomerId.get(String(r.customer_id)) || null)
+        : null,
+    })),
+  });
+}
+
 export async function createDirectNightlyBooking(params: {
   tenantId: string;
   resourceKey: string;
@@ -754,11 +1075,13 @@ export async function createDirectNightlyBooking(params: {
   referralCode?: string | null;
   marketingOptIn?: boolean;
   notes?: string | null;
+  requestedMinStay?: unknown;
 }): Promise<{
   ok: boolean;
   bookingId?: string;
   source?: "direct" | "referral";
   referralCode?: string | null;
+  confirmation?: BilingualNightlyConfirmation;
   error?: string;
   status?: number;
 }> {
@@ -768,12 +1091,49 @@ export async function createDirectNightlyBooking(params: {
   const unit = await findTenantUnit(params.tenantId, params.resourceKey);
   if (!unit || !unit.isActive) return { ok: false, error: "الوحدة غير موجودة", status: 404 };
 
+  // Server-side Saudi Ministry of Tourism licensing & direct-booking gate
+  const gate = evaluateLodgingBookingGate({ unit });
+  if (!gate.allowed) {
+    return {
+      ok: false,
+      error: gate.message || "لا يمكن إتمام الحجز لهذه الوحدة حالياً",
+      status: gate.status,
+    };
+  }
+
+  // Server-side rule: hospitality_facility & hotel may NOT impose min_stay > 1
+  if (params.requestedMinStay !== undefined && params.requestedMinStay !== null && params.requestedMinStay !== "") {
+    const minStayCheck = validateNightlyMinStayForLodgingType({
+      lodgingType: gate.lodgingType,
+      minStay: params.requestedMinStay,
+    });
+    if (!minStayCheck.ok) {
+      return { ok: false, error: minStayCheck.error, status: 400 };
+    }
+  }
+
   const email = normalizeCustomerEmail(params.customerEmail);
   if (!email) return { ok: false, error: "البريد الإلكتروني غير صالح", status: 400 };
 
   // Reject nightly bookings whose check-in is before today in Asia/Riyadh
   if (isNightlyCheckinInPast(params.checkin)) {
     return { ok: false, error: "تاريخ الوصول لا يمكن أن يكون في الماضي", status: 400 };
+  }
+
+  // Enforce private hospitality 29 consecutive / 90 license-year nights per unit by normalized phone
+  const stayLimits = await enforcePrivateHospitalityStayLimitsServer({
+    tenantId: params.tenantId,
+    unit,
+    checkin: params.checkin,
+    checkout: params.checkout,
+    guestPhone: params.customerPhone,
+  });
+  if (!stayLimits.allowed) {
+    return {
+      ok: false,
+      error: stayLimits.message || "تجاوزت مدة الإقامة الحد النظامي المسموح به",
+      status: stayLimits.status || 400,
+    };
   }
 
   const avail = await queryPublicUnitAvailability({
@@ -888,11 +1248,29 @@ export async function createDirectNightlyBooking(params: {
     return { ok: false, error: "تعذّر إنشاء الحجز المباشر", status: 500 };
   }
 
-  return {
-    ok: true,
-    bookingId: String((bookingRow as Record<string, unknown>).id),
+  const bookingId = String((bookingRow as Record<string, unknown>).id);
+  const confirmation = buildNightlyBookingConfirmation({
+    bookingId,
     source,
     referralCode: attributedCode,
+    tradeNameAr: avail.tradeNameAr,
+    tradeNameEn: avail.tradeNameEn,
+    unit,
+    checkinDate: params.checkin,
+    checkoutDate: params.checkout,
+    subtotal: avail.totalPrice,
+    currency: avail.currency,
+    vatRegistered: avail.vatRegistered,
+    pricesIncludeVat: avail.pricesIncludeVat,
+    policies: avail.policies,
+  });
+
+  return {
+    ok: true,
+    bookingId,
+    source,
+    referralCode: attributedCode,
+    confirmation,
   };
 }
 
