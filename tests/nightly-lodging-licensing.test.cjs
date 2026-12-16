@@ -292,16 +292,141 @@ async function runUnitTests(engine) {
   assert.strictEqual(leapWin.start, '2027-02-28');
   assert.strictEqual(leapWin.end, '2028-02-29');
 
-  // Hotel / hospitality_facility are NOT restricted by 29/90 rules
-  const hotelLongStay = engine.evaluatePrivateHospitalityStayLimits({
-    unit: { lodgingType: 'hotel', isPrivateHospitality: false, licenseExpiresOn: '2027-09-11' },
-    checkin: '2026-10-01',
-    checkout: '2026-11-15', // 45 nights
-    guestPhone: '0501234567',
-    existingUnitBookings: existingBookings,
+  // Hotel / hospitality_facility are NOT restricted by 29/90 rules (both consecutive > 29 and cumulative > 90)
+  for (const lodgingType of ['hospitality_facility', 'hotel']) {
+    const longStay = engine.evaluatePrivateHospitalityStayLimits({
+      unit: { lodgingType, isPrivateHospitality: false, licenseExpiresOn: '2027-09-11' },
+      checkin: '2026-10-01',
+      checkout: '2026-11-15', // 45 consecutive nights + 75 prior = 120 total
+      guestPhone: '0501234567',
+      existingUnitBookings: existingBookings,
+    });
+    assert.strictEqual(longStay.allowed, true, `${lodgingType} must NOT be restricted by 29/90 rules`);
+
+    const availLongStay = engine.evaluateNightlyAvailability({
+      unit: {
+        id: `u-${lodgingType}`,
+        tenantId: 'tenant-a',
+        resourceId: `res-${lodgingType}`,
+        publicSlug: `${lodgingType}-1`,
+        name: 'جناح فندقي',
+        capacity: 4,
+        isActive: true,
+        isPrivateHospitality: false,
+        lodgingType,
+      },
+      checkin: '2026-10-01',
+      checkout: '2026-11-15', // 45 nights
+      guests: 2,
+      inventoryDays: [],
+      activeBookings: [],
+      guestPriorNightsInPeriod: 80, // 80 + 45 = 125 > 90
+    });
+    assert.strictEqual(availLongStay.available, true, `${lodgingType} availability must NOT apply 29/90 limits`);
+  }
+  console.log('   ✓ 29-night consecutive & 90-night license-year/rolling-365 rules verified (excluded for hospitality_facility/hotel)');
+
+  // (f2) hospitality_facility / hotel: reject min_stay > 1 server-side (Arabic error)
+  for (const lodgingType of ['hospitality_facility', 'hotel']) {
+    const minStayRejected = engine.validateNightlyMinStayForLodgingType({ lodgingType, minStay: 2 });
+    assert.strictEqual(minStayRejected.ok, false, `${lodgingType} must reject min_stay > 1`);
+    assert.ok(minStayRejected.error && /[\u0600-\u06FF]/.test(minStayRejected.error));
+
+    const adminMinStayRejected = engine.validateAdminNightlyUnitInput({
+      lodgingType,
+      licenseNumber: 'MOT-777',
+      minStay: 3,
+    });
+    assert.strictEqual(adminMinStayRejected.ok, false);
+
+    const minStay1Ok = engine.validateNightlyMinStayForLodgingType({ lodgingType, minStay: 1 });
+    assert.strictEqual(minStay1Ok.ok, true);
+
+    // Even if legacy inventory has minStay = 3, 1-night stay at facility/hotel is not blocked
+    const oneNightAvail = engine.evaluateNightlyAvailability({
+      unit: {
+        id: `u-min-${lodgingType}`,
+        tenantId: 'tenant-a',
+        resourceId: `res-min-${lodgingType}`,
+        publicSlug: `min-${lodgingType}`,
+        name: 'غرفة فندقية',
+        capacity: 2,
+        isActive: true,
+        isPrivateHospitality: false,
+        lodgingType,
+      },
+      checkin: '2026-12-20',
+      checkout: '2026-12-21', // 1 night
+      guests: 1,
+      inventoryDays: [
+        { stayDate: '2026-12-20', availableCount: 1, minStay: 3, closedToArrival: false, closedToDeparture: false, stopSell: false },
+      ],
+      activeBookings: [],
+    });
+    assert.strictEqual(oneNightAvail.available, true);
+    assert.strictEqual(oneNightAvail.minStay, 1);
+  }
+  // private_hospitality may still specify min_stay > 1
+  assert.strictEqual(
+    engine.validateNightlyMinStayForLodgingType({ lodgingType: 'private_hospitality', minStay: 2 }).ok,
+    true
+  );
+  console.log('   ✓ hospitality_facility & hotel reject min_stay > 1 server-side with Arabic error');
+
+  // (f3) 15% VAT & Bilingual (AR + EN) booking confirmation & pre-payment policies
+  const vat = engine.computeNightlyVatBreakdown(1000, 'SAR');
+  assert.strictEqual(vat.subtotal, 1000);
+  assert.strictEqual(vat.vatRate, 0.15);
+  assert.strictEqual(vat.vatPercent, 15);
+  assert.strictEqual(vat.vatAmount, 150);
+  assert.strictEqual(vat.totalInclVat, 1150);
+
+  const policies = engine.resolveHospitalityPoliciesFromConfig({
+    hospitality: {
+      checkinTime: '16:00',
+      checkoutTime: '12:00',
+      cancellationPolicyAr: 'إلغاء مجاني قبل 48 ساعة.',
+      cancellationPolicyEn: 'Free cancellation up to 48 hours before check-in.',
+    },
   });
-  assert.strictEqual(hotelLongStay.allowed, true);
-  console.log('   ✓ 29-night consecutive & 90-night license-year/rolling-365 rules verified');
+  assert.strictEqual(policies.checkinTime, '16:00');
+  assert.strictEqual(policies.checkoutTime, '12:00');
+  assert.ok(policies.checkinTimeAr.includes('16:00') && policies.checkinTimeEn.includes('4:00 PM'));
+  assert.ok(policies.checkoutTimeAr.includes('12:00') && policies.checkoutTimeEn.includes('12:00 PM'));
+
+  const conf = engine.buildNightlyBookingConfirmation({
+    bookingId: 'bk-123',
+    source: 'direct',
+    referralCode: null,
+    tradeNameAr: 'فندق المحروسة',
+    tradeNameEn: 'Al-Mahrusa Hotel',
+    unit: {
+      name: 'جناح ملكي',
+      lodgingType: 'hotel',
+      isPrivateHospitality: false,
+      licenseNumber: 'MOT-HTL-2026',
+      classification: '4 نجوم / 4 Stars',
+    },
+    checkinDate: '2026-12-20',
+    checkoutDate: '2026-12-22',
+    subtotal: 1000,
+    currency: 'SAR',
+    policies,
+  });
+  assert.strictEqual(conf.tradeNameAr, 'فندق المحروسة');
+  assert.strictEqual(conf.tradeNameEn, 'Al-Mahrusa Hotel');
+  assert.strictEqual(conf.licenseNumber, 'MOT-HTL-2026');
+  assert.strictEqual(conf.classificationAr, '4 نجوم / 4 Stars');
+  assert.strictEqual(conf.classificationEn, '4 نجوم / 4 Stars');
+  assert.strictEqual(conf.checkinDate, '2026-12-20');
+  assert.strictEqual(conf.checkoutDate, '2026-12-22');
+  assert.strictEqual(conf.nights, 2);
+  assert.strictEqual(conf.totalInclVat, 1150);
+  assert.strictEqual(conf.vatAmount, 150);
+  assert.strictEqual(conf.vatPercent, 15);
+  assert.strictEqual(conf.policies.cancellationPolicyAr, 'إلغاء مجاني قبل 48 ساعة.');
+  assert.strictEqual(conf.policies.cancellationPolicyEn, 'Free cancellation up to 48 hours before check-in.');
+  console.log('   ✓ Bilingual (AR + EN) confirmation payload (trade name, license, classification, dates, 15% VAT, policies, check-in/out) verified');
 
   // (g) Server-side wiring & iCal non-blocking verification
   const serviceSrc = fs.readFileSync(
@@ -310,6 +435,10 @@ async function runUnitTests(engine) {
   );
   const setupSrc = fs.readFileSync(
     path.join(__dirname, '..', 'mkn-theme', 'src', 'app', 'api', 'calendar', 'setup', 'route.ts'),
+    'utf8'
+  );
+  const nightlyBookSrc = fs.readFileSync(
+    path.join(__dirname, '..', 'mkn-theme', 'src', 'app', 'api', 'public', 'calendar', 'nightly-book', 'route.ts'),
     'utf8'
   );
   const paymentCfgSrc = fs.readFileSync(
@@ -322,12 +451,22 @@ async function runUnitTests(engine) {
   );
   assert.ok(serviceSrc.includes('evaluateLodgingBookingGate'), 'hospitality-service must enforce evaluateLodgingBookingGate');
   assert.ok(serviceSrc.includes('enforcePrivateHospitalityStayLimitsServer'), 'hospitality-service must enforce 29/90 stay limits server-side');
+  assert.ok(serviceSrc.includes('validateNightlyMinStayForLodgingType'), 'hospitality-service must reject min_stay > 1 for facility/hotel');
+  assert.ok(serviceSrc.includes('buildNightlyBookingConfirmation'), 'hospitality-service must return bilingual confirmation');
   assert.ok(setupSrc.includes('validateAdminNightlyUnitInput'), 'setup route must validate nightly unit licensing server-side');
+  assert.ok(setupSrc.includes('validateNightlyMinStayForLodgingType'), 'setup route must reject min_stay > 1 for facility/hotel');
+  assert.ok(nightlyBookSrc.includes('confirmation: res.confirmation'), 'nightly-book route must return bilingual confirmation');
   assert.ok(paymentCfgSrc.includes('getPublicNightlyUnitGate'), 'payment-config route must enforce onlinePaymentAllowed server-side');
   assert.ok(bookingPageSrc.includes('PRIVATE_HOSPITALITY_BOOKING_NOTE_AR'), 'public booking page must render private hospitality Arabic note');
   assert.ok(bookingPageSrc.includes('unitInfo.licenseNumber'), 'public booking page must display license number');
   assert.ok(bookingPageSrc.includes('unitInfo.classification'), 'public booking page must display classification');
-  console.log('   ✓ Server-side gate, payment-config guard, setup validation & public UI wiring verified');
+  assert.ok(bookingPageSrc.includes('Policies Before Payment'), 'public booking page must show cancellation & check-in/out policies before payment');
+  assert.ok(bookingPageSrc.includes('Total incl. 15% VAT'), 'public booking page confirmation must show AR + EN total incl. 15% VAT');
+  assert.ok(
+    bookingPageSrc.indexOf('Policies Before Payment') < bookingPageSrc.indexOf('تأكيد الحجز المباشر'),
+    'Cancellation and check-in/out policies must appear before the submit/payment button'
+  );
+  console.log('   ✓ Server-side gate, min_stay guard, payment-config guard, setup validation & bilingual UI wiring verified');
 }
 
 async function runPostgresMigrationTests() {

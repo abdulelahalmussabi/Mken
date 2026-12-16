@@ -4,10 +4,13 @@ import { resolveBoundTenant } from "@/lib/mken/bound-host";
 import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
 import { fetchTenantRow, getServiceRoleDb, isPlatformSlug } from "@/lib/mken/tenant";
 import { decryptTenantSecret, encryptTenantSecret } from "@/lib/mken/tenant-secrets";
+import { sellerFromConfig } from "@/lib/mken/sale-math";
 import { buildExistingCustomerPublicPatch, normalizeCustomerEmail } from "./engine";
 import {
+  buildNightlyBookingConfirmation,
   buildUnitIcalFeed,
   computeLicenseYearWindow,
+  computeNightlyVatBreakdown,
   enumerateStayDates,
   evaluateLodgingBookingGate,
   evaluateNightlyAvailability,
@@ -22,12 +25,16 @@ import {
   parseIcalEvents,
   reconcileIcalImport,
   redactFeedUrlForLog,
+  resolveHospitalityPoliciesFromConfig,
   resolveUnitLicenseExpiresOn,
   resolveUnitLicenseNumber,
   resolveUnitLodgingType,
   validateExternalIcalUrl,
+  validateNightlyMinStayForLodgingType,
   validateReferralCodeForTenant,
   verifyFeedTokenConstantTime,
+  type BilingualNightlyConfirmation,
+  type BilingualNightlyPolicies,
   type LodgingGateReason,
   type LodgingType,
   type NightlyBookingRecord,
@@ -635,6 +642,29 @@ export async function syncExternalIcalFeed(
 // Part E — Public Read-Only Availability Query
 // ---------------------------------------------------------------------------
 
+async function resolveTenantTradeAndPolicies(tenantId: string): Promise<{
+  tradeNameAr: string;
+  tradeNameEn: string;
+  policies: BilingualNightlyPolicies;
+}> {
+  const tenantRow = await fetchTenantRow(tenantId);
+  const cfg = tenantRow?.config_data;
+  const seller = sellerFromConfig(cfg, tenantRow?.business_name || tenantId);
+  const brandBag =
+    cfg && typeof cfg === "object"
+      ? ((cfg as { brand?: Record<string, unknown> }).brand || {})
+      : {};
+  const tradeNameEn =
+    (typeof brandBag.nameEn === "string" && brandBag.nameEn.trim()) ||
+    (typeof brandBag.name_en === "string" && brandBag.name_en.trim()) ||
+    seller.sellerName;
+  return {
+    tradeNameAr: seller.sellerName,
+    tradeNameEn,
+    policies: resolveHospitalityPoliciesFromConfig(cfg),
+  };
+}
+
 export async function queryPublicUnitAvailability(params: {
   tenantId: string;
   resourceKey: string;
@@ -646,6 +676,8 @@ export async function queryPublicUnitAvailability(params: {
       ok: true;
       resourceSlug: string;
       unitName: string;
+      tradeNameAr: string;
+      tradeNameEn: string;
       capacity: number;
       available: boolean;
       nights: number;
@@ -664,7 +696,13 @@ export async function queryPublicUnitAvailability(params: {
       bookingGateMessage: string | null;
       nightlyRate: number | null;
       totalPrice: number | null;
+      subtotal: number | null;
+      vatRate: number;
+      vatPercent: number;
+      vatAmount: number | null;
+      totalInclVat: number | null;
       currency: string;
+      policies: BilingualNightlyPolicies;
     }
   | { ok: false; status: number }
 > {
@@ -774,11 +812,15 @@ export async function queryPublicUnitAvailability(params: {
     totalPrice !== null && stayDates.length > 0
       ? Math.round((totalPrice / stayDates.length) * 100) / 100
       : firstRate;
+  const vat = computeNightlyVatBreakdown(totalPrice, currency);
+  const { tradeNameAr, tradeNameEn, policies } = await resolveTenantTradeAndPolicies(tenantId);
 
   return {
     ok: true,
     resourceSlug: unit.publicSlug,
     unitName: unit.name,
+    tradeNameAr,
+    tradeNameEn,
     capacity: unit.capacity,
     available: evalRes.available,
     nights: evalRes.nights,
@@ -797,7 +839,13 @@ export async function queryPublicUnitAvailability(params: {
     bookingGateMessage: gate.allowed ? null : gate.message || null,
     nightlyRate,
     totalPrice,
-    currency,
+    subtotal: vat.subtotal,
+    vatRate: vat.vatRate,
+    vatPercent: vat.vatPercent,
+    vatAmount: vat.vatAmount,
+    totalInclVat: vat.totalInclVat,
+    currency: vat.currency,
+    policies,
   };
 }
 
@@ -954,6 +1002,7 @@ export async function createDirectNightlyBooking(params: {
   referralCode?: string | null;
   marketingOptIn?: boolean;
   notes?: string | null;
+  requestedMinStay?: unknown;
   /** Internal-only override for licensed-platform / merchant-recorded stays; public routes NEVER pass true. */
   allowPrivateHospitalityInternal?: boolean;
 }): Promise<{
@@ -961,6 +1010,7 @@ export async function createDirectNightlyBooking(params: {
   bookingId?: string;
   source?: "direct" | "referral";
   referralCode?: string | null;
+  confirmation?: BilingualNightlyConfirmation;
   error?: string;
   status?: number;
 }> {
@@ -984,6 +1034,17 @@ export async function createDirectNightlyBooking(params: {
       error: gate.message || "لا يمكن إتمام الحجز لهذه الوحدة حالياً",
       status: gate.status,
     };
+  }
+
+  // Server-side rule: hospitality_facility & hotel may NOT impose min_stay > 1
+  if (params.requestedMinStay !== undefined && params.requestedMinStay !== null && params.requestedMinStay !== "") {
+    const minStayCheck = validateNightlyMinStayForLodgingType({
+      lodgingType: gate.lodgingType,
+      minStay: params.requestedMinStay,
+    });
+    if (!minStayCheck.ok) {
+      return { ok: false, error: minStayCheck.error, status: 400 };
+    }
   }
 
   const email = normalizeCustomerEmail(params.customerEmail);
@@ -1122,11 +1183,27 @@ export async function createDirectNightlyBooking(params: {
     return { ok: false, error: "تعذّر إنشاء الحجز المباشر", status: 500 };
   }
 
-  return {
-    ok: true,
-    bookingId: String((bookingRow as Record<string, unknown>).id),
+  const bookingId = String((bookingRow as Record<string, unknown>).id);
+  const confirmation = buildNightlyBookingConfirmation({
+    bookingId,
     source,
     referralCode: attributedCode,
+    tradeNameAr: avail.tradeNameAr,
+    tradeNameEn: avail.tradeNameEn,
+    unit,
+    checkinDate: params.checkin,
+    checkoutDate: params.checkout,
+    subtotal: avail.subtotal,
+    currency: avail.currency,
+    policies: avail.policies,
+  });
+
+  return {
+    ok: true,
+    bookingId,
+    source,
+    referralCode: attributedCode,
+    confirmation,
   };
 }
 

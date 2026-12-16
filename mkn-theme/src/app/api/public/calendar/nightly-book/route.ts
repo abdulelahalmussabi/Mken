@@ -66,6 +66,7 @@ export async function POST(request: Request) {
     referralCode,
     marketingOptIn,
     notes,
+    requestedMinStay: body.minStay ?? body.min_stay,
   });
 
   if (!res.ok) {
@@ -80,5 +81,6 @@ export async function POST(request: Request) {
     bookingId: res.bookingId,
     source: res.source,
     referralCode: res.referralCode,
+    confirmation: res.confirmation,
   });
 }

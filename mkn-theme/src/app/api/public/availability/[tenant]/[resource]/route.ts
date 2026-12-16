@@ -66,6 +66,8 @@ export async function GET(
     {
       resourceSlug: result.resourceSlug,
       unitName: result.unitName,
+      tradeNameAr: result.tradeNameAr,
+      tradeNameEn: result.tradeNameEn,
       available: result.available,
       nights: result.nights,
       minStay: result.minStay,
@@ -83,7 +85,13 @@ export async function GET(
       bookingGateMessage: result.bookingGateMessage,
       nightlyRate: result.nightlyRate,
       totalPrice: result.totalPrice,
+      subtotal: result.subtotal,
+      vatRate: result.vatRate,
+      vatPercent: result.vatPercent,
+      vatAmount: result.vatAmount,
+      totalInclVat: result.totalInclVat,
       currency: result.currency,
+      policies: result.policies,
     },
     {
       status: 200,

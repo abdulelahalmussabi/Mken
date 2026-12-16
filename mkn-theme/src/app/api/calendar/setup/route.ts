@@ -2,7 +2,13 @@ import { NextResponse } from "next/server";
 import { resolveTenantScope } from "@/lib/auth/scope";
 import { getCalendarSetup } from "@/lib/calendar/service";
 import { listTenantNightlyUnits } from "@/lib/calendar/hospitality-service";
-import { validateAdminNightlyUnitInput } from "@/lib/calendar/hospitality-engine";
+import {
+  isValidIsoDate,
+  isValidLodgingType,
+  validateAdminNightlyUnitInput,
+  validateNightlyMinStayForLodgingType,
+  type LodgingType,
+} from "@/lib/calendar/hospitality-engine";
 import { getServiceRoleDb } from "@/lib/mken/tenant";
 
 function normalizeUnitPublicSlug(raw: string): string {
@@ -181,6 +187,7 @@ export async function POST(request: Request) {
       licenseNumber: body.licenseNumber ?? body.license_number,
       licenseExpiresOn: body.licenseExpiresOn ?? body.license_expires_on,
       classification: body.classification,
+      minStay: body.minStay ?? body.min_stay,
     });
     if (!validation.ok || !validation.data) {
       return NextResponse.json(
@@ -286,6 +293,81 @@ export async function POST(request: Request) {
       .single();
     if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
     return NextResponse.json({ success: true, nightlyUnit: data });
+  }
+
+  if (entity === "nightly_inventory") {
+    const resourceId = String(body.resourceId || body.resource_id || "").trim();
+    const stayDate = String(body.stayDate || body.stay_date || "").trim();
+    if (!resourceId || !isValidIsoDate(stayDate)) {
+      return NextResponse.json(
+        { success: false, message: "معرّف الوحدة وتاريخ الإقامة الصالح مطلوبان" },
+        { status: 400 }
+      );
+    }
+
+    const { data: unitRow } = await db
+      .from("cal_nightly_units")
+      .select("lodging_type, is_private_hospitality")
+      .eq("tenant_id", tid)
+      .eq("resource_id", resourceId)
+      .maybeSingle();
+
+    if (!unitRow) {
+      return NextResponse.json({ success: false, message: "الوحدة الليلية غير موجودة" }, { status: 404 });
+    }
+
+    const rawType = (unitRow as Record<string, unknown>).lodging_type;
+    const lodgingType: LodgingType = isValidLodgingType(rawType)
+      ? rawType
+      : (unitRow as Record<string, unknown>).is_private_hospitality === true
+        ? "private_hospitality"
+        : "unset";
+
+    const minStayCheck = validateNightlyMinStayForLodgingType({
+      lodgingType,
+      minStay: body.minStay ?? body.min_stay ?? 1,
+    });
+    if (!minStayCheck.ok) {
+      return NextResponse.json({ success: false, message: minStayCheck.error }, { status: 400 });
+    }
+
+    const nightlyRateRaw = body.nightlyRate ?? body.nightly_rate;
+    const nightlyRate =
+      nightlyRateRaw !== undefined && nightlyRateRaw !== null && nightlyRateRaw !== ""
+        ? Number(nightlyRateRaw)
+        : null;
+    if (nightlyRate !== null && (!Number.isFinite(nightlyRate) || nightlyRate < 0)) {
+      return NextResponse.json({ success: false, message: "السعر الليلي غير صالح" }, { status: 400 });
+    }
+
+    const maxStayRaw = body.maxStay ?? body.max_stay;
+    const maxStay =
+      maxStayRaw !== undefined && maxStayRaw !== null && maxStayRaw !== ""
+        ? Number(maxStayRaw)
+        : null;
+
+    const invRow = {
+      tenant_id: tid,
+      resource_id: resourceId,
+      stay_date: stayDate,
+      available_count: Math.max(0, Math.floor(Number(body.availableCount ?? body.available_count ?? 1))),
+      nightly_rate: nightlyRate,
+      currency: String(body.currency || "SAR"),
+      min_stay: minStayCheck.minStay,
+      max_stay: maxStay !== null && Number.isInteger(maxStay) && maxStay >= minStayCheck.minStay ? maxStay : null,
+      closed_to_arrival: Boolean(body.closedToArrival ?? body.closed_to_arrival),
+      closed_to_departure: Boolean(body.closedToDeparture ?? body.closed_to_departure),
+      stop_sell: Boolean(body.stopSell ?? body.stop_sell),
+      updated_at: new Date().toISOString(),
+    };
+
+    const { data, error } = await db
+      .from("cal_nightly_inventory")
+      .upsert(invRow, { onConflict: "tenant_id,resource_id,stay_date" })
+      .select("*")
+      .single();
+    if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    return NextResponse.json({ success: true, inventory: data });
   }
 
   if (entity === "special_hours") {

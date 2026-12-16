@@ -43,7 +43,47 @@ export const LODGING_TYPE_LABELS_AR: Record<LodgingType, string> = {
   hotel: "فندق",
 };
 
+export const LODGING_TYPE_LABELS_EN: Record<LodgingType, string> = {
+  unset: "Unset",
+  private_hospitality: "Private Hospitality",
+  hospitality_facility: "Tourism Hospitality Facility (Serviced Apartments / Resort)",
+  hotel: "Hotel",
+};
+
 export const PRIVATE_HOSPITALITY_BOOKING_NOTE_AR = "الحجز متاح عبر المنصات المرخّصة";
+
+export interface NightlyHospitalityPolicies {
+  cancellationPolicyAr: string;
+  cancellationPolicyEn: string;
+  checkinTime: string;
+  checkoutTime: string;
+  checkinTimeAr: string;
+  checkinTimeEn: string;
+  checkoutTimeAr: string;
+  checkoutTimeEn: string;
+}
+
+export interface NightlyBookingConfirmationSummary {
+  bookingId: string;
+  source: "direct" | "referral";
+  referralCode: string | null;
+  tradeNameAr: string;
+  tradeNameEn: string;
+  unitName: string;
+  licenseNumber: string | null;
+  classificationAr: string;
+  classificationEn: string;
+  checkinDate: string;
+  checkoutDate: string;
+  nights: number;
+  currency: string;
+  vatRate: number;
+  vatPercent: number;
+  subtotal: number | null;
+  vatAmount: number | null;
+  totalInclVat: number | null;
+  policies: NightlyHospitalityPolicies;
+}
 
 export type SpecialHoursKind = "closed" | "ramadan" | "holiday" | "special";
 

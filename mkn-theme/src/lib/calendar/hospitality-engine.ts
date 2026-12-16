@@ -261,10 +261,17 @@ export function evaluateNightlyAvailability(params: {
   }
 
   // Private-hospitality 29/90-night guardrails (applied ONLY to private_hospitality units)
-  const isPrivateHospitality = resolveUnitLodgingType(unit) === "private_hospitality";
+  const resolvedLodgingType = resolveUnitLodgingType(unit);
+  const isPrivateHospitality = resolvedLodgingType === "private_hospitality";
+  const isFacilityOrHotel =
+    resolvedLodgingType === "hospitality_facility" || resolvedLodgingType === "hotel";
   if (isPrivateHospitality) {
     const cap = PRIVATE_HOSPITALITY_MAX_CONSECUTIVE_NIGHTS;
     effectiveMaxStay = effectiveMaxStay === null ? cap : Math.min(effectiveMaxStay, cap);
+  }
+  // Saudi Ministry of Tourism rule: hospitality_facility & hotel cannot impose min_stay > 1
+  if (isFacilityOrHotel && effectiveMinStay > 1) {
+    effectiveMinStay = 1;
   }
 
   if (!unit.isActive) {
@@ -973,6 +980,246 @@ export function computeLicenseYearWindow(params: {
   };
 }
 
+export const SAUDI_VAT_RATE = 0.15;
+export const SAUDI_VAT_PERCENT = 15;
+
+export const MIN_STAY_PROHIBITED_FOR_FACILITY_HOTEL_ERROR_AR =
+  "لا يُسمح بفرض حد أدنى للإقامة يتجاوز ليلة واحدة لمرافق الضيافة السياحية والفنادق";
+
+export function isHospitalityFacilityOrHotel(lodgingType: LodgingType): boolean {
+  return lodgingType === "hospitality_facility" || lodgingType === "hotel";
+}
+
+/**
+ * Server-side rule: hospitality_facility and hotel units may NOT impose min_stay > 1.
+ */
+export function validateNightlyMinStayForLodgingType(params: {
+  lodgingType: LodgingType;
+  minStay: unknown;
+}): { ok: true; minStay: number } | { ok: false; error: string } {
+  const { lodgingType, minStay } = params;
+  if (minStay === undefined || minStay === null || minStay === "") {
+    return { ok: true, minStay: 1 };
+  }
+  const parsed = Number(minStay);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 365) {
+    return {
+      ok: false,
+      error: "الحد الأدنى للإقامة يجب أن يكون عدداً صحيحاً بين 1 و 365 ليلة",
+    };
+  }
+  if (isHospitalityFacilityOrHotel(lodgingType) && parsed > 1) {
+    return {
+      ok: false,
+      error: MIN_STAY_PROHIBITED_FOR_FACILITY_HOTEL_ERROR_AR,
+    };
+  }
+  return { ok: true, minStay: parsed };
+}
+
+export interface NightlyVatBreakdown {
+  subtotal: number | null;
+  vatRate: number;
+  vatPercent: number;
+  vatAmount: number | null;
+  totalInclVat: number | null;
+  currency: string;
+}
+
+function roundSar(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+export function computeNightlyVatBreakdown(
+  subtotal: number | null | undefined,
+  currency = "SAR"
+): NightlyVatBreakdown {
+  if (subtotal === null || subtotal === undefined || !Number.isFinite(subtotal) || subtotal < 0) {
+    return {
+      subtotal: null,
+      vatRate: SAUDI_VAT_RATE,
+      vatPercent: SAUDI_VAT_PERCENT,
+      vatAmount: null,
+      totalInclVat: null,
+      currency,
+    };
+  }
+  const cleanSubtotal = roundSar(subtotal);
+  const vatAmount = roundSar(cleanSubtotal * SAUDI_VAT_RATE);
+  const totalInclVat = roundSar(cleanSubtotal + vatAmount);
+  return {
+    subtotal: cleanSubtotal,
+    vatRate: SAUDI_VAT_RATE,
+    vatPercent: SAUDI_VAT_PERCENT,
+    vatAmount,
+    totalInclVat,
+    currency,
+  };
+}
+
+export interface BilingualNightlyPolicies {
+  cancellationPolicyAr: string;
+  cancellationPolicyEn: string;
+  checkinTime: string;
+  checkoutTime: string;
+  checkinTimeAr: string;
+  checkinTimeEn: string;
+  checkoutTimeAr: string;
+  checkoutTimeEn: string;
+}
+
+const DEFAULT_CANCELLATION_POLICY_AR =
+  "إلغاء مجاني قبل 24 ساعة من موعد تسجيل الدخول مع استرداد كامل المبلغ؛ بعد ذلك يُخصم رسم ليلة واحدة وفق ضوابط وزارة السياحة.";
+const DEFAULT_CANCELLATION_POLICY_EN =
+  "Free cancellation up to 24 hours before check-in with a full refund; thereafter, one night's charge applies per Ministry of Tourism regulations.";
+
+function formatTimeBilingual(hhmm: string): { ar: string; en: string } {
+  const m = String(hhmm || "").trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return { ar: hhmm, en: hhmm };
+  const h24 = Number(m[1]);
+  const mins = m[2];
+  if (!Number.isInteger(h24) || h24 < 0 || h24 > 23) return { ar: hhmm, en: hhmm };
+  const suffixAr = h24 === 12 ? "ظهراً" : h24 < 12 ? "صباحاً" : "مساءً";
+  const suffixEn = h24 < 12 ? "AM" : "PM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  const padded24 = `${String(h24).padStart(2, "0")}:${mins}`;
+  return {
+    ar: `${h12}:${mins} ${suffixAr} (${padded24})`,
+    en: `${h12}:${mins} ${suffixEn} (${padded24})`,
+  };
+}
+
+export function resolveHospitalityPoliciesFromConfig(
+  configData: unknown
+): BilingualNightlyPolicies {
+  const bag =
+    configData && typeof configData === "object"
+      ? (configData as {
+          hospitality?: Record<string, unknown>;
+          booking?: Record<string, unknown>;
+        })
+      : {};
+  const src = bag.hospitality || bag.booking || {};
+
+  const cancellationPolicyAr =
+    typeof src.cancellationPolicyAr === "string" && src.cancellationPolicyAr.trim()
+      ? src.cancellationPolicyAr.trim()
+      : DEFAULT_CANCELLATION_POLICY_AR;
+  const cancellationPolicyEn =
+    typeof src.cancellationPolicyEn === "string" && src.cancellationPolicyEn.trim()
+      ? src.cancellationPolicyEn.trim()
+      : DEFAULT_CANCELLATION_POLICY_EN;
+
+  const checkinTime =
+    typeof src.checkinTime === "string" && /^\d{1,2}:\d{2}$/.test(src.checkinTime.trim())
+      ? src.checkinTime.trim()
+      : "15:00";
+  const checkoutTime =
+    typeof src.checkoutTime === "string" && /^\d{1,2}:\d{2}$/.test(src.checkoutTime.trim())
+      ? src.checkoutTime.trim()
+      : "12:00";
+
+  const ciFmt = formatTimeBilingual(checkinTime);
+  const coFmt = formatTimeBilingual(checkoutTime);
+
+  return {
+    cancellationPolicyAr,
+    cancellationPolicyEn,
+    checkinTime,
+    checkoutTime,
+    checkinTimeAr: ciFmt.ar,
+    checkinTimeEn: ciFmt.en,
+    checkoutTimeAr: coFmt.ar,
+    checkoutTimeEn: coFmt.en,
+  };
+}
+
+const LODGING_TYPE_EN_MAP: Record<LodgingType, string> = {
+  unset: "Unset",
+  private_hospitality: "Private Hospitality",
+  hospitality_facility: "Tourism Hospitality Facility (Serviced Apartments / Resort)",
+  hotel: "Hotel",
+};
+
+export interface BilingualNightlyConfirmation {
+  bookingId: string;
+  source: "direct" | "referral";
+  referralCode: string | null;
+  tradeNameAr: string;
+  tradeNameEn: string;
+  unitName: string;
+  licenseNumber: string | null;
+  classificationAr: string;
+  classificationEn: string;
+  checkinDate: string;
+  checkoutDate: string;
+  nights: number;
+  currency: string;
+  vatRate: number;
+  vatPercent: number;
+  subtotal: number | null;
+  vatAmount: number | null;
+  totalInclVat: number | null;
+  policies: BilingualNightlyPolicies;
+}
+
+export function buildNightlyBookingConfirmation(params: {
+  bookingId: string;
+  source: "direct" | "referral";
+  referralCode: string | null;
+  tradeNameAr: string;
+  tradeNameEn?: string | null;
+  unit: Pick<
+    NightlyUnitConfig,
+    "name" | "lodgingType" | "isPrivateHospitality" | "licenseNumber" | "licenceNumber" | "classification"
+  >;
+  checkinDate: string;
+  checkoutDate: string;
+  subtotal: number | null;
+  currency?: string;
+  policies: BilingualNightlyPolicies;
+}): BilingualNightlyConfirmation {
+  const {
+    bookingId,
+    source,
+    referralCode,
+    tradeNameAr,
+    tradeNameEn,
+    unit,
+    checkinDate,
+    checkoutDate,
+    subtotal,
+    currency = "SAR",
+    policies,
+  } = params;
+  const lodgingType = resolveUnitLodgingType(unit);
+  const vat = computeNightlyVatBreakdown(subtotal, currency);
+  const nights = Math.max(0, diffNights(checkinDate, checkoutDate));
+  const cleanClass = (unit.classification || "").trim();
+
+  return {
+    bookingId,
+    source,
+    referralCode,
+    tradeNameAr: tradeNameAr.trim() || unit.name,
+    tradeNameEn: (tradeNameEn || "").trim() || tradeNameAr.trim() || unit.name,
+    unitName: unit.name,
+    licenseNumber: resolveUnitLicenseNumber(unit),
+    classificationAr: cleanClass || LODGING_TYPE_LABELS_AR[lodgingType],
+    classificationEn: cleanClass || LODGING_TYPE_EN_MAP[lodgingType],
+    checkinDate,
+    checkoutDate,
+    nights,
+    currency: vat.currency,
+    vatRate: vat.vatRate,
+    vatPercent: vat.vatPercent,
+    subtotal: vat.subtotal,
+    vatAmount: vat.vatAmount,
+    totalInclVat: vat.totalInclVat,
+    policies,
+  };
+}
+
 export interface AdminNightlyUnitValidationResult {
   ok: boolean;
   error?: string;
@@ -981,6 +1228,7 @@ export interface AdminNightlyUnitValidationResult {
     licenseNumber: string | null;
     licenseExpiresOn: string | null;
     classification: string | null;
+    minStay: number;
   };
 }
 
@@ -992,6 +1240,7 @@ export function validateAdminNightlyUnitInput(input: {
   licenseNumber?: unknown;
   licenseExpiresOn?: unknown;
   classification?: unknown;
+  minStay?: unknown;
 }): AdminNightlyUnitValidationResult {
   const rawType = typeof input.lodgingType === "string" ? input.lodgingType.trim() : "";
   if (!isValidAdminLodgingType(rawType)) {
@@ -999,6 +1248,14 @@ export function validateAdminNightlyUnitInput(input: {
       ok: false,
       error: "يرجى اختيار نوع الإيواء (إيواء خاص / مرفق ضيافة سياحية / فندق)",
     };
+  }
+
+  const minStayCheck = validateNightlyMinStayForLodgingType({
+    lodgingType: rawType,
+    minStay: input.minStay,
+  });
+  if (!minStayCheck.ok) {
+    return { ok: false, error: minStayCheck.error };
   }
 
   const licenseNumber =
@@ -1031,6 +1288,7 @@ export function validateAdminNightlyUnitInput(input: {
       licenseNumber,
       licenseExpiresOn,
       classification,
+      minStay: minStayCheck.minStay,
     },
   };
 }
