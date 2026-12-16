@@ -1,0 +1,450 @@
+"use client";
+
+import React, { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import type { AvailableSlot } from "@/lib/calendar/types";
+import { riyadhTodayIsoDate } from "@/lib/calendar/riyadh-date";
+import { Calendar, CheckCircle2, Clock, Loader2, Sparkles, User } from "lucide-react";
+
+interface PublicService {
+  id: string;
+  name: string;
+  description?: string | null;
+  durationMinutes: number;
+  price: number;
+  depositAmount: number;
+  currency: string;
+  staffRequired: boolean;
+}
+
+interface PublicStaff {
+  id: string;
+  name: string;
+  role: string;
+  color: string;
+  serviceIds: string[];
+}
+
+function SelfBookingContent() {
+  const searchParams = useSearchParams();
+  const tenant = (
+    searchParams.get("tenant") ||
+    searchParams.get("client") ||
+    ""
+  )
+    .trim()
+    .toLowerCase();
+
+  const [tenantName, setTenantName] = useState("حجز موعد");
+  const [services, setServices] = useState<PublicService[]>([]);
+  const [staff, setStaff] = useState<PublicStaff[]>([]);
+  const [loading, setLoading] = useState(() => Boolean(tenant));
+  const [error, setError] = useState(() =>
+    tenant ? "" : "يرجى فتح الصفحة من رابط المنشأة الصحيح"
+  );
+
+  const [selectedService, setSelectedService] = useState<PublicService | null>(null);
+  const [selectedStaffId, setSelectedStaffId] = useState<string>("any");
+  const [date, setDate] = useState<string>(() => riyadhTodayIsoDate());
+  const [slots, setSlots] = useState<AvailableSlot[]>([]);
+  const [loadedSlotsKey, setLoadedSlotsKey] = useState("");
+  const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null);
+  const [holdToken, setHoldToken] = useState<string>("");
+  const [holdExpiresAt, setHoldExpiresAt] = useState<string>("");
+
+  const [customerName, setCustomerName] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [notes, setNotes] = useState("");
+  const [whatsappOptIn, setWhatsappOptIn] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmation, setConfirmation] = useState<{
+    id: string;
+    manageUrl?: string;
+    paymentMethod?: string;
+    depositAmount?: number;
+  } | null>(null);
+
+  const activeSlotsKey =
+    tenant && selectedService && date
+      ? `${tenant}|${selectedService.id}|${selectedStaffId}|${date}`
+      : "";
+  const slotsLoading = Boolean(activeSlotsKey) && loadedSlotsKey !== activeSlotsKey;
+
+  useEffect(() => {
+    if (!tenant) return;
+    let cancelled = false;
+    fetch(`/api/public/calendar/catalog?tenant=${encodeURIComponent(tenant)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (!data.success) {
+          setError(data.message || "تعذّر تحميل الخدمات");
+        } else {
+          setTenantName(data.tenant?.name || tenant);
+          setServices(data.services || []);
+          setStaff(data.staff || []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setError("تعذّر الاتصال بالخادم");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenant]);
+
+  useEffect(() => {
+    if (!activeSlotsKey || !selectedService) return;
+    let cancelled = false;
+    fetch(
+      `/api/public/calendar/availability?tenant=${encodeURIComponent(tenant)}&date=${encodeURIComponent(date)}&serviceId=${encodeURIComponent(selectedService.id)}&staffId=${encodeURIComponent(selectedStaffId)}`
+    )
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        setSelectedSlot(null);
+        setHoldToken("");
+        setSlots(data.success ? data.slots || [] : []);
+      })
+      .catch(() => {
+        if (!cancelled) setSlots([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedSlotsKey(activeSlotsKey);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSlotsKey, tenant, selectedService, selectedStaffId, date]);
+
+  const handlePickSlot = async (slot: AvailableSlot) => {
+    setSelectedSlot(slot);
+    setError("");
+    if (!selectedService) return;
+    // Create 5-minute hold while customer enters name & phone
+    try {
+      const res = await fetch("/api/public/calendar/hold", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tenant,
+          date,
+          serviceId: selectedService.id,
+          startAt: slot.startAt,
+          staffId: slot.staffId,
+          resourceId: slot.resourceId,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setHoldToken(data.holdToken);
+        setHoldExpiresAt(data.expiresAt);
+      }
+    } catch {
+      /* booking endpoint still re-verifies atomically */
+    }
+  };
+
+  const handleConfirm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedService || !selectedSlot) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      const res = await fetch("/api/public/calendar/book", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tenant,
+          date,
+          serviceId: selectedService.id,
+          startAt: selectedSlot.startAt,
+          staffId: selectedSlot.staffId,
+          resourceId: selectedSlot.resourceId,
+          customerName,
+          customerEmail,
+          customerPhone: customerPhone || undefined,
+          notes,
+          holdToken: holdToken || undefined,
+          whatsappOptIn,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setError(data.message || "تعذّر تأكيد الحجز");
+        return;
+      }
+      setConfirmation({
+        id: data.appointment.id,
+        manageUrl: data.manageUrl,
+        paymentMethod: data.payment?.method,
+        depositAmount: data.appointment.depositAmount,
+      });
+    } catch {
+      setError("تعذّر الاتصال بالخادم");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center">
+        <Loader2 className="w-6 h-6 animate-spin" />
+      </div>
+    );
+  }
+
+  if (confirmation) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4" dir="rtl">
+        <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-emerald-500/30 p-6 text-center space-y-4">
+          <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
+          <h1 className="text-xl font-bold">تم تأكيد موعدك بنجاح!</h1>
+          <p className="text-sm text-slate-300">
+            تم إرسال رسالة تأكيد عبر واتساب مع تفاصيل الموعد.
+          </p>
+          {confirmation.depositAmount ? (
+            <div className="text-xs bg-amber-500/10 border border-amber-500/30 text-amber-200 rounded-xl p-3">
+              العربون المطلوب: {confirmation.depositAmount} ريال ({confirmation.paymentMethod === "moyasar" ? "بوابة ميسر" : "الدفع عند الحضور"})
+            </div>
+          ) : null}
+          {confirmation.manageUrl && (
+            <a
+              href={confirmation.manageUrl}
+              className="block w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-sm font-medium"
+            >
+              إدارة الموعد (إلغاء / إعادة جدولة)
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const eligibleStaff = selectedService
+    ? staff.filter((s) => s.serviceIds.length === 0 || s.serviceIds.includes(selectedService.id))
+    : staff;
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 py-8 px-4" dir="rtl">
+      <div className="max-w-2xl mx-auto space-y-6">
+        <header className="text-center space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-xs text-sky-400 bg-sky-500/10 px-3 py-1 rounded-full">
+            <Sparkles className="w-3.5 h-3.5" />
+            حجز ذاتي مباشر 24/7
+          </div>
+          <h1 className="text-2xl font-bold">{tenantName}</h1>
+        </header>
+
+        {error && (
+          <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 p-3 text-sm">
+            {error}
+          </div>
+        )}
+
+        {/* Step 1: Choose Service */}
+        <section className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+          <h2 className="font-semibold text-sm flex items-center gap-2">
+            <span className="w-6 h-6 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-xs">1</span>
+            اختر الخدمة
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {services.map((svc) => (
+              <button
+                key={svc.id}
+                type="button"
+                onClick={() => {
+                  setSelectedService(svc);
+                  setSelectedStaffId("any");
+                }}
+                className={`text-right p-3.5 rounded-xl border transition ${
+                  selectedService?.id === svc.id
+                    ? "bg-sky-500/15 border-sky-400"
+                    : "bg-slate-950 border-slate-800 hover:border-slate-700"
+                }`}
+              >
+                <div className="font-semibold text-sm">{svc.name}</div>
+                <div className="text-xs text-slate-400 mt-1 flex items-center justify-between">
+                  <span>{svc.durationMinutes} دقيقة</span>
+                  <span className="text-sky-300 font-semibold">
+                    {svc.price} {svc.currency}
+                  </span>
+                </div>
+                {svc.depositAmount > 0 && (
+                  <div className="text-[11px] text-amber-300 mt-1">
+                    عربون: {svc.depositAmount} {svc.currency}
+                  </div>
+                )}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Step 2: Choose Staff (or Any) */}
+        {selectedService && selectedService.staffRequired && (
+          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+            <h2 className="font-semibold text-sm flex items-center gap-2">
+              <span className="w-6 h-6 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-xs">2</span>
+              اختر المختص
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedStaffId("any")}
+                className={`px-3.5 py-2 rounded-xl border text-xs font-medium ${
+                  selectedStaffId === "any"
+                    ? "bg-sky-500 text-slate-950 border-sky-400"
+                    : "bg-slate-950 border-slate-800 text-slate-300"
+                }`}
+              >
+                أي مختص متاح
+              </button>
+              {eligibleStaff.map((st) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => setSelectedStaffId(st.id)}
+                  className={`px-3.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 ${
+                    selectedStaffId === st.id
+                      ? "bg-sky-500 text-slate-950 border-sky-400"
+                      : "bg-slate-950 border-slate-800 text-slate-300"
+                  }`}
+                >
+                  <User className="w-3.5 h-3.5" />
+                  {st.name}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Step 3: Pick Date & Real Available Slot */}
+        {selectedService && (
+          <section className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+            <h2 className="font-semibold text-sm flex items-center gap-2">
+              <span className="w-6 h-6 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-xs">3</span>
+              اختر التاريخ والوقت المتاح
+            </h2>
+            <div className="flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-slate-400" />
+              <input
+                type="date"
+                value={date}
+                min={riyadhTodayIsoDate()}
+                onChange={(e) => setDate(e.target.value)}
+                className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+
+            {slotsLoading ? (
+              <div className="py-6 text-center text-xs text-slate-400">جاري فحص الأوقات المتاحة...</div>
+            ) : slots.length === 0 ? (
+              <div className="py-4 text-xs text-amber-300">
+                لا توجد أوقات متاحة في هذا اليوم، جرّب يوماً آخر.
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                {slots.map((slot) => (
+                  <button
+                    key={slot.startAt}
+                    type="button"
+                    onClick={() => handlePickSlot(slot)}
+                    className={`py-2 px-2.5 rounded-xl border text-xs font-medium flex items-center justify-center gap-1 ${
+                      selectedSlot?.startAt === slot.startAt
+                        ? "bg-sky-500 text-slate-950 border-sky-400"
+                        : "bg-slate-950 border-slate-800 text-slate-200 hover:border-slate-600"
+                    }`}
+                  >
+                    <Clock className="w-3 h-3" />
+                    {slot.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {holdExpiresAt && (
+              <div className="text-[11px] text-emerald-300">
+                تم حجز الفترة مؤقتاً لك لمدة 5 دقائق حتى إتمام البيانات.
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Step 4: Customer Info & Confirm */}
+        {selectedSlot && (
+          <form
+            onSubmit={handleConfirm}
+            className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3"
+          >
+            <h2 className="font-semibold text-sm flex items-center gap-2">
+              <span className="w-6 h-6 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-xs">4</span>
+              بياناتك وتأكيد الحجز
+            </h2>
+            <input
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              placeholder="الاسم الكامل"
+              required
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm"
+            />
+            <input
+              type="email"
+              value={customerEmail}
+              onChange={(e) => setCustomerEmail(e.target.value)}
+              placeholder="البريد الإلكتروني (هويتك في تقويم مواعيدك)"
+              required
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm"
+            />
+            <input
+              value={customerPhone}
+              onChange={(e) => setCustomerPhone(e.target.value)}
+              placeholder="رقم الجوال للتذكيرات عبر واتساب (اختياري)"
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm"
+            />
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="ملاحظات إضافية (اختياري)"
+              rows={2}
+              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm"
+            />
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                checked={whatsappOptIn}
+                onChange={(e) => setWhatsappOptIn(e.target.checked)}
+              />
+              أوافق على استلام تأكيد وتذكيرات الموعد عبر واتساب (وفق نظام PDPL، مع إمكانية الإلغاء في أي وقت)
+            </label>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-bold text-sm"
+            >
+              {submitting ? "جاري تأكيد الحجز..." : "تأكيد الحجز الآن"}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function PublicCalendarBookPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">
+          جاري التحميل...
+        </div>
+      }
+    >
+      <SelfBookingContent />
+    </Suspense>
+  );
+}

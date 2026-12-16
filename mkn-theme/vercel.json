@@ -29,6 +29,14 @@
     {
       "path": "/api/cron/queue-rollover",
       "schedule": "5 21 * * *"
+    },
+    {
+      "path": "/api/cron/calendar-reminders",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/ical-sync",
+      "schedule": "30 7 * * *"
     }
   ],
   "headers": [
