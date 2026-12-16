@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
 import { CalendarDays, CheckCircle2, Clock, Loader2, Users, XCircle } from "lucide-react";
+import { riyadhDateOffset } from "@/lib/calendar/riyadh-date";
 
 interface PublicAvailabilityPayload {
   resourceSlug: string;
@@ -19,8 +20,7 @@ interface PublicAvailabilityPayload {
 }
 
 function defaultDateOffset(days: number): string {
-  const d = new Date(Date.now() + days * 86_400_000);
-  return d.toISOString().slice(0, 10);
+  return riyadhDateOffset(days);
 }
 
 function UnitAvailabilityContent() {

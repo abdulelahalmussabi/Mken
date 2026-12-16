@@ -283,6 +283,19 @@ async function runUnitTests(engine) {
   });
   assert.strictEqual(revoked.valid, false);
   console.log('   ✓ Referral attribution is tenant-bound, revocable, and commission-free by default');
+
+  // (g) Finding 7: Past check-in rejected using Asia/Riyadh date (UTC 22:30 = next day 01:30 Riyadh)
+  const lateUtc = new Date('2026-12-16T22:30:00Z');
+  assert.strictEqual(engine.riyadhTodayIsoDate(lateUtc), '2026-12-17');
+  assert.strictEqual(engine.isNightlyCheckinInPast('2026-12-16', lateUtc), true);
+  assert.strictEqual(engine.isNightlyCheckinInPast('2026-12-17', lateUtc), false);
+  const hospSvcSrc = fs.readFileSync(
+    path.join(__dirname, '..', 'mkn-theme', 'src', 'lib', 'calendar', 'hospitality-service.ts'),
+    'utf8'
+  );
+  assert.ok(hospSvcSrc.includes('isNightlyCheckinInPast(params.checkin)'), 'createDirectNightlyBooking must reject past check-in in Asia/Riyadh');
+  assert.ok(hospSvcSrc.includes('buildExistingCustomerPublicPatch'), 'createDirectNightlyBooking must preserve existing customer PII & opt-outs');
+  console.log('   ✓ Nightly booking rejects past check-in in Asia/Riyadh & preserves existing customer consent/PII');
 }
 
 async function runPostgresTests() {

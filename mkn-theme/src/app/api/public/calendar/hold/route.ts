@@ -1,10 +1,22 @@
 import { NextResponse } from "next/server";
 import { createSlotHold } from "@/lib/calendar/service";
+import { checkPublicRateLimit } from "@/lib/calendar/hospitality-service";
 import { fetchTenantRow, isPlatformSlug } from "@/lib/mken/tenant";
 import { boundTenantFromHostname, hostnameFromHeaders } from "@/lib/mken/tenant-host";
 
 /** Creates a 5-minute temporary hold while a customer fills out booking details. */
 export async function POST(request: Request) {
+  const clientIp =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    "unknown";
+
+  if (!checkPublicRateLimit(`cal-hold:${clientIp}`)) {
+    return NextResponse.json(
+      { success: false, message: "تم تجاوز حد الطلبات المؤقت، يرجى المحاولة بعد دقيقة" },
+      { status: 429 }
+    );
+  }
   let body: Record<string, unknown> = {};
   try {
     body = (await request.json()) as Record<string, unknown>;

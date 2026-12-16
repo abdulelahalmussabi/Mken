@@ -89,6 +89,16 @@ export interface NightlyAvailabilityResult {
 // ---------------------------------------------------------------------------
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const RIYADH_OFFSET_MS = 3 * 60 * 60_000;
+
+export function riyadhTodayIsoDate(now: Date = new Date()): string {
+  return new Date(now.getTime() + RIYADH_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+export function isNightlyCheckinInPast(checkin: string, now: Date = new Date()): boolean {
+  if (!isValidIsoDate(checkin)) return true;
+  return checkin < riyadhTodayIsoDate(now);
+}
 
 export function isValidIsoDate(value: string): boolean {
   if (!ISO_DATE_RE.test(value)) return false;

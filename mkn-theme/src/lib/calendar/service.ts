@@ -9,6 +9,7 @@ import { sendOutboundWhatsapp } from "@/lib/mken/whatsapp";
 import { tenantWebsiteUrl } from "@/lib/mken/custom-domain";
 import {
   buildBookingReminderSchedule,
+  buildExistingCustomerPublicPatch,
   buildZatcaQrTlv,
   calculateCommission,
   canCustomerModifyAppointment,
@@ -478,31 +479,57 @@ export async function bookAppointment(
     .maybeSingle();
 
   let customerId: string;
+  const nowIso = new Date().toISOString();
   if (existingCust) {
-    customerId = String((existingCust as Record<string, unknown>).id);
+    const ex = existingCust as Record<string, unknown>;
+    customerId = String(ex.id);
+    // Public bookings must never overwrite non-empty name/phone, re-enable opt-ins, or clear opted_out_at.
+    const patch =
+      input.source === "customer"
+        ? buildExistingCustomerPublicPatch(
+            {
+              name: ex.name as string | null,
+              phone: ex.phone as string | null,
+              total_bookings: Number(ex.total_bookings || 0),
+              whatsapp_opt_in: Boolean(ex.whatsapp_opt_in),
+              marketing_opt_in: Boolean(ex.marketing_opt_in),
+              opted_out_at: (ex.opted_out_at as string | null) ?? null,
+              pdpl_consent_at: (ex.pdpl_consent_at as string | null) ?? null,
+            },
+            { name, phone },
+            nowIso
+          )
+        : {
+            ...buildExistingCustomerPublicPatch(
+              {
+                name: ex.name as string | null,
+                phone: ex.phone as string | null,
+                total_bookings: Number(ex.total_bookings || 0),
+              },
+              { name, phone },
+              nowIso
+            ),
+            ...(ex.opted_out_at
+              ? {}
+              : {
+                  whatsapp_opt_in:
+                    input.whatsappOptIn !== undefined
+                      ? input.whatsappOptIn === true
+                      : Boolean(ex.whatsapp_opt_in),
+                  marketing_opt_in:
+                    input.marketingOptIn !== undefined
+                      ? input.marketingOptIn === true
+                      : Boolean(ex.marketing_opt_in),
+                }),
+          };
     await db
       .from("cal_customers")
-      .update({
-        name,
-        ...(phone ? { phone } : {}),
-        total_bookings: Number((existingCust as Record<string, unknown>).total_bookings || 0) + 1,
-        whatsapp_opt_in:
-          input.whatsappOptIn !== undefined
-            ? input.whatsappOptIn
-            : Boolean((existingCust as Record<string, unknown>).whatsapp_opt_in),
-        marketing_opt_in:
-          input.marketingOptIn !== undefined
-            ? input.marketingOptIn
-            : Boolean((existingCust as Record<string, unknown>).marketing_opt_in),
-        pdpl_consent_at:
-          input.whatsappOptIn || input.marketingOptIn
-            ? new Date().toISOString()
-            : ((existingCust as Record<string, unknown>).pdpl_consent_at as string | null),
-        updated_at: new Date().toISOString(),
-      })
+      .update(patch)
       .eq("id", customerId)
       .eq("tenant_id", tid);
   } else {
+    const waOptIn = input.whatsappOptIn === true;
+    const mktOptIn = input.marketingOptIn === true;
     const { data: createdCust, error: custErr } = await db
       .from("cal_customers")
       .insert({
@@ -511,9 +538,9 @@ export async function bookAppointment(
         name,
         phone,
         total_bookings: 1,
-        whatsapp_opt_in: Boolean(input.whatsappOptIn ?? true),
-        marketing_opt_in: Boolean(input.marketingOptIn ?? false),
-        pdpl_consent_at: new Date().toISOString(),
+        whatsapp_opt_in: waOptIn,
+        marketing_opt_in: mktOptIn,
+        pdpl_consent_at: waOptIn || mktOptIn ? nowIso : null,
       })
       .select("id")
       .single();
@@ -805,7 +832,9 @@ export async function rescheduleAppointment(
     startAt: string;
     staffId?: string | null;
     resourceId?: string | null;
-  }
+  },
+  actor: CalendarActor = { type: "merchant", id: "merchant" },
+  now: Date = new Date()
 ): Promise<{ appointment?: CalendarAppointment; error?: string; status?: number }> {
   const { db, error } = requireDb();
   if (!db) return { error, status: 500 };
@@ -824,6 +853,18 @@ export async function rescheduleAppointment(
     return { error: "لا يمكن إعادة جدولة موعد مكتمل أو ملغي", status: 400 };
   }
   if (!current.serviceId) return { error: "الموعد غير مرتبط بخدمة", status: 400 };
+
+  // Customer / manage-token flows must not reschedule past appointments or move to a past time
+  if (actor.type === "customer") {
+    const modCheck = canCustomerModifyAppointment(current, now);
+    if (!modCheck.ok) {
+      return { error: modCheck.reason, status: 400 };
+    }
+    const targetStartMs = Date.parse(input.startAt);
+    if (!Number.isFinite(targetStartMs) || targetStartMs <= now.getTime()) {
+      return { error: "لا يمكن إعادة الجدولة إلى وقت في الماضي", status: 400 };
+    }
+  }
 
   const avail = await getTenantAvailability(tid, {
     date: input.date,
@@ -862,6 +903,8 @@ export async function rescheduleAppointment(
     return { error: updErr?.message || "تعذّر إعادة جدولة الموعد", status: 500 };
   }
 
+  const updatedAppt = mapAppointment(updated as Record<string, unknown>);
+
   // Refresh reminders for the new time
   await db
     .from("cal_reminders")
@@ -885,7 +928,30 @@ export async function rescheduleAppointment(
     );
   }
 
-  return { appointment: mapAppointment(updated as Record<string, unknown>) };
+  // Record audit log for reschedule
+  await db.from("cal_appointment_audit_logs").insert({
+    tenant_id: tid,
+    appointment_id: appointmentId,
+    actor_type: actor.type,
+    actor_id:
+      actor.type === "merchant" ? actor.id : actor.userId || current.customerId || "customer",
+    action: "rescheduled",
+    reason: actor.type === "customer" ? "إعادة جدولة من العميل" : "إعادة جدولة من التاجر",
+    old_values: {
+      start_at: current.startAt,
+      end_at: current.endAt,
+      staff_id: current.staffId,
+      resource_id: current.resourceId,
+    },
+    new_values: {
+      start_at: updatedAppt.startAt,
+      end_at: updatedAppt.endAt,
+      staff_id: updatedAppt.staffId,
+      resource_id: updatedAppt.resourceId,
+    },
+  });
+
+  return { appointment: updatedAppt };
 }
 
 // ---------------------------------------------------------------------------
@@ -971,6 +1037,29 @@ export async function listCalendarAppointments(
 // ZATCA-Ready Invoice Generation Linked to Appointment
 // ---------------------------------------------------------------------------
 
+function mapInvoiceRow(tid: string, r: Record<string, unknown>): CalendarInvoice {
+  return {
+    id: String(r.id),
+    tenantId: tid,
+    appointmentId: (r.appointment_id as string) || null,
+    customerId: (r.customer_id as string) || null,
+    invoiceNumber: String(r.invoice_number),
+    subtotal: Number(r.subtotal),
+    vatRate: Number(r.vat_rate),
+    vatAmount: Number(r.vat_amount),
+    discountAmount: Number(r.discount_amount),
+    totalAmount: Number(r.total_amount),
+    currency: String(r.currency || "SAR"),
+    status: r.status as CalendarInvoice["status"],
+    zatcaUuid: String(r.zatca_uuid),
+    zatcaQrTlv: (r.zatca_qr_tlv as string) || null,
+    zatcaStatus: String(r.zatca_status || "ready"),
+    sellerName: (r.seller_name as string) || null,
+    vatNumber: (r.vat_number as string) || null,
+    issuedAt: (r.issued_at as string) || null,
+  };
+}
+
 export async function createInvoiceForAppointment(
   tenantId: string,
   appointmentId: string
@@ -989,11 +1078,37 @@ export async function createInvoiceForAppointment(
   if (!apptRow) return { error: "الموعد غير موجود", status: 404 };
   const appt = mapAppointment(apptRow as Record<string, unknown>);
 
+  // Refuse issuing invoices for cancelled appointments
+  if (appt.status === "cancelled") {
+    return { error: "لا يمكن إصدار فاتورة لموعد ملغي", status: 400 };
+  }
+
+  // Return existing non-void invoice if already issued for this appointment
+  const { data: existingInv } = await db
+    .from("cal_invoices")
+    .select("*")
+    .eq("tenant_id", tid)
+    .eq("appointment_id", appt.id)
+    .neq("status", "void")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (existingInv) {
+    return { invoice: mapInvoiceRow(tid, existingInv as Record<string, unknown>) };
+  }
+
   const tenant = await fetchTenantRow(tid);
   const cfg = (tenant?.config_data || {}) as Record<string, unknown>;
   const brand = (cfg.brand || {}) as Record<string, unknown>;
   const sellerName = String(brand.name || tid);
-  const vatNumber = String((cfg.tax as Record<string, unknown> | undefined)?.vatNumber || "300000000000003");
+  const vatNumber = String((cfg.tax as Record<string, unknown> | undefined)?.vatNumber || "").trim();
+  if (!vatNumber) {
+    return {
+      error: "الرقم الضريبي للمنشأة غير مهيّأ في الإعدادات — لا يمكن إصدار الفاتورة",
+      status: 400,
+    };
+  }
 
   const vatRate = 0.15;
   const totalAmount = Number(appt.priceSnapshot || 0);
@@ -1034,29 +1149,7 @@ export async function createInvoiceForAppointment(
     .single();
 
   if (invErr || !invRow) return { error: invErr?.message || "تعذّر إصدار الفاتورة", status: 500 };
-  const r = invRow as Record<string, unknown>;
-  return {
-    invoice: {
-      id: String(r.id),
-      tenantId: tid,
-      appointmentId: (r.appointment_id as string) || null,
-      customerId: (r.customer_id as string) || null,
-      invoiceNumber: String(r.invoice_number),
-      subtotal: Number(r.subtotal),
-      vatRate: Number(r.vat_rate),
-      vatAmount: Number(r.vat_amount),
-      discountAmount: Number(r.discount_amount),
-      totalAmount: Number(r.total_amount),
-      currency: String(r.currency || "SAR"),
-      status: r.status as CalendarInvoice["status"],
-      zatcaUuid: String(r.zatca_uuid),
-      zatcaQrTlv: (r.zatca_qr_tlv as string) || null,
-      zatcaStatus: String(r.zatca_status || "ready"),
-      sellerName: (r.seller_name as string) || null,
-      vatNumber: (r.vat_number as string) || null,
-      issuedAt: (r.issued_at as string) || null,
-    },
-  };
+  return { invoice: mapInvoiceRow(tid, invRow as Record<string, unknown>) };
 }
 
 // ---------------------------------------------------------------------------

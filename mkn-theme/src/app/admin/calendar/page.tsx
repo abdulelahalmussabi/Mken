@@ -44,19 +44,21 @@ const STATUS_META: Record<CalendarAppointmentStatus, { label: string; badge: str
   no_show: { label: "لم يحضر", badge: "bg-zinc-500/20 border-zinc-500/40 text-zinc-300" },
 };
 
+import {
+  addDaysToIsoDate,
+  getRiyadhHour,
+  riyadhMonthBounds,
+  toRiyadhIsoDate,
+} from "@/lib/calendar/riyadh-date";
+
 const HOURS = Array.from({ length: 15 }, (_, i) => i + 9); // 09:00 .. 23:00
 
 function toIsoDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return toRiyadhIsoDate(d);
 }
 
 function addDays(dateStr: string, delta: number): string {
-  const d = new Date(`${dateStr}T12:00:00`);
-  d.setDate(d.getDate() + delta);
-  return toIsoDate(d);
+  return addDaysToIsoDate(dateStr, delta);
 }
 
 function formatTimeShort(iso: string): string {
@@ -151,9 +153,7 @@ export default function AdminUnifiedCalendarPage() {
       const end = new Date(start.getTime() + 7 * 24 * 60 * 60_000);
       return { from: start.toISOString(), to: end.toISOString() };
     }
-    const monthStart = new Date(start.getFullYear(), start.getMonth(), 1);
-    const monthEnd = new Date(start.getFullYear(), start.getMonth() + 1, 1);
-    return { from: monthStart.toISOString(), to: monthEnd.toISOString() };
+    return riyadhMonthBounds(focusDate);
   }, [focusDate, viewMode]);
 
   const loadAll = useCallback(async () => {
@@ -588,7 +588,7 @@ export default function AdminUnifiedCalendarPage() {
                             const matchCol =
                               groupMode === "staff" ? a.staffId === col.id : a.resourceId === col.id;
                             if (!matchCol) return false;
-                            const h = new Date(a.startAt).getHours();
+                            const h = getRiyadhHour(a.startAt);
                             return h === hour;
                           });
                           return (

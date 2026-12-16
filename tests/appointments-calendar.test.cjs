@@ -14,6 +14,20 @@ const MIGRATION_PATH = path.join(
   'migrations',
   '2026-12-12-appointments-calendar.sql'
 );
+const NO_STAFF_OVERLAP_MIGRATION = path.join(
+  __dirname,
+  '..',
+  'db',
+  'migrations',
+  '2026-12-16-calendar-no-staff-overlap.sql'
+);
+
+async function loadRiyadhDate() {
+  const url = pathToFileURL(
+    path.join(__dirname, '..', 'mkn-theme', 'src', 'lib', 'calendar', 'riyadh-date.ts')
+  ).href;
+  return import(url);
+}
 
 async function loadEngine() {
   const engineUrl = pathToFileURL(
@@ -265,6 +279,122 @@ async function runEngineTests(engine) {
   assert.strictEqual(engine.resolveCancellationRefundStatus('partial', true), 'partial_refund_pending');
   assert.strictEqual(engine.resolveCancellationRefundStatus('refundable', false), 'none');
   console.log('   ✓ Email identity validation, past/completed edit guard & refund policies verified');
+
+  // (g) Finding 1: No-staff & no-resource service blocks overlapping appointments & active holds
+  const unassignedService = {
+    ...service,
+    id: 'svc-unassigned',
+    staffRequired: false,
+    resourceTypeRequired: null,
+  };
+  const unassignedAppt = {
+    ...bookedAppt,
+    id: 'appt-unassigned',
+    staffId: null,
+    resourceId: null,
+    serviceId: 'svc-unassigned',
+  };
+  const unassignedSlotsWithAppt = engine.computeAvailableSlots({
+    date: baseDate,
+    service: unassignedService,
+    branchWorkingHours: workingHours,
+    staffList: [],
+    resources: [],
+    specialHours: [],
+    existingAppointments: [unassignedAppt],
+    activeSlotHolds: [],
+    slotStepMinutes: 15,
+    now,
+  });
+  assert.ok(!unassignedSlotsWithAppt.some((s) => s.time === '10:00'), 'Unassigned overlapping appointment must block slot');
+  assert.ok(unassignedSlotsWithAppt.some((s) => s.time === '11:00'), 'Non-overlapping unassigned slot must remain open');
+
+  const unassignedHold = {
+    ...activeHold,
+    id: 'hold-unassigned',
+    staffId: null,
+    resourceId: null,
+  };
+  const unassignedSlotsWithHold = engine.computeAvailableSlots({
+    date: baseDate,
+    service: unassignedService,
+    branchWorkingHours: workingHours,
+    staffList: [],
+    resources: [],
+    specialHours: [],
+    existingAppointments: [],
+    activeSlotHolds: [unassignedHold],
+    slotStepMinutes: 15,
+    now,
+  });
+  assert.ok(!unassignedSlotsWithHold.some((s) => s.time === '10:00'), 'Active unassigned hold must block slot');
+  console.log('   ✓ No-staff/no-resource service blocks overlapping appointments and active holds');
+
+  // (h) Finding 3: Existing customer public booking preserves name, phone, opt-outs & never re-enables opt-in
+  const existingOptedOut = {
+    name: 'سارة',
+    phone: '0551111111',
+    total_bookings: 3,
+    whatsapp_opt_in: false,
+    marketing_opt_in: false,
+    opted_out_at: '2026-12-01T00:00:00Z',
+    pdpl_consent_at: null,
+  };
+  const patch1 = engine.buildExistingCustomerPublicPatch(
+    existingOptedOut,
+    { name: 'اسم مختلف', phone: '0559999999' },
+    '2026-12-16T08:00:00Z'
+  );
+  assert.strictEqual(patch1.total_bookings, 4);
+  assert.strictEqual(patch1.name, undefined, 'Must not overwrite existing customer name');
+  assert.strictEqual(patch1.phone, undefined, 'Must not overwrite existing customer phone');
+  assert.strictEqual(patch1.whatsapp_opt_in, undefined, 'Must not re-enable whatsapp_opt_in');
+  assert.strictEqual(patch1.marketing_opt_in, undefined, 'Must not re-enable marketing_opt_in');
+  assert.strictEqual(patch1.opted_out_at, undefined, 'Must not clear opted_out_at');
+
+  const patchFillBlank = engine.buildExistingCustomerPublicPatch(
+    { name: 'سارة', phone: null, total_bookings: 1 },
+    { name: 'اسم آخر', phone: '0552222222' },
+    '2026-12-16T08:00:00Z'
+  );
+  assert.strictEqual(patchFillBlank.name, undefined);
+  assert.strictEqual(patchFillBlank.phone, '0552222222', 'Should fill empty phone');
+
+  const bookRouteSrc = fs.readFileSync(
+    path.join(__dirname, '..', 'mkn-theme', 'src', 'app', 'api', 'public', 'calendar', 'book', 'route.ts'),
+    'utf8'
+  );
+  assert.ok(bookRouteSrc.includes('whatsappOptIn: body.whatsappOptIn === true'), 'Public book route must default whatsappOptIn to false');
+  assert.ok(bookRouteSrc.includes('checkPublicRateLimit'), 'Public book route must be rate-limited');
+  console.log('   ✓ Consent/PII preservation & opt-in default false verified');
+
+  // (i) Finding 2 & 8: Manage cancel/reschedule & invoice guards verified
+  const manageRouteSrc = fs.readFileSync(
+    path.join(__dirname, '..', 'mkn-theme', 'src', 'app', 'api', 'public', 'calendar', 'manage', 'route.ts'),
+    'utf8'
+  );
+  assert.ok(manageRouteSrc.includes('cancelOrDeleteAppointment'), 'Public manage cancel must use cancelOrDeleteAppointment');
+  assert.ok(!manageRouteSrc.includes('transitionAppointmentStatus'), 'Public manage cancel must not bypass cancelOrDeleteAppointment');
+
+  const serviceSrc = fs.readFileSync(
+    path.join(__dirname, '..', 'mkn-theme', 'src', 'lib', 'calendar', 'service.ts'),
+    'utf8'
+  );
+  assert.ok(!serviceSrc.includes('300000000000003'), 'createInvoiceForAppointment must not contain placeholder VAT');
+  assert.ok(serviceSrc.includes('appt.status === "cancelled"'), 'createInvoiceForAppointment must refuse cancelled appointments');
+  assert.ok(serviceSrc.includes('لا يمكن إعادة الجدولة إلى وقت في الماضي'), 'rescheduleAppointment must reject past target times');
+  console.log('   ✓ Public manage cancel/reschedule & invoice VAT/cancelled/idempotency guards verified');
+
+  // (j) Finding 4: Asia/Riyadh timezone boundary tests (UTC 22:30 = next day 01:30 Riyadh)
+  const riyadh = await loadRiyadhDate();
+  const lateUtc = new Date('2026-12-16T22:30:00Z');
+  assert.strictEqual(riyadh.toRiyadhIsoDate(lateUtc), '2026-12-17');
+  assert.strictEqual(riyadh.getRiyadhHour('2026-12-16T22:30:00Z'), 1);
+  assert.strictEqual(riyadh.riyadhDateOffset(1, lateUtc), '2026-12-18');
+  const mb = riyadh.riyadhMonthBounds('2026-12-17');
+  assert.strictEqual(mb.from, '2026-11-30T21:00:00.000Z');
+  assert.strictEqual(mb.to, '2026-12-31T21:00:00.000Z');
+  console.log('   ✓ Asia/Riyadh date, hour & month bounds verified across UTC midnight boundary');
 }
 
 async function runPostgresTests() {
@@ -284,6 +414,7 @@ async function runPostgresTests() {
 
     const sql = fs.readFileSync(MIGRATION_PATH, 'utf8');
     await db.exec(sql);
+    await db.exec(fs.readFileSync(NO_STAFF_OVERLAP_MIGRATION, 'utf8'));
 
     // Grant app_rls_tester table privileges ONLY to verify RLS policy enforcement directly
     await db.exec(`
@@ -515,6 +646,34 @@ async function runPostgresTests() {
     ).rows[0].id;
     assert.ok(rebooked, 'Deleting/cancelling must free the slot for immediate rebooking');
     console.log('   ✓ Deleting/cancelling freed the slot for immediate rebooking');
+
+    // (8) Finding 1 DB test: overlapping unassigned (staff_id IS NULL AND resource_id IS NULL) appointment rejected (23P01)
+    await db.query(
+      `INSERT INTO cal_appointments (tenant_id, staff_id, resource_id, customer_id, customer_email, start_at, end_at, buffer_end_at, status)
+       VALUES ('tenant-a', NULL, NULL, $1, 'alice@example.com', '2026-12-21T07:00:00Z', '2026-12-21T07:45:00Z', '2026-12-21T08:00:00Z', 'booked')`,
+      [custAliceA]
+    );
+    let unassignedOverlapErr = null;
+    try {
+      await db.query(
+        `INSERT INTO cal_appointments (tenant_id, staff_id, resource_id, customer_id, customer_email, start_at, end_at, buffer_end_at, status)
+         VALUES ('tenant-a', NULL, NULL, $1, 'bob@example.com', '2026-12-21T07:15:00Z', '2026-12-21T08:00:00Z', '2026-12-21T08:15:00Z', 'booked')`,
+        [custBobA]
+      );
+    } catch (e) {
+      unassignedOverlapErr = e;
+    }
+    assert.ok(
+      unassignedOverlapErr && unassignedOverlapErr.code === '23P01',
+      'Overlapping no-staff/no-resource appointment MUST be rejected by Postgres GiST (23P01)'
+    );
+    // Different tenant at same unassigned slot is allowed
+    await db.query(
+      `INSERT INTO cal_appointments (tenant_id, staff_id, resource_id, customer_id, customer_email, start_at, end_at, buffer_end_at, status)
+       VALUES ('tenant-b', NULL, NULL, $1, 'alice@example.com', '2026-12-21T07:15:00Z', '2026-12-21T08:00:00Z', '2026-12-21T08:15:00Z', 'booked')`,
+      [custAliceB]
+    );
+    console.log('   ✓ Unassigned (no-staff/no-resource) overlap rejected by Postgres GiST (23P01) while other tenant allowed');
   } finally {
     await db.close();
   }

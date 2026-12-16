@@ -3,6 +3,7 @@
 import React, { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { AvailableSlot } from "@/lib/calendar/types";
+import { riyadhTodayIsoDate } from "@/lib/calendar/riyadh-date";
 import { Calendar, CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
 
 function ManageBookingContent() {
@@ -24,7 +25,7 @@ function ManageBookingContent() {
     status: string;
   } | null>(null);
 
-  const [newDate, setNewDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newDate, setNewDate] = useState(() => riyadhTodayIsoDate());
   const [slots, setSlots] = useState<AvailableSlot[]>([]);
   const [selectedStart, setSelectedStart] = useState("");
   const [busy, setBusy] = useState(false);
@@ -137,7 +138,7 @@ function ManageBookingContent() {
                   <input
                     type="date"
                     value={newDate}
-                    min={new Date().toISOString().slice(0, 10)}
+                    min={riyadhTodayIsoDate()}
                     onChange={(e) => setNewDate(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
                   />

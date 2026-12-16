@@ -310,9 +310,10 @@ export function computeAvailableSlots(input: ComputeAvailabilityInput): Availabl
     return Number.isFinite(expMs) && expMs > nowMs;
   });
 
-  // Pre-parse busy intervals per staff and per resource
+  // Pre-parse busy intervals per staff, per resource, and for unassigned (no-staff, no-resource) slots
   const staffBusy = new Map<string, Array<{ start: number; end: number }>>();
   const resourceBusy = new Map<string, Array<{ start: number; end: number }>>();
+  const unassignedBusy: Array<{ start: number; end: number }> = [];
 
   const pushBusy = (
     map: Map<string, Array<{ start: number; end: number }>>,
@@ -329,13 +330,31 @@ export function computeAvailableSlots(input: ComputeAvailabilityInput): Availabl
     map.set(id, list);
   };
 
+  const pushUnassignedBusy = (
+    branchId: string | null | undefined,
+    startIso: string,
+    endIso: string
+  ) => {
+    if (input.branchId && branchId && branchId !== input.branchId) return;
+    const s = Date.parse(startIso);
+    const e = Date.parse(endIso);
+    if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return;
+    unassignedBusy.push({ start: s, end: e });
+  };
+
   for (const appt of blockingAppointments) {
     pushBusy(staffBusy, appt.staffId, appt.startAt, appt.bufferEndAt || appt.endAt);
     pushBusy(resourceBusy, appt.resourceId, appt.startAt, appt.bufferEndAt || appt.endAt);
+    if (!appt.staffId && !appt.resourceId) {
+      pushUnassignedBusy(appt.branchId, appt.startAt, appt.bufferEndAt || appt.endAt);
+    }
   }
   for (const hold of blockingHolds) {
     pushBusy(staffBusy, hold.staffId, hold.startAt, hold.bufferEndAt || hold.endAt);
     pushBusy(resourceBusy, hold.resourceId, hold.startAt, hold.bufferEndAt || hold.endAt);
+    if (!hold.staffId && !hold.resourceId) {
+      pushUnassignedBusy(hold.branchId, hold.startAt, hold.bufferEndAt || hold.endAt);
+    }
   }
 
   const isFree = (
@@ -493,6 +512,14 @@ export function computeAvailableSlots(input: ComputeAvailabilityInput): Availabl
 
     if (needsResource && freeResources.length === 0) continue;
 
+    // Services with neither staff nor resource still must not double-book overlapping unassigned slots/holds
+    if (!input.service.staffRequired && !needsResource) {
+      const blocked = unassignedBusy.some((b) =>
+        hasIntervalOverlap(startMs, bufferEndMs, b.start, b.end)
+      );
+      if (blocked) continue;
+    }
+
     const pickedStaff = freeStaff[0] || null;
     const pickedResource = freeResources[0] || null;
 
@@ -512,6 +539,44 @@ export function computeAvailableSlots(input: ComputeAvailabilityInput): Availabl
   }
 
   return slots;
+}
+
+/**
+ * Safe public-booking update for an existing customer row:
+ * - Never overwrites existing non-empty name or phone (only fills blank fields).
+ * - Never re-enables whatsapp_opt_in / marketing_opt_in and never clears opted_out_at.
+ */
+export function buildExistingCustomerPublicPatch(
+  existing: {
+    name?: string | null;
+    phone?: string | null;
+    total_bookings?: number | null;
+    whatsapp_opt_in?: boolean | null;
+    marketing_opt_in?: boolean | null;
+    opted_out_at?: string | null;
+    pdpl_consent_at?: string | null;
+  },
+  incoming: {
+    name?: string | null;
+    phone?: string | null;
+  },
+  nowIso: string = new Date().toISOString()
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = {
+    total_bookings: Number(existing.total_bookings || 0) + 1,
+    updated_at: nowIso,
+  };
+  const existingName = String(existing.name || "").trim();
+  const incomingName = String(incoming.name || "").trim();
+  if (!existingName && incomingName) {
+    patch.name = incomingName;
+  }
+  const existingPhone = String(existing.phone || "").trim();
+  const incomingPhone = String(incoming.phone || "").trim();
+  if (!existingPhone && incomingPhone) {
+    patch.phone = incomingPhone;
+  }
+  return patch;
 }
 
 /** Secure random token for customer self-service cancel/reschedule link. */

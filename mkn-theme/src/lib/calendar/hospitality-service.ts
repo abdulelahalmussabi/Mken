@@ -4,11 +4,12 @@ import { resolveBoundTenant } from "@/lib/mken/bound-host";
 import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
 import { fetchTenantRow, getServiceRoleDb, isPlatformSlug } from "@/lib/mken/tenant";
 import { decryptTenantSecret, encryptTenantSecret } from "@/lib/mken/tenant-secrets";
-import { normalizeCustomerEmail } from "./engine";
+import { buildExistingCustomerPublicPatch, normalizeCustomerEmail } from "./engine";
 import {
   buildUnitIcalFeed,
   evaluateNightlyAvailability,
   hashFeedToken,
+  isNightlyCheckinInPast,
   isPrivateOrBlockedIp,
   isValidIsoDate,
   normalizeReferralCode,
@@ -770,6 +771,11 @@ export async function createDirectNightlyBooking(params: {
   const email = normalizeCustomerEmail(params.customerEmail);
   if (!email) return { ok: false, error: "البريد الإلكتروني غير صالح", status: 400 };
 
+  // Reject nightly bookings whose check-in is before today in Asia/Riyadh
+  if (isNightlyCheckinInPast(params.checkin)) {
+    return { ok: false, error: "تاريخ الوصول لا يمكن أن يكون في الماضي", status: 400 };
+  }
+
   const avail = await queryPublicUnitAvailability({
     tenantId: params.tenantId,
     resourceKey: unit.publicSlug,
@@ -793,32 +799,67 @@ export async function createDirectNightlyBooking(params: {
     }
   }
 
-  // Upsert customer scoped to (tenant_id, email) — PDPL opt-in is explicit & false by default
+  // Lookup customer scoped to (tenant_id, email) — never overwrite existing name/phone or re-enable opt-in
   const marketingOptIn = params.marketingOptIn === true;
   const nowIso = new Date().toISOString();
-  const { data: custRow } = await db
+  const incomingName = String(params.customerName || "").trim().slice(0, 120) || "ضيف";
+  const incomingPhone = params.customerPhone
+    ? String(params.customerPhone).trim().slice(0, 32)
+    : null;
+
+  const { data: existingCust } = await db
     .from("cal_customers")
-    .upsert(
+    .select("*")
+    .eq("tenant_id", params.tenantId)
+    .eq("email", email)
+    .maybeSingle();
+
+  let customerId: string | null = null;
+  if (existingCust) {
+    const ex = existingCust as Record<string, unknown>;
+    customerId = String(ex.id);
+    const patch = buildExistingCustomerPublicPatch(
       {
+        name: ex.name as string | null,
+        phone: ex.phone as string | null,
+        total_bookings: Number(ex.total_bookings || 0),
+        whatsapp_opt_in: Boolean(ex.whatsapp_opt_in),
+        marketing_opt_in: Boolean(ex.marketing_opt_in),
+        opted_out_at: (ex.opted_out_at as string | null) ?? null,
+        pdpl_consent_at: (ex.pdpl_consent_at as string | null) ?? null,
+      },
+      { name: incomingName, phone: incomingPhone },
+      nowIso
+    );
+    await db
+      .from("cal_customers")
+      .update(patch)
+      .eq("id", customerId)
+      .eq("tenant_id", params.tenantId);
+  } else {
+    const { data: createdCust } = await db
+      .from("cal_customers")
+      .insert({
         tenant_id: params.tenantId,
         email,
-        name: String(params.customerName || "").trim().slice(0, 120) || "ضيف",
-        phone: params.customerPhone ? String(params.customerPhone).trim().slice(0, 32) : null,
+        name: incomingName,
+        phone: incomingPhone,
+        total_bookings: 1,
+        whatsapp_opt_in: false,
         marketing_opt_in: marketingOptIn,
         pdpl_consent_at: marketingOptIn ? nowIso : null,
-        updated_at: nowIso,
-      },
-      { onConflict: "tenant_id,email" }
-    )
-    .select("id")
-    .single();
+      })
+      .select("id")
+      .single();
+    customerId = createdCust ? String((createdCust as Record<string, unknown>).id) : null;
+  }
 
   const { data: bookingRow, error: insErr } = await db
     .from("cal_nightly_bookings")
     .insert({
       tenant_id: params.tenantId,
       resource_id: unit.resourceId,
-      customer_id: custRow ? String((custRow as Record<string, unknown>).id) : null,
+      customer_id: customerId,
       customer_email: email,
       checkin_date: params.checkin,
       checkout_date: params.checkout,

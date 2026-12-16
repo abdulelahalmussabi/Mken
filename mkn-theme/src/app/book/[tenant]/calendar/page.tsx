@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { supabase } from "@/lib/supabase/client";
 import type { AvailableSlot, CalendarAppointment } from "@/lib/calendar/types";
+import { riyadhTodayIsoDate } from "@/lib/calendar/riyadh-date";
 import {
   CalendarDays,
   CheckCircle2,
@@ -540,7 +541,7 @@ export default function CustomerTenantCalendarPage() {
               <input
                 type="date"
                 value={editDate}
-                min={new Date().toISOString().slice(0, 10)}
+                min={riyadhTodayIsoDate()}
                 onChange={(e) => setEditDate(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2"
               />

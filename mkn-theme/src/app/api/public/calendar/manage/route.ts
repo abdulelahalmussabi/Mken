@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import {
+  cancelOrDeleteAppointment,
   getAppointmentByManageToken,
   rescheduleAppointment,
-  transitionAppointmentStatus,
 } from "@/lib/calendar/service";
 import { isPlatformSlug } from "@/lib/mken/tenant";
 import { boundTenantFromHostname, hostnameFromHeaders } from "@/lib/mken/tenant-host";
@@ -69,22 +69,40 @@ export async function POST(request: Request) {
   }
 
   if (action === "cancel") {
-    const res = await transitionAppointmentStatus(slug, found.appointment.id, "cancelled");
+    const reason =
+      typeof body.reason === "string" && body.reason.trim()
+        ? body.reason.trim()
+        : "إلغاء من العميل عبر رابط الإدارة";
+    const res = await cancelOrDeleteAppointment(
+      slug,
+      found.appointment.id,
+      { type: "customer", email: found.appointment.customerEmail },
+      reason
+    );
     if (res.error || !res.appointment) {
       return NextResponse.json(
         { success: false, message: res.error || "تعذّر إلغاء الموعد" },
         { status: res.status || 400 }
       );
     }
-    return NextResponse.json({ success: true, appointment: res.appointment });
+    return NextResponse.json({
+      success: true,
+      appointment: res.appointment,
+      refundStatus: res.refundStatus,
+    });
   }
 
   if (action === "reschedule") {
-    const res = await rescheduleAppointment(slug, found.appointment.id, {
-      date: String(body.date || ""),
-      startAt: String(body.startAt || ""),
-      staffId: body.staffId ? String(body.staffId) : undefined,
-    });
+    const res = await rescheduleAppointment(
+      slug,
+      found.appointment.id,
+      {
+        date: String(body.date || ""),
+        startAt: String(body.startAt || ""),
+        staffId: body.staffId ? String(body.staffId) : undefined,
+      },
+      { type: "customer", email: found.appointment.customerEmail }
+    );
     if (res.error || !res.appointment) {
       return NextResponse.json(
         { success: false, message: res.error || "تعذّر إعادة جدولة الموعد" },
