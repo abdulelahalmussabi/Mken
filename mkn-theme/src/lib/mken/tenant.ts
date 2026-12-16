@@ -86,6 +86,14 @@ export interface MkenConfig {
   colorScheme?: {
     darkEnabled?: boolean;
   };
+  hospitality?: {
+    vatRegistered?: boolean;
+    pricesIncludeVat?: boolean;
+    cancellationPolicyAr?: string;
+    cancellationPolicyEn?: string;
+    checkinTime?: string;
+    checkoutTime?: string;
+  };
     ads?: {
     primary?: {
       enabled?: boolean;

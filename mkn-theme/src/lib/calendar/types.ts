@@ -63,6 +63,15 @@ export interface NightlyHospitalityPolicies {
   checkoutTimeEn: string;
 }
 
+export interface NightlyHospitalitySettings {
+  vatRegistered: boolean;
+  pricesIncludeVat: boolean;
+  cancellationPolicyAr: string;
+  cancellationPolicyEn: string;
+  checkinTime: string;
+  checkoutTime: string;
+}
+
 export interface NightlyBookingConfirmationSummary {
   bookingId: string;
   source: "direct" | "referral";
@@ -77,6 +86,8 @@ export interface NightlyBookingConfirmationSummary {
   checkoutDate: string;
   nights: number;
   currency: string;
+  vatRegistered: boolean;
+  pricesIncludeVat: boolean;
   vatRate: number;
   vatPercent: number;
   subtotal: number | null;

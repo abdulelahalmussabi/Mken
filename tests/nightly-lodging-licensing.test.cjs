@@ -48,7 +48,63 @@ async function runUnitTests(engine) {
 
   const todayIso = '2026-12-16';
 
-  // (a) Booking gate rejects unset, empty license_number, expired license
+  // (a) Rollout safety: default enforced=false keeps legacy behavior for unset/missing license,
+  //     while enforced=true blocks unset and missing license. Expired license & private_hospitality always block.
+  assert.strictEqual(engine.isNightlyLicenseGateEnforced({}), false);
+  assert.strictEqual(engine.isNightlyLicenseGateEnforced({ NIGHTLY_LICENSE_GATE_ENFORCED: 'false' }), false);
+  assert.strictEqual(engine.isNightlyLicenseGateEnforced({ NIGHTLY_LICENSE_GATE_ENFORCED: 'true' }), true);
+
+  // Unset legacy behavior (enforced=false) -> allowed
+  const unsetLegacyGate = engine.evaluateLodgingBookingGate({
+    unit: {
+      lodgingType: 'unset',
+      isPrivateHospitality: false,
+      licenseNumber: null,
+      licenseExpiresOn: null,
+    },
+    todayIso,
+    enforced: false,
+  });
+  assert.strictEqual(unsetLegacyGate.allowed, true);
+  assert.strictEqual(unsetLegacyGate.directBookingAllowed, true);
+  assert.strictEqual(unsetLegacyGate.onlinePaymentAllowed, true);
+  assert.strictEqual(unsetLegacyGate.reason, 'legacy_unset_allowed');
+
+  // Legacy is_private_hospitality=true (even when lodging_type='unset' and enforced=false) -> STILL blocked
+  const legacyPrivateGate = engine.evaluateLodgingBookingGate({
+    unit: {
+      lodgingType: 'unset',
+      isPrivateHospitality: true,
+      licenseNumber: 'LIC-OLD',
+      licenseExpiresOn: '2027-09-11',
+    },
+    todayIso,
+    enforced: false,
+  });
+  assert.strictEqual(legacyPrivateGate.allowed, false);
+  assert.strictEqual(legacyPrivateGate.directBookingAllowed, false);
+  assert.strictEqual(legacyPrivateGate.onlinePaymentAllowed, false);
+  assert.strictEqual(legacyPrivateGate.reason, 'private_hospitality_direct_booking_disabled');
+  assert.strictEqual(legacyPrivateGate.message, 'الحجز متاح عبر المنصات المرخّصة');
+
+  // Missing licensing columns error detector (Postgres 42703 & PostgREST PGRST204)
+  assert.strictEqual(
+    engine.isMissingLicensingColumnError({ code: '42703', message: 'column "lodging_type" does not exist' }),
+    true
+  );
+  assert.strictEqual(
+    engine.isMissingLicensingColumnError({
+      code: 'PGRST204',
+      message: "Could not find the 'license_number' column of 'cal_nightly_units' in the schema cache",
+    }),
+    true
+  );
+  assert.strictEqual(
+    engine.isMissingLicensingColumnError({ code: '23505', message: 'duplicate key value' }),
+    false
+  );
+
+  // Enforced=true rejects unset, empty license_number, expired license
   const unsetGate = engine.evaluateLodgingBookingGate({
     unit: {
       lodgingType: 'unset',
@@ -57,6 +113,7 @@ async function runUnitTests(engine) {
       licenseExpiresOn: '2027-09-11',
     },
     todayIso,
+    enforced: true,
   });
   assert.strictEqual(unsetGate.allowed, false);
   assert.strictEqual(unsetGate.directBookingAllowed, false);
@@ -72,6 +129,7 @@ async function runUnitTests(engine) {
       licenseExpiresOn: '2027-09-11',
     },
     todayIso,
+    enforced: true,
   });
   assert.strictEqual(missingLicGate.allowed, false);
   assert.strictEqual(missingLicGate.reason, 'license_number_missing');
@@ -85,6 +143,7 @@ async function runUnitTests(engine) {
       licenseExpiresOn: '2026-12-15',
     },
     todayIso,
+    enforced: false,
   });
   assert.strictEqual(expiredGate.allowed, false);
   assert.strictEqual(expiredGate.reason, 'license_expired');
@@ -192,6 +251,18 @@ async function runUnitTests(engine) {
   });
   assert.strictEqual(stay29.allowed, true);
   assert.strictEqual(stay29.requestedNights, 29);
+
+  // Missing phone on private_hospitality stay -> rejected (400 guest_phone_required)
+  const stayNoPhone = engine.evaluatePrivateHospitalityStayLimits({
+    unit: privateUnitLicensed,
+    checkin: '2026-10-01',
+    checkout: '2026-10-05',
+    guestPhone: null,
+    existingUnitBookings: [],
+  });
+  assert.strictEqual(stayNoPhone.allowed, false);
+  assert.strictEqual(stayNoPhone.reason, 'guest_phone_required');
+  assert.strictEqual(stayNoPhone.status, 400);
 
   // 30 consecutive nights -> rejected
   const stay30 = engine.evaluatePrivateHospitalityStayLimits({
@@ -373,13 +444,113 @@ async function runUnitTests(engine) {
   );
   console.log('   ✓ hospitality_facility & hotel reject min_stay > 1 server-side with Arabic error');
 
-  // (f3) 15% VAT & Bilingual (AR + EN) booking confirmation & pre-payment policies
-  const vat = engine.computeNightlyVatBreakdown(1000, 'SAR');
-  assert.strictEqual(vat.subtotal, 1000);
-  assert.strictEqual(vat.vatRate, 0.15);
-  assert.strictEqual(vat.vatPercent, 15);
-  assert.strictEqual(vat.vatAmount, 150);
-  assert.strictEqual(vat.totalInclVat, 1150);
+  // (f3) VAT modes (inclusive / exclusive / not registered) & Bilingual (AR + EN) confirmation & neutral default policies
+  // 1) Not VAT registered: no VAT line, total = price
+  const vatUnreg = engine.computeNightlyVatBreakdown(1000, {
+    currency: 'SAR',
+    vatRegistered: false,
+    pricesIncludeVat: true,
+  });
+  assert.strictEqual(vatUnreg.vatRegistered, false);
+  assert.strictEqual(vatUnreg.vatRate, 0);
+  assert.strictEqual(vatUnreg.vatPercent, 0);
+  assert.strictEqual(vatUnreg.vatAmount, null);
+  assert.strictEqual(vatUnreg.subtotal, 1000);
+  assert.strictEqual(vatUnreg.totalInclVat, 1000);
+
+  // 2) VAT registered + inclusive (default): vat = round(total * 15 / 115), subtotal = total - vat
+  const vatInclExact = engine.computeNightlyVatBreakdown(1150, {
+    currency: 'SAR',
+    vatRegistered: true,
+    pricesIncludeVat: true,
+  });
+  assert.strictEqual(vatInclExact.vatRegistered, true);
+  assert.strictEqual(vatInclExact.pricesIncludeVat, true);
+  assert.strictEqual(vatInclExact.totalInclVat, 1150);
+  assert.strictEqual(vatInclExact.vatAmount, 150);
+  assert.strictEqual(vatInclExact.subtotal, 1000);
+
+  const vatInclRounded = engine.computeNightlyVatBreakdown(100, {
+    currency: 'SAR',
+    vatRegistered: true,
+    pricesIncludeVat: true,
+  });
+  assert.strictEqual(vatInclRounded.totalInclVat, 100);
+  assert.strictEqual(vatInclRounded.vatAmount, 13.04);
+  assert.strictEqual(vatInclRounded.subtotal, 86.96);
+
+  // 3) VAT registered + exclusive: vat = round(subtotal * 0.15), total = subtotal + vat
+  const vatExcl = engine.computeNightlyVatBreakdown(1000, {
+    currency: 'SAR',
+    vatRegistered: true,
+    pricesIncludeVat: false,
+  });
+  assert.strictEqual(vatExcl.subtotal, 1000);
+  assert.strictEqual(vatExcl.vatRate, 0.15);
+  assert.strictEqual(vatExcl.vatPercent, 15);
+  assert.strictEqual(vatExcl.vatAmount, 150);
+  assert.strictEqual(vatExcl.totalInclVat, 1150);
+
+  // Tenant settings resolution defaults: pricesIncludeVat=true, vatRegistered=false unless VAT number exists
+  const defaultSettingsNoVat = engine.resolveHospitalitySettingsFromConfig({});
+  assert.strictEqual(defaultSettingsNoVat.pricesIncludeVat, true);
+  assert.strictEqual(defaultSettingsNoVat.vatRegistered, false);
+  // Neutral default cancellation policy (must NOT attribute to Ministry)
+  assert.ok(!defaultSettingsNoVat.policies.cancellationPolicyAr.includes('وزارة السياحة'));
+  assert.ok(!defaultSettingsNoVat.policies.cancellationPolicyEn.toLowerCase().includes('ministry'));
+
+  const defaultSettingsWithZatcaVat = engine.resolveHospitalitySettingsFromConfig({
+    zatcaConfig: { vatNumber: '300000000000003' },
+  });
+  assert.strictEqual(defaultSettingsWithZatcaVat.vatRegistered, true);
+  assert.strictEqual(defaultSettingsWithZatcaVat.pricesIncludeVat, true);
+
+  // (f4) payment-config without resource when tenant has nightly units -> disabled fail-closed
+  const payNoResWithNightly = engine.evaluatePaymentConfigForNightlyContext({
+    baseEnabled: true,
+    basePublishableKey: 'pk_test_123',
+    resourceKey: '',
+    hasNightlyUnits: true,
+    unitGate: null,
+  });
+  assert.strictEqual(payNoResWithNightly.enabled, false);
+  assert.strictEqual(payNoResWithNightly.publishableKey, null);
+  assert.strictEqual(payNoResWithNightly.disabledReason, 'nightly_resource_required');
+
+  const payNoResNonNightlyTenant = engine.evaluatePaymentConfigForNightlyContext({
+    baseEnabled: true,
+    basePublishableKey: 'pk_test_123',
+    resourceKey: '',
+    hasNightlyUnits: false,
+    unitGate: null,
+  });
+  assert.strictEqual(payNoResNonNightlyTenant.enabled, true);
+  assert.strictEqual(payNoResNonNightlyTenant.publishableKey, 'pk_test_123');
+
+  const payWithResAllowed = engine.evaluatePaymentConfigForNightlyContext({
+    baseEnabled: true,
+    basePublishableKey: 'pk_test_123',
+    resourceKey: 'suite-101',
+    hasNightlyUnits: true,
+    unitGate: { found: true, onlinePaymentAllowed: true },
+  });
+  assert.strictEqual(payWithResAllowed.enabled, true);
+
+  const payWithResPrivate = engine.evaluatePaymentConfigForNightlyContext({
+    baseEnabled: true,
+    basePublishableKey: 'pk_test_123',
+    resourceKey: 'chalet-1',
+    hasNightlyUnits: true,
+    unitGate: {
+      found: true,
+      onlinePaymentAllowed: false,
+      reason: 'private_hospitality_direct_booking_disabled',
+      message: 'الحجز متاح عبر المنصات المرخّصة',
+    },
+  });
+  assert.strictEqual(payWithResPrivate.enabled, false);
+  assert.strictEqual(payWithResPrivate.publishableKey, null);
+  console.log('   ✓ VAT modes (inclusive/exclusive/not-registered), neutral policies & payment-config without resource verified');
 
   const policies = engine.resolveHospitalityPoliciesFromConfig({
     hospitality: {
@@ -411,6 +582,8 @@ async function runUnitTests(engine) {
     checkoutDate: '2026-12-22',
     subtotal: 1000,
     currency: 'SAR',
+    vatRegistered: true,
+    pricesIncludeVat: false,
     policies,
   });
   assert.strictEqual(conf.tradeNameAr, 'فندق المحروسة');
@@ -449,14 +622,23 @@ async function runUnitTests(engine) {
     path.join(__dirname, '..', 'mkn-theme', 'src', 'app', 'book', '[tenant]', '[resource]', 'page.tsx'),
     'utf8'
   );
+  const adminCalSrc = fs.readFileSync(
+    path.join(__dirname, '..', 'mkn-theme', 'src', 'app', 'admin', 'calendar', 'page.tsx'),
+    'utf8'
+  );
   assert.ok(serviceSrc.includes('evaluateLodgingBookingGate'), 'hospitality-service must enforce evaluateLodgingBookingGate');
   assert.ok(serviceSrc.includes('enforcePrivateHospitalityStayLimitsServer'), 'hospitality-service must enforce 29/90 stay limits server-side');
+  assert.ok(!serviceSrc.includes('allowPrivateHospitalityInternal'), 'allowPrivateHospitalityInternal bypass must be removed from createDirectNightlyBooking');
+  assert.ok(serviceSrc.includes('status: 503') && serviceSrc.includes('reason: "db_error"'), '90-night check must fail closed (503) on DB errors');
   assert.ok(serviceSrc.includes('validateNightlyMinStayForLodgingType'), 'hospitality-service must reject min_stay > 1 for facility/hotel');
   assert.ok(serviceSrc.includes('buildNightlyBookingConfirmation'), 'hospitality-service must return bilingual confirmation');
   assert.ok(setupSrc.includes('validateAdminNightlyUnitInput'), 'setup route must validate nightly unit licensing server-side');
+  assert.ok(setupSrc.includes('isMissingLicensingColumnError'), 'setup route must gracefully handle missing licensing columns during rollout');
   assert.ok(setupSrc.includes('validateNightlyMinStayForLodgingType'), 'setup route must reject min_stay > 1 for facility/hotel');
   assert.ok(nightlyBookSrc.includes('confirmation: res.confirmation'), 'nightly-book route must return bilingual confirmation');
-  assert.ok(paymentCfgSrc.includes('getPublicNightlyUnitGate'), 'payment-config route must enforce onlinePaymentAllowed server-side');
+  assert.ok(paymentCfgSrc.includes('evaluatePaymentConfigForNightlyContext'), 'payment-config route must enforce nightly context guard');
+  assert.ok(paymentCfgSrc.includes('tenantHasNightlyUnits'), 'payment-config route must check tenantHasNightlyUnits when resource is missing');
+  assert.ok(adminCalSrc.includes('حدّد نوع الإيواء ورقم الترخيص'), 'admin calendar page must display rollout banner for unclassified/unlicensed units');
   assert.ok(bookingPageSrc.includes('PRIVATE_HOSPITALITY_BOOKING_NOTE_AR'), 'public booking page must render private hospitality Arabic note');
   assert.ok(bookingPageSrc.includes('unitInfo.licenseNumber'), 'public booking page must display license number');
   assert.ok(bookingPageSrc.includes('unitInfo.classification'), 'public booking page must display classification');
@@ -466,7 +648,7 @@ async function runUnitTests(engine) {
     bookingPageSrc.indexOf('Policies Before Payment') < bookingPageSrc.indexOf('تأكيد الحجز المباشر'),
     'Cancellation and check-in/out policies must appear before the submit/payment button'
   );
-  console.log('   ✓ Server-side gate, min_stay guard, payment-config guard, setup validation & bilingual UI wiring verified');
+  console.log('   ✓ Server-side gate, rollout safety, min_stay guard, payment-config guard, 503 fail-closed & bilingual UI wiring verified');
 }
 
 async function runPostgresMigrationTests() {

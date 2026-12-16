@@ -41,6 +41,8 @@ interface PublicUnitBookingInfo {
   nightlyRate?: number | null;
   totalPrice?: number | null;
   subtotal?: number | null;
+  vatRegistered?: boolean;
+  pricesIncludeVat?: boolean;
   vatRate?: number;
   vatPercent?: number;
   vatAmount?: number | null;
@@ -165,16 +167,18 @@ function UnitDirectBookingContent() {
           checkoutDate: checkout,
           nights: unitInfo?.nights || 1,
           currency: unitInfo?.currency || "SAR",
-          vatRate: 0.15,
-          vatPercent: 15,
+          vatRegistered: Boolean(unitInfo?.vatRegistered),
+          pricesIncludeVat: unitInfo?.pricesIncludeVat !== false,
+          vatRate: unitInfo?.vatRegistered ? 0.15 : 0,
+          vatPercent: unitInfo?.vatRegistered ? 15 : 0,
           subtotal: unitInfo?.subtotal ?? null,
           vatAmount: unitInfo?.vatAmount ?? null,
           totalInclVat: unitInfo?.totalInclVat ?? null,
           policies: unitInfo?.policies || {
             cancellationPolicyAr:
-              "إلغاء مجاني قبل 24 ساعة من موعد تسجيل الدخول مع استرداد كامل المبلغ؛ بعد ذلك يُخصم رسم ليلة واحدة وفق ضوابط وزارة السياحة.",
+              "إلغاء مجاني قبل 24 ساعة من موعد تسجيل الدخول مع استرداد كامل المبلغ؛ بعد ذلك يُخصم رسم ليلة واحدة.",
             cancellationPolicyEn:
-              "Free cancellation up to 24 hours before check-in with a full refund; thereafter, one night's charge applies per Ministry of Tourism regulations.",
+              "Free cancellation up to 24 hours before check-in with a full refund; thereafter, one night's charge applies.",
             checkinTime: "15:00",
             checkoutTime: "12:00",
             checkinTimeAr: "3:00 مساءً (15:00)",
@@ -237,7 +241,11 @@ function UnitDirectBookingContent() {
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <div className="text-xs text-slate-400">السعر الإجمالي شامل ضريبة القيمة المضافة 15%</div>
+              <div className="text-xs text-slate-400">
+                {unitInfo?.vatRegistered
+                  ? "السعر الإجمالي شامل ضريبة القيمة المضافة 15%"
+                  : "السعر الإجمالي"}
+              </div>
               {loadingUnit && !unitInfo ? (
                 <div className="text-sm text-slate-400 inline-flex items-center gap-1.5 mt-0.5">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -248,10 +256,15 @@ function UnitDirectBookingContent() {
                   <div className="text-xl font-bold text-white">
                     {unitInfo.totalInclVat.toFixed(2)} {unitInfo.currency || "SAR"}{" "}
                     <span className="text-xs font-normal text-slate-400">
-                      ({unitInfo.nights} {unitInfo.nights === 1 ? "ليلة" : "ليالٍ"} — شامل ضريبة 15%)
+                      ({unitInfo.nights} {unitInfo.nights === 1 ? "ليلة" : "ليالٍ"}
+                      {unitInfo.vatRegistered ? " — شامل ضريبة 15%" : ""})
                     </span>
                   </div>
-                  {unitInfo.subtotal !== null && unitInfo.subtotal !== undefined && unitInfo.vatAmount !== null && unitInfo.vatAmount !== undefined ? (
+                  {unitInfo.vatRegistered &&
+                  unitInfo.subtotal !== null &&
+                  unitInfo.subtotal !== undefined &&
+                  unitInfo.vatAmount !== null &&
+                  unitInfo.vatAmount !== undefined ? (
                     <div className="text-[11px] text-slate-400">
                       المبلغ قبل الضريبة: {unitInfo.subtotal.toFixed(2)} {unitInfo.currency || "SAR"} + ضريبة القيمة المضافة (15%): {unitInfo.vatAmount.toFixed(2)} {unitInfo.currency || "SAR"}
                     </div>
@@ -260,11 +273,19 @@ function UnitDirectBookingContent() {
               ) : unitInfo?.nightlyRate !== null && unitInfo?.nightlyRate !== undefined ? (
                 <div className="text-xl font-bold text-white">
                   {unitInfo.nightlyRate.toFixed(2)} {unitInfo.currency || "SAR"}{" "}
-                  <span className="text-xs font-normal text-slate-400">/ ليلة (+ 15% ضريبة القيمة المضافة)</span>
+                  <span className="text-xs font-normal text-slate-400">
+                    {unitInfo.vatRegistered
+                      ? unitInfo.pricesIncludeVat === false
+                        ? "/ ليلة (+ 15% ضريبة القيمة المضافة)"
+                        : "/ ليلة (شامل ضريبة القيمة المضافة 15%)"
+                      : "/ ليلة"}
+                  </span>
                 </div>
               ) : (
                 <div className="text-sm font-medium text-slate-300">
-                  يُحدَّد السعر حسب التواريخ المختارة (شامل ضريبة القيمة المضافة 15%)
+                  {unitInfo?.vatRegistered
+                    ? "يُحدَّد السعر حسب التواريخ المختارة (شامل ضريبة القيمة المضافة 15%)"
+                    : "يُحدَّد السعر حسب التواريخ المختارة"}
                 </div>
               )}
             </div>
@@ -345,14 +366,18 @@ function UnitDirectBookingContent() {
 
               <div className="sm:col-span-2 rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-1">
                 <dt className="text-slate-400">
-                  الإجمالي شامل ضريبة القيمة المضافة 15% / Total incl. 15% VAT
+                  {confirmation.vatRegistered
+                    ? "الإجمالي شامل ضريبة القيمة المضافة 15% / Total incl. 15% VAT"
+                    : "الإجمالي / Total"}
                 </dt>
                 {confirmation.totalInclVat !== null ? (
                   <>
                     <dd className="text-base font-bold text-emerald-300">
                       {confirmation.totalInclVat.toFixed(2)} {confirmation.currency}
                     </dd>
-                    {confirmation.subtotal !== null && confirmation.vatAmount !== null ? (
+                    {confirmation.vatRegistered &&
+                    confirmation.subtotal !== null &&
+                    confirmation.vatAmount !== null ? (
                       <dd className="text-[11px] text-slate-400">
                         المبلغ قبل الضريبة / Subtotal: {confirmation.subtotal.toFixed(2)} {confirmation.currency} •
                         ضريبة القيمة المضافة 15% / 15% VAT: {confirmation.vatAmount.toFixed(2)} {confirmation.currency}
@@ -362,10 +387,14 @@ function UnitDirectBookingContent() {
                 ) : (
                   <>
                     <dd className="font-semibold text-white">
-                      يُحدَّد عند التأكيد (شامل ضريبة القيمة المضافة 15%)
+                      {confirmation.vatRegistered
+                        ? "يُحدَّد عند التأكيد (شامل ضريبة القيمة المضافة 15%)"
+                        : "يُحدَّد عند التأكيد"}
                     </dd>
                     <dd dir="ltr" className="text-slate-300 text-left">
-                      Confirmed by property (inclusive of 15% VAT)
+                      {confirmation.vatRegistered
+                        ? "Confirmed by property (inclusive of 15% VAT)"
+                        : "Confirmed by property"}
                     </dd>
                   </>
                 )}

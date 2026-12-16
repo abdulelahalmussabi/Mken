@@ -986,6 +986,41 @@ export const SAUDI_VAT_PERCENT = 15;
 export const MIN_STAY_PROHIBITED_FOR_FACILITY_HOTEL_ERROR_AR =
   "لا يُسمح بفرض حد أدنى للإقامة يتجاوز ليلة واحدة لمرافق الضيافة السياحية والفنادق";
 
+/**
+ * Rollout enforcement switch for unset/missing-license blocking.
+ * Default false so existing units are not broken before classification;
+ * set NIGHTLY_LICENSE_GATE_ENFORCED=true after classifying all units.
+ */
+export function isNightlyLicenseGateEnforced(
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  return String(env?.NIGHTLY_LICENSE_GATE_ENFORCED || "").trim().toLowerCase() === "true";
+}
+
+/**
+ * Detects Postgres (42703) or PostgREST (PGRST204) errors caused by licensing columns
+ * not existing yet when the migration has not been applied before code deploy.
+ */
+export function isMissingLicensingColumnError(
+  err: { code?: string; message?: string; details?: string } | null | undefined
+): boolean {
+  if (!err) return false;
+  const code = String(err.code || "").trim();
+  const msg = `${err.message || ""} ${err.details || ""}`.toLowerCase();
+  const mentionsLicensingCol =
+    msg.includes("lodging_type") ||
+    msg.includes("license_number") ||
+    msg.includes("license_expires_on") ||
+    msg.includes("classification");
+  if (code === "42703" || code === "PGRST204") {
+    return mentionsLicensingCol || msg.includes("column") || msg.includes("schema cache");
+  }
+  return (
+    mentionsLicensingCol &&
+    (msg.includes("does not exist") || msg.includes("schema cache") || msg.includes("could not find"))
+  );
+}
+
 export function isHospitalityFacilityOrHotel(lodgingType: LodgingType): boolean {
   return lodgingType === "hospitality_facility" || lodgingType === "hotel";
 }
@@ -1019,6 +1054,8 @@ export function validateNightlyMinStayForLodgingType(params: {
 
 export interface NightlyVatBreakdown {
   subtotal: number | null;
+  vatRegistered: boolean;
+  pricesIncludeVat: boolean;
   vatRate: number;
   vatPercent: number;
   vatAmount: number | null;
@@ -1030,25 +1067,80 @@ function roundSar(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
+/**
+ * Computes nightly stay VAT breakdown rounded to 2 decimals:
+ * - Not VAT registered: no VAT line (vatAmount=null, vatRate=0, totalInclVat=price).
+ * - VAT registered + inclusive (default): vat = round(total * 15 / 115), subtotal = round(total - vat).
+ * - VAT registered + exclusive: vat = round(subtotal * 0.15), totalInclVat = round(subtotal + vat).
+ */
 export function computeNightlyVatBreakdown(
-  subtotal: number | null | undefined,
-  currency = "SAR"
+  price: number | null | undefined,
+  options?:
+    | string
+    | {
+        currency?: string;
+        vatRegistered?: boolean;
+        pricesIncludeVat?: boolean;
+      }
 ): NightlyVatBreakdown {
-  if (subtotal === null || subtotal === undefined || !Number.isFinite(subtotal) || subtotal < 0) {
+  const currency =
+    typeof options === "string" ? options : options?.currency || "SAR";
+  const vatRegistered =
+    typeof options === "string" ? true : options?.vatRegistered === true;
+  const pricesIncludeVat =
+    typeof options === "string" ? false : options?.pricesIncludeVat !== false;
+
+  if (price === null || price === undefined || !Number.isFinite(price) || price < 0) {
     return {
       subtotal: null,
-      vatRate: SAUDI_VAT_RATE,
-      vatPercent: SAUDI_VAT_PERCENT,
+      vatRegistered,
+      pricesIncludeVat,
+      vatRate: vatRegistered ? SAUDI_VAT_RATE : 0,
+      vatPercent: vatRegistered ? SAUDI_VAT_PERCENT : 0,
       vatAmount: null,
       totalInclVat: null,
       currency,
     };
   }
-  const cleanSubtotal = roundSar(subtotal);
-  const vatAmount = roundSar(cleanSubtotal * SAUDI_VAT_RATE);
-  const totalInclVat = roundSar(cleanSubtotal + vatAmount);
+
+  const cleanPrice = roundSar(price);
+
+  if (!vatRegistered) {
+    return {
+      subtotal: cleanPrice,
+      vatRegistered: false,
+      pricesIncludeVat,
+      vatRate: 0,
+      vatPercent: 0,
+      vatAmount: null,
+      totalInclVat: cleanPrice,
+      currency,
+    };
+  }
+
+  if (pricesIncludeVat) {
+    const totalInclVat = cleanPrice;
+    const vatAmount = roundSar((totalInclVat * 15) / 115);
+    const subtotal = roundSar(totalInclVat - vatAmount);
+    return {
+      subtotal,
+      vatRegistered: true,
+      pricesIncludeVat: true,
+      vatRate: SAUDI_VAT_RATE,
+      vatPercent: SAUDI_VAT_PERCENT,
+      vatAmount,
+      totalInclVat,
+      currency,
+    };
+  }
+
+  const subtotal = cleanPrice;
+  const vatAmount = roundSar(subtotal * SAUDI_VAT_RATE);
+  const totalInclVat = roundSar(subtotal + vatAmount);
   return {
-    subtotal: cleanSubtotal,
+    subtotal,
+    vatRegistered: true,
+    pricesIncludeVat: false,
     vatRate: SAUDI_VAT_RATE,
     vatPercent: SAUDI_VAT_PERCENT,
     vatAmount,
@@ -1068,10 +1160,16 @@ export interface BilingualNightlyPolicies {
   checkoutTimeEn: string;
 }
 
+export interface ResolvedHospitalitySettings {
+  vatRegistered: boolean;
+  pricesIncludeVat: boolean;
+  policies: BilingualNightlyPolicies;
+}
+
 const DEFAULT_CANCELLATION_POLICY_AR =
-  "إلغاء مجاني قبل 24 ساعة من موعد تسجيل الدخول مع استرداد كامل المبلغ؛ بعد ذلك يُخصم رسم ليلة واحدة وفق ضوابط وزارة السياحة.";
+  "إلغاء مجاني قبل 24 ساعة من موعد تسجيل الدخول مع استرداد كامل المبلغ؛ بعد ذلك يُخصم رسم ليلة واحدة.";
 const DEFAULT_CANCELLATION_POLICY_EN =
-  "Free cancellation up to 24 hours before check-in with a full refund; thereafter, one night's charge applies per Ministry of Tourism regulations.";
+  "Free cancellation up to 24 hours before check-in with a full refund; thereafter, one night's charge applies.";
 
 function formatTimeBilingual(hhmm: string): { ar: string; en: string } {
   const m = String(hhmm || "").trim().match(/^(\d{1,2}):(\d{2})$/);
@@ -1134,6 +1232,39 @@ export function resolveHospitalityPoliciesFromConfig(
   };
 }
 
+/**
+ * Resolves tenant hospitality VAT + policy settings from config_data:
+ * - hospitality.pricesIncludeVat defaults to true.
+ * - hospitality.vatRegistered defaults to false unless tenant has a VAT number in zatcaConfig.
+ */
+export function resolveHospitalitySettingsFromConfig(
+  configData: unknown
+): ResolvedHospitalitySettings {
+  const bag =
+    configData && typeof configData === "object"
+      ? (configData as {
+          hospitality?: Record<string, unknown>;
+          zatcaConfig?: Record<string, unknown>;
+        })
+      : {};
+  const hosp = bag.hospitality || {};
+  const zatca = bag.zatcaConfig || {};
+  const hasVatNumber = Boolean(
+    String(zatca.vatNumber || zatca.vat || zatca.vat_number || "").trim()
+  );
+
+  const vatRegistered =
+    typeof hosp.vatRegistered === "boolean" ? hosp.vatRegistered : hasVatNumber;
+  const pricesIncludeVat =
+    typeof hosp.pricesIncludeVat === "boolean" ? hosp.pricesIncludeVat : true;
+
+  return {
+    vatRegistered,
+    pricesIncludeVat,
+    policies: resolveHospitalityPoliciesFromConfig(configData),
+  };
+}
+
 const LODGING_TYPE_EN_MAP: Record<LodgingType, string> = {
   unset: "Unset",
   private_hospitality: "Private Hospitality",
@@ -1155,6 +1286,8 @@ export interface BilingualNightlyConfirmation {
   checkoutDate: string;
   nights: number;
   currency: string;
+  vatRegistered: boolean;
+  pricesIncludeVat: boolean;
   vatRate: number;
   vatPercent: number;
   subtotal: number | null;
@@ -1177,6 +1310,8 @@ export function buildNightlyBookingConfirmation(params: {
   checkoutDate: string;
   subtotal: number | null;
   currency?: string;
+  vatRegistered?: boolean;
+  pricesIncludeVat?: boolean;
   policies: BilingualNightlyPolicies;
 }): BilingualNightlyConfirmation {
   const {
@@ -1190,10 +1325,16 @@ export function buildNightlyBookingConfirmation(params: {
     checkoutDate,
     subtotal,
     currency = "SAR",
+    vatRegistered = true,
+    pricesIncludeVat = false,
     policies,
   } = params;
   const lodgingType = resolveUnitLodgingType(unit);
-  const vat = computeNightlyVatBreakdown(subtotal, currency);
+  const vat = computeNightlyVatBreakdown(subtotal, {
+    currency,
+    vatRegistered,
+    pricesIncludeVat,
+  });
   const nights = Math.max(0, diffNights(checkinDate, checkoutDate));
   const cleanClass = (unit.classification || "").trim();
 
@@ -1211,6 +1352,8 @@ export function buildNightlyBookingConfirmation(params: {
     checkoutDate,
     nights,
     currency: vat.currency,
+    vatRegistered: vat.vatRegistered,
+    pricesIncludeVat: vat.pricesIncludeVat,
     vatRate: vat.vatRate,
     vatPercent: vat.vatPercent,
     subtotal: vat.subtotal,
@@ -1295,6 +1438,7 @@ export function validateAdminNightlyUnitInput(input: {
 
 export type LodgingGateReason =
   | "ok"
+  | "legacy_unset_allowed"
   | "lodging_type_unset"
   | "license_number_missing"
   | "license_expired"
@@ -1312,9 +1456,13 @@ export interface LodgingBookingGateResult {
 
 /**
  * Server-side licensing & direct-booking gate for nightly units:
- * - Rejects 'unset' lodging_type, empty license_number, or expired license_expires_on.
- * - Disables direct booking AND online payment for 'private_hospitality' (iCal sync stays enabled).
- * - Allows direct booking & payment for 'hospitality_facility' and 'hotel' when license is valid.
+ * - Always disables direct booking AND online payment for 'private_hospitality'
+ *   (via lodging_type OR legacy is_private_hospitality=true).
+ * - Rollout-safe by default (enforced=false): 'unset' and missing license_number
+ *   keep legacy booking behavior until NIGHTLY_LICENSE_GATE_ENFORCED=true is enabled.
+ * - When enforced=true: rejects 'unset' lodging_type and empty license_number.
+ * - Always rejects explicitly expired license_expires_on.
+ * - Allows direct booking & payment for 'hospitality_facility' and 'hotel' when valid.
  */
 export function evaluateLodgingBookingGate(params: {
   unit: Pick<
@@ -1327,11 +1475,40 @@ export function evaluateLodgingBookingGate(params: {
     | "licencePeriodEnd"
   >;
   todayIso?: string;
+  enforced?: boolean;
 }): LodgingBookingGateResult {
-  const { unit, todayIso = riyadhTodayIsoDate() } = params;
+  const {
+    unit,
+    todayIso = riyadhTodayIsoDate(),
+    enforced = isNightlyLicenseGateEnforced(),
+  } = params;
   const lodgingType = resolveUnitLodgingType(unit);
 
+  // Always enforce private_hospitality direct-booking & online-payment block
+  // based on lodging_type OR legacy is_private_hospitality flag.
+  if (lodgingType === "private_hospitality" || unit.isPrivateHospitality === true) {
+    return {
+      allowed: false,
+      directBookingAllowed: false,
+      onlinePaymentAllowed: false,
+      lodgingType: "private_hospitality",
+      reason: "private_hospitality_direct_booking_disabled",
+      status: 403,
+      message: PRIVATE_HOSPITALITY_BOOKING_NOTE_AR,
+    };
+  }
+
   if (lodgingType === "unset") {
+    if (!enforced) {
+      return {
+        allowed: true,
+        directBookingAllowed: true,
+        onlinePaymentAllowed: true,
+        lodgingType,
+        reason: "legacy_unset_allowed",
+        status: 200,
+      };
+    }
     return {
       allowed: false,
       directBookingAllowed: false,
@@ -1344,7 +1521,7 @@ export function evaluateLodgingBookingGate(params: {
   }
 
   const licenseNumber = resolveUnitLicenseNumber(unit);
-  if (!licenseNumber) {
+  if (!licenseNumber && enforced) {
     return {
       allowed: false,
       directBookingAllowed: false,
@@ -1369,18 +1546,6 @@ export function evaluateLodgingBookingGate(params: {
     };
   }
 
-  if (lodgingType === "private_hospitality") {
-    return {
-      allowed: false,
-      directBookingAllowed: false,
-      onlinePaymentAllowed: false,
-      lodgingType,
-      reason: "private_hospitality_direct_booking_disabled",
-      status: 403,
-      message: PRIVATE_HOSPITALITY_BOOKING_NOTE_AR,
-    };
-  }
-
   return {
     allowed: true,
     directBookingAllowed: true,
@@ -1391,13 +1556,76 @@ export function evaluateLodgingBookingGate(params: {
   };
 }
 
+export interface PaymentConfigNightlyEvalResult {
+  enabled: boolean;
+  publishableKey: string | null;
+  disabledReason?: string | null;
+  disabledMessage?: string | null;
+}
+
+/**
+ * Evaluates online payment eligibility for /api/public/payment-config:
+ * - When resourceKey is provided, enforces the unit's licensing gate.
+ * - When the tenant has nightly units and resourceKey is missing, disables online payment
+ *   for nightly context (fail-closed so private_hospitality cannot bypass via missing resource).
+ */
+export function evaluatePaymentConfigForNightlyContext(params: {
+  baseEnabled: boolean;
+  basePublishableKey: string | null;
+  resourceKey?: string | null;
+  hasNightlyUnits: boolean;
+  unitGate?: {
+    found: boolean;
+    onlinePaymentAllowed: boolean;
+    reason?: string;
+    message?: string;
+  } | null;
+}): PaymentConfigNightlyEvalResult {
+  const { baseEnabled, basePublishableKey, resourceKey, hasNightlyUnits, unitGate } = params;
+  const cleanResource = String(resourceKey || "").trim();
+
+  if (cleanResource) {
+    if (unitGate?.found && !unitGate.onlinePaymentAllowed) {
+      return {
+        enabled: false,
+        publishableKey: null,
+        disabledReason: unitGate.reason || "online_payment_disabled",
+        disabledMessage: unitGate.message || null,
+      };
+    }
+    if (unitGate && !unitGate.found && hasNightlyUnits) {
+      return {
+        enabled: false,
+        publishableKey: null,
+        disabledReason: "nightly_unit_not_found",
+        disabledMessage: "الوحدة الليلية غير موجودة",
+      };
+    }
+    return { enabled: baseEnabled, publishableKey: basePublishableKey };
+  }
+
+  if (hasNightlyUnits) {
+    return {
+      enabled: false,
+      publishableKey: null,
+      disabledReason: "nightly_resource_required",
+      disabledMessage: "يرجى تحديد الوحدة الليلية للتحقق من أهلية الدفع الإلكتروني",
+    };
+  }
+
+  return { enabled: baseEnabled, publishableKey: basePublishableKey };
+}
+
 export interface PrivateHospitalityStayLimitsResult {
   allowed: boolean;
   reason:
     | "ok"
     | "invalid_dates"
+    | "guest_phone_required"
+    | "db_error"
     | "max_29_consecutive_nights"
     | "max_90_total_nights";
+  status?: number;
   message?: string;
   requestedNights: number;
   priorNightsInWindow: number;
@@ -1412,8 +1640,9 @@ const STAY_COUNT_STATUSES = new Set(["booked", "confirmed", "checked_in", "check
 /**
  * Enforces Saudi Ministry of Tourism private hospitality stay limits per unit:
  * 1) Max 29 consecutive nights per booking.
- * 2) Max 90 total nights per guest (matched by normalized phone) per unit
+ * 2) Max 90 total nights per guest (matched by normalized phone on both sides) per unit
  *    within the license year (license_expires_on minus 1 year, else rolling 365 days).
+ * 3) Requires a valid guest phone for private_hospitality stays so the 90-night check cannot be bypassed.
  *
  * Non-private units (hospitality_facility / hotel) are not subject to 29/90 limits.
  */
@@ -1433,6 +1662,7 @@ export function evaluatePrivateHospitalityStayLimits(params: {
     customerPhone?: string | null;
   }>;
   excludeBookingId?: string | null;
+  requireGuestPhone?: boolean;
 }): PrivateHospitalityStayLimitsResult {
   const {
     unit,
@@ -1441,6 +1671,7 @@ export function evaluatePrivateHospitalityStayLimits(params: {
     guestPhone,
     existingUnitBookings,
     excludeBookingId = null,
+    requireGuestPhone = true,
   } = params;
 
   const requestedNights = diffNights(checkin, checkout);
@@ -1448,6 +1679,7 @@ export function evaluatePrivateHospitalityStayLimits(params: {
     return {
       allowed: false,
       reason: "invalid_dates",
+      status: 400,
       message: "تواريخ الوصول والمغادرة غير صالحة",
       requestedNights: Math.max(0, requestedNights),
       priorNightsInWindow: 0,
@@ -1459,6 +1691,7 @@ export function evaluatePrivateHospitalityStayLimits(params: {
     return {
       allowed: true,
       reason: "ok",
+      status: 200,
       requestedNights,
       priorNightsInWindow: 0,
       totalNightsInWindow: requestedNights,
@@ -1469,7 +1702,21 @@ export function evaluatePrivateHospitalityStayLimits(params: {
     return {
       allowed: false,
       reason: "max_29_consecutive_nights",
+      status: 400,
       message: "الحد الأقصى للإقامة المتصلة في وحدة الإيواء الخاص هو 29 ليلة",
+      requestedNights,
+      priorNightsInWindow: 0,
+      totalNightsInWindow: requestedNights,
+    };
+  }
+
+  const targetPhone = normalizeGuestPhone(guestPhone);
+  if (!targetPhone && requireGuestPhone) {
+    return {
+      allowed: false,
+      reason: "guest_phone_required",
+      status: 400,
+      message: "رقم جوال النزيل مطلوب للتحقق من حد الإقامة (90 ليلة) لوحدات الإيواء الخاص",
       requestedNights,
       priorNightsInWindow: 0,
       totalNightsInWindow: requestedNights,
@@ -1482,7 +1729,6 @@ export function evaluatePrivateHospitalityStayLimits(params: {
     checkout,
   });
 
-  const targetPhone = normalizeGuestPhone(guestPhone);
   let priorNightsInWindow = 0;
 
   if (targetPhone) {
@@ -1505,6 +1751,7 @@ export function evaluatePrivateHospitalityStayLimits(params: {
     return {
       allowed: false,
       reason: "max_90_total_nights",
+      status: 400,
       message: "تجاوز النزيل الحد الأقصى المسموح به (90 ليلة) في هذه الوحدة خلال سنة الترخيص",
       requestedNights,
       priorNightsInWindow,
@@ -1518,6 +1765,7 @@ export function evaluatePrivateHospitalityStayLimits(params: {
   return {
     allowed: true,
     reason: "ok",
+    status: 200,
     requestedNights,
     priorNightsInWindow,
     totalNightsInWindow,

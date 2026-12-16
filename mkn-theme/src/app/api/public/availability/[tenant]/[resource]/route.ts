@@ -86,6 +86,8 @@ export async function GET(
       nightlyRate: result.nightlyRate,
       totalPrice: result.totalPrice,
       subtotal: result.subtotal,
+      vatRegistered: result.vatRegistered,
+      pricesIncludeVat: result.pricesIncludeVat,
       vatRate: result.vatRate,
       vatPercent: result.vatPercent,
       vatAmount: result.vatAmount,

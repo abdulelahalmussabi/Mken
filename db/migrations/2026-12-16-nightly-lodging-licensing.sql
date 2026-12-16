@@ -6,6 +6,16 @@
 --   db/migrations/2026-12-16-hospitality-nightly-ical-referral.sql
 -- لا يُشغَّل تلقائياً من التطبيق.
 --
+-- ترتيب النشر الآمن (Safe Rollout / Deploy Order):
+--   1. طبّق هذه الهجرة (2026-12-16-nightly-lodging-licensing.sql) على قاعدة البيانات.
+--   2. انشر الكود الجديد مع بقاء NIGHTLY_LICENSE_GATE_ENFORCED غير مفعّل (الافتراضي false)
+--      حتى لا تتوقف الوحدات القائمة ذات lodging_type = 'unset'.
+--   3. من لوحة الإدارة (/admin/calendar -> الإعداد)، صنّف كل وحدة ليلية وأدخل رقم الترخيص.
+--   4. بعد تصنيف كافة الوحدات، فعّل NIGHTLY_LICENSE_GATE_ENFORCED=true لفرض بوابة الترخيص
+--      الكاملة وحظر أي وحدة غير مصنّفة أو بدون رقم ترخيص.
+--      (ملاحظة: حظر الحجز المباشر لوحدات private_hospitality مفعّل دائماً عبر lodging_type
+--      أو الحقل السابق is_private_hospitality).
+--
 -- يضيف الحقول التالية إلى public.cal_nightly_units بشكل idempotent (IF NOT EXISTS)
 -- مع الإبقاء على سياسات RLS الحالية كما هي دون تغيير:
 --   * lodging_type        ('unset' | 'private_hospitality' | 'hospitality_facility' | 'hotel')

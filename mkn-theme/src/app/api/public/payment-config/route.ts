@@ -4,7 +4,11 @@ import {
   readStoredTenantMoyasar,
   resolveTenantCheckoutPublishableKey,
 } from "@/lib/mken/moyasar-tenant";
-import { getPublicNightlyUnitGate } from "@/lib/calendar/hospitality-service";
+import {
+  getPublicNightlyUnitGate,
+  tenantHasNightlyUnits,
+} from "@/lib/calendar/hospitality-service";
+import { evaluatePaymentConfigForNightlyContext } from "@/lib/calendar/hospitality-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -24,32 +28,38 @@ export async function GET(request: Request) {
   const { publishableKey, source } = resolveTenantCheckoutPublishableKey(tenant?.config_data);
   const currency =
     typeof payment.currency === "string" && payment.currency ? payment.currency : "SAR";
-  let enabled = payment.enabled !== false && Boolean(publishableKey);
-  let effectivePublishableKey: string | null = publishableKey;
-  let disabledReason: string | null = null;
-  let disabledMessage: string | null = null;
+  const baseEnabled = payment.enabled !== false && Boolean(publishableKey);
 
-  // Enforce Saudi Ministry of Tourism licensing gate server-side for nightly units
-  // (private_hospitality, unset, missing license, or expired license disables online payment).
-  if (resourceKey) {
-    const unitGate = await getPublicNightlyUnitGate(slug, resourceKey);
-    if (unitGate.found && !unitGate.onlinePaymentAllowed) {
-      enabled = false;
-      effectivePublishableKey = null;
-      disabledReason = unitGate.reason || "online_payment_disabled";
-      disabledMessage = unitGate.message || null;
-    }
-  }
+  // Enforce Saudi Ministry of Tourism licensing gate server-side for nightly units:
+  // - If resource is provided, evaluate that unit's gate.
+  // - If tenant has nightly units and resource is missing, do NOT enable online payment for nightly context.
+  const [hasNightlyUnits, unitGate] = await Promise.all([
+    tenantHasNightlyUnits(slug),
+    resourceKey ? getPublicNightlyUnitGate(slug, resourceKey) : Promise.resolve(null),
+  ]);
+
+  const evaluated = evaluatePaymentConfigForNightlyContext({
+    baseEnabled,
+    basePublishableKey: publishableKey,
+    resourceKey,
+    hasNightlyUnits,
+    unitGate,
+  });
 
   return NextResponse.json({
     success: true,
     payment: {
-      enabled,
-      publishableKey: effectivePublishableKey,
+      enabled: evaluated.enabled,
+      publishableKey: evaluated.publishableKey,
       currency,
       source,
       hasTenantMoyasar,
-      ...(disabledReason ? { disabledReason, disabledMessage } : {}),
+      ...(evaluated.disabledReason
+        ? {
+            disabledReason: evaluated.disabledReason,
+            disabledMessage: evaluated.disabledMessage || null,
+          }
+        : {}),
     },
   });
 }
