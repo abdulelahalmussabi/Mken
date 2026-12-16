@@ -1,0 +1,70 @@
+import { NextResponse } from "next/server";
+import { getCalendarSetup } from "@/lib/calendar/service";
+import { fetchTenantRow, isPlatformSlug } from "@/lib/mken/tenant";
+import { boundTenantFromHostname, hostnameFromHeaders } from "@/lib/mken/tenant-host";
+
+/**
+ * Public-safe booking catalog for a merchant's 24/7 self-booking page.
+ * Returns ONLY active services, staff display names/colors/serviceIds, and branch names.
+ * Zero customer PII, zero cross-tenant leakage.
+ */
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const rawSlug = (url.searchParams.get("tenant") || url.searchParams.get("client") || "")
+    .trim()
+    .toLowerCase();
+  const bound = boundTenantFromHostname(hostnameFromHeaders(request.headers));
+  const slug = bound || rawSlug;
+
+  if (!slug || isPlatformSlug(slug) || (bound && rawSlug && bound !== rawSlug)) {
+    return NextResponse.json({ success: false, message: "المنشأة غير موجودة" }, { status: 404 });
+  }
+
+  const tenant = await fetchTenantRow(slug);
+  if (!tenant) {
+    return NextResponse.json({ success: false, message: "المنشأة غير موجودة" }, { status: 404 });
+  }
+
+  const setup = await getCalendarSetup(slug);
+  if (setup.error) {
+    return NextResponse.json({ success: false, message: "تعذّر تحميل بيانات الحجز" }, { status: 500 });
+  }
+
+  const cfg = (tenant.config_data || {}) as Record<string, unknown>;
+  const brand = (cfg.brand || {}) as Record<string, unknown>;
+
+  return NextResponse.json({
+    success: true,
+    tenant: {
+      slug,
+      name: String(brand.name || slug),
+      tagline: String(brand.tagline || ""),
+    },
+    branches: setup.branches.map((b) => ({
+      id: b.id,
+      name: b.name,
+      address: b.address,
+      isDefault: b.isDefault,
+    })),
+    services: setup.services.map((s) => ({
+      id: s.id,
+      name: s.name,
+      description: s.description,
+      category: s.category,
+      durationMinutes: s.durationMinutes,
+      bufferMinutes: s.bufferMinutes,
+      price: s.price,
+      depositAmount: s.depositAmount,
+      currency: s.currency,
+      staffRequired: s.staffRequired,
+    })),
+    staff: setup.staff.map((st) => ({
+      id: st.id,
+      name: st.name,
+      role: st.role,
+      color: st.color,
+      serviceIds: st.serviceIds,
+      branchId: st.branchId,
+    })),
+  });
+}

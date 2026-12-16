@@ -1,0 +1,199 @@
+"use client";
+
+import React, { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import type { AvailableSlot } from "@/lib/calendar/types";
+import { Calendar, CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
+
+function ManageBookingContent() {
+  const searchParams = useSearchParams();
+  const tenant = (searchParams.get("tenant") || "").trim().toLowerCase();
+  const token = (searchParams.get("token") || "").trim();
+
+  const [loading, setLoading] = useState(() => Boolean(tenant && token));
+  const [error, setError] = useState(() =>
+    tenant && token ? "" : "رابط إدارة الموعد غير صالح"
+  );
+  const [message, setMessage] = useState("");
+  const [appointment, setAppointment] = useState<{
+    id: string;
+    serviceId?: string | null;
+    staffId?: string | null;
+    startAt: string;
+    endAt: string;
+    status: string;
+  } | null>(null);
+
+  const [newDate, setNewDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [slots, setSlots] = useState<AvailableSlot[]>([]);
+  const [selectedStart, setSelectedStart] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!tenant || !token) return;
+    let cancelled = false;
+    fetch(`/api/public/calendar/manage?tenant=${encodeURIComponent(tenant)}&token=${encodeURIComponent(token)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (!data.success) setError(data.message || "الموعد غير موجود");
+        else setAppointment(data.appointment);
+      })
+      .catch(() => {
+        if (!cancelled) setError("تعذّر الاتصال بالخادم");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenant, token]);
+
+  useEffect(() => {
+    if (!appointment?.serviceId || !newDate) return;
+    fetch(
+      `/api/public/calendar/availability?tenant=${encodeURIComponent(tenant)}&date=${encodeURIComponent(newDate)}&serviceId=${encodeURIComponent(appointment.serviceId)}`
+    )
+      .then((r) => r.json())
+      .then((data) => setSlots(data.success ? data.slots || [] : []))
+      .catch(() => setSlots([]));
+  }, [tenant, appointment?.serviceId, newDate]);
+
+  const handleAction = async (action: "cancel" | "reschedule") => {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const res = await fetch("/api/public/calendar/manage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tenant,
+          token,
+          action,
+          ...(action === "reschedule" ? { date: newDate, startAt: selectedStart } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setError(data.message || "تعذّر تنفيذ الطلب");
+        return;
+      }
+      setAppointment(data.appointment);
+      setMessage(action === "cancel" ? "تم إلغاء الموعد بنجاح" : "تمت إعادة جدولة الموعد بنجاح");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center">
+        <Loader2 className="w-6 h-6 animate-spin" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4" dir="rtl">
+      <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-slate-800 p-6 space-y-5">
+        <h1 className="text-xl font-bold">إدارة موعدك</h1>
+
+        {error && (
+          <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 p-3 text-sm flex items-center gap-2">
+            <XCircle className="w-4 h-4 shrink-0" />
+            {error}
+          </div>
+        )}
+        {message && (
+          <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 p-3 text-sm flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            {message}
+          </div>
+        )}
+
+        {appointment && (
+          <>
+            <div className="rounded-2xl bg-slate-950 border border-slate-800 p-4 text-sm space-y-1.5">
+              <div className="flex items-center gap-2 text-slate-300">
+                <Calendar className="w-4 h-4 text-sky-400" />
+                {new Date(appointment.startAt).toLocaleDateString("ar-SA")}
+              </div>
+              <div className="flex items-center gap-2 text-slate-300">
+                <Clock className="w-4 h-4 text-sky-400" />
+                {new Date(appointment.startAt).toLocaleTimeString("ar-SA", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </div>
+              <div className="text-xs text-slate-400">الحالة الحالية: {appointment.status}</div>
+            </div>
+
+            {(appointment.status === "booked" || appointment.status === "confirmed") && (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold text-slate-300">إعادة جدولة إلى موعد آخر:</div>
+                  <input
+                    type="date"
+                    value={newDate}
+                    min={new Date().toISOString().slice(0, 10)}
+                    onChange={(e) => setNewDate(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+                  />
+                  <div className="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto">
+                    {slots.map((s) => (
+                      <button
+                        key={s.startAt}
+                        type="button"
+                        onClick={() => setSelectedStart(s.startAt)}
+                        className={`py-1.5 px-2 rounded-lg border text-xs ${
+                          selectedStart === s.startAt
+                            ? "bg-sky-500 text-slate-950 border-sky-400 font-semibold"
+                            : "bg-slate-950 border-slate-800 text-slate-300"
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !selectedStart}
+                    onClick={() => handleAction("reschedule")}
+                    className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-bold text-sm"
+                  >
+                    تأكيد إعادة الجدولة
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleAction("cancel")}
+                  className="w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 font-semibold text-sm"
+                >
+                  إلغاء الموعد
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function PublicManageBookingPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">
+          جاري التحميل...
+        </div>
+      }
+    >
+      <ManageBookingContent />
+    </Suspense>
+  );
+}

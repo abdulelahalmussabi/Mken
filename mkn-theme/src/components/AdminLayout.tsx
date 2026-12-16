@@ -89,6 +89,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { name: "البيع والفواتير", href: "/admin/sales" as Route, icon: ShoppingCart, feature: "invoices" as const },
     { name: "اليوم", href: "/admin/home" as Route, icon: Sun },
     { name: "سجل العملاء", href: "/admin/customers" as Route, icon: Contact },
+    { name: "التقويم الموحد", href: "/admin/calendar" as Route, icon: CalendarDays },
     { name: "المواعيد والتقويم", href: "/admin/appointments" as Route, icon: CalendarDays },
     ...(activeClient
       ? [{

@@ -1,0 +1,936 @@
+import { randomBytes } from "node:crypto";
+import { lookup as dnsLookup } from "node:dns/promises";
+import { resolveBoundTenant } from "@/lib/mken/bound-host";
+import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
+import { fetchTenantRow, getServiceRoleDb, isPlatformSlug } from "@/lib/mken/tenant";
+import { decryptTenantSecret, encryptTenantSecret } from "@/lib/mken/tenant-secrets";
+import { normalizeCustomerEmail } from "./engine";
+import {
+  buildUnitIcalFeed,
+  evaluateNightlyAvailability,
+  hashFeedToken,
+  isPrivateOrBlockedIp,
+  isValidIsoDate,
+  normalizeReferralCode,
+  parseIcalEvents,
+  reconcileIcalImport,
+  redactFeedUrlForLog,
+  validateExternalIcalUrl,
+  validateReferralCodeForTenant,
+  verifyFeedTokenConstantTime,
+  type NightlyBookingRecord,
+  type NightlyInventoryDay,
+  type NightlyUnitConfig,
+  type ReferralCodeRecord,
+} from "./hospitality-engine";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_ICAL_BYTES = 1_048_576; // 1 MB
+const ICAL_FETCH_TIMEOUT_MS = 10_000;
+const MAX_REDIRECTS = 3;
+
+// Sliding-window rate limiter for public availability queries (per IP)
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQUESTS = 60;
+const rateBuckets = new Map<string, number[]>();
+
+export function checkPublicRateLimit(key: string, nowMs = Date.now()): boolean {
+  const cutoff = nowMs - RATE_WINDOW_MS;
+  const list = (rateBuckets.get(key) || []).filter((ts) => ts > cutoff);
+  if (list.length >= RATE_MAX_REQUESTS) {
+    rateBuckets.set(key, list);
+    return false;
+  }
+  list.push(nowMs);
+  rateBuckets.set(key, list);
+  if (rateBuckets.size > 2000) {
+    for (const [k, v] of rateBuckets.entries()) {
+      if (v.every((ts) => ts <= cutoff)) rateBuckets.delete(k);
+    }
+  }
+  return true;
+}
+
+function requireDb() {
+  const db = getServiceRoleDb();
+  if (!db) return { db: null, error: "قاعدة البيانات غير مهيأة" };
+  return { db, error: null as string | null };
+}
+
+/**
+ * Resolves tenant strictly from bound host or route param (never body/query).
+ * Fails closed with null on mismatch, platform slug, or unknown tenant.
+ */
+export async function resolvePublicTenantFailClosed(
+  request: Request,
+  routeTenant: string
+): Promise<string | null> {
+  const cleanRoute = canonicalTenantSlug(String(routeTenant || "").trim());
+  const bound = await resolveBoundTenant(request);
+  const cleanBound = bound ? canonicalTenantSlug(bound) : "";
+
+  if (cleanBound && cleanRoute && cleanBound !== cleanRoute) {
+    return null;
+  }
+  const tenantId = cleanBound || cleanRoute;
+  if (!tenantId || isPlatformSlug(tenantId)) return null;
+
+  const tenant = await fetchTenantRow(tenantId);
+  if (!tenant) return null;
+  return tenantId;
+}
+
+function mapNightlyUnit(row: Record<string, unknown>): NightlyUnitConfig {
+  return {
+    id: String(row.id),
+    tenantId: String(row.tenant_id),
+    resourceId: String(row.resource_id),
+    roomTypeId: (row.room_type_id as string) || null,
+    publicSlug: String(row.public_slug),
+    name: String(row.name),
+    capacity: Number(row.capacity || 1),
+    isActive: row.is_active !== false,
+    isPrivateHospitality: row.is_private_hospitality === true,
+    hospitalityClassification: String(row.hospitality_classification || "unverified"),
+    licenceNumber: (row.licence_number as string) || null,
+    licencePeriodStart: (row.licence_period_start as string) || null,
+    licencePeriodEnd: (row.licence_period_end as string) || null,
+    shomoosStatus:
+      (row.shomoos_status as NightlyUnitConfig["shomoosStatus"]) || "not_applicable",
+  };
+}
+
+async function findTenantUnit(
+  tenantId: string,
+  unitKey: string
+): Promise<NightlyUnitConfig | null> {
+  const { db } = requireDb();
+  if (!db) return null;
+  const cleanKey = String(unitKey || "").trim().toLowerCase();
+  if (!cleanKey) return null;
+
+  const bySlug = await db
+    .from("cal_nightly_units")
+    .select("*")
+    .eq("tenant_id", tenantId)
+    .eq("public_slug", cleanKey)
+    .maybeSingle();
+
+  if (bySlug.data) return mapNightlyUnit(bySlug.data as Record<string, unknown>);
+
+  if (UUID_RE.test(cleanKey)) {
+    const byRes = await db
+      .from("cal_nightly_units")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .eq("resource_id", cleanKey)
+      .maybeSingle();
+    if (byRes.data) return mapNightlyUnit(byRes.data as Record<string, unknown>);
+  }
+
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Part C — Token-Authenticated iCalendar Feed Export
+// ---------------------------------------------------------------------------
+
+export async function exportUnitIcalFeed(
+  tenantId: string,
+  unitKey: string,
+  providedToken: string | null
+): Promise<{ ok: true; ics: string } | { ok: false }> {
+  if (!providedToken) return { ok: false };
+  const { db } = requireDb();
+  if (!db) return { ok: false };
+
+  const unit = await findTenantUnit(tenantId, unitKey);
+  if (!unit || !unit.isActive) return { ok: false };
+
+  const { data: tokenRow } = await db
+    .from("cal_ical_feed_tokens")
+    .select("token_hash, is_active")
+    .eq("tenant_id", tenantId)
+    .eq("resource_id", unit.resourceId)
+    .maybeSingle();
+
+  if (
+    !tokenRow ||
+    tokenRow.is_active === false ||
+    !verifyFeedTokenConstantTime(providedToken, String(tokenRow.token_hash || ""))
+  ) {
+    return { ok: false };
+  }
+
+  // Select ONLY non-PII date/status/source fields
+  const { data: bookings } = await db
+    .from("cal_nightly_bookings")
+    .select("id, checkin_date, checkout_date, status, source")
+    .eq("tenant_id", tenantId)
+    .eq("resource_id", unit.resourceId)
+    .in("status", ["booked", "confirmed", "checked_in"])
+    .order("checkin_date", { ascending: true });
+
+  const ics = buildUnitIcalFeed({
+    tenantSlug: tenantId,
+    unitPublicSlug: unit.publicSlug,
+    bookings: (bookings || []).map((b: Record<string, unknown>) => ({
+      id: String(b.id),
+      checkinDate: String(b.checkin_date),
+      checkoutDate: String(b.checkout_date),
+      status: String(b.status),
+      source: String(b.source || "direct"),
+    })),
+  });
+
+  return { ok: true, ics };
+}
+
+export async function rotateUnitIcalFeedToken(
+  tenantId: string,
+  resourceId: string
+): Promise<{ token?: string; feedPath?: string; error?: string; status?: number }> {
+  const { db, error } = requireDb();
+  if (!db) return { error: error || "DB unavailable", status: 500 };
+
+  const unit = await findTenantUnit(tenantId, resourceId);
+  if (!unit) return { error: "الوحدة غير موجودة", status: 404 };
+
+  const rawToken = randomBytes(32).toString("hex");
+  const tokenHash = hashFeedToken(rawToken);
+  const nowIso = new Date().toISOString();
+
+  const { error: upsertErr } = await db.from("cal_ical_feed_tokens").upsert(
+    {
+      tenant_id: tenantId,
+      resource_id: unit.resourceId,
+      token_hash: tokenHash,
+      is_active: true,
+      rotated_at: nowIso,
+      updated_at: nowIso,
+    },
+    { onConflict: "tenant_id,resource_id" }
+  );
+
+  if (upsertErr) return { error: upsertErr.message, status: 500 };
+
+  return {
+    token: rawToken,
+    feedPath: `/api/public/calendar/${encodeURIComponent(tenantId)}/resources/${encodeURIComponent(unit.publicSlug)}.ics?token=${rawToken}`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Part D — SSRF-Safe External iCal Fetcher & Idempotent Importer
+// ---------------------------------------------------------------------------
+
+async function assertHostResolvesPublicly(hostname: string): Promise<boolean> {
+  try {
+    const records = await dnsLookup(hostname, { all: true });
+    if (!records.length) return false;
+    return records.every((rec) => !isPrivateOrBlockedIp(rec.address));
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchExternalIcalSafely(
+  rawUrl: string
+): Promise<{ ok: true; text: string } | { ok: false; errorCode: string }> {
+  let currentUrl = rawUrl;
+
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const validated = validateExternalIcalUrl(currentUrl);
+    if (!validated.ok) return { ok: false, errorCode: validated.reason };
+
+    const dnsOk = await assertHostResolvesPublicly(validated.url.hostname);
+    if (!dnsOk) return { ok: false, errorCode: "blocked_dns_resolution" };
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ICAL_FETCH_TIMEOUT_MS);
+
+    try {
+      const res = await fetch(validated.url.toString(), {
+        method: "GET",
+        redirect: "manual",
+        signal: controller.signal,
+        headers: {
+          Accept: "text/calendar, text/plain;q=0.5",
+          "User-Agent": "Makkan-iCal-Sync/1.0",
+        },
+      });
+      clearTimeout(timer);
+
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get("location");
+        if (!location || hop === MAX_REDIRECTS) {
+          return { ok: false, errorCode: "redirect_blocked" };
+        }
+        currentUrl = new URL(location, validated.url).toString();
+        continue;
+      }
+
+      if (!res.ok) return { ok: false, errorCode: `http_${res.status}` };
+
+      const contentType = (res.headers.get("content-type") || "").toLowerCase();
+      const contentLen = Number(res.headers.get("content-length") || 0);
+      if (contentLen > MAX_ICAL_BYTES) {
+        return { ok: false, errorCode: "payload_too_large" };
+      }
+
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.byteLength > MAX_ICAL_BYTES) {
+        return { ok: false, errorCode: "payload_too_large" };
+      }
+
+      const text = buf.toString("utf8");
+      const validMime =
+        contentType.includes("text/calendar") ||
+        (contentType.includes("text/plain") && text.includes("BEGIN:VCALENDAR"));
+      if (!validMime || !text.includes("BEGIN:VCALENDAR")) {
+        return { ok: false, errorCode: "invalid_ical_content_type" };
+      }
+
+      return { ok: true, text };
+    } catch {
+      clearTimeout(timer);
+      return { ok: false, errorCode: "fetch_timeout_or_network_error" };
+    }
+  }
+
+  return { ok: false, errorCode: "too_many_redirects" };
+}
+
+export async function registerExternalIcalFeed(
+  tenantId: string,
+  input: { resourceId: string; feedUrl: string; externalChannel?: string; label?: string }
+): Promise<{ feedId?: string; redactedUrl?: string; error?: string; status?: number }> {
+  const { db, error } = requireDb();
+  if (!db) return { error: error || "DB unavailable", status: 500 };
+
+  const unit = await findTenantUnit(tenantId, input.resourceId);
+  if (!unit) return { error: "الوحدة غير موجودة", status: 404 };
+
+  const validated = validateExternalIcalUrl(input.feedUrl);
+  if (!validated.ok) {
+    return { error: `رابط iCal غير مسموح (${validated.reason})`, status: 400 };
+  }
+
+  let encryptedUrl: string;
+  try {
+    encryptedUrl = encryptTenantSecret(validated.url.toString());
+  } catch {
+    return { error: "مفتاح تشفير الروابط غير مهيّأ على الخادم", status: 500 };
+  }
+
+  const { data, error: insErr } = await db
+    .from("cal_ical_import_feeds")
+    .insert({
+      tenant_id: tenantId,
+      resource_id: unit.resourceId,
+      external_channel: (input.externalChannel || "external_ical").trim().toLowerCase().slice(0, 64),
+      label: input.label ? String(input.label).trim().slice(0, 120) : null,
+      feed_url_encrypted: encryptedUrl,
+      is_active: true,
+    })
+    .select("id")
+    .single();
+
+  if (insErr || !data) return { error: insErr?.message || "تعذّر حفظ الرابط", status: 500 };
+  return {
+    feedId: String((data as Record<string, unknown>).id),
+    redactedUrl: redactFeedUrlForLog(validated.url.toString()),
+  };
+}
+
+export async function syncExternalIcalFeed(
+  tenantId: string,
+  feedId: string
+): Promise<{
+  ok: boolean;
+  status: "ok" | "partial_conflict" | "error";
+  eventsSeen: number;
+  eventsAdded: number;
+  eventsRemoved: number;
+  conflictsCount: number;
+  syncedAt: string;
+  errorCode?: string;
+}> {
+  const syncedAt = new Date().toISOString();
+  const { db } = requireDb();
+  if (!db) {
+    return {
+      ok: false,
+      status: "error",
+      eventsSeen: 0,
+      eventsAdded: 0,
+      eventsRemoved: 0,
+      conflictsCount: 0,
+      syncedAt,
+      errorCode: "db_unavailable",
+    };
+  }
+
+  const { data: feedRow } = await db
+    .from("cal_ical_import_feeds")
+    .select("*")
+    .eq("id", feedId)
+    .eq("tenant_id", tenantId)
+    .maybeSingle();
+
+  if (!feedRow) {
+    return {
+      ok: false,
+      status: "error",
+      eventsSeen: 0,
+      eventsAdded: 0,
+      eventsRemoved: 0,
+      conflictsCount: 0,
+      syncedAt,
+      errorCode: "feed_not_found",
+    };
+  }
+
+  const resourceId = String(feedRow.resource_id);
+  const externalChannel = String(feedRow.external_channel || "external_ical");
+
+  let feedUrl: string;
+  try {
+    feedUrl = decryptTenantSecret(String(feedRow.feed_url_encrypted || ""));
+  } catch {
+    await db.from("cal_ical_sync_logs").insert({
+      tenant_id: tenantId,
+      resource_id: resourceId,
+      feed_id: feedId,
+      status: "error",
+      error_code: "decrypt_failed",
+      synced_at: syncedAt,
+    });
+    return {
+      ok: false,
+      status: "error",
+      eventsSeen: 0,
+      eventsAdded: 0,
+      eventsRemoved: 0,
+      conflictsCount: 0,
+      syncedAt,
+      errorCode: "decrypt_failed",
+    };
+  }
+
+  const fetched = await fetchExternalIcalSafely(feedUrl);
+  if (!fetched.ok) {
+    await db.from("cal_ical_sync_logs").insert({
+      tenant_id: tenantId,
+      resource_id: resourceId,
+      feed_id: feedId,
+      status: "error",
+      error_code: fetched.errorCode,
+      synced_at: syncedAt,
+    });
+    await db
+      .from("cal_ical_import_feeds")
+      .update({
+        last_sync_at: syncedAt,
+        last_sync_status: "error",
+        updated_at: syncedAt,
+      })
+      .eq("id", feedId)
+      .eq("tenant_id", tenantId);
+    return {
+      ok: false,
+      status: "error",
+      eventsSeen: 0,
+      eventsAdded: 0,
+      eventsRemoved: 0,
+      conflictsCount: 0,
+      syncedAt,
+      errorCode: fetched.errorCode,
+    };
+  }
+
+  const incomingEvents = parseIcalEvents(fetched.text);
+
+  const { data: allBookings } = await db
+    .from("cal_nightly_bookings")
+    .select("id, checkin_date, checkout_date, status, source, external_channel, external_uid")
+    .eq("tenant_id", tenantId)
+    .eq("resource_id", resourceId)
+    .in("status", ["booked", "confirmed", "checked_in"]);
+
+  const rows = (allBookings || []) as Array<Record<string, unknown>>;
+  const existingExternalBlocks = rows
+    .filter((r) => r.source === "external_ical" && r.external_channel === externalChannel && r.external_uid)
+    .map((r) => ({
+      id: String(r.id),
+      externalUid: String(r.external_uid),
+      checkinDate: String(r.checkin_date),
+      checkoutDate: String(r.checkout_date),
+    }));
+
+  const existingDirectBookings = rows
+    .filter((r) => r.source !== "external_ical")
+    .map((r) => ({
+      id: String(r.id),
+      checkinDate: String(r.checkin_date),
+      checkoutDate: String(r.checkout_date),
+      status: String(r.status),
+    }));
+
+  const plan = reconcileIcalImport({
+    incomingEvents,
+    existingExternalBlocks,
+    existingDirectBookings,
+  });
+
+  let added = 0;
+  for (const ev of plan.toInsert) {
+    const { error: insErr } = await db.from("cal_nightly_bookings").insert({
+      tenant_id: tenantId,
+      resource_id: resourceId,
+      checkin_date: ev.checkinDate,
+      checkout_date: ev.checkoutDate,
+      guests: 1,
+      status: "confirmed",
+      source: "external_ical",
+      external_channel: externalChannel,
+      external_reservation_id: ev.uid,
+      external_uid: ev.uid,
+    });
+    if (!insErr) added++;
+  }
+
+  for (const upd of plan.toUpdate) {
+    await db
+      .from("cal_nightly_bookings")
+      .update({
+        checkin_date: upd.event.checkinDate,
+        checkout_date: upd.event.checkoutDate,
+        updated_at: syncedAt,
+      })
+      .eq("id", upd.id)
+      .eq("tenant_id", tenantId);
+  }
+
+  let removed = 0;
+  if (plan.toRemoveIds.length > 0) {
+    const { data: cancelled } = await db
+      .from("cal_nightly_bookings")
+      .update({ status: "cancelled", updated_at: syncedAt })
+      .eq("tenant_id", tenantId)
+      .eq("source", "external_ical")
+      .in("id", plan.toRemoveIds)
+      .select("id");
+    removed = Array.isArray(cancelled) ? cancelled.length : 0;
+  }
+
+  const syncStatus: "ok" | "partial_conflict" =
+    plan.conflicts.length > 0 ? "partial_conflict" : "ok";
+
+  await db.from("cal_ical_sync_logs").insert({
+    tenant_id: tenantId,
+    resource_id: resourceId,
+    feed_id: feedId,
+    status: syncStatus,
+    events_seen: incomingEvents.length,
+    events_added: added,
+    events_removed: removed,
+    conflicts_count: plan.conflicts.length,
+    conflict_details: plan.conflicts,
+    synced_at: syncedAt,
+  });
+
+  await db
+    .from("cal_ical_import_feeds")
+    .update({
+      last_sync_at: syncedAt,
+      last_sync_status: syncStatus,
+      last_events_seen: incomingEvents.length,
+      last_events_added: added,
+      last_events_removed: removed,
+      last_conflicts_count: plan.conflicts.length,
+      updated_at: syncedAt,
+    })
+    .eq("id", feedId)
+    .eq("tenant_id", tenantId);
+
+  return {
+    ok: true,
+    status: syncStatus,
+    eventsSeen: incomingEvents.length,
+    eventsAdded: added,
+    eventsRemoved: removed,
+    conflictsCount: plan.conflicts.length,
+    syncedAt,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Part E — Public Read-Only Availability Query
+// ---------------------------------------------------------------------------
+
+export async function queryPublicUnitAvailability(params: {
+  tenantId: string;
+  resourceKey: string;
+  checkin: string;
+  checkout: string;
+  guests: number;
+}): Promise<
+  | {
+      ok: true;
+      resourceSlug: string;
+      unitName: string;
+      capacity: number;
+      available: boolean;
+      nights: number;
+      minStay: number;
+      maxStay: number | null;
+      closedToArrival: boolean;
+      closedToDeparture: boolean;
+      stopSell: boolean;
+      lastSyncAt: string | null;
+    }
+  | { ok: false; status: number }
+> {
+  const { tenantId, resourceKey, checkin, checkout, guests } = params;
+  const { db } = requireDb();
+  if (!db) return { ok: false, status: 503 };
+
+  const unit = await findTenantUnit(tenantId, resourceKey);
+  if (!unit || !unit.isActive) return { ok: false, status: 404 };
+
+  if (!isValidIsoDate(checkin) || !isValidIsoDate(checkout)) {
+    return { ok: false, status: 400 };
+  }
+
+  const [invRes, bookRes, feedRes] = await Promise.all([
+    db
+      .from("cal_nightly_inventory")
+      .select(
+        "stay_date, available_count, nightly_rate, currency, min_stay, max_stay, closed_to_arrival, closed_to_departure, stop_sell"
+      )
+      .eq("tenant_id", tenantId)
+      .eq("resource_id", unit.resourceId)
+      .gte("stay_date", checkin)
+      .lte("stay_date", checkout),
+    db
+      .from("cal_nightly_bookings")
+      .select("id, tenant_id, resource_id, checkin_date, checkout_date, status, source")
+      .eq("tenant_id", tenantId)
+      .eq("resource_id", unit.resourceId)
+      .in("status", ["booked", "confirmed", "checked_in"])
+      .lt("checkin_date", checkout)
+      .gt("checkout_date", checkin),
+    db
+      .from("cal_ical_import_feeds")
+      .select("last_sync_at")
+      .eq("tenant_id", tenantId)
+      .eq("resource_id", unit.resourceId)
+      .eq("is_active", true)
+      .order("last_sync_at", { ascending: false })
+      .limit(1),
+  ]);
+
+  const inventoryDays: NightlyInventoryDay[] = (invRes.data || []).map(
+    (r: Record<string, unknown>) => ({
+      stayDate: String(r.stay_date),
+      availableCount: Number(r.available_count ?? 1),
+      nightlyRate: r.nightly_rate !== null && r.nightly_rate !== undefined ? Number(r.nightly_rate) : null,
+      currency: String(r.currency || "SAR"),
+      minStay: Number(r.min_stay ?? 1),
+      maxStay: r.max_stay !== null && r.max_stay !== undefined ? Number(r.max_stay) : null,
+      closedToArrival: Boolean(r.closed_to_arrival),
+      closedToDeparture: Boolean(r.closed_to_departure),
+      stopSell: Boolean(r.stop_sell),
+    })
+  );
+
+  const activeBookings: NightlyBookingRecord[] = (bookRes.data || []).map(
+    (r: Record<string, unknown>) => ({
+      id: String(r.id),
+      tenantId: String(r.tenant_id),
+      resourceId: String(r.resource_id),
+      checkinDate: String(r.checkin_date),
+      checkoutDate: String(r.checkout_date),
+      status: r.status as NightlyBookingRecord["status"],
+      source: r.source as NightlyBookingRecord["source"],
+    })
+  );
+
+  const lastSyncAt =
+    (feedRes.data?.[0] as { last_sync_at?: string | null } | undefined)?.last_sync_at || null;
+
+  const evalRes = evaluateNightlyAvailability({
+    unit,
+    checkin,
+    checkout,
+    guests,
+    inventoryDays,
+    activeBookings,
+    lastSyncAt,
+  });
+
+  if (evalRes.reason === "invalid_dates" || evalRes.reason === "range_exceeds_max") {
+    return { ok: false, status: 400 };
+  }
+
+  return {
+    ok: true,
+    resourceSlug: unit.publicSlug,
+    unitName: unit.name,
+    capacity: unit.capacity,
+    available: evalRes.available,
+    nights: evalRes.nights,
+    minStay: evalRes.minStay,
+    maxStay: evalRes.maxStay,
+    closedToArrival: evalRes.closedToArrival,
+    closedToDeparture: evalRes.closedToDeparture,
+    stopSell: evalRes.stopSell,
+    lastSyncAt: evalRes.lastSyncAt,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Part F — Commission-Free Referral Attribution & Direct Nightly Booking
+// ---------------------------------------------------------------------------
+
+export async function resolveTenantReferralCode(
+  tenantId: string,
+  rawCode: string | null | undefined,
+  resourceId?: string | null
+): Promise<{
+  valid: boolean;
+  code?: string;
+  discountType: "none" | "percent" | "fixed";
+  discountValue: number;
+  commissionPercent: number;
+  reason?: string;
+}> {
+  const code = normalizeReferralCode(rawCode);
+  if (!code) {
+    return { valid: false, discountType: "none", discountValue: 0, commissionPercent: 0, reason: "empty" };
+  }
+  const { db } = requireDb();
+  if (!db) {
+    return { valid: false, discountType: "none", discountValue: 0, commissionPercent: 0, reason: "db_unavailable" };
+  }
+
+  const { data } = await db
+    .from("cal_referral_codes")
+    .select("*")
+    .eq("tenant_id", tenantId)
+    .eq("code", code)
+    .maybeSingle();
+
+  const record: ReferralCodeRecord | null = data
+    ? {
+        id: String(data.id),
+        tenantId: String(data.tenant_id),
+        resourceId: (data.resource_id as string) || null,
+        code: String(data.code),
+        label: (data.label as string) || null,
+        discountType: (data.discount_type as ReferralCodeRecord["discountType"]) || "none",
+        discountValue: Number(data.discount_value || 0),
+        commissionPercent: Number(data.commission_percent || 0),
+        isActive: data.is_active !== false,
+        expiresAt: (data.expires_at as string) || null,
+        revokedAt: (data.revoked_at as string) || null,
+      }
+    : null;
+
+  return validateReferralCodeForTenant({ record, tenantId, resourceId });
+}
+
+export async function createDirectNightlyBooking(params: {
+  tenantId: string;
+  resourceKey: string;
+  checkin: string;
+  checkout: string;
+  guests: number;
+  customerEmail: string;
+  customerName: string;
+  customerPhone?: string | null;
+  referralCode?: string | null;
+  marketingOptIn?: boolean;
+  notes?: string | null;
+}): Promise<{
+  ok: boolean;
+  bookingId?: string;
+  source?: "direct" | "referral";
+  referralCode?: string | null;
+  error?: string;
+  status?: number;
+}> {
+  const { db, error } = requireDb();
+  if (!db) return { ok: false, error: error || "DB unavailable", status: 503 };
+
+  const unit = await findTenantUnit(params.tenantId, params.resourceKey);
+  if (!unit || !unit.isActive) return { ok: false, error: "الوحدة غير موجودة", status: 404 };
+
+  const email = normalizeCustomerEmail(params.customerEmail);
+  if (!email) return { ok: false, error: "البريد الإلكتروني غير صالح", status: 400 };
+
+  const avail = await queryPublicUnitAvailability({
+    tenantId: params.tenantId,
+    resourceKey: unit.publicSlug,
+    checkin: params.checkin,
+    checkout: params.checkout,
+    guests: params.guests,
+  });
+  if (!avail.ok) return { ok: false, error: "تواريخ غير صالحة", status: avail.status };
+  if (!avail.available) {
+    return { ok: false, error: "الوحدة غير متاحة في التواريخ المختارة", status: 409 };
+  }
+
+  // Validate referral code strictly within this tenant (never accepts another merchant's code)
+  let attributedCode: string | null = null;
+  let source: "direct" | "referral" = "direct";
+  if (params.referralCode) {
+    const ref = await resolveTenantReferralCode(params.tenantId, params.referralCode, unit.resourceId);
+    if (ref.valid && ref.code) {
+      attributedCode = ref.code;
+      source = "referral";
+    }
+  }
+
+  // Upsert customer scoped to (tenant_id, email) — PDPL opt-in is explicit & false by default
+  const marketingOptIn = params.marketingOptIn === true;
+  const nowIso = new Date().toISOString();
+  const { data: custRow } = await db
+    .from("cal_customers")
+    .upsert(
+      {
+        tenant_id: params.tenantId,
+        email,
+        name: String(params.customerName || "").trim().slice(0, 120) || "ضيف",
+        phone: params.customerPhone ? String(params.customerPhone).trim().slice(0, 32) : null,
+        marketing_opt_in: marketingOptIn,
+        pdpl_consent_at: marketingOptIn ? nowIso : null,
+        updated_at: nowIso,
+      },
+      { onConflict: "tenant_id,email" }
+    )
+    .select("id")
+    .single();
+
+  const { data: bookingRow, error: insErr } = await db
+    .from("cal_nightly_bookings")
+    .insert({
+      tenant_id: params.tenantId,
+      resource_id: unit.resourceId,
+      customer_id: custRow ? String((custRow as Record<string, unknown>).id) : null,
+      customer_email: email,
+      checkin_date: params.checkin,
+      checkout_date: params.checkout,
+      guests: params.guests,
+      status: "booked",
+      source,
+      referral_code: attributedCode,
+      notes: params.notes ? String(params.notes).trim().slice(0, 500) : null,
+      marketing_opt_in: marketingOptIn,
+      pdpl_consent_at: marketingOptIn ? nowIso : null,
+    })
+    .select("id")
+    .single();
+
+  if (insErr || !bookingRow) {
+    const msg = insErr?.message || "";
+    if (insErr?.code === "23P01") {
+      return { ok: false, error: "تعارض في التواريخ مع حجز قائم", status: 409 };
+    }
+    if (msg.includes("PRIVATE_HOSPITALITY_MAX_29")) {
+      return { ok: false, error: "الحد الأقصى للإقامة المتصلة في وحدة الضيافة الخاصة هو 29 ليلة", status: 400 };
+    }
+    if (msg.includes("PRIVATE_HOSPITALITY_MAX_90")) {
+      return { ok: false, error: "تجاوز النزيل الحد الأقصى (90 ليلة) في هذه الوحدة خلال فترة الترخيص", status: 400 };
+    }
+    return { ok: false, error: "تعذّر إنشاء الحجز المباشر", status: 500 };
+  }
+
+  return {
+    ok: true,
+    bookingId: String((bookingRow as Record<string, unknown>).id),
+    source,
+    referralCode: attributedCode,
+  };
+}
+
+export async function getMerchantReferralAndSyncSummary(
+  tenantId: string,
+  periodDays = 30
+): Promise<{
+  source: "cal_nightly_bookings";
+  periodDays: number;
+  periodStart: string;
+  periodEnd: string;
+  lastSyncAt: string | null;
+  countsBySource: Record<string, number>;
+  referralBreakdown: Array<{ code: string; bookingsCount: number }>;
+  error?: string;
+}> {
+  const days = Math.max(1, Math.min(365, Math.floor(periodDays)));
+  const periodEnd = new Date().toISOString();
+  const periodStart = new Date(Date.now() - days * 86_400_000).toISOString();
+  const empty = {
+    source: "cal_nightly_bookings" as const,
+    periodDays: days,
+    periodStart,
+    periodEnd,
+    lastSyncAt: null as string | null,
+    countsBySource: { direct: 0, merchant: 0, referral: 0, external_ical: 0, external_ota: 0 },
+    referralBreakdown: [] as Array<{ code: string; bookingsCount: number }>,
+  };
+
+  const { db, error } = requireDb();
+  if (!db) return { ...empty, error: error || "DB unavailable" };
+
+  const [bookRes, syncRes] = await Promise.all([
+    db
+      .from("cal_nightly_bookings")
+      .select("source, referral_code, status")
+      .eq("tenant_id", tenantId)
+      .gte("created_at", periodStart)
+      .neq("status", "cancelled"),
+    db
+      .from("cal_ical_sync_logs")
+      .select("synced_at")
+      .eq("tenant_id", tenantId)
+      .order("synced_at", { ascending: false })
+      .limit(1),
+  ]);
+
+  if (bookRes.error) return { ...empty, error: bookRes.error.message };
+
+  const countsBySource: Record<string, number> = {
+    direct: 0,
+    merchant: 0,
+    referral: 0,
+    external_ical: 0,
+    external_ota: 0,
+  };
+  const refCounts = new Map<string, number>();
+
+  for (const row of (bookRes.data || []) as Array<{
+    source: string;
+    referral_code?: string | null;
+  }>) {
+    const s = row.source || "direct";
+    countsBySource[s] = (countsBySource[s] || 0) + 1;
+    if (s === "referral" && row.referral_code) {
+      refCounts.set(row.referral_code, (refCounts.get(row.referral_code) || 0) + 1);
+    }
+  }
+
+  return {
+    source: "cal_nightly_bookings",
+    periodDays: days,
+    periodStart,
+    periodEnd,
+    lastSyncAt:
+      (syncRes.data?.[0] as { synced_at?: string | null } | undefined)?.synced_at || null,
+    countsBySource,
+    referralBreakdown: Array.from(refCounts.entries())
+      .map(([code, bookingsCount]) => ({ code, bookingsCount }))
+      .sort((a, b) => b.bookingsCount - a.bookingsCount),
+  };
+}
