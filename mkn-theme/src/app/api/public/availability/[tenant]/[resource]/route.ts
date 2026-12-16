@@ -65,6 +65,7 @@ export async function GET(
   return NextResponse.json(
     {
       resourceSlug: result.resourceSlug,
+      unitName: result.unitName,
       available: result.available,
       nights: result.nights,
       minStay: result.minStay,
@@ -73,6 +74,16 @@ export async function GET(
       closedToDeparture: result.closedToDeparture,
       stopSell: result.stopSell,
       lastSyncAt: result.lastSyncAt,
+      lodgingType: result.lodgingType,
+      licenseNumber: result.licenseNumber,
+      classification: result.classification,
+      directBookingAllowed: result.directBookingAllowed,
+      onlinePaymentAllowed: result.onlinePaymentAllowed,
+      bookingGateReason: result.bookingGateReason,
+      bookingGateMessage: result.bookingGateMessage,
+      nightlyRate: result.nightlyRate,
+      totalPrice: result.totalPrice,
+      currency: result.currency,
     },
     {
       status: 200,

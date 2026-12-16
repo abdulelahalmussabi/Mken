@@ -30,6 +30,21 @@ export type CalendarAppointmentSource = "merchant" | "customer";
 
 export type ResourceBookingUnit = "slot" | "nightly";
 
+export type LodgingType =
+  | "unset"
+  | "private_hospitality"
+  | "hospitality_facility"
+  | "hotel";
+
+export const LODGING_TYPE_LABELS_AR: Record<LodgingType, string> = {
+  unset: "غير محدد",
+  private_hospitality: "إيواء خاص",
+  hospitality_facility: "مرفق ضيافة سياحية (شقق مخدومة، منتجع)",
+  hotel: "فندق",
+};
+
+export const PRIVATE_HOSPITALITY_BOOKING_NOTE_AR = "الحجز متاح عبر المنصات المرخّصة";
+
 export type SpecialHoursKind = "closed" | "ramadan" | "holiday" | "special";
 
 export type CalendarPaymentKind = "deposit" | "full" | "balance" | "refund";

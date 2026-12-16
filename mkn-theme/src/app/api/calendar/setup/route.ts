@@ -1,7 +1,18 @@
 import { NextResponse } from "next/server";
 import { resolveTenantScope } from "@/lib/auth/scope";
 import { getCalendarSetup } from "@/lib/calendar/service";
+import { listTenantNightlyUnits } from "@/lib/calendar/hospitality-service";
+import { validateAdminNightlyUnitInput } from "@/lib/calendar/hospitality-engine";
 import { getServiceRoleDb } from "@/lib/mken/tenant";
+
+function normalizeUnitPublicSlug(raw: string): string {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+}
 
 export async function GET(request: Request) {
   const scope = await resolveTenantScope(request);
@@ -12,11 +23,14 @@ export async function GET(request: Request) {
     );
   }
 
-  const setup = await getCalendarSetup(scope.slug);
+  const [setup, nightlyUnits] = await Promise.all([
+    getCalendarSetup(scope.slug),
+    listTenantNightlyUnits(scope.slug),
+  ]);
   if (setup.error) {
     return NextResponse.json({ success: false, message: setup.error }, { status: 500 });
   }
-  return NextResponse.json({ success: true, tenant: scope.slug, ...setup });
+  return NextResponse.json({ success: true, tenant: scope.slug, ...setup, nightlyUnits });
 }
 
 export async function POST(request: Request) {
@@ -154,6 +168,124 @@ export async function POST(request: Request) {
     const { data, error } = await q;
     if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
     return NextResponse.json({ success: true, resource: data });
+  }
+
+  if (entity === "nightly_unit") {
+    const name = String(body.name || "").trim();
+    if (!name) {
+      return NextResponse.json({ success: false, message: "اسم الوحدة الليلية مطلوب" }, { status: 400 });
+    }
+
+    const validation = validateAdminNightlyUnitInput({
+      lodgingType: body.lodgingType ?? body.lodging_type,
+      licenseNumber: body.licenseNumber ?? body.license_number,
+      licenseExpiresOn: body.licenseExpiresOn ?? body.license_expires_on,
+      classification: body.classification,
+    });
+    if (!validation.ok || !validation.data) {
+      return NextResponse.json(
+        { success: false, message: validation.error || "بيانات ترخيص الوحدة غير صالحة" },
+        { status: 400 }
+      );
+    }
+
+    const { lodgingType, licenseNumber, licenseExpiresOn, classification } = validation.data;
+    const capacity = Math.max(1, Math.min(50, Math.floor(Number(body.capacity || 1) || 1)));
+    const nowIso = new Date().toISOString();
+    const isPrivate = lodgingType === "private_hospitality";
+    const legacyClassification =
+      lodgingType === "private_hospitality"
+        ? "private_hospitality"
+        : lodgingType === "hotel"
+          ? "hotel"
+          : "furnished_apartment";
+
+    if (body.id) {
+      const updateRow: Record<string, unknown> = {
+        name,
+        capacity,
+        lodging_type: lodgingType,
+        license_number: licenseNumber,
+        license_expires_on: licenseExpiresOn,
+        classification,
+        is_private_hospitality: isPrivate,
+        hospitality_classification: legacyClassification,
+        licence_number: licenseNumber,
+        licence_period_end: licenseExpiresOn,
+        updated_at: nowIso,
+      };
+      if (body.publicSlug || body.public_slug) {
+        const cleanSlug = normalizeUnitPublicSlug(String(body.publicSlug || body.public_slug || ""));
+        if (!cleanSlug) {
+          return NextResponse.json({ success: false, message: "رمز الوحدة العام غير صالح" }, { status: 400 });
+        }
+        updateRow.public_slug = cleanSlug;
+      }
+      const { data, error } = await db
+        .from("cal_nightly_units")
+        .update(updateRow)
+        .eq("id", String(body.id))
+        .eq("tenant_id", tid)
+        .select("*")
+        .single();
+      if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+      return NextResponse.json({ success: true, nightlyUnit: data });
+    }
+
+    let resourceId = body.resourceId ? String(body.resourceId).trim() : "";
+    if (!resourceId) {
+      const { data: resData, error: resErr } = await db
+        .from("cal_resources")
+        .insert({
+          tenant_id: tid,
+          branch_id: body.branchId ? String(body.branchId) : null,
+          name,
+          resource_type: lodgingType === "hotel" ? "room" : "suite",
+          booking_unit: "nightly",
+          capacity,
+          updated_at: nowIso,
+        })
+        .select("id")
+        .single();
+      if (resErr || !resData) {
+        return NextResponse.json(
+          { success: false, message: resErr?.message || "تعذّر إنشاء مورد الوحدة" },
+          { status: 500 }
+        );
+      }
+      resourceId = String((resData as Record<string, unknown>).id);
+    }
+
+    const rawSlug = String(body.publicSlug || body.public_slug || "").trim();
+    const publicSlug =
+      normalizeUnitPublicSlug(rawSlug) ||
+      normalizeUnitPublicSlug(`unit-${resourceId.slice(0, 8)}`);
+
+    const insertRow = {
+      tenant_id: tid,
+      resource_id: resourceId,
+      public_slug: publicSlug,
+      name,
+      capacity,
+      is_active: true,
+      lodging_type: lodgingType,
+      license_number: licenseNumber,
+      license_expires_on: licenseExpiresOn,
+      classification,
+      is_private_hospitality: isPrivate,
+      hospitality_classification: legacyClassification,
+      licence_number: licenseNumber,
+      licence_period_end: licenseExpiresOn,
+      updated_at: nowIso,
+    };
+
+    const { data, error } = await db
+      .from("cal_nightly_units")
+      .insert(insertRow)
+      .select("*")
+      .single();
+    if (error) return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    return NextResponse.json({ success: true, nightlyUnit: data });
   }
 
   if (entity === "special_hours") {
