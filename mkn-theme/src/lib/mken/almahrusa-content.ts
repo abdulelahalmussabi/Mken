@@ -5,7 +5,7 @@ import { publicBrandSrc } from "@/lib/mken/logo-crop";
 export const ALMAHRUSA_NAME = "المحروسة للشقق المفروشة | Mahrousa Apartment";
 export const ALMAHRUSA_TAGLINE = "شقق مفروشة راقية بالمدينة المنورة — حجز مباشر";
 export const ALMAHRUSA_SUBTITLE =
-  "شقق مفروشة مجهزة بالكامل في المدينة المنورة 42522 — وحدات بإطلالة حديقة وأسرّة ملكية وغرف فردية، مع واي فاي ومطبخ وموقف سيارات.";
+  "18 شقة مفروشة بنفس التصميم في المدينة المنورة 42522: غرفة نوم، صالة، حمام، ومطبخ مفتوح (أمريكي) — خيارات بإطلالة حديقة وسرير ملكي وشقق فردية.";
 export const ALMAHRUSA_PHONE = "0554453287";
 export const ALMAHRUSA_WHATSAPP = "966554453287";
 export const ALMAHRUSA_EMAIL = "stayinmedina@gmail.com";
@@ -26,7 +26,17 @@ const STALE_PHONES = new Set([
   "0543530333",
 ]);
 const STALE_NAMES = new Set(["مجموعة المحروسة", "almahrosa", "almahrusa"]);
-const GENERIC_TITLES = new Set(["غرفة قياسية", "غرفة ديلوكس", "جناح فندقي", "جناح عائلي"]);
+const GENERIC_TITLES = new Set([
+  "غرفة قياسية",
+  "غرفة ديلوكس",
+  "جناح فندقي",
+  "جناح عائلي",
+  "شقة مطلة على الحديقة",
+  "غرفة سرير ملكي",
+  "غرفة فردي",
+]);
+const STALE_DESCRIPTION_RE =
+  /إفطار|VIP|minibar|غرف فردية مجهزة|وحدات بأسرة ملكية واسعة|وحدات مفروشة بإطلالة مباشرة على الحديقة|مطبخ مجهز لكل الغرف/i;
 
 export const ALMAHRUSA_IDENTITY_THEME = {
   id: "custom-almahrusa",
@@ -40,7 +50,6 @@ export const ALMAHRUSA_SERVICE_IDS = [
   "deluxe-room",
   "suite-room",
   "standard-room",
-  "family-suite",
 ] as const;
 
 export function publicAlmahrusaSrc(filename: string): string {
@@ -79,45 +88,36 @@ export const ALMAHRUSA_SERVICE_OVERRIDES: Record<
 > = {
   "deluxe-room": {
     icon: "🌳",
-    title: "شقة مطلة على الحديقة",
+    title: "شقة مفروشة بإطلالة حديقة",
     shortTitle: "إطلالة حديقة",
     description:
-      "وحدات مفروشة بإطلالة مباشرة على الحديقة (الغرف 101، 106، 201، 206، 301، 306) — تكييف وواي فاي ومطبخ.",
-    features: ["إطلالة حديقة", "مطبخ مجهز", "واي فاي مجاني", "تكييف"],
+      "شقة مفروشة بإطلالة مباشرة على الحديقة (الوحدات 101، 106، 201، 206، 301، 306) — غرفة نوم، صالة، حمام، ومطبخ مفتوح (أمريكي).",
+    features: ["غرفة نوم وصالة", "حمام", "مطبخ مفتوح (أمريكي)", "إطلالة حديقة"],
     category: "إطلالة حديقة",
     heroImage: ALMAHRUSA_LIVE_PHOTOS.garden,
     roomCount: 6,
   },
   "suite-room": {
     icon: "👑",
-    title: "غرفة سرير ملكي",
+    title: "شقة مفروشة بسرير ملكي",
     shortTitle: "سرير ملكي",
-    description: "وحدات بأسرة ملكية واسعة (الغرف 102، 105، 203، 303) — جلسة مريحة ومطبخ وواي فاي.",
-    features: ["سرير ملكي", "جلسة مريحة", "مطبخ", "واي فاي"],
+    description:
+      "شقة مفروشة بسرير ملكي (الوحدات 102، 105، 203، 303) — غرفة نوم، صالة، حمام، ومطبخ مفتوح (أمريكي).",
+    features: ["غرفة نوم بسرير ملكي", "صالة", "حمام", "مطبخ مفتوح (أمريكي)"],
     category: "سرير ملكي",
     heroImage: ALMAHRUSA_LIVE_PHOTOS.royal,
     roomCount: 4,
   },
   "standard-room": {
     icon: "🛏️",
-    title: "غرفة فردي",
+    title: "شقة مفروشة (فردي)",
     shortTitle: "فردي",
     description:
-      "غرف فردية مجهزة بالكامل (الغرف 103، 104، 202، 204، 205، 302، 304، 305) — حمام خاص وتكييف وواي فاي.",
-    features: ["سرير مريح", "حمام خاص", "تكييف", "واي فاي"],
-    category: "غرف فردية",
+      "شقة مفروشة (الوحدات 103، 104، 202، 204، 205، 302، 304، 305) — غرفة نوم، صالة، حمام، ومطبخ مفتوح (أمريكي).",
+    features: ["غرفة نوم", "صالة", "حمام", "مطبخ مفتوح (أمريكي)"],
+    category: "شقق فردية",
     heroImage: ALMAHRUSA_LIVE_PHOTOS.standard,
     roomCount: 8,
-  },
-  "family-suite": {
-    icon: "👨‍👩‍👧‍👦",
-    title: "شقة عائلية بمطبخ",
-    shortTitle: "عائلي",
-    description: "شقة مفروشة بمطبخ مجهز لكل الغرف — مناسبة للعائلات والإقامات الأطول في المدينة المنورة.",
-    features: ["مطبخ في الوحدة", "مساحة عائلية", "واي فاي", "موقف سيارات"],
-    category: "شقق عائلية",
-    heroImage: ALMAHRUSA_LIVE_PHOTOS.family,
-    roomCount: 3,
   },
 };
 
@@ -125,12 +125,12 @@ export const ALMAHRUSA_PROMO_ADS = [
   {
     id: "almahrusa-ad-garden",
     enabled: true,
-    title: "شقق مطلة على الحديقة",
-    text: "إقامة مفروشة بإطلالة حديقة في المدينة المنورة — احجز مباشرة من الموقع أو واتساب.",
+    title: "شقق مفروشة بإطلالة حديقة",
+    text: "شقة مفروشة بإطلالة حديقة في المدينة المنورة — غرفة نوم، صالة، حمام، ومطبخ مفتوح (أمريكي). احجز مباشرة من الموقع أو واتساب.",
     image: ALMAHRUSA_LIVE_PHOTOS.garden,
     href: "",
-    features: ["إطلالة حديقة", "مطبخ مجهز", "واي فاي", "موقف سيارات"],
-    badge: "الأكثر طلباً",
+    features: ["غرفة نوم وصالة", "حمام", "مطبخ مفتوح (أمريكي)", "إطلالة حديقة"],
+    badge: "إطلالة حديقة",
     price: PRICE,
     ctaLabel: "احجز إقامتك",
     startDate: "",
@@ -139,12 +139,12 @@ export const ALMAHRUSA_PROMO_ADS = [
   {
     id: "almahrusa-ad-royal",
     enabled: true,
-    title: "غرفة سرير ملكي",
-    text: "وحدات بأسرّة ملكية ومطبخ خاص — حجز مباشر للمحروسة في المدينة المنورة.",
+    title: "شقة مفروشة بسرير ملكي",
+    text: "شقة مفروشة بسرير ملكي في المدينة المنورة — غرفة نوم، صالة، حمام، ومطبخ مفتوح (أمريكي). حجز مباشر للمحروسة.",
     image: ALMAHRUSA_LIVE_PHOTOS.royal,
     href: "",
-    features: ["سرير ملكي", "مطبخ", "تكييف", "حجز مباشر"],
-    badge: "مميز",
+    features: ["سرير ملكي", "صالة", "حمام", "مطبخ مفتوح (أمريكي)"],
+    badge: "سرير ملكي",
     price: PRICE,
     ctaLabel: "احجز إقامتك",
     startDate: "",
@@ -153,12 +153,12 @@ export const ALMAHRUSA_PROMO_ADS = [
   {
     id: "almahrusa-ad-family",
     enabled: true,
-    title: "شقق عائلية مفروشة",
-    text: "شقق بمطبخ كامل للعائلات في المدينة المنورة 42522 — تواصل للحجز.",
+    title: "شقق مفروشة بمطبخ مفتوح",
+    text: "18 شقة مفروشة بنفس التصميم في المدينة المنورة 42522 — غرفة نوم، صالة، حمام، ومطبخ مفتوح (أمريكي). تواصل للحجز.",
     image: ALMAHRUSA_LIVE_PHOTOS.family,
     href: "",
-    features: ["مطبخ", "واي فاي", "موقف مجاني", "المدينة المنورة"],
-    badge: "عائلي",
+    features: ["غرفة نوم", "صالة", "حمام", "مطبخ مفتوح (أمريكي)"],
+    badge: "18 شقة",
     price: PRICE,
     ctaLabel: "احجز إقامتك",
     startDate: "",
@@ -181,7 +181,7 @@ export const ALMAHRUSA_PAGES = {
     ctaHref: "",
     featuredServiceIds: ["deluxe-room", "suite-room", "standard-room"],
     stats: [
-      { label: "وحدة مفروشة", value: "18" },
+      { label: "شقة مفروشة", value: "18" },
       { label: "تقييم Google", value: ALMAHRUSA_RATING },
       { label: "آراء الضيوف", value: "32" },
       { label: "استقبال", value: "يومي" },
@@ -189,12 +189,12 @@ export const ALMAHRUSA_PAGES = {
   },
   about: {
     story:
-      "المحروسة للشقق المفروشة في المدينة المنورة: 18 وحدة على ثلاثة أدوار، منها غرف مطلة على الحديقة وأسرّة ملكية وغرف فردية. الموقع على خرائط جوجل باسم المحروسة للشقق المفروشة | Mahrousa Apartment، والعنوان المدينة المنورة 42522 (9G26+G7).",
+      "المحروسة للشقق المفروشة في المدينة المنورة: 18 شقة مفروشة بنفس التصميم (غرفة نوم، صالة، حمام، ومطبخ مفتوح أمريكي) على ثلاثة أدوار، تشمل شققاً بإطلالة حديقة وأخرى بسرير ملكي وشققاً فردية. الموقع على خرائط جوجل باسم المحروسة للشقق المفروشة | Mahrousa Apartment، والعنوان المدينة المنورة 42522 (9G26+G7).",
     vision: "إقامة واضحة ومريحة للنزيل في المدينة المنورة، بحجز مباشر دون وسيط.",
     mission: "وحدات مفروشة جاهزة، تواصل واتساب على الرقم الظاهر في خرائط جوجل، وتأكيد حجز فوري.",
     values: [
       { title: "موقع موثّق", text: "نفس الاسم والجوال والعنوان الظاهرين على خرائط جوجل." },
-      { title: "وحدات حقيقية", text: "18 غرفة بأرقام وأدوار واضحة: حديقة، ملكي، وفردي." },
+      { title: "18 شقة بتصميم موحّد", text: "كل شقة تضم غرفة نوم، صالة، حمام، ومطبخ مفتوح (أمريكي) بأرقام وأدوار واضحة." },
       { title: "حجز مباشر", text: "من الموقع أو واتساب 055 445 3287 دون رسوم وسيط." },
     ],
     credentials: [
@@ -205,7 +205,7 @@ export const ALMAHRUSA_PAGES = {
   services: {
     showPrices: true,
     processSteps: [
-      { title: "اختر الوحدة", text: "إطلالة حديقة، سرير ملكي، فردي، أو شقة عائلية بمطبخ." },
+      { title: "اختر الشقة", text: "18 شقة مفروشة (غرفة نوم، صالة، حمام، ومطبخ مفتوح أمريكي): إطلالة حديقة، سرير ملكي، أو فردي." },
       { title: "حدد تاريخ الوصول", text: "تسجيل الوصول من الساعة 16:00 والمغادرة حتى 12:00." },
       { title: "أكّد عبر واتساب", text: "تواصل على 055 445 3287 واستلم تأكيد الوحدة." },
     ],
@@ -214,12 +214,12 @@ export const ALMAHRUSA_PAGES = {
     gallery: [
       { image: ALMAHRUSA_LIVE_PHOTOS.hero, caption: "مبنى المحروسة للشقق المفروشة في المدينة المنورة" },
       { image: ALMAHRUSA_LIVE_PHOTOS.exterior, caption: "الواجهة وموقف السيارات" },
-      { image: ALMAHRUSA_LIVE_PHOTOS.living, caption: "جلسة داخل الشقة المفروشة" },
-      { image: ALMAHRUSA_LIVE_PHOTOS.garden, caption: "وحدة بإطلالة ومطبخ مجهز" },
-      { image: ALMAHRUSA_LIVE_PHOTOS.royal, caption: "غرفة سرير ملكي" },
-      { image: ALMAHRUSA_LIVE_PHOTOS.standard, caption: "غرفة فردي مجهزة" },
-      { image: ALMAHRUSA_LIVE_PHOTOS.family, caption: "شقة عائلية بجلسة معيشة" },
-      { image: ALMAHRUSA_LIVE_PHOTOS.kitchen, caption: "مطبخ وجلسة داخل الوحدة" },
+      { image: ALMAHRUSA_LIVE_PHOTOS.living, caption: "صالة المعيشة داخل الشقة المفروشة" },
+      { image: ALMAHRUSA_LIVE_PHOTOS.garden, caption: "شقة مفروشة بإطلالة حديقة ومطبخ مفتوح" },
+      { image: ALMAHRUSA_LIVE_PHOTOS.royal, caption: "شقة مفروشة بسرير ملكي" },
+      { image: ALMAHRUSA_LIVE_PHOTOS.standard, caption: "شقة مفروشة (فردي)" },
+      { image: ALMAHRUSA_LIVE_PHOTOS.family, caption: "صالة داخل الشقة المفروشة" },
+      { image: ALMAHRUSA_LIVE_PHOTOS.kitchen, caption: "مطبخ مفتوح (أمريكي) وصالة داخل الشقة" },
       { image: publicAlmahrusaSrc("gallery-01.jpg"), caption: "حمام خاص مجهز" },
       { image: publicAlmahrusaSrc("gallery-02.jpg"), caption: "غرفة نوم مفروشة" },
       { image: publicAlmahrusaSrc("gallery-03.jpg"), caption: "بهو المصعد والاستقبال" },
@@ -328,7 +328,12 @@ export function applyAlmahrusaDefaults(config: MkenConfig): MkenConfig {
   next.brand = brand;
 
   if (isStaleAlmahrusaPhone(next.phone)) next.phone = ALMAHRUSA_PHONE;
-  if (!next.subtitle || /قريبة من الحرم/.test(String(next.subtitle))) next.subtitle = ALMAHRUSA_SUBTITLE;
+  if (
+    !next.subtitle ||
+    /قريبة من الحرم|وحدات بإطلالة حديقة وأسرّة ملكية وغرف فردية/.test(String(next.subtitle))
+  ) {
+    next.subtitle = ALMAHRUSA_SUBTITLE;
+  }
   if (!next.location || /جدة|المملكة العربية السعودية\s*$/.test(String(next.location))) {
     next.location = ALMAHRUSA_LOCATION;
   }
@@ -388,6 +393,7 @@ export function applyAlmahrusaDefaults(config: MkenConfig): MkenConfig {
   next.activities = activities;
 
   const services = asRecord(next.services);
+  delete services["family-suite"];
   for (const [id, override] of Object.entries(ALMAHRUSA_SERVICE_OVERRIDES)) {
     const current = asRecord(services[id]);
     const title = typeof current.title === "string" ? current.title.trim() : "";
@@ -397,7 +403,7 @@ export function applyAlmahrusaDefaults(config: MkenConfig): MkenConfig {
       title: !title || GENERIC_TITLES.has(title) ? override.title : title,
       shortTitle: override.shortTitle,
       description:
-        typeof current.description === "string" && current.description.trim() && !/إفطار|VIP|minibar/i.test(current.description)
+        typeof current.description === "string" && current.description.trim() && !STALE_DESCRIPTION_RE.test(current.description)
           ? current.description
           : override.description,
       features: override.features,
@@ -450,9 +456,11 @@ export function applyAlmahrusaDefaults(config: MkenConfig): MkenConfig {
         ? storedCopy.servicesHeading
         : "خيارات الإقامة في المحروسة",
     servicesIntro:
-      typeof storedCopy.servicesIntro === "string" && storedCopy.servicesIntro.trim()
+      typeof storedCopy.servicesIntro === "string" &&
+      storedCopy.servicesIntro.trim() &&
+      !/إطلالة حديقة، سرير ملكي، وغرف فردية/.test(storedCopy.servicesIntro)
         ? storedCopy.servicesIntro
-        : "شقق مفروشة في المدينة المنورة — إطلالة حديقة، سرير ملكي، وغرف فردية.",
+        : "18 شقة مفروشة في المدينة المنورة — كل شقة تضم غرفة نوم، صالة، حمام، ومطبخ مفتوح (أمريكي).",
     servicesFooter:
       storedFooter && !/الحرم/.test(storedFooter)
         ? storedFooter

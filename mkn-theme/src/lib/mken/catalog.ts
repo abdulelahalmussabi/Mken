@@ -437,7 +437,7 @@ const IMAGE_POOLS: Record<string, string[]> = {
 const SEED_CONFIG: Record<string, MkenConfig> = {
   almahrusa: {
     enabledActivities: ["hotels"],
-    enabled: ["deluxe-room", "suite-room", "standard-room", "family-suite"],
+    enabled: ["deluxe-room", "suite-room", "standard-room"],
     featuredActivity: "hotels",
     featured: "deluxe-room",
   },
