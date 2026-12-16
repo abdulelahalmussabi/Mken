@@ -381,9 +381,27 @@ async function runEngineTests(engine) {
     'utf8'
   );
   assert.ok(!serviceSrc.includes('300000000000003'), 'createInvoiceForAppointment must not contain placeholder VAT');
+  assert.ok(serviceSrc.includes('sellerFromConfig('), 'createInvoiceForAppointment must resolve seller & VAT via sellerFromConfig');
   assert.ok(serviceSrc.includes('appt.status === "cancelled"'), 'createInvoiceForAppointment must refuse cancelled appointments');
   assert.ok(serviceSrc.includes('لا يمكن إعادة الجدولة إلى وقت في الماضي'), 'rescheduleAppointment must reject past target times');
-  console.log('   ✓ Public manage cancel/reschedule & invoice VAT/cancelled/idempotency guards verified');
+
+  const saleMath = await import(
+    pathToFileURL(path.join(__dirname, '..', 'mkn-theme', 'src', 'lib', 'mken', 'sale-math.ts')).href
+  );
+  assert.strictEqual(
+    saleMath.sellerFromConfig({ zatcaConfig: { vatNumber: '310123456700003', sellerName: 'صالون أ' } }, 'fallback').vatNumber,
+    '310123456700003'
+  );
+  assert.strictEqual(
+    saleMath.sellerFromConfig({ zatcaConfig: { vat: '310123456700004' } }, 'fallback').vatNumber,
+    '310123456700004'
+  );
+  assert.strictEqual(
+    saleMath.sellerFromConfig({ zatcaConfig: { vat_number: '310123456700005' } }, 'fallback').vatNumber,
+    '310123456700005'
+  );
+  assert.strictEqual(saleMath.sellerFromConfig({}, 'fallback').vatNumber, '');
+  console.log('   ✓ Public manage cancel/reschedule & invoice VAT (zatcaConfig)/cancelled/idempotency guards verified');
 
   // (j) Finding 4: Asia/Riyadh timezone boundary tests (UTC 22:30 = next day 01:30 Riyadh)
   const riyadh = await loadRiyadhDate();

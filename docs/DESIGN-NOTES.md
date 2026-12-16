@@ -81,3 +81,10 @@ All metrics computed strictly per `tenant_id` (and optional `branch_id` / date r
 
 - Every new Phase 3 table MUST include `tenant_id TEXT NOT NULL`, `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY`, and `REVOKE ALL` from `PUBLIC`, `anon`, and `authenticated` (`service_role` only).
 - Never accept `tenant_id` from unverified client bodies when a bound hostname or admin session is present.
+
+---
+
+## 6. Cron Scheduling Cadence
+
+- In `mkn-theme/vercel.json`, `/api/cron/calendar-reminders` (`0 7 * * *`) and `/api/cron/ical-sync` (`30 7 * * *`) are scheduled once daily to stay compatible with the Vercel Hobby plan's daily cron limit.
+- Sub-daily runs (e.g., every 15 minutes for 2-hour reminders and near-real-time iCal sync) require a Vercel Pro plan or an external scheduler calling both endpoints with `Authorization: Bearer <CRON_SECRET>`.

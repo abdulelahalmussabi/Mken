@@ -7,6 +7,7 @@ import {
 import { resolveTenantCheckoutPublishableKey } from "@/lib/mken/moyasar-tenant";
 import { sendOutboundWhatsapp } from "@/lib/mken/whatsapp";
 import { tenantWebsiteUrl } from "@/lib/mken/custom-domain";
+import { sellerFromConfig } from "@/lib/mken/sale-math";
 import {
   buildBookingReminderSchedule,
   buildExistingCustomerPublicPatch,
@@ -1100,9 +1101,11 @@ export async function createInvoiceForAppointment(
 
   const tenant = await fetchTenantRow(tid);
   const cfg = (tenant?.config_data || {}) as Record<string, unknown>;
-  const brand = (cfg.brand || {}) as Record<string, unknown>;
-  const sellerName = String(brand.name || tid);
-  const vatNumber = String((cfg.tax as Record<string, unknown> | undefined)?.vatNumber || "").trim();
+  const seller = sellerFromConfig(cfg, tenant?.business_name || tid);
+  const sellerName = seller.sellerName;
+  const vatNumber =
+    seller.vatNumber ||
+    String((cfg.tax as Record<string, unknown> | undefined)?.vatNumber || "").trim();
   if (!vatNumber) {
     return {
       error: "الرقم الضريبي للمنشأة غير مهيّأ في الإعدادات — لا يمكن إصدار الفاتورة",

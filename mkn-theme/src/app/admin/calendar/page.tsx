@@ -63,7 +63,12 @@ function addDays(dateStr: string, delta: number): string {
 
 function formatTimeShort(iso: string): string {
   const d = new Date(iso);
-  return d.toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit", hour12: true });
+  return d.toLocaleTimeString("ar-SA", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Riyadh",
+  });
 }
 
 export default function AdminUnifiedCalendarPage() {
@@ -646,8 +651,10 @@ export default function AdminUnifiedCalendarPage() {
                       <div className="text-xs text-slate-400 mt-1 flex items-center gap-3">
                         <span className="flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5" />
-                          {new Date(appt.startAt).toLocaleDateString("ar-SA")} •{" "}
-                          {formatTimeShort(appt.startAt)}
+                          {new Date(appt.startAt).toLocaleDateString("ar-SA", {
+                            timeZone: "Asia/Riyadh",
+                          })}{" "}
+                          • {formatTimeShort(appt.startAt)}
                         </span>
                         {appt.staffName && <span>المختص: {appt.staffName}</span>}
                         {appt.resourceName && <span>المورد: {appt.resourceName}</span>}
