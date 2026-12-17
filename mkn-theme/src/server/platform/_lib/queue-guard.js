@@ -419,7 +419,7 @@ function present(data, ctx) {
     return publicQueueBoard(data);
   }
   if (action === 'staff-config') return shapeConfig(data, staff);
-  if (action === 'staff-board') return staff ? redactSecrets(data) : publicQueueBoard(data);
+  if (action === 'staff-board' || action === 'kds-board') return staff ? redactSecrets(data) : publicQueueBoard(data);
   const customerStatus = action === 'get-ticket-status' && !(ctx.byTicketId && staff && !ctx.byToken);
   if (staff && !customerStatus) return redactSecrets(data);
   return redactIdentity(data);
@@ -595,6 +595,8 @@ const ACTION_ROLES = {
   'staff-config': 'counter_agent',
   'staff-logout': 'counter_agent',
   'staff-board': 'counter_agent',
+  'kds-board': 'counter_agent',
+  'kds-update-status': 'counter_agent',
   'call-next': 'counter_agent',
   'dispatch-call': 'counter_agent',
   'hold-ticket': 'counter_agent',
