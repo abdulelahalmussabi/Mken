@@ -12,6 +12,7 @@ import {
   subdomainRedirectTarget,
 } from "@/lib/mken/tenant-routing";
 import { loadPublicStorefrontResult } from "@/lib/mken/catalog";
+import { platformAliasRedirect } from "@/lib/mken/platform-aliases";
 import { isReservedSlug, isValidTenantSlugPattern } from "@/lib/mken/reserved-slugs";
 
 function serviceNotFoundResponse(): NextResponse {
@@ -361,20 +362,12 @@ export async function proxy(request: NextRequest) {
   }
 
   // Platform-only aliases. Tenant hosts keep /contact as the facility page.
+  // /trial and /start must redirect before the slug rewrite, or they become
+  // a missing tenant ("المنشأة غير موجودة") instead of the signup page.
   if (!tenant) {
-    const alias = pathname.replace(/\/+$/, "") || "/";
-    if (alias === "/faq" || alias === "/contact") {
-      url.pathname = "/help";
-      url.search = "";
-      return NextResponse.redirect(url);
-    }
-    if (alias === "/plans" || alias === "/subscribe") {
-      url.pathname = "/pricing";
-      url.search = "";
-      return NextResponse.redirect(url);
-    }
-    if (alias === "/signup") {
-      url.pathname = "/register";
+    const aliasTarget = platformAliasRedirect(pathname);
+    if (aliasTarget) {
+      url.pathname = aliasTarget;
       url.search = "";
       return NextResponse.redirect(url);
     }

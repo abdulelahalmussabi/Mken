@@ -9,6 +9,10 @@ const ACTIVITY_PRESETS = {
     activities: ['barber-salon'],
     services: ['mens-haircut', 'beard-grooming', 'kids-haircut'],
   },
+  'womens-salon': {
+    activities: ['womens-salon'],
+    services: ['womens-haircut', 'hair-dye', 'manicure', 'facial'],
+  },
   commerce: {
     activities: ['commerce'],
     services: ['ecommerce', 'monthly-subscription'],
@@ -36,6 +40,10 @@ const ACTIVITY_PRESETS = {
   cleaning: {
     activities: ['cleaning'],
     services: ['cleaning', 'office-cleaning', 'disinfection'],
+  },
+  other: {
+    activities: ['tech-digital'],
+    services: ['web-design', 'whatsapp-crm', 'seo'],
   },
 };
 

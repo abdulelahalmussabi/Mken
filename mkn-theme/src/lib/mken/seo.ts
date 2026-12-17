@@ -189,6 +189,7 @@ export const SAUDI_SCHEMA_TYPE_MAP: Record<string, string> = {
   // تجميل وعناية شخصية
   salon: "HairSalon",
   "barber-salon": "BarberShop",
+  "womens-salon": "BeautySalon",
   barber: "BarberShop",
   "spa-wellness": "DaySpa",
   spa: "DaySpa",

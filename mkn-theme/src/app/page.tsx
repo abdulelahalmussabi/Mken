@@ -85,11 +85,17 @@ export default function HomePage() {
                 </p>
                 <div className="flex flex-col sm:flex-row gap-4">
                   <Link
+                    href="/register"
+                    className="inline-flex items-center justify-center gap-2 px-7 py-4 font-extrabold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-2xl"
+                  >
+                    ابدأ التجربة المجانية
+                    <ArrowLeft className="w-5 h-5" aria-hidden />
+                  </Link>
+                  <Link
                     href={"/preview" as Route}
                     className="inline-flex items-center justify-center gap-2 px-7 py-4 font-extrabold text-white bg-emerald-700 hover:bg-emerald-800 rounded-2xl"
                   >
                     جهّز معاينة موقعك الآن
-                    <ArrowLeft className="w-5 h-5" aria-hidden />
                   </Link>
                   <Link
                     href="/register"
@@ -199,6 +205,7 @@ export default function HomePage() {
                 </dl>
                 <h3 className="font-bold text-base text-white">ماذا يحدث بعد التسجيل؟</h3>
                 <ul className="space-y-3 text-sm text-zinc-200">
+                  <li>اختر نشاطك من صفحة التسجيل ثم ابدأ التجربة المجانية لمدة 14 يوماً.</li>
                   <li>تنشئ الحساب من صفحة التسجيل بالاسم والبريد ورقم الجوال.</li>
                   <li>إذا طُلب تأكيد البريد، تفتح الرابط ثم تسجّل الدخول.</li>
                   <li>لوحة التحكم تعرض الطلبات والرسائل والمنشأة إن كانت مربوطة بحسابك.</li>
