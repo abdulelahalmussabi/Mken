@@ -182,21 +182,6 @@ export default function HomePage() {
                 </div>
               </div>
               <aside className="p-8 rounded-3xl border border-white/10 bg-white/5 space-y-4">
-                <h3 className="font-bold text-base text-white">إحصائيات التأثير المحقق</h3>
-                <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
-                  <div className="rounded-2xl border border-white/10 p-4">
-                    <dt className="text-xs text-zinc-300">زيادة الاتصالات المباشرة</dt>
-                    <dd className="text-3xl font-black text-emerald-300 tabular-nums">+350%</dd>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 p-4">
-                    <dt className="text-xs text-zinc-300">متوسط رضا أصحاب الأنشطة</dt>
-                    <dd className="text-3xl font-black text-amber-200 tabular-nums">4.9 / 5</dd>
-                  </div>
-                  <div className="rounded-2xl border border-white/10 p-4">
-                    <dt className="text-xs text-zinc-300">بدء التنفيذ من التقديم</dt>
-                    <dd className="text-3xl font-black text-emerald-300 tabular-nums">24 ساعة</dd>
-                  </div>
-                </dl>
                 <h3 className="font-bold text-base text-white">ماذا يحدث بعد التسجيل؟</h3>
                 <ul className="space-y-3 text-sm text-zinc-200">
                   <li>تنشئ الحساب من صفحة التسجيل بالاسم والبريد ورقم الجوال.</li>

@@ -924,12 +924,25 @@ async function handleAdminOperations(req, res) {
     const mInt = parseInt(months, 10);
     currentEnd.setMonth(currentEnd.getMonth() + mInt);
 
+    const PLAN_PRICES = {
+      saver: { monthly: 89, annual: 799 },
+      pro: { monthly: 169, annual: 1599 },
+      ultra: { monthly: 219, annual: 1999 },
+      ultimate: { monthly: 259, annual: 2399 }
+    };
+    const LEGACY_MAP = {
+      lite: 'saver', basic: 'saver', starter: 'saver',
+      growth: 'pro', trial: 'pro', free: 'pro',
+      business: 'ultra',
+      custom: 'ultimate', unlimited: 'ultimate', enterprise: 'ultimate'
+    };
+    const rawPlan = String(body.planId || body.plan || (client && client.subscription_tier) || 'saver').trim().toLowerCase();
+    const canonicalPlan = PLAN_PRICES[rawPlan] ? rawPlan : (LEGACY_MAP[rawPlan] || 'saver');
     const getSaaSPrice = (m) => {
-      if (m === 1) return 99;
-      if (m === 3) return 249;
-      if (m === 6) return 449;
-      if (m === 12) return 799;
-      return Math.ceil(m * 799 / 12);
+      const p = PLAN_PRICES[canonicalPlan];
+      if (m === 1) return p.monthly;
+      if (m === 12) return p.annual;
+      return Math.ceil(m * p.annual / 12);
     };
     const amount = getSaaSPrice(mInt);
 

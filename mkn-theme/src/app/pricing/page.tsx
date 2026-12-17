@@ -6,8 +6,8 @@ import { marketingPageMeta } from "@/lib/mken/seo";
 
 export const metadata: Metadata = marketingPageMeta(
   "/pricing",
-  "الأسعار",
-  "أسعار اشتراك منصة مكّن وتراخيص التشغيل المحلي بالريال السعودي كما هي معرّفة في الفوترة وصفحة الترخيص."
+  "الأسعار والباقات",
+  "باقات واشتراكات منصة مكّن بالريال السعودي (شهري وسنوي) مع ميزة الدومين الخاص والفواتير الضريبية المبسطة."
 );
 
 export default function PricingPage() {

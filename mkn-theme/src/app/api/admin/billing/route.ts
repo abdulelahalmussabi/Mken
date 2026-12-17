@@ -92,7 +92,11 @@ export async function POST(request: Request) {
 
   if (action === "renew_with_token") {
     const origin = new URL(request.url).origin;
-    const charged = await chargeSavedCardTokenForTenant(db, serviceDb, scope.slug, body.months, origin);
+    const charged = await chargeSavedCardTokenForTenant(db, serviceDb, scope.slug, body.months, origin, {
+      planId: str(body.planId) || str(body.plan) || undefined,
+      billingCycle: body.billingCycle,
+      includeCustomDomain: Boolean(body.includeCustomDomain),
+    });
     const snapshot = await getPublicBillingSnapshot(db, serviceDb, scope.slug);
     if (!charged.ok) {
       return NextResponse.json(
