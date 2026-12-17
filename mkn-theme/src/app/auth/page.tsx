@@ -7,7 +7,10 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useApp } from "@/context/AppContext";
 import { signInMerchant, signUpMerchant } from "@/lib/auth/email-auth";
-import { useForm } from "react-hook-form";
+import { authRegisterSchema, type AuthRegisterFormValues } from "@/lib/auth/register-schema";
+import { continueAfterMerchantSignup } from "@/lib/auth/signup-trial";
+import { supabase } from "@/lib/supabase/client";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
@@ -15,14 +18,14 @@ import {
   Mail,
   Lock,
   Phone,
-  ArrowLeft,
   AlertCircle,
   Loader2,
-  CheckCircle2,
   LogIn,
   UserPlus,
+  Briefcase,
 } from "lucide-react";
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
+import ActivityCombobox from "@/components/auth/ActivityCombobox";
 
 // Login Schema
 const loginSchema = z.object({
@@ -30,19 +33,8 @@ const loginSchema = z.object({
   password: z.string().min(6, { message: "كلمة المرور يجب أن تتكون من 6 خانات على الأقل" }),
 });
 
-// Register Schema
-const registerSchema = z.object({
-  full_name: z.string().min(3, { message: "الاسم الكامل يجب أن يتكون من 3 حروف على الأقل" }),
-  business_name: z.string().min(2, { message: "اسم النشاط التجاري يجب أن يتكون من حرفين على الأقل" }),
-  email: z.string().email({ message: "يرجى إدخال بريد إلكتروني صحيح" }),
-  password: z.string().min(6, { message: "كلمة المرور يجب أن تكون 6 أحرف أو أرقام على الأقل" }),
-  phone: z
-    .string()
-    .min(9, { message: "يرجى إدخال رقم جوال صحيح (مثال: 0551234567)" }),
-});
-
 type LoginFormValues = z.infer<typeof loginSchema>;
-type RegisterFormValues = z.infer<typeof registerSchema>;
+type RegisterFormValues = AuthRegisterFormValues;
 
 export default function AuthPage() {
   const [activeTab, setActiveTab] = useState<"login" | "register">("login");
@@ -64,10 +56,12 @@ export default function AuthPage() {
   // Register Form
   const {
     register: registerSignup,
+    control: controlSignup,
     handleSubmit: handleSubmitSignup,
     formState: { errors: registerErrors },
   } = useForm<RegisterFormValues>({
-    resolver: zodResolver(registerSchema),
+    resolver: zodResolver(authRegisterSchema),
+    defaultValues: { activity_id: "" },
   });
 
   const onLoginSubmit = async (data: LoginFormValues) => {
@@ -93,24 +87,42 @@ export default function AuthPage() {
     setAuthError(null);
     setConfirmMessage(null);
     try {
+      const activityId = data.activity_id?.trim() || "";
       const result = await signUpMerchant({
         email: data.email,
         password: data.password,
         fullName: data.full_name,
         phone: data.phone,
         businessName: data.business_name,
+        ...(activityId ? { activityId } : {}),
         origin: window.location.origin,
       });
       if (!result.ok) {
         setAuthError(result.message);
         return;
       }
-      if (result.needsConfirmation) {
-        setConfirmMessage(result.message);
-        showToast(result.message, "info");
+      const next = await continueAfterMerchantSignup({
+        result,
+        activityId,
+        getAccessToken: async () => {
+          const { data: sessionData } = await supabase.auth.getSession();
+          return sessionData.session?.access_token || "";
+        },
+      });
+      if (next.kind === "error") {
+        setAuthError(next.message);
+        return;
+      }
+      if (next.kind === "confirm") {
+        setConfirmMessage(next.message);
+        showToast(next.message, "info");
         return;
       }
       showToast("تم إنشاء حسابك بنجاح! أهلاً بك في منصة مكّن.", "success");
+      if (next.kind === "redirect") {
+        window.location.assign(next.url);
+        return;
+      }
       router.push("/dashboard");
     } catch {
       setAuthError("تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.");
@@ -297,6 +309,34 @@ export default function AuthPage() {
                     {registerErrors.business_name.message}
                   </p>
                 )}
+              </div>
+
+              <div>
+                <label htmlFor="activity_id" className="block text-xs font-bold text-slate-300 mb-1 flex items-center gap-1.5">
+                  <Briefcase className="w-3.5 h-3.5 text-orange-400" />
+                  نوع النشاط التجاري
+                </label>
+                <Controller
+                  name="activity_id"
+                  control={controlSignup}
+                  render={({ field }) => (
+                    <ActivityCombobox
+                      id="activity_id"
+                      tone="dark"
+                      value={field.value || ""}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      disabled={submitting}
+                      includeOther
+                      allowEmpty
+                      emptyLabel="بدون تحديد الآن"
+                      placeholder="ابحث عن نشاطك أو تخطَّ الاختيار..."
+                    />
+                  )}
+                />
+                <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                  اختياري. إن اخترت نشاطاً وبدأ حسابك بجلسة فورية تُفتح التجربة المجانية مباشرة. بدون اختيار، أو عند الدخول بجوجل أو آبل، تكمل لاحقاً من لوحة التحكم.
+                </p>
               </div>
 
               <div>

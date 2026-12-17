@@ -198,6 +198,17 @@ function catalogServiceList(config: MkenConfig): CatalogService[] {
   return [...SERVICES, ...customServicesFromConfig(config)];
 }
 
+/** Activity that lists this service id while that activity is enabled. */
+function listedHostActivityId(serviceId: string, enabled: Set<string>): string {
+  for (const activity of ACTIVITIES) {
+    if (!enabled.has(activity.id)) continue;
+    if (Array.isArray(activity.serviceIds) && activity.serviceIds.includes(serviceId)) {
+      return activity.id;
+    }
+  }
+  return "";
+}
+
 function pickOverrides<T extends readonly string[]>(
   raw: Record<string, unknown>,
   fields: T
@@ -229,12 +240,15 @@ export function resolveCatalog(config: MkenConfig): TenantCatalog {
       overrides.heroImage = definedHero.trim();
     }
 
+    const nativeEnabled = enabledActivities.has(service.activityId);
+    const listedHost = nativeEnabled ? "" : listedHostActivityId(service.id, enabledActivities);
     return {
       ...service,
+      activityId: listedHost || service.activityId,
       overrides,
       enabled: enabledServices.has(service.id),
       featured: featuredService === service.id,
-      available: enabledActivities.has(service.activityId),
+      available: nativeEnabled || Boolean(listedHost),
     };
   });
 
@@ -419,6 +433,12 @@ const IMAGE_POOLS: Record<string, string[]> = {
     "https://images.unsplash.com/photo-1595476108010-b4d1f102b1b1?auto=format&fit=crop&w=800&q=80",
     "https://images.unsplash.com/photo-1585747860715-2ba37e788b70?auto=format&fit=crop&w=800&q=80",
   ],
+  "womens-salon": [
+    "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=800&q=80",
+    "https://images.unsplash.com/photo-1622286342621-4bd786c2447c?auto=format&fit=crop&w=800&q=80",
+    "https://images.unsplash.com/photo-1595476108010-b4d1f102b1b1?auto=format&fit=crop&w=800&q=80",
+    "https://images.unsplash.com/photo-1585747860715-2ba37e788b70?auto=format&fit=crop&w=800&q=80",
+  ],
   healthcare: [
     "https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=800&q=80",
     "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=800&q=80",
@@ -484,7 +504,7 @@ const SEED_CONFIG: Record<string, MkenConfig> = {
 
 export function storefrontKind(activityId: string): StorefrontKind {
   if (activityId === "hotels") return "hotel";
-  if (activityId === "barber-salon" || activityId === "salon") return "salon";
+  if (activityId === "barber-salon" || activityId === "salon" || activityId === "womens-salon") return "salon";
   if (activityId === "commerce") return "commerce";
   return "generic";
 }

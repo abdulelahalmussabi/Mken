@@ -80,6 +80,9 @@ export function suggestedGeoKeyword(input: { slug: string; city?: string; activi
   if (input.slug === "almahrusa" || input.activity === "hotels") {
     return loc ? `شقق مفروشة ${loc}` : "شقق مفروشة المدينة المنورة";
   }
+  if (input.activity === "womens-salon") {
+    return loc ? `مشغل نسائي ${loc}` : "مشغل نسائي";
+  }
   if (input.activity === "barber-salon" || input.activity === "salon") {
     return loc ? `صالون حلاقة ${loc}` : "صالون حلاقة";
   }

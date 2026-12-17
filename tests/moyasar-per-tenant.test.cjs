@@ -48,6 +48,14 @@ function loadTs(rel, stubs = {}, cache = new Map()) {
       if (!found) throw new Error('missing module ' + id);
       return loadTs(found, stubs, cache);
     }
+    if (id.startsWith('.')) {
+      const resolved = path.resolve(path.dirname(fullPath), id);
+      const candidates = [resolved + '.ts', resolved + '.tsx', resolved + '.js', resolved + '.json', resolved];
+      const found = candidates.find((candidate) => fs.existsSync(candidate));
+      if (!found) return require(id);
+      if (found.endsWith('.json') || found.endsWith('.js') || found.endsWith('.cjs')) return require(found);
+      return loadTs(path.relative(ROOT, found), stubs, cache);
+    }
     return require(id);
   };
 

@@ -33,6 +33,8 @@ export const PLATFORM_SYSTEM_SLUGS = new Set([
   "faq",
   "contact",
   "signup",
+  "trial",
+  "start",
   "themes",
   "marketing",
   "developer",

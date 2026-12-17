@@ -54,7 +54,12 @@ async function run() {
   assert.ok(login.includes('signInMerchant'));
   assert.ok(register.includes('signUpMerchant'));
   assert.ok(register.includes('business_name'));
-  assert.ok(register.includes('needsConfirmation'));
+  const signupTrial = read('mkn-theme/src/lib/auth/signup-trial.ts');
+  assert.ok(
+    register.includes('needsConfirmation') ||
+      (register.includes('kind === "confirm"') && signupTrial.includes('needsConfirmation')),
+    'register must keep the email-confirmation path'
+  );
   assert.ok(context.includes('onAuthStateChange'));
   assert.ok(context.includes('supabase.auth.signOut') || context.includes('.signOut()'));
   assert.ok(context.includes("router.replace(\"/login\")") || context.includes("router.replace('/login')"));
