@@ -188,6 +188,7 @@ export const SCHEMA_TYPE: Record<StorefrontClient["type"], string> = {
 export const SAUDI_SCHEMA_TYPE_MAP: Record<string, string> = {
   // تجميل وعناية شخصية
   salon: "HairSalon",
+  "womens-salon": "BeautySalon",
   "barber-salon": "BarberShop",
   barber: "BarberShop",
   "spa-wellness": "DaySpa",

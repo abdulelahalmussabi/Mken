@@ -649,7 +649,7 @@
   },
   {
     "id": "womens-haircut",
-    "activityId": "barber-salon",
+    "activityId": "womens-salon",
     "icon": "💇",
     "title": "قص وتصفيف (نسائي)",
     "shortTitle": "نسائي",
@@ -666,7 +666,7 @@
   },
   {
     "id": "manicure",
-    "activityId": "barber-salon",
+    "activityId": "womens-salon",
     "icon": "💅",
     "title": "مانيكير وباديكير",
     "shortTitle": "أظافر",
@@ -680,6 +680,23 @@
     "slotDuration": 40,
     "category": "تجميل",
     "svg": "<path d=\"M18 32l4-16 4 8 4-12 4 20H18z\" stroke=\"currentColor\" stroke-width=\"2\"/>"
+  },
+  {
+    "id": "facial",
+    "activityId": "womens-salon",
+    "icon": "✨",
+    "title": "تنظيف وعناية بالبشرة",
+    "shortTitle": "عناية بشرة",
+    "description": "تنظيف عميق للبشرة، تقشير لطيف، وماسك ترطيب لإشراقة نضرة.",
+    "features": [
+      "تنظيف عميق",
+      "بخار وتقشير",
+      "ماسك مغذي",
+      "ترطيب وإشراقة"
+    ],
+    "slotDuration": 45,
+    "category": "تجميل",
+    "svg": "<circle cx=\"24\" cy=\"24\" r=\"14\" stroke=\"currentColor\" stroke-width=\"2\"/>"
   },
   {
     "id": "home-barber",

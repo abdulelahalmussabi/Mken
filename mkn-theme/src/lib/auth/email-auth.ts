@@ -88,7 +88,7 @@ export type SignUpInput = {
 };
 
 export type SignUpResult =
-  | { ok: true; needsConfirmation: false; user: User }
+  | { ok: true; needsConfirmation: false; user: User; accessToken?: string }
   | { ok: true; needsConfirmation: true; message: string }
   | { ok: false; message: string };
 
@@ -131,7 +131,12 @@ export async function signUpMerchant(input: SignUpInput): Promise<SignUpResult> 
       return { ok: true, needsConfirmation: true, message: CONFIRM_EMAIL_MESSAGE };
     }
     if (!data.user) return { ok: false, message: classifyAuthError(null, "signup") };
-    return { ok: true, needsConfirmation: false, user: data.user };
+    return {
+      ok: true,
+      needsConfirmation: false,
+      user: data.user,
+      accessToken: data.session.access_token || undefined,
+    };
   } catch (err) {
     const message = err instanceof Error ? err.message : "";
     return { ok: false, message: classifyAuthError({ message }, "signup") };

@@ -218,6 +218,13 @@ export function resolveCatalog(config: MkenConfig): TenantCatalog {
   const featuredActivity = typeof config.featuredActivity === "string" ? config.featuredActivity : "";
   const featuredService = typeof config.featured === "string" ? config.featured : "";
 
+  const allowedServiceIds = new Set<string>();
+  for (const act of ACTIVITIES) {
+    if (enabledActivities.has(act.id) && Array.isArray(act.serviceIds)) {
+      for (const sid of act.serviceIds) allowedServiceIds.add(sid);
+    }
+  }
+
   const catalogList = catalogServiceList(config);
   const services: ResolvedService[] = catalogList.map((service) => {
     const raw = serviceOverrides[service.id] || {};
@@ -234,12 +241,13 @@ export function resolveCatalog(config: MkenConfig): TenantCatalog {
       overrides,
       enabled: enabledServices.has(service.id),
       featured: featuredService === service.id,
-      available: enabledActivities.has(service.activityId),
+      available: enabledActivities.has(service.activityId) || allowedServiceIds.has(service.id),
     };
   });
 
   const activities: ResolvedActivity[] = ACTIVITIES.map((activity) => {
-    const own = services.filter((s) => s.activityId === activity.id);
+    const ownIds = new Set(Array.isArray(activity.serviceIds) ? activity.serviceIds : []);
+    const own = services.filter((s) => s.activityId === activity.id || ownIds.has(s.id));
     return {
       ...activity,
       overrides: pickOverrides(activityOverrides[activity.id] || {}, ACTIVITY_OVERRIDE_FIELDS),
@@ -282,12 +290,18 @@ function pruneServices(
   extras: CatalogService[] = []
 ): string[] {
   const allowed = new Set(enabledActivities);
+  const allowedServiceIds = new Set<string>();
+  for (const act of ACTIVITIES) {
+    if (allowed.has(act.id) && Array.isArray(act.serviceIds)) {
+      for (const sid of act.serviceIds) allowedServiceIds.add(sid);
+    }
+  }
   const known = new Map<string, CatalogService>();
   for (const service of SERVICES) known.set(service.id, service);
   for (const service of extras) known.set(service.id, service);
   return enabled.filter((id) => {
     const service = known.get(id);
-    return service ? allowed.has(service.activityId) : false;
+    return service ? allowed.has(service.activityId) || allowedServiceIds.has(id) : false;
   });
 }
 
@@ -419,6 +433,12 @@ const IMAGE_POOLS: Record<string, string[]> = {
     "https://images.unsplash.com/photo-1595476108010-b4d1f102b1b1?auto=format&fit=crop&w=800&q=80",
     "https://images.unsplash.com/photo-1585747860715-2ba37e788b70?auto=format&fit=crop&w=800&q=80",
   ],
+  "womens-salon": [
+    "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=800&q=80",
+    "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=800&q=80",
+    "https://images.unsplash.com/photo-1519014816548-bf5fe059798b?auto=format&fit=crop&w=800&q=80",
+    "https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=800&q=80",
+  ],
   healthcare: [
     "https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=800&q=80",
     "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=800&q=80",
@@ -484,7 +504,7 @@ const SEED_CONFIG: Record<string, MkenConfig> = {
 
 export function storefrontKind(activityId: string): StorefrontKind {
   if (activityId === "hotels") return "hotel";
-  if (activityId === "barber-salon" || activityId === "salon") return "salon";
+  if (activityId === "barber-salon" || activityId === "womens-salon" || activityId === "salon") return "salon";
   if (activityId === "commerce") return "commerce";
   return "generic";
 }

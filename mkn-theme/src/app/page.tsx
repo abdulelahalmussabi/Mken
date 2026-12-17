@@ -85,17 +85,17 @@ export default function HomePage() {
                 </p>
                 <div className="flex flex-col sm:flex-row gap-4">
                   <Link
-                    href={"/preview" as Route}
+                    href="/register"
                     className="inline-flex items-center justify-center gap-2 px-7 py-4 font-extrabold text-white bg-emerald-700 hover:bg-emerald-800 rounded-2xl"
                   >
-                    جهّز معاينة موقعك الآن
+                    ابدأ التجربة المجانية
                     <ArrowLeft className="w-5 h-5" aria-hidden />
                   </Link>
                   <Link
-                    href="/register"
-                    className="inline-flex items-center justify-center gap-2 px-6 py-4 border border-white/15 rounded-2xl text-white text-sm font-bold"
+                    href={"/preview" as Route}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-4 border border-white/15 hover:bg-white/5 rounded-2xl text-white text-sm font-bold"
                   >
-                    إنشاء حساب تاجر
+                    جهّز معاينة موقعك الآن
                   </Link>
                 </div>
                 <HomeSeasonalBar />

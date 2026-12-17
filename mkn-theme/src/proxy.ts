@@ -373,7 +373,7 @@ export async function proxy(request: NextRequest) {
       url.search = "";
       return NextResponse.redirect(url);
     }
-    if (alias === "/signup") {
+    if (alias === "/signup" || alias === "/trial" || alias === "/start") {
       url.pathname = "/register";
       url.search = "";
       return NextResponse.redirect(url);

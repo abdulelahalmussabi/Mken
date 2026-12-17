@@ -7,23 +7,20 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useApp } from "@/context/AppContext";
 import { signUpMerchant } from "@/lib/auth/email-auth";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { UserPlus, User, Mail, Lock, Phone, AlertCircle, Loader2, Building2, Briefcase, Eye, EyeOff } from "lucide-react";
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
-import activitiesCatalog from "@/data/catalog/activities.json";
-
-const SIGNUP_ACTIVITIES = (activitiesCatalog as Array<{ id: string; icon?: string; title: string; tagline?: string }>).filter(
-  (a) => a.id !== "commerce"
-);
+import ActivitySelect from "@/components/auth/ActivitySelect";
+import { startTrialRequest } from "@/lib/mken/start-trial-client";
 
 const registerSchema = z.object({
   full_name: z.string().min(3, { message: "الاسم الكامل يجب أن يتكون من 3 حروف على الأقل" }),
   business_name: z.string().min(2, { message: "اسم النشاط التجاري يجب أن يتكون من حرفين على الأقل" }),
   activity_id: z.string().min(2, { message: "يرجى اختيار نوع النشاط التجاري" }),
   email: z.string().email({ message: "يرجى إدخال بريد إلكتروني صحيح" }),
-  password: z.string().min(6, { message: "كلمة المرور يجب أن تكون 6 أحرف أو أرقام على الأقل" }),
+  password: z.string().min(8, { message: "كلمة المرور يجب أن تكون 8 خانات على الأقل" }),
   phone: z
     .string()
     .min(9, { message: "يرجى إدخال رقم جوال صحيح (مثال: 0551234567)" }),
@@ -40,10 +37,12 @@ export default function RegisterPage() {
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
+    defaultValues: { activity_id: "" },
   });
 
   const onSubmit = async (data: RegisterFormValues) => {
@@ -68,7 +67,16 @@ export default function RegisterPage() {
         showToast(result.message, "info");
         return;
       }
-      showToast("تم إنشاء حسابك بنجاح! أهلاً بك في منصة مكّن.", "success");
+      const trial = await startTrialRequest({
+        activityId: data.activity_id,
+        accessToken: result.accessToken,
+      });
+      if (trial.ok) {
+        showToast(trial.message || "تم إنشاء حسابك وبدأت تجربتك المجانية!", "success");
+        window.location.assign(trial.redirect);
+        return;
+      }
+      showToast("تم إنشاء حسابك بنجاح! يمكنك إكمال تفعيل التجربة من لوحة التحكم.", "info");
       router.push("/dashboard");
     } catch {
       setAuthError("تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.");
@@ -161,22 +169,19 @@ export default function RegisterPage() {
                 <Briefcase className="w-3.5 h-3.5 text-orange-400" />
                 نوع النشاط التجاري
               </label>
-              <select
-                id="activity_id"
-                defaultValue=""
-                {...register("activity_id")}
-                disabled={isSubmitting}
-                className="w-full px-4 py-3 bg-background border border-line rounded-xl text-foreground focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm"
-              >
-                <option value="" disabled>
-                  اختر نشاط منشأتك الرئيسي...
-                </option>
-                {SIGNUP_ACTIVITIES.map((act) => (
-                  <option key={act.id} value={act.id}>
-                    {act.icon ? `${act.icon} ` : ""}{act.title}
-                  </option>
-                ))}
-              </select>
+              <Controller
+                name="activity_id"
+                control={control}
+                render={({ field }) => (
+                  <ActivitySelect
+                    id="activity_id"
+                    value={field.value || ""}
+                    onChange={field.onChange}
+                    disabled={isSubmitting}
+                    placeholder="اختر نشاط منشأتك الرئيسي..."
+                  />
+                )}
+              />
               <p className="text-[11px] text-muted mt-1 leading-relaxed">
                 يُهيّأ حسابك وموقعك وخدماتك على هذا النشاط فقط بلا فوضى. لإضافة أو تعديل الأنشطة لاحقاً يتم ذلك عبر إدارة المنصة.
               </p>

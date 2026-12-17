@@ -7,22 +7,18 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useApp } from "@/context/AppContext";
 import { signInMerchant, signUpMerchant } from "@/lib/auth/email-auth";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
-  User,
-  Mail,
-  Lock,
-  Phone,
-  ArrowLeft,
   AlertCircle,
   Loader2,
-  CheckCircle2,
   LogIn,
   UserPlus,
 } from "lucide-react";
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
+import ActivitySelect from "@/components/auth/ActivitySelect";
+import { startTrialRequest } from "@/lib/mken/start-trial-client";
 
 // Login Schema
 const loginSchema = z.object({
@@ -34,8 +30,9 @@ const loginSchema = z.object({
 const registerSchema = z.object({
   full_name: z.string().min(3, { message: "الاسم الكامل يجب أن يتكون من 3 حروف على الأقل" }),
   business_name: z.string().min(2, { message: "اسم النشاط التجاري يجب أن يتكون من حرفين على الأقل" }),
+  activity_id: z.string().min(2, { message: "يرجى اختيار نوع النشاط التجاري" }),
   email: z.string().email({ message: "يرجى إدخال بريد إلكتروني صحيح" }),
-  password: z.string().min(6, { message: "كلمة المرور يجب أن تكون 6 أحرف أو أرقام على الأقل" }),
+  password: z.string().min(8, { message: "كلمة المرور يجب أن تكون 8 خانات على الأقل" }),
   phone: z
     .string()
     .min(9, { message: "يرجى إدخال رقم جوال صحيح (مثال: 0551234567)" }),
@@ -64,10 +61,12 @@ export default function AuthPage() {
   // Register Form
   const {
     register: registerSignup,
+    control: controlSignup,
     handleSubmit: handleSubmitSignup,
     formState: { errors: registerErrors },
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
+    defaultValues: { activity_id: "" },
   });
 
   const onLoginSubmit = async (data: LoginFormValues) => {
@@ -99,6 +98,7 @@ export default function AuthPage() {
         fullName: data.full_name,
         phone: data.phone,
         businessName: data.business_name,
+        activityId: data.activity_id,
         origin: window.location.origin,
       });
       if (!result.ok) {
@@ -110,7 +110,16 @@ export default function AuthPage() {
         showToast(result.message, "info");
         return;
       }
-      showToast("تم إنشاء حسابك بنجاح! أهلاً بك في منصة مكّن.", "success");
+      const trial = await startTrialRequest({
+        activityId: data.activity_id,
+        accessToken: result.accessToken,
+      });
+      if (trial.ok) {
+        showToast(trial.message || "تم إنشاء حسابك وبدأت تجربتك المجانية!", "success");
+        window.location.assign(trial.redirect);
+        return;
+      }
+      showToast("تم إنشاء حسابك بنجاح! يمكنك إكمال تفعيل التجربة من لوحة التحكم.", "info");
       router.push("/dashboard");
     } catch {
       setAuthError("تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.");
@@ -295,6 +304,32 @@ export default function AuthPage() {
                   <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
                     <AlertCircle className="w-3.5 h-3.5" />
                     {registerErrors.business_name.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="auth_activity_id" className="block text-xs font-bold text-slate-300 mb-1">
+                  نوع النشاط التجاري
+                </label>
+                <Controller
+                  name="activity_id"
+                  control={controlSignup}
+                  render={({ field }) => (
+                    <ActivitySelect
+                      id="auth_activity_id"
+                      value={field.value || ""}
+                      onChange={field.onChange}
+                      disabled={submitting}
+                      variant="dark"
+                      placeholder="اختر نشاط منشأتك الرئيسي..."
+                    />
+                  )}
+                />
+                {registerErrors.activity_id && (
+                  <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    {registerErrors.activity_id.message}
                   </p>
                 )}
               </div>
