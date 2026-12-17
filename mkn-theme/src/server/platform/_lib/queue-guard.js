@@ -358,7 +358,13 @@ const PUBLIC_EVENT_KEYS = new Set([
   'national_id_hash',
   'device_id',
   'token_hash',
-  'kiosk_token'
+  'kiosk_token',
+  'notes',
+  'items',
+  'order_summary',
+  'table_number',
+  'kds_updated_by',
+  'kds_restored_by'
 ]);
 
 function redactPublicEvent(value) {

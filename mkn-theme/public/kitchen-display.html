@@ -1150,6 +1150,7 @@
         tenantInput: document.getElementById('tenantSlugInput'),
         tenantError: document.getElementById('tenantGoError'),
         authPrompt: document.getElementById('kdsAuthPrompt'),
+        authPromptDesc: document.getElementById('kdsAuthPromptDesc'),
         authForm: document.getElementById('kdsPinLoginForm'),
         pinInput: document.getElementById('kdsPinInput'),
         identInput: document.getElementById('kdsIdentInput'),
@@ -1176,8 +1177,16 @@
       var activeChipNodes = {};
       var passedChipNodes = {};
 
-      if (tenantCtx.slug) {
-        els.branchTitle.textContent = 'منشأة: ' + tenantCtx.slug + (branchId !== 'default' ? ' — ' + branchId : '');
+      var defaultAuthPromptDesc = els.authPromptDesc ? els.authPromptDesc.textContent : '';
+
+      function updateTenantHeader(activeSlug) {
+        if (!activeSlug) return;
+        els.branchTitle.textContent = 'منشأة: ' + activeSlug + (branchId !== 'default' ? ' — ' + branchId : '');
+      }
+
+      // Only trust host-derived subdomain initially; never display untrusted ?tenant= query param in header
+      if (!tenantCtx.isApex && tenantCtx.slug) {
+        updateTenantHeader(tenantCtx.slug);
         els.tenantInput.value = tenantCtx.slug;
       }
 
@@ -1817,7 +1826,10 @@
           intervalMs: kds.DEFAULT_POLL_INTERVAL_MS,
           slug: tenantCtx.slug || '',
           branch: branchId,
-          onUpdate: function () {
+          onUpdate: function (result) {
+            if (result && result.tenant) {
+              updateTenantHeader(result.tenant);
+            }
             setScreenMode('board');
             setConnectionStatus('connected', 'متصل لحظياً');
             reconcileBoard();
@@ -1831,8 +1843,18 @@
               return;
             }
             if (err.code === 'AUTH_REQUIRED' || err.code === 'SESSION_STALE' || err.status === 401) {
+              if (els.authPromptDesc) els.authPromptDesc.textContent = defaultAuthPromptDesc;
+              els.pinError.textContent = '';
               setScreenMode('auth_required');
               setConnectionStatus('warn', 'يلزم دخول الموظف');
+              return;
+            }
+            if (err.status === 403 || err.code === 'FORBIDDEN' || err.code === 'TENANT_MISMATCH' || err.code === 'ACTION_DENIED') {
+              var permMsg = err.error || 'لا تملك صلاحية الوصول إلى شاشة المطبخ لهذه المنشأة. سجّل الدخول بحساب موظف مخوّل.';
+              if (els.authPromptDesc) els.authPromptDesc.textContent = permMsg;
+              els.pinError.textContent = permMsg;
+              setScreenMode('auth_required');
+              setConnectionStatus('warn', 'صلاحية غير كافية');
               return;
             }
             setConnectionStatus('warn', 'إعادة المحاولة...');

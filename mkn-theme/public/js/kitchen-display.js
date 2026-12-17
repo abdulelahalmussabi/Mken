@@ -19,6 +19,7 @@
 
   var MAX_GRAY_PASSED_ORDERS = 3;
   var DEFAULT_POLL_INTERVAL_MS = 4000;
+  var DEFAULT_POLL_TIMEOUT_MS = 10000;
 
   // إعدادات التنبيه اللوني الزمني للمطبخ (بالدقائق)
   var ALERT_THRESHOLDS = {
@@ -30,9 +31,10 @@
   var passedOrders = [];
   var checkedItemsMap = {};
   var pendingMutations = {};
+  var ticketMutationQueues = {};
+  var mutationSeqCounter = 0;
   var previousActiveKeySet = {};
   var hasCompletedFirstSync = false;
-  var localPassSeq = 0;
 
   var tenantSlug = '';
   var branchId = 'default';
@@ -41,6 +43,7 @@
   var connectionError = null;
 
   var pollInFlightPromise = null;
+  var pollAbortController = null;
   var pollTimerId = null;
   var pollRunning = false;
   var pollGeneration = 0;
@@ -233,31 +236,53 @@
   }
 
   /**
-   * فلترة التذاكر الخاصة بالمطبخ فقط (مأكولات، طاولات، استلام)
+   * فلترة التذاكر الخاصة بالمطبخ (تُظهر طلبات المطاعم بأي بادئة ما لم تُستبعد صراحةً أو كانت مشروبات بحتة)
    */
-  function isKitchenOrder(ticket) {
-    if (!ticket) return false;
-    var q = String(ticket.queue_id || '').toUpperCase();
-    var prefix = String(ticket.queue_prefix || ticket.queue_code || '').toUpperCase();
-    if (['F', 'T', 'D', 'K'].indexOf(q) !== -1 || ['F', 'T', 'D', 'K'].indexOf(prefix) !== -1) return true;
+  var FOOD_CATEGORIES = ['food', 'meal', 'kitchen', 'sandwich', 'grill', 'bakery', 'dessert', 'main', 'appetizer', 'طعام', 'وجبات', 'مطبخ', 'مشويات', 'مخبوزات', 'ساندوتش', 'فطائر', 'صاج'];
+  var DRINK_ONLY_CATEGORIES = ['drink', 'drinks', 'beverage', 'beverages', 'coffee', 'tea', 'juice', 'barista', 'مشروب', 'مشروبات', 'قهوة', 'عصير'];
 
-    var tNum = String(ticket.ticket_number || '').toUpperCase();
+  function isKitchenOrder(ticket, queueMeta) {
+    if (!ticket) return false;
+    if (ticket.kds_excluded === true || ticket.show_on_kds === false) return false;
+    if (queueMeta && (queueMeta.kds_excluded === true || queueMeta.show_on_kds === false)) return false;
+
+    var q = String(ticket.queue_id || (queueMeta && queueMeta.id) || '').trim().toUpperCase();
+    var prefix = String(ticket.queue_prefix || ticket.queue_code || (queueMeta && (queueMeta.prefix || queueMeta.code)) || '').trim().toUpperCase();
+    if (['F', 'T', 'D', 'K'].indexOf(q) !== -1 || ['F', 'T', 'D', 'K'].indexOf(prefix) !== -1) return true;
+    if (queueMeta && (queueMeta.is_kitchen === true || queueMeta.show_on_kds === true)) return true;
+
+    var tNum = String(ticket.ticket_number || '').trim().toUpperCase();
     if (/^[FTDK]-\d+/.test(tNum)) return true;
 
     if (ticket.table_number || (ticket.payload && ticket.payload.table_number)) return true;
     if (ticket.kds_status === 'preparing' || ticket.kds_status === 'passed') return true;
 
-    // فحص بنود الطلب إذا احتوت على أصناف طعام
+    // فحص بنود الطلب: إن وُجد أي صنف طعام أو صنف غير مصنّف كمشروب بحت يُعرض على شاشة المطبخ
     var items = ticket.order_summary || (ticket.payload && ticket.payload.items) || ticket.items || [];
-    if (Array.isArray(items)) {
+    if (Array.isArray(items) && items.length > 0) {
+      var hasFoodItem = false;
+      var allDrinkOnly = true;
       for (var i = 0; i < items.length; i++) {
-        var cat = String((items[i] && (items[i].category || items[i].type)) || '').toLowerCase();
-        if (['food', 'meal', 'kitchen', 'طعام', 'وجبات', 'مطبخ'].indexOf(cat) !== -1) {
-          return true;
+        var cat = String((items[i] && (items[i].category || items[i].type)) || '').trim().toLowerCase();
+        if (FOOD_CATEGORIES.indexOf(cat) !== -1) {
+          hasFoodItem = true;
+        }
+        if (!cat || DRINK_ONLY_CATEGORIES.indexOf(cat) === -1) {
+          allDrinkOnly = false;
         }
       }
+      if (hasFoodItem) return true;
+      if (allDrinkOnly) return false;
+      return true;
     }
-    return false;
+
+    // طابور قهوة/بار بحت بدون أصناف طعام لا يُعرض افتراضياً على شاشة المطبخ
+    if (q === 'C' || prefix === 'C' || q === 'BAR' || prefix === 'BAR') {
+      return false;
+    }
+
+    // باقي مسارات المطاعم (مثل A أو S في ساج) تُعرض على شاشة المطبخ ما لم تُستبعد
+    return true;
   }
 
   /**
@@ -348,13 +373,16 @@
     );
 
     if (!isApexHost) {
-      return { slug: queryTenant || null, isApex: false, source: 'custom_host', host: host };
+      return { slug: null, isApex: false, source: 'custom_host', queryHint: queryTenant || null, host: host };
     }
 
+    // Never trust ?tenant= query parameter as authoritative tenant identity on apex hosts;
+    // the authenticated server session (returned in kds-board.tenant) is the source of truth.
     return {
-      slug: queryTenant || null,
+      slug: null,
       isApex: true,
-      source: queryTenant ? 'query_hint' : 'apex',
+      source: 'apex',
+      queryHint: queryTenant || null,
       host: host
     };
   }
@@ -426,7 +454,7 @@
       if (Array.isArray(q.waitingTickets)) {
         q.waitingTickets.forEach(function (t) {
           var enriched = Object.assign({ queue_prefix: q.prefix || q.code || '', queue_name: q.name || '' }, t);
-          if (isKitchenOrder(enriched)) {
+          if (isKitchenOrder(enriched, q)) {
             var norm = normalizeOrder(enriched, q);
             var k = orderKey(norm);
             if (k && !activeSeen[k]) {
@@ -439,7 +467,7 @@
       if (Array.isArray(q.passedTickets)) {
         q.passedTickets.forEach(function (t) {
           var enriched = Object.assign({ queue_prefix: q.prefix || q.code || '', queue_name: q.name || '' }, t);
-          if (isKitchenOrder(enriched)) {
+          if (isKitchenOrder(enriched, q)) {
             gatheredPassed.push(normalizeOrder(enriched, q));
           }
         });
@@ -448,7 +476,7 @@
 
     if (Array.isArray(data.passedTickets)) {
       data.passedTickets.forEach(function (t) {
-        if (isKitchenOrder(t)) {
+        if (isKitchenOrder(t, null)) {
           gatheredPassed.push(normalizeOrder(t, null));
         }
       });
@@ -535,9 +563,9 @@
   }
 
   /**
-   * جلب الطلبات النشطة والممرَّرة للمطبخ من الخادم مع حماية التداخل (In-Flight Guard)
+   * جلب الطلبات النشطة والممرَّرة للمطبخ من الخادم مع حماية التداخل ومهلة AbortController وتجاهل الردود المتأخرة
    */
-  function fetchActiveKitchenOrders(slug, branch) {
+  function fetchActiveKitchenOrders(slug, branch, timeoutMs) {
     if (slug) tenantSlug = slug;
     if (branch) branchId = branch;
 
@@ -560,13 +588,41 @@
       url += '&branchId=' + encodeURIComponent(branchId);
     }
 
+    var pollStartMutationSeq = mutationSeqCounter;
+    var effectiveTimeoutMs = typeof timeoutMs === 'number' && timeoutMs > 0
+      ? timeoutMs
+      : DEFAULT_POLL_TIMEOUT_MS;
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timeoutId = null;
+    var timedOut = false;
+
+    if (controller) {
+      pollAbortController = controller;
+      timeoutId = setTimeout(function () {
+        timedOut = true;
+        try { controller.abort(); } catch (e) {}
+      }, effectiveTimeoutMs);
+    }
+
+    function clearPollTimeout() {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      if (pollAbortController === controller) {
+        pollAbortController = null;
+      }
+    }
+
     var currentPromise = Promise.resolve()
       .then(function () {
-        return fetchFn(url, {
+        var fetchOpts = {
           method: 'GET',
           credentials: 'same-origin',
           headers: buildRequestHeaders()
-        });
+        };
+        if (controller) fetchOpts.signal = controller.signal;
+        return fetchFn(url, fetchOpts);
       })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (data) {
@@ -574,9 +630,14 @@
         });
       })
       .then(function (res) {
+        clearPollTimeout();
         if (!res.ok) {
-          var code = (res.data && res.data.code) || (res.status === 401 ? 'AUTH_REQUIRED' : (res.status === 400 ? 'TENANT_REQUIRED' : 'HTTP_ERROR'));
-          var msg = (res.data && res.data.error) || 'تعذر الاتصال بشاشة المطبخ.';
+          var code = (res.data && res.data.code) || (
+            res.status === 401 ? 'AUTH_REQUIRED' :
+            (res.status === 403 ? 'FORBIDDEN' :
+            (res.status === 400 ? 'TENANT_REQUIRED' : 'HTTP_ERROR'))
+          );
+          var msg = (res.data && res.data.error) || (res.status === 403 ? 'لا تملك صلاحية عرض شاشة المطبخ.' : 'تعذر الاتصال بشاشة المطبخ.');
           if (res.status === 401 || code === 'AUTH_REQUIRED' || code === 'SESSION_STALE') {
             staffAuthenticated = false;
           }
@@ -586,7 +647,7 @@
             code: code,
             status: res.status,
             error: msg,
-            stopPolling: code === 'TENANT_REQUIRED' || code === 'AUTH_REQUIRED' || code === 'SESSION_STALE' || res.status === 401 || res.status === 403,
+            stopPolling: code === 'TENANT_REQUIRED' || code === 'AUTH_REQUIRED' || code === 'SESSION_STALE' || code === 'FORBIDDEN' || code === 'TENANT_MISMATCH' || res.status === 401 || res.status === 403,
             activeOrders: activeOrders.slice(),
             passedOrders: passedOrders.slice()
           };
@@ -594,9 +655,27 @@
 
         staffAuthenticated = true;
         connectionError = null;
+        if (res.data && typeof res.data.tenant === 'string' && res.data.tenant.trim()) {
+          tenantSlug = res.data.tenant.trim().toLowerCase();
+        }
+
+        // Ignore stale poll payloads that started before a newer local mutation
+        if (pollStartMutationSeq !== mutationSeqCounter) {
+          return {
+            ok: true,
+            stale: true,
+            tenant: tenantSlug || null,
+            activeOrders: activeOrders.slice(),
+            passedOrders: passedOrders.slice(),
+            hasNewOrders: false,
+            settings: res.data.settings || null
+          };
+        }
+
         var applied = applyBoardPayload(res.data);
         return {
           ok: true,
+          tenant: tenantSlug || null,
           activeOrders: applied.activeOrders,
           passedOrders: applied.passedOrders,
           hasNewOrders: applied.hasNewOrders,
@@ -604,12 +683,17 @@
         };
       })
       .catch(function (err) {
-        var message = (err && err.message) || 'تعذر الاتصال بالخادم';
-        connectionError = { code: 'NETWORK_ERROR', status: 0, message: message };
+        clearPollTimeout();
+        var isAbort = timedOut || (err && err.name === 'AbortError');
+        var code = isAbort ? 'TIMEOUT' : 'NETWORK_ERROR';
+        var message = isAbort
+          ? 'انتهت مهلة الاتصال بشاشة المطبخ.'
+          : ((err && err.message) || 'تعذر الاتصال بالخادم');
+        connectionError = { code: code, status: 0, message: message };
         console.warn('[KDS Fetch Warning]', message);
         return {
           ok: false,
-          code: 'NETWORK_ERROR',
+          code: code,
           error: message,
           stopPolling: false,
           activeOrders: activeOrders.slice(),
@@ -617,6 +701,7 @@
         };
       })
       .finally(function () {
+        clearPollTimeout();
         if (pollInFlightPromise === currentPromise) {
           pollInFlightPromise = null;
         }
@@ -627,7 +712,7 @@
   }
 
   /**
-   * بدء الاستطلاع المتسلسل المحمي (لا يجدول الطلب التالي إلا بعد اكتمال الطلب الحالي)
+   * بدء الاستطلاع المتسلسل المحمي (لا يجدول الطلب التالي إلا بعد اكتمال الطلب الحالي، ويمنع تعدد المؤقتات)
    */
   function startSequentialPolling(options) {
     stopSequentialPolling();
@@ -635,15 +720,31 @@
     var intervalMs = typeof opts.intervalMs === 'number' && opts.intervalMs >= 250
       ? opts.intervalMs
       : DEFAULT_POLL_INTERVAL_MS;
+    var timeoutMs = typeof opts.timeoutMs === 'number' && opts.timeoutMs > 0
+      ? opts.timeoutMs
+      : DEFAULT_POLL_TIMEOUT_MS;
     var onUpdate = typeof opts.onUpdate === 'function' ? opts.onUpdate : null;
     var onError = typeof opts.onError === 'function' ? opts.onError : null;
     var gen = ++pollGeneration;
+    var activeCyclePromise = null;
+    var cycleSeq = 0;
     pollRunning = true;
+
+    function clearPendingTimer() {
+      if (pollTimerId) {
+        clearTimeout(pollTimerId);
+        pollTimerId = null;
+      }
+    }
 
     function runCycle() {
       if (!pollRunning || gen !== pollGeneration) return Promise.resolve(null);
-      return fetchActiveKitchenOrders(opts.slug, opts.branch).then(function (result) {
-        if (!pollRunning || gen !== pollGeneration) return result;
+      if (activeCyclePromise) return activeCyclePromise;
+      clearPendingTimer();
+      var myCycleSeq = ++cycleSeq;
+      var p = fetchActiveKitchenOrders(opts.slug, opts.branch, timeoutMs).then(function (result) {
+        if (activeCyclePromise === p) activeCyclePromise = null;
+        if (!pollRunning || gen !== pollGeneration || myCycleSeq !== cycleSeq) return result;
         if (result && result.ok) {
           if (onUpdate) onUpdate(result);
         } else if (onError) {
@@ -651,25 +752,35 @@
         }
         if (result && result.stopPolling) {
           pollRunning = false;
+          clearPendingTimer();
           return result;
         }
+        clearPendingTimer();
         pollTimerId = setTimeout(function () {
           pollTimerId = null;
           runCycle();
         }, intervalMs);
         return result;
+      }, function (err) {
+        if (activeCyclePromise === p) activeCyclePromise = null;
+        throw err;
       });
+      activeCyclePromise = p;
+      return p;
     }
 
     runCycle();
 
     return {
-      stop: stopSequentialPolling,
+      stop: function () {
+        activeCyclePromise = null;
+        stopSequentialPolling();
+      },
       triggerNow: function () {
-        if (pollTimerId) {
-          clearTimeout(pollTimerId);
-          pollTimerId = null;
+        if (activeCyclePromise) {
+          return activeCyclePromise;
         }
+        clearPendingTimer();
         if (!pollRunning) {
           pollRunning = true;
           gen = ++pollGeneration;
@@ -687,6 +798,10 @@
     if (pollTimerId) {
       clearTimeout(pollTimerId);
       pollTimerId = null;
+    }
+    if (pollAbortController) {
+      try { pollAbortController.abort(); } catch (e) {}
+      pollAbortController = null;
     }
   }
 
@@ -751,12 +866,43 @@
               error: (data && data.error) || 'تعذر حفظ حالة الطلب على الخادم.'
             };
           }
-          return { ok: true, transition: data.transition, ticket: data.ticket || null };
+          return {
+            ok: true,
+            transition: data.transition,
+            ticket: data.ticket || null,
+            whatsappNotified: Boolean(data.whatsapp_notified)
+          };
         });
       })
       .catch(function (err) {
         return { ok: false, code: 'NETWORK_ERROR', error: (err && err.message) || 'خطأ في الاتصال بالخادم.' };
       });
+  }
+
+  function sortActiveOrdersInPlace() {
+    activeOrders.sort(function (a, b) {
+      return (Date.parse(a.first_arrived_at || '') || 0) - (Date.parse(b.first_arrived_at || '') || 0);
+    });
+  }
+
+  /**
+   * تسلسل الطفرات لكل تذكرة على حدة لمنع سباقات Pass/Undo ووصول الطلبات بترتيب معكوس للخادم
+   */
+  function enqueueTicketMutation(key, taskFn) {
+    var prev = ticketMutationQueues[key] || Promise.resolve();
+    var next = prev.catch(function () {}).then(taskFn);
+    ticketMutationQueues[key] = next;
+    next.finally(function () {
+      if (ticketMutationQueues[key] === next) {
+        delete ticketMutationQueues[key];
+      }
+    });
+    return next;
+  }
+
+  function isTicketMutating(ticketIdOrNum) {
+    var k = orderKey(ticketIdOrNum);
+    return Boolean(k && (ticketMutationQueues[k] || pendingMutations[k]));
   }
 
   /**
@@ -769,8 +915,11 @@
     if (!order) {
       return Promise.resolve({ ok: false, error: 'الطلب غير موجود.' });
     }
-    var prevInPrep = Boolean(order.in_prep);
-    var prevStatus = order.kds_status;
+    var prevTicketState = {
+      in_prep: Boolean(order.in_prep),
+      kds_status: order.kds_status,
+      kds_prep_started_at: order.kds_prep_started_at || null
+    };
     order.in_prep = true;
     order.kds_status = 'preparing';
     order.kds_prep_started_at = order.kds_prep_started_at || new Date().toISOString();
@@ -781,52 +930,67 @@
     }
 
     var key = orderKey(order);
-    pendingMutations[key] = { target: 'in_prep', snapshot: Object.assign({}, order) };
-
-    return persistKdsStatus({
+    var mutId = ++mutationSeqCounter;
+    var reqBody = {
       ticketId: order.id,
       ticketNumber: order.ticket_number,
       status: 'preparing'
-    }, headers).then(function (res) {
-      delete pendingMutations[key];
-      if (!res.ok) {
-        order.in_prep = prevInPrep;
-        order.kds_status = prevStatus;
-        return res;
-      }
-      if (res.ticket) {
-        var norm = normalizeOrder(res.ticket, null);
-        Object.assign(order, norm);
-      }
-      return { ok: true, order: order };
+    };
+    pendingMutations[key] = { id: mutId, target: 'in_prep', snapshot: Object.assign({}, order) };
+
+    return enqueueTicketMutation(key, function () {
+      return persistKdsStatus(reqBody, headers).then(function (res) {
+        var isCurrent = Boolean(pendingMutations[key] && pendingMutations[key].id === mutId);
+        if (!isCurrent) {
+          return res.ok ? { ok: true, superseded: true, order: order } : res;
+        }
+        delete pendingMutations[key];
+        var liveOrder = activeOrders.find(function (o) { return orderKey(o) === key; });
+        if (!res.ok) {
+          if (liveOrder) {
+            liveOrder.in_prep = prevTicketState.in_prep;
+            liveOrder.kds_status = prevTicketState.kds_status;
+            liveOrder.kds_prep_started_at = prevTicketState.kds_prep_started_at;
+          }
+          return res;
+        }
+        if (res.ticket && liveOrder) {
+          var norm = normalizeOrder(res.ticket, null);
+          Object.assign(liveOrder, norm);
+        }
+        return { ok: true, order: liveOrder || order };
+      });
     });
   }
 
   /**
    * تمرير الطلب / تمييزه كجاهز للتسليم مع الحفظ على الخادم وإدارة سقف الـ 3 طلبات الرمادية.
+   * إشعار واتساب يُرسل من الخادم مباشرةً داخل kds-update-status دون استدعاء client-side.
    * بدون جلسة موظف يُرجع AUTH_REQUIRED ولا يرسل طلباً غير مصرح به.
    */
   function markOrderReady(ticketId, ticketNumber, phone, tableNumber) {
     var headers = readStaffNotifyHeaders();
     if (!headers) {
-      console.warn('[KDS] WhatsApp notify skipped: staff session required');
+      console.warn('[KDS] Pass order skipped: staff session required');
       return Promise.resolve({
         ok: false,
         skipped: true,
         code: 'AUTH_REQUIRED',
-        error: 'إشعار واتساب يتطلب جلسة موظف. لم يُرسل الطلب.'
+        error: 'تمرير الطلب يتطلب جلسة موظف. لم يُرسل الطلب.'
       });
     }
 
     var existingIndex = activeOrders.findIndex(function (o) {
       return (ticketId && o.id === ticketId) || (ticketNumber && o.ticket_number === ticketNumber);
     });
-    var existingOrder = existingIndex !== -1 ? activeOrders[existingIndex] : null;
-    var prevActive = activeOrders.slice();
-    var prevPassed = passedOrders.slice();
+    var existingOrder = existingIndex !== -1 ? Object.assign({}, activeOrders[existingIndex]) : null;
+    var prevPassedKeys = passedOrders.map(orderKey);
 
-    localPassSeq += 1;
-    var nowIso = new Date().toISOString();
+    var maxExistingPassedMs = passedOrders.reduce(function (m, o) {
+      var t = Date.parse((o && (o.passed_at || o.kds_passed_at)) || '') || 0;
+      return t > m ? t : m;
+    }, 0);
+    var nowIso = new Date(Math.max(Date.now(), maxExistingPassedMs + 1)).toISOString();
     var passedSnapshot = Object.assign(
       existingOrder ? Object.assign({}, existingOrder) : {
         id: ticketId || ticketNumber,
@@ -847,90 +1011,98 @@
         in_prep: false,
         kds_passed_at: nowIso,
         passed_at: nowIso,
-        passed_seq: localPassSeq
+        passed_seq: 0
       }
     );
 
+    var key = orderKey(passedSnapshot);
+    var beforePassedByKey = {};
+    passedOrders.forEach(function (o) { beforePassedByKey[orderKey(o)] = o; });
+
     activeOrders = activeOrders.filter(function (o) {
-      return o.id !== passedSnapshot.id && o.ticket_number !== passedSnapshot.ticket_number;
+      return orderKey(o) !== key && o.id !== passedSnapshot.id && o.ticket_number !== passedSnapshot.ticket_number;
     });
     passedOrders = applyPassedOrdersCap([passedSnapshot].concat(passedOrders), MAX_GRAY_PASSED_ORDERS);
 
-    var key = orderKey(passedSnapshot);
-    pendingMutations[key] = { target: 'passed', snapshot: passedSnapshot };
-
-    return persistKdsStatus({
-      ticketId: passedSnapshot.id,
-      ticketNumber: passedSnapshot.ticket_number,
-      status: 'passed'
-    }, headers).then(function (persistRes) {
-      delete pendingMutations[key];
-      if (!persistRes.ok) {
-        activeOrders = prevActive;
-        passedOrders = prevPassed;
-        return persistRes;
+    // Track single order evicted by this optimistic pass so per-ticket rollback can restore it if needed
+    var nextPassedKeySet = {};
+    passedOrders.forEach(function (o) { nextPassedKeySet[orderKey(o)] = true; });
+    var evictedByThisPass = null;
+    for (var pIdx = 0; pIdx < prevPassedKeys.length; pIdx++) {
+      var pk = prevPassedKeys[pIdx];
+      if (pk !== key && !nextPassedKeySet[pk] && beforePassedByKey[pk]) {
+        evictedByThisPass = Object.assign({}, beforePassedByKey[pk]);
+        break;
       }
+    }
 
-      if (persistRes.ticket) {
-        var serverPassed = normalizeOrder(persistRes.ticket, null);
-        serverPassed.passed_seq = Math.max(Number(serverPassed.passed_seq) || 0, localPassSeq);
-        passedSnapshot = serverPassed;
-        passedOrders = applyPassedOrdersCap(
-          [serverPassed].concat(passedOrders.filter(function (o) { return orderKey(o) !== key; })),
-          MAX_GRAY_PASSED_ORDERS
-        );
-      }
+    var mutId = ++mutationSeqCounter;
+    pendingMutations[key] = { id: mutId, target: 'passed', snapshot: passedSnapshot };
 
-      var targetPhone = phone || passedSnapshot.phone || '';
-      var targetTable = tableNumber || passedSnapshot.table_number || '';
-      var fetchFn = getFetchFn();
+    return enqueueTicketMutation(key, function () {
+      return persistKdsStatus({
+        ticketId: passedSnapshot.id,
+        ticketNumber: passedSnapshot.ticket_number,
+        status: 'passed'
+      }, headers).then(function (persistRes) {
+        var isCurrent = Boolean(pendingMutations[key] && pendingMutations[key].id === mutId);
+        if (!isCurrent) {
+          // A newer mutation for this ticket (e.g. Undo) has superseded this Pass response
+          return persistRes.ok
+            ? {
+              ok: true,
+              superseded: true,
+              order: passedSnapshot,
+              passedOrders: passedOrders.slice(),
+              activeOrders: activeOrders.slice(),
+              whatsappNotified: Boolean(persistRes.whatsappNotified)
+            }
+            : persistRes;
+        }
 
-      if (!targetPhone || !fetchFn) {
+        delete pendingMutations[key];
+        if (!persistRes.ok) {
+          // Per-ticket rollback ONLY — never clobber other tickets' successful mutations
+          passedOrders = passedOrders.filter(function (o) { return orderKey(o) !== key; });
+          if (existingOrder && !activeOrders.some(function (o) { return orderKey(o) === key; })) {
+            activeOrders.push(existingOrder);
+            sortActiveOrdersInPlace();
+          }
+          if (evictedByThisPass) {
+            var evKey = orderKey(evictedByThisPass);
+            if (
+              !pendingMutations[evKey] &&
+              !activeOrders.some(function (o) { return orderKey(o) === evKey; }) &&
+              !passedOrders.some(function (o) { return orderKey(o) === evKey; })
+            ) {
+              passedOrders = applyPassedOrdersCap(passedOrders.concat([evictedByThisPass]), MAX_GRAY_PASSED_ORDERS);
+            }
+          }
+          return persistRes;
+        }
+
+        if (persistRes.ticket) {
+          var serverPassed = normalizeOrder(persistRes.ticket, null);
+          passedSnapshot = serverPassed;
+          passedOrders = applyPassedOrdersCap(
+            [serverPassed].concat(passedOrders.filter(function (o) { return orderKey(o) !== key; })),
+            MAX_GRAY_PASSED_ORDERS
+          );
+        }
+
         return {
           ok: true,
           order: passedSnapshot,
           passedOrders: passedOrders.slice(),
-          activeOrders: activeOrders.slice()
+          activeOrders: activeOrders.slice(),
+          whatsappNotified: Boolean(persistRes.whatsappNotified)
         };
-      }
-
-      return fetchFn('/api/v1/queue?action=notify-whatsapp', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: headers,
-        body: JSON.stringify({
-          customer_phone: targetPhone,
-          eventType: 'order_ready',
-          ticket_number: passedSnapshot.ticket_number,
-          table_number: targetTable
-        })
-      })
-        .then(function (r) {
-          return r.json().catch(function () { return {}; }).then(function (data) {
-            return {
-              ok: true,
-              order: passedSnapshot,
-              passedOrders: passedOrders.slice(),
-              activeOrders: activeOrders.slice(),
-              notify: { ok: r.ok && Boolean(data && data.ok), status: r.status, data: data }
-            };
-          });
-        })
-        .catch(function (e) {
-          console.warn('[KDS Ready Notification Warning]', e && e.message);
-          return {
-            ok: true,
-            order: passedSnapshot,
-            passedOrders: passedOrders.slice(),
-            activeOrders: activeOrders.slice(),
-            notify: { ok: false, error: e && e.message }
-          };
-        });
+      });
     });
   }
 
   /**
-   * إرجاع طلب ممرَّر (رمادي) إلى التحضير مع حفظ التراجع على الخادم
+   * إرجاع طلب ممرَّر (رمادي) إلى التحضير مع حفظ التراجع على الخادم بتسلسل آمن لكل تذكرة
    */
   function restoreOrderToPrep(ticketId, ticketNumber) {
     var headers = readStaffNotifyHeaders();
@@ -950,52 +1122,68 @@
       return Promise.resolve({ ok: false, code: 'NOT_FOUND', error: 'الطلب غير موجود في قائمة الطلبات الممرَّرة.' });
     }
 
-    var prevActive = activeOrders.slice();
-    var prevPassed = passedOrders.slice();
-
+    var prevPassedOrder = Object.assign({}, target);
     var restored = Object.assign({}, target, {
       status: 'waiting',
       kds_status: 'preparing',
       in_prep: true,
       kds_passed_at: null,
       passed_at: null,
+      passed_seq: 0,
       kds_prep_started_at: target.kds_prep_started_at || new Date().toISOString()
     });
 
     var key = orderKey(restored);
     passedOrders = passedOrders.filter(function (o) { return orderKey(o) !== key; });
     activeOrders = activeOrders.filter(function (o) { return orderKey(o) !== key; }).concat([restored]);
-    activeOrders.sort(function (a, b) {
-      return (Date.parse(a.first_arrived_at || '') || 0) - (Date.parse(b.first_arrived_at || '') || 0);
-    });
+    sortActiveOrdersInPlace();
 
-    pendingMutations[key] = { target: 'preparing', snapshot: restored };
+    var mutId = ++mutationSeqCounter;
+    pendingMutations[key] = { id: mutId, target: 'preparing', snapshot: restored };
 
-    return persistKdsStatus({
-      ticketId: restored.id,
-      ticketNumber: restored.ticket_number,
-      status: 'preparing',
-      restore: true
-    }, headers).then(function (res) {
-      delete pendingMutations[key];
-      if (!res.ok) {
-        activeOrders = prevActive;
-        passedOrders = prevPassed;
-        return res;
-      }
-      if (res.ticket) {
-        var serverRestored = normalizeOrder(res.ticket, null);
-        activeOrders = activeOrders.map(function (o) {
-          return orderKey(o) === key ? serverRestored : o;
-        });
-        restored = serverRestored;
-      }
-      return {
-        ok: true,
-        order: restored,
-        activeOrders: activeOrders.slice(),
-        passedOrders: passedOrders.slice()
-      };
+    return enqueueTicketMutation(key, function () {
+      return persistKdsStatus({
+        ticketId: restored.id,
+        ticketNumber: restored.ticket_number,
+        status: 'preparing',
+        restore: true
+      }, headers).then(function (res) {
+        var isCurrent = Boolean(pendingMutations[key] && pendingMutations[key].id === mutId);
+        if (!isCurrent) {
+          return res.ok
+            ? {
+              ok: true,
+              superseded: true,
+              order: restored,
+              activeOrders: activeOrders.slice(),
+              passedOrders: passedOrders.slice()
+            }
+            : res;
+        }
+
+        delete pendingMutations[key];
+        if (!res.ok) {
+          // Per-ticket rollback ONLY — never restore a stale whole-board snapshot
+          activeOrders = activeOrders.filter(function (o) { return orderKey(o) !== key; });
+          if (!passedOrders.some(function (o) { return orderKey(o) === key; })) {
+            passedOrders = applyPassedOrdersCap([prevPassedOrder].concat(passedOrders), MAX_GRAY_PASSED_ORDERS);
+          }
+          return res;
+        }
+        if (res.ticket) {
+          var serverRestored = normalizeOrder(res.ticket, null);
+          activeOrders = activeOrders.map(function (o) {
+            return orderKey(o) === key ? serverRestored : o;
+          });
+          restored = serverRestored;
+        }
+        return {
+          ok: true,
+          order: restored,
+          activeOrders: activeOrders.slice(),
+          passedOrders: passedOrders.slice()
+        };
+      });
     });
   }
 
@@ -1064,12 +1252,15 @@
     passedOrders = [];
     checkedItemsMap = {};
     pendingMutations = {};
+    ticketMutationQueues = {};
+    mutationSeqCounter = 0;
     previousActiveKeySet = {};
     hasCompletedFirstSync = false;
-    localPassSeq = 0;
+    tenantSlug = '';
     staffAuthenticated = false;
     connectionError = null;
     pollInFlightPromise = null;
+    pollAbortController = null;
   }
 
   function seedStateForTests(state) {
@@ -1082,12 +1273,7 @@
     if (Array.isArray(s.passedOrders)) {
       passedOrders = applyPassedOrdersCap(
         s.passedOrders.map(function (o) {
-          var norm = normalizeOrder(Object.assign({ status: 'completed', kds_status: 'passed' }, o), null);
-          if (!norm.passed_seq) {
-            localPassSeq += 1;
-            norm.passed_seq = localPassSeq;
-          }
-          return norm;
+          return normalizeOrder(Object.assign({ status: 'completed', kds_status: 'passed' }, o), null);
         }),
         MAX_GRAY_PASSED_ORDERS
       );
@@ -1103,6 +1289,7 @@
     startSequentialPolling: startSequentialPolling,
     stopSequentialPolling: stopSequentialPolling,
     isPollInFlight: function () { return Boolean(pollInFlightPromise); },
+    isTicketMutating: isTicketMutating,
     staffLogin: staffLogin,
     calculateElapsedMinutes: calculateElapsedMinutes,
     formatElapsedTimer: formatElapsedTimer,
@@ -1121,6 +1308,7 @@
     isItemDone: isItemDone,
     resolveTenantContext: resolveTenantContext,
     buildTenantKdsUrl: buildTenantKdsUrl,
+    getTenantSlug: function () { return tenantSlug; },
     playKitchenChime: playKitchenChime,
     setSoundEnabled: function (val) { soundEnabled = !!val; },
     isSoundEnabled: function () { return soundEnabled; },
@@ -1135,6 +1323,7 @@
     seedStateForTests: seedStateForTests,
     ALERT_THRESHOLDS: ALERT_THRESHOLDS,
     MAX_GRAY_PASSED_ORDERS: MAX_GRAY_PASSED_ORDERS,
-    DEFAULT_POLL_INTERVAL_MS: DEFAULT_POLL_INTERVAL_MS
+    DEFAULT_POLL_INTERVAL_MS: DEFAULT_POLL_INTERVAL_MS,
+    DEFAULT_POLL_TIMEOUT_MS: DEFAULT_POLL_TIMEOUT_MS
   };
 });
