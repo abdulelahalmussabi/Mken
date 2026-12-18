@@ -24,7 +24,7 @@ import {
 import { BrandLogoUploader } from "@/components/BrandLogoUploader";
 
 export default function ClientAdminPage() {
-  const { session, clients, getClientTheme, updateClient, isSuperAdmin } = useAdmin();
+  const { session, clients, getClientTheme, updateClient, isSuperAdmin, saas } = useAdmin();
   const { showToast } = useApp();
 
   // Get the client for this admin
@@ -148,7 +148,7 @@ export default function ClientAdminPage() {
             </Link>
             <Link href={"/admin/billing" as Route} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[11px] font-bold text-amber-300">
               <CreditCard className="w-3.5 h-3.5 text-amber-400" />
-              الاشتراك والفوترة
+              الاشتراك والفوترة ({saas.name})
             </Link>
           </div>
         </div>

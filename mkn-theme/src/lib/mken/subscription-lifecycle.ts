@@ -366,7 +366,7 @@ export async function processSubscriptionLifecycles(params: {
             db,
             serviceDb,
             tenant.tenant_slug,
-            method.plan_months || 1,
+            method.plan_months || undefined,
             billingBaseUrl
           );
           if (charge.ok) {

@@ -5,9 +5,25 @@ import { TENANT_TABLE } from "@/lib/mken/tenant";
 import { sendOutboundWhatsapp } from "@/lib/mken/whatsapp";
 import { stripLifecycleReminderTags } from "@/lib/mken/subscription-state";
 import { SAAS_BILLING_PLANS, type SaaSPlanMonths } from "@/lib/mken/public-prices";
+import {
+  CUSTOM_DOMAIN_ADDON,
+  DEFAULT_BILLING_CYCLE,
+  PLANS_CATALOG,
+  VAT_NOTE_AR,
+  billingCycleFromMonths,
+  getCheckoutQuote,
+  getPlanById,
+  monthsForBillingCycle,
+  parseBillingCycle,
+  resolvePlan,
+  verifySaasPaymentAmount,
+  type BillingCycle,
+  type CheckoutQuote,
+  type PlanId,
+} from "@/lib/mken/plans";
 
-export { SAAS_BILLING_PLANS };
-export type { SaaSPlanMonths };
+export { SAAS_BILLING_PLANS, PLANS_CATALOG, CUSTOM_DOMAIN_ADDON, DEFAULT_BILLING_CYCLE, VAT_NOTE_AR };
+export type { SaaSPlanMonths, BillingCycle, PlanId };
 
 export type MoyasarPaymentSource = {
   type?: string;
@@ -54,15 +70,92 @@ function str(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-export function getSaaSPlanPrice(months: number): number {
-  const matched = SAAS_BILLING_PLANS.find((p) => p.months === months);
-  return matched ? matched.priceSar : 799;
+export function getSaaSPlanPrice(
+  months: number,
+  planSlug?: string | null,
+  includeCustomDomain = false
+): number {
+  const cycle = billingCycleFromMonths(months);
+  return getCheckoutQuote(planSlug || "saver", cycle, includeCustomDomain).totalSar;
 }
 
 export function parseSaaSPlanMonths(raw: unknown): SaaSPlanMonths | null {
   const num = typeof raw === "number" ? raw : Number.parseInt(String(raw ?? ""), 10);
-  if (num === 1 || num === 3 || num === 6 || num === 12) return num;
+  if (num === 1 || num === 12) return num;
   return null;
+}
+
+function parseBoolFlag(raw: unknown): boolean {
+  if (typeof raw === "boolean") return raw;
+  if (typeof raw === "string") {
+    const clean = raw.trim().toLowerCase();
+    return clean === "true" || clean === "1" || clean === "yes";
+  }
+  return false;
+}
+
+function extractTenantPlanInfo(tenant: Record<string, unknown> | null | undefined): {
+  planId: PlanId;
+  billingCycle: BillingCycle;
+  hasCustomDomain: boolean;
+} {
+  const primaryConfig =
+    tenant?.config_data && typeof tenant.config_data === "object"
+      ? (tenant.config_data as Record<string, unknown>)
+      : {};
+  const savedConfig =
+    tenant?.saved_config_data && typeof tenant.saved_config_data === "object"
+      ? (tenant.saved_config_data as Record<string, unknown>)
+      : {};
+  const config =
+    primaryConfig.subscription && typeof primaryConfig.subscription === "object"
+      ? primaryConfig
+      : savedConfig.subscription && typeof savedConfig.subscription === "object"
+        ? savedConfig
+        : primaryConfig;
+  const sub =
+    config.subscription && typeof config.subscription === "object"
+      ? (config.subscription as Record<string, unknown>)
+      : {};
+  const customFeatures =
+    sub.customFeatures && typeof sub.customFeatures === "object"
+      ? (sub.customFeatures as Record<string, unknown>)
+      : {};
+  const rawSlug =
+    str(sub.planId) ||
+    str(sub.plan) ||
+    str(sub.tier) ||
+    str(tenant?.subscription_tier) ||
+    "saver";
+  const resolved = resolvePlan(rawSlug);
+  const billingCycle = parseBillingCycle(
+    sub.billingCycle ?? sub.billing_cycle,
+    DEFAULT_BILLING_CYCLE
+  );
+  const hasCustomDomain =
+    Boolean(customFeatures.hasCustomDomain) ||
+    (billingCycle === "annual" && resolved.plan.capabilities.freeCustomDomainOnAnnual);
+  return { planId: resolved.planId, billingCycle, hasCustomDomain };
+}
+
+/**
+ * Compute the checkout quote for a saved-card recurring renewal.
+ * - Custom domain add-on (550 SAR/year) is billed annually when active on the tenant
+ *   and the renewal cycle is annual (0 SAR on Ultimate annual; never double-charged on monthly cycles).
+ * - An explicit boolean `includeCustomDomainOverride` (e.g. from manual billing UI) takes precedence.
+ */
+export function resolveRecurringRenewalQuote(params: {
+  planId: string | null | undefined;
+  cycle: BillingCycle;
+  tenantHasCustomDomain: boolean;
+  includeCustomDomainOverride?: boolean;
+}): CheckoutQuote {
+  const resolvedPlanId = resolvePlan(params.planId).planId;
+  const includeCustomDomain =
+    typeof params.includeCustomDomainOverride === "boolean"
+      ? params.includeCustomDomainOverride
+      : params.cycle === "annual" && params.tenantHasCustomDomain;
+  return getCheckoutQuote(resolvedPlanId, params.cycle, includeCustomDomain);
 }
 
 export function getMoyasarPublishableKey(): string {
@@ -296,7 +389,13 @@ export async function processSaaSBillingPayment(
   const paymentId = str(payment.id);
   const metadata = payment.metadata || {};
   const slug = str(metadata.tenant_slug) || "default";
-  const renewMonths = parseSaaSPlanMonths(metadata.months) || 12;
+  const metadataMonths = parseSaaSPlanMonths(metadata.months);
+  const metadataPlan = str(metadata.plan_id) || str(metadata.plan) || "";
+  const metadataCycle = str(metadata.billing_cycle) || str(metadata.billingCycle) || "";
+  const includeCustomDomain = parseBoolFlag(
+    metadata.include_custom_domain ?? metadata.includeCustomDomain
+  );
+  const renewMonths = metadataMonths || monthsForBillingCycle(parseBillingCycle(metadataCycle, DEFAULT_BILLING_CYCLE));
   const paymentAmount = (payment.amount || 0) / 100;
   const paymentMethod = str(payment.source?.company) || str(payment.source?.type) || "online";
 
@@ -339,11 +438,6 @@ export async function processSaaSBillingPayment(
     };
   }
 
-  const expected = getSaaSPlanPrice(renewMonths);
-  if (Math.abs(paymentAmount - expected) > 0.01) {
-    return { status: 400, body: { error: "Payment amount mismatch for SaaS subscription" } };
-  }
-
   const { data: tenant, error: fetchErr } = await db
     .from(TENANT_TABLE)
     .select("*")
@@ -354,12 +448,36 @@ export async function processSaaSBillingPayment(
     return { status: 400, body: { error: `Tenant ${slug} not found` } };
   }
 
+  const tenantPlanInfo = extractTenantPlanInfo(tenant as Record<string, unknown>);
+  const effectivePlanSlug = metadataPlan || tenantPlanInfo.planId;
+  const verification = verifySaasPaymentAmount({
+    amountSar: paymentAmount,
+    planSlug: effectivePlanSlug,
+    billingCycle: metadataCycle || undefined,
+    months: metadataMonths,
+    includeCustomDomain,
+  });
+
+  if (!verification.ok) {
+    return {
+      status: 400,
+      body: {
+        error: "Payment amount mismatch for SaaS subscription",
+        expectedSar: verification.expectedSar,
+        paidSar: paymentAmount,
+      },
+    };
+  }
+
+  const verifiedMonths = verification.months;
+  const verifiedPlan = getPlanById(verification.planId);
+
   const invoiceId = `inv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const { error: invoiceErr } = await db.from("mken_saas_invoices").insert({
     id: invoiceId,
     tenant_slug: slug,
     amount: paymentAmount,
-    months: renewMonths,
+    months: verifiedMonths,
     status: "paid",
     payment_id: paymentId,
     payment_method: paymentMethod,
@@ -368,7 +486,7 @@ export async function processSaaSBillingPayment(
   if (invoiceErr) {
     // Handle concurrent webhook vs callback race via unique index on payment_id.
     if (invoiceErr.code === "23505") {
-      await persistSavedCardMethod(serviceDb, slug, paymentId, renewMonths, payment.source);
+      await persistSavedCardMethod(serviceDb, slug, paymentId, verifiedMonths, payment.source);
       return {
         status: 200,
         body: { success: true, message: "Already processed", type: "saas_billing", tenant: slug },
@@ -379,29 +497,62 @@ export async function processSaaSBillingPayment(
 
   let currentEnd = new Date(tenant.subscription_end);
   if (Number.isNaN(currentEnd.getTime()) || currentEnd < new Date()) currentEnd = new Date();
-  currentEnd.setMonth(currentEnd.getMonth() + renewMonths);
+  currentEnd.setMonth(currentEnd.getMonth() + verifiedMonths);
+
+  const baseConfig =
+    tenant.saved_config_data && typeof tenant.saved_config_data === "object"
+      ? (tenant.saved_config_data as Record<string, unknown>)
+      : tenant.config_data && typeof tenant.config_data === "object"
+        ? (tenant.config_data as Record<string, unknown>)
+        : {};
+  const existingSub =
+    baseConfig.subscription && typeof baseConfig.subscription === "object"
+      ? (baseConfig.subscription as Record<string, unknown>)
+      : {};
+  const existingCustom =
+    existingSub.customFeatures && typeof existingSub.customFeatures === "object"
+      ? (existingSub.customFeatures as Record<string, unknown>)
+      : {};
+  const nextCustomDomain =
+    Boolean(existingCustom.hasCustomDomain) || verification.includeCustomDomain;
+
+  const updatedConfig: Record<string, unknown> = {
+    ...baseConfig,
+    subscription: {
+      ...existingSub,
+      tier: verification.planId,
+      planId: verification.planId,
+      billingCycle: verification.billingCycle,
+      status: "active",
+      endsAt: currentEnd.toISOString(),
+      customFeatures: {
+        ...existingCustom,
+        ...(nextCustomDomain ? { hasCustomDomain: true } : {}),
+      },
+    },
+  };
 
   const updateFields: Record<string, unknown> = {
     subscription_status: "active",
     subscription_end: currentEnd.toISOString(),
+    config_data: updatedConfig,
     reminders_sent: stripLifecycleReminderTags((tenant as { reminders_sent?: unknown }).reminders_sent),
     updated_at: new Date().toISOString(),
   };
   if (tenant.saved_config_data) {
-    updateFields.config_data = tenant.saved_config_data;
     updateFields.saved_config_data = null;
   }
   const { error: updateErr } = await db.from(TENANT_TABLE).update(updateFields).eq("tenant_slug", slug);
   if (updateErr) throw updateErr;
 
-  const cardSaved = await persistSavedCardMethod(serviceDb, slug, paymentId, renewMonths, payment.source);
+  const cardSaved = await persistSavedCardMethod(serviceDb, slug, paymentId, verifiedMonths, payment.source);
 
   if (tenant.phone) {
     try {
       await sendOutboundWhatsapp(
         slug,
         tenant.phone,
-        `تم استلام دفعتك بنجاح لتجديد الاشتراك في منصة مكِّن! 🎉\nتم تجديد اشتراك نشاطك الموقر (${tenant.business_name || slug}) بنجاح لـ ${renewMonths} أشهر.\nتاريخ انتهاء الاشتراك الجديد: ${currentEnd.toLocaleDateString("ar-EG")}.\nشكراً لثقتك بنا!`,
+        `تم استلام دفعتك بنجاح لتجديد الاشتراك في منصة مكِّن! 🎉\nالباقة: ${verifiedPlan.nameAr} (${verification.billingCycle === "annual" ? "سنوي" : "شهري"}).\nتم تجديد اشتراك نشاطك الموقر (${tenant.business_name || slug}) بنجاح لـ ${verifiedMonths} ${verifiedMonths === 1 ? "شهر" : "أشهر"}.\nتاريخ انتهاء الاشتراك الجديد: ${currentEnd.toLocaleDateString("ar-EG")}.\nشكراً لثقتك بنا!`,
         "subscription_reminder",
         { credentialsSlug: "default", maxBody: 4000 }
       );
@@ -416,6 +567,8 @@ export async function processSaaSBillingPayment(
       success: true,
       type: "saas_billing",
       tenant: slug,
+      planId: verification.planId,
+      billingCycle: verification.billingCycle,
       subscriptionEnd: currentEnd.toISOString(),
       cardSaved: cardSaved.saved,
       invoiceId,
@@ -429,7 +582,8 @@ export async function chargeSavedCardTokenForTenant(
   serviceDb: SupabaseClient | null,
   tenantSlug: string,
   monthsOverride?: unknown,
-  callbackOrigin = "https://www.mken.live"
+  callbackOrigin = "https://www.mken.live",
+  opts: { planId?: string | null; billingCycle?: unknown; includeCustomDomain?: boolean } = {}
 ): Promise<{ ok: boolean; statusCode: number; error?: string; paymentId?: string; result?: Record<string, unknown> }> {
   if (!serviceDb) {
     return { ok: false, statusCode: 500, error: "SUPABASE_SERVICE_ROLE_KEY غير مهيّأ على الخادم" };
@@ -453,11 +607,31 @@ export async function chargeSavedCardTokenForTenant(
     return { ok: false, statusCode: 400, error: "لا توجد بطاقة محفوظة لهذا الحساب. أكمل الدفعة الأولى بـ 3DS أولاً." };
   }
 
-  const months =
+  const { data: tenantRow } = await db
+    .from(TENANT_TABLE)
+    .select("*")
+    .eq("tenant_slug", tenantSlug)
+    .maybeSingle();
+  const currentInfo = extractTenantPlanInfo(tenantRow as Record<string, unknown> | null);
+
+  const resolvedMonths =
     parseSaaSPlanMonths(monthsOverride) ||
-    parseSaaSPlanMonths((method as { plan_months?: number } | null)?.plan_months) ||
-    1;
-  const priceSar = getSaaSPlanPrice(months);
+    parseSaaSPlanMonths((method as { plan_months?: number } | null)?.plan_months);
+  const cycle: BillingCycle =
+    opts.billingCycle !== undefined && opts.billingCycle !== null && opts.billingCycle !== ""
+      ? parseBillingCycle(opts.billingCycle, currentInfo.billingCycle)
+      : resolvedMonths
+        ? billingCycleFromMonths(resolvedMonths)
+        : currentInfo.billingCycle;
+  const quote = resolveRecurringRenewalQuote({
+    planId: opts.planId || currentInfo.planId,
+    cycle,
+    tenantHasCustomDomain: currentInfo.hasCustomDomain,
+    includeCustomDomainOverride:
+      typeof opts.includeCustomDomain === "boolean" ? opts.includeCustomDomain : undefined,
+  });
+  const months = quote.months;
+  const priceSar = quote.totalSar;
   const auth = Buffer.from(`${secret}:`).toString("base64");
 
   const chargeRes = await fetch("https://api.moyasar.com/v1/payments", {
@@ -469,7 +643,13 @@ export async function chargeSavedCardTokenForTenant(
     body: JSON.stringify({
       amount: Math.round(priceSar * 100),
       currency: "SAR",
-      description: `تجديد اشتراك مكّن (${tenantSlug} - ${months} شهر)`,
+      description: `تجديد اشتراك مكّن (${tenantSlug} - ${quote.planNameAr} ${cycle === "annual" ? "سنوي" : "شهري"}${
+        quote.includeCustomDomain
+          ? quote.freeCustomDomainApplied
+            ? " + دومين خاص مجاناً"
+            : " + دومين خاص"
+          : ""
+      })`,
       callback_url: `${callbackOrigin.replace(/\/+$/, "")}/admin/billing`,
       source: {
         type: "token",
@@ -478,7 +658,10 @@ export async function chargeSavedCardTokenForTenant(
       metadata: {
         type: "saas_billing",
         tenant_slug: tenantSlug,
+        plan_id: quote.planId,
+        billing_cycle: quote.billingCycle,
         months,
+        include_custom_domain: quote.includeCustomDomain,
         renewal_mode: "token_recurring",
       },
     }),
@@ -547,25 +730,36 @@ export async function getPublicBillingSnapshot(
   businessName: string;
   subscriptionStatus: string;
   subscriptionEnd: string | null;
+  currentPlanId: PlanId;
+  currentPlanName: string;
+  currentBillingCycle: BillingCycle;
+  hasCustomDomain: boolean;
   publishableKey: string;
   isTestMode: boolean;
   issuer: PublicBillingIssuer;
+  defaultBillingCycle: BillingCycle;
+  vatNote: string;
+  catalog: typeof PLANS_CATALOG;
+  customDomainAddon: typeof CUSTOM_DOMAIN_ADDON;
   plans: typeof SAAS_BILLING_PLANS;
   savedCard: PublicSavedCard;
   recentInvoices: Array<Record<string, unknown>>;
 }> {
   const { data: tenant } = await db
     .from(TENANT_TABLE)
-    .select("tenant_slug, business_name, subscription_status, subscription_end")
+    .select("tenant_slug, business_name, subscription_status, subscription_end, config_data")
     .eq("tenant_slug", tenantSlug)
     .maybeSingle();
+
+  const planInfo = extractTenantPlanInfo(tenant as Record<string, unknown> | null);
+  const currentPlanDef = getPlanById(planInfo.planId);
 
   let savedCard: PublicSavedCard = {
     hasCard: false,
     brand: null,
     last4: null,
     autoRenew: false,
-    planMonths: 1,
+    planMonths: 12,
     lastPaymentId: null,
     lastRenewalAt: null,
     lastRenewalError: null,
@@ -586,7 +780,7 @@ export async function getPublicBillingSnapshot(
         brand: str(m.card_brand) || null,
         last4: str(m.card_last4) || null,
         autoRenew: Boolean(m.auto_renew),
-        planMonths: Number(m.plan_months) || 1,
+        planMonths: Number(m.plan_months) || 12,
         lastPaymentId: str(m.last_payment_id) || null,
         lastRenewalAt: str(m.last_renewal_at) || null,
         lastRenewalError: str(m.last_renewal_error) || null,
@@ -608,9 +802,17 @@ export async function getPublicBillingSnapshot(
     businessName: str((tenant as { business_name?: string } | null)?.business_name) || tenantSlug,
     subscriptionStatus: str((tenant as { subscription_status?: string } | null)?.subscription_status) || "active",
     subscriptionEnd: str((tenant as { subscription_end?: string } | null)?.subscription_end) || null,
+    currentPlanId: planInfo.planId,
+    currentPlanName: currentPlanDef.nameAr,
+    currentBillingCycle: planInfo.billingCycle,
+    hasCustomDomain: planInfo.hasCustomDomain,
     publishableKey,
     isTestMode: publishableKey.startsWith("pk_test_"),
     issuer: getBillingIssuerProfile(),
+    defaultBillingCycle: DEFAULT_BILLING_CYCLE,
+    vatNote: VAT_NOTE_AR,
+    catalog: PLANS_CATALOG,
+    customDomainAddon: CUSTOM_DOMAIN_ADDON,
     plans: SAAS_BILLING_PLANS,
     savedCard,
     recentInvoices: (invoices || []) as Array<Record<string, unknown>>,

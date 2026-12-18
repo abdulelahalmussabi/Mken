@@ -252,7 +252,7 @@ export default function AdminServicesPage() {
                             }`}
                             title={
                               activity.locked
-                                ? "يتطلب الباقة المتقدمة 🌟"
+                                ? "يتطلب باقة برو أو أعلى 🌟"
                                 : activity.enabled
                                   ? "تعطيل النشاط"
                                   : "تمكين النشاط"
@@ -278,7 +278,7 @@ export default function AdminServicesPage() {
                           <p className="font-bold text-white text-sm flex items-center gap-1.5 justify-end">
                             {activity.locked && (
                               <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
-                                🔒 يتطلب الباقة المتقدمة
+                                🔒 يتطلب باقة برو أو أعلى
                               </span>
                             )}
                             {title}
