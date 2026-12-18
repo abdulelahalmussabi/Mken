@@ -256,6 +256,7 @@ export function getServiceRoleDb(): SupabaseClient | null {
   const ACTIVITY_TYPES: Record<string, ClientType> = {
   hotels: "hotel",
   "barber-salon": "salon",
+  "womens-salon": "salon",
   salon: "salon",
   commerce: "other",
   restaurant: "restaurant",

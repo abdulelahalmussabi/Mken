@@ -682,6 +682,23 @@
     "svg": "<path d=\"M18 32l4-16 4 8 4-12 4 20H18z\" stroke=\"currentColor\" stroke-width=\"2\"/>"
   },
   {
+    "id": "facial",
+    "activityId": "womens-salon",
+    "icon": "✨",
+    "title": "عناية بالبشرة",
+    "shortTitle": "بشرة",
+    "description": "تنظيف بشرة، بخار، وقناع ترطيب — لصالون التجميل النسائي.",
+    "features": [
+      "تنظيف عميق",
+      "بخار وقناع",
+      "ترطيب",
+      "مساج وجه"
+    ],
+    "slotDuration": 45,
+    "category": "تجميل",
+    "svg": "<circle cx=\"24\" cy=\"24\" r=\"14\" stroke=\"currentColor\" stroke-width=\"2\"/>"
+  },
+  {
     "id": "home-barber",
     "activityId": "barber-salon",
     "icon": "🏠",

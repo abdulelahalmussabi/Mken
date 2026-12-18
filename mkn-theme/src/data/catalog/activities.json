@@ -195,6 +195,28 @@
     }
   },
   {
+    "id": "womens-salon",
+    "icon": "💇‍♀️",
+    "title": "مشغل نسائي",
+    "shortTitle": "صالون تجميل نسائي",
+    "tagline": "صالون تجميل نسائي",
+    "description": "قص وتصفيف نسائي، صبغ، عناية بالبشرة، ومانيكير — مشغل تجميل للنساء مع حجز موعد بدون انتظار.",
+    "uiProfile": "appointment-based",
+    "defaultTheme": "desert",
+    "serviceIds": [
+      "womens-haircut",
+      "hair-dye",
+      "manicure",
+      "facial"
+    ],
+    "booking": {
+      "type": "appointment",
+      "requiresAddress": false,
+      "slotDuration": 45,
+      "ctaLabel": "احجزي موعدك"
+    }
+  },
+  {
     "id": "car-care",
     "icon": "🚗",
     "title": "مغاسل وعناية السيارات",

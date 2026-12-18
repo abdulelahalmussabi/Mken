@@ -95,7 +95,8 @@ export async function POST(request: Request) {
     const charged = await chargeSavedCardTokenForTenant(db, serviceDb, scope.slug, body.months, origin, {
       planId: str(body.planId) || str(body.plan) || undefined,
       billingCycle: body.billingCycle,
-      includeCustomDomain: Boolean(body.includeCustomDomain),
+      includeCustomDomain:
+        typeof body.includeCustomDomain === "boolean" ? body.includeCustomDomain : undefined,
     });
     const snapshot = await getPublicBillingSnapshot(db, serviceDb, scope.slug);
     if (!charged.ok) {

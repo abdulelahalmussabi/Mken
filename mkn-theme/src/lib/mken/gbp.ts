@@ -1116,6 +1116,7 @@ const ACTIVITY_PLACES_QUERY: Record<string, string> = {
   hotels: "شقق مفروشة",
   healthcare: "عيادة",
   "barber-salon": "صالون حلاقة",
+  "womens-salon": "مشغل نسائي",
   salon: "صالون حلاقة",
   restaurant: "مطعم",
   restaurants: "مطعم",

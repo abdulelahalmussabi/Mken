@@ -5,11 +5,29 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const fs = require('fs');
 const path = require('path');
-const ts = require('../mkn-theme/node_modules/typescript');
 
 const ROOT = path.join(__dirname, '..');
 
-function loadTsModule(relPath, mocks) {
+function resolveTypescript() {
+  const candidates = [
+    path.join(ROOT, 'mkn-theme/node_modules/typescript'),
+    path.join(ROOT, '../../mkn-theme/node_modules/typescript'),
+    'typescript',
+  ];
+  for (const candidate of candidates) {
+    try {
+      return require(candidate);
+    } catch {
+      // try next
+    }
+  }
+  throw new Error('Could not resolve typescript compiler for tests');
+}
+
+const ts = resolveTypescript();
+
+function loadTsModule(relPath, mocks = {}, cache = new Map()) {
+  if (cache.has(relPath)) return cache.get(relPath);
   const fullPath = path.join(ROOT, relPath);
   const src = fs.readFileSync(fullPath, 'utf8');
   const transpiled = ts.transpileModule(src, {
@@ -22,14 +40,40 @@ function loadTsModule(relPath, mocks) {
   }).outputText;
 
   const mod = { exports: {} };
+  cache.set(relPath, mod.exports);
+
   const localRequire = (id) => {
     if (mocks && Object.prototype.hasOwnProperty.call(mocks, id)) {
       return mocks[id];
+    }
+    if (id.startsWith('@/')) {
+      const base = path.join('mkn-theme/src', id.slice(2));
+      const candidates = [base + '.ts', base + '.tsx', base + '.js'];
+      const found = candidates.find((candidate) => fs.existsSync(path.join(ROOT, candidate)));
+      if (!found) throw new Error('missing module ' + id);
+      return loadTsModule(found, mocks, cache);
+    }
+    if (id.startsWith('./') || id.startsWith('../') || id === '.') {
+      const resolved = path.resolve(path.dirname(fullPath), id);
+      const candidates = [
+        resolved + '.ts',
+        resolved + '.tsx',
+        resolved + '.js',
+        resolved + '.cjs',
+        resolved + '.json',
+        resolved,
+      ];
+      const found = candidates.find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
+      if (found && (found.endsWith('.ts') || found.endsWith('.tsx'))) {
+        return loadTsModule(path.relative(ROOT, found), mocks, cache);
+      }
+      if (found) return require(found);
     }
     return require(id);
   };
   const fn = new Function('require', 'module', 'exports', '__filename', '__dirname', transpiled);
   fn(localRequire, mod, mod.exports, fullPath, path.dirname(fullPath));
+  cache.set(relPath, mod.exports);
   return mod.exports;
 }
 
@@ -228,7 +272,7 @@ async function run() {
       if (urlStr === 'https://api.moyasar.com/v1/payments' && init.method === 'POST') {
         chargeCallBody = JSON.parse(init.body);
         const created = {
-          id: 'pay_token_' + (nextChargeStatus === 'paid' ? 'ok' : 'fail'),
+          id: 'pay_token_' + (nextChargeStatus === 'paid' ? 'ok' : 'fail') + '_' + (moyasarPayments.size + 1),
           status: nextChargeStatus,
           amount: chargeCallBody.amount,
           currency: 'SAR',
@@ -342,7 +386,7 @@ async function run() {
     moyasarPayments.set('pay_3ds_1', {
       id: 'pay_3ds_1',
       status: 'paid',
-      amount: 9900,
+      amount: 8900,
       currency: 'SAR',
       source: {
         type: 'creditcard',
@@ -423,6 +467,181 @@ async function run() {
       legacyBadRes
     );
     assert.strictEqual(legacyBadRes.statusCode, 403);
+
+    // 10. Recurring custom-domain add-on renewal calculation (550 SAR/year vs 0 SAR on Ultimate annual, no double-charging).
+    const proAnnualDomainQuote = billingMod.resolveRecurringRenewalQuote({
+      planId: 'pro',
+      cycle: 'annual',
+      tenantHasCustomDomain: true,
+    });
+    assert.strictEqual(proAnnualDomainQuote.planPriceSar, 1599);
+    assert.strictEqual(proAnnualDomainQuote.customDomainPriceSar, 550);
+    assert.strictEqual(proAnnualDomainQuote.totalSar, 2149);
+    assert.strictEqual(proAnnualDomainQuote.includeCustomDomain, true);
+    assert.strictEqual(proAnnualDomainQuote.freeCustomDomainApplied, false);
+
+    const saverAnnualDomainQuote = billingMod.resolveRecurringRenewalQuote({
+      planId: 'saver',
+      cycle: 'annual',
+      tenantHasCustomDomain: true,
+    });
+    assert.strictEqual(saverAnnualDomainQuote.customDomainPriceSar, 550);
+    assert.strictEqual(saverAnnualDomainQuote.totalSar, 799 + 550);
+
+    const ultimateAnnualDomainQuote = billingMod.resolveRecurringRenewalQuote({
+      planId: 'ultimate',
+      cycle: 'annual',
+      tenantHasCustomDomain: true,
+    });
+    assert.strictEqual(ultimateAnnualDomainQuote.planPriceSar, 2399);
+    assert.strictEqual(ultimateAnnualDomainQuote.customDomainPriceSar, 0);
+    assert.strictEqual(ultimateAnnualDomainQuote.totalSar, 2399);
+    assert.strictEqual(ultimateAnnualDomainQuote.includeCustomDomain, true);
+    assert.strictEqual(ultimateAnnualDomainQuote.freeCustomDomainApplied, true);
+
+    const proAnnualNoDomainQuote = billingMod.resolveRecurringRenewalQuote({
+      planId: 'pro',
+      cycle: 'annual',
+      tenantHasCustomDomain: false,
+    });
+    assert.strictEqual(proAnnualNoDomainQuote.customDomainPriceSar, 0);
+    assert.strictEqual(proAnnualNoDomainQuote.totalSar, 1599);
+
+    const proMonthlyDomainQuote = billingMod.resolveRecurringRenewalQuote({
+      planId: 'pro',
+      cycle: 'monthly',
+      tenantHasCustomDomain: true,
+    });
+    assert.strictEqual(proMonthlyDomainQuote.customDomainPriceSar, 0);
+    assert.strictEqual(proMonthlyDomainQuote.includeCustomDomain, false);
+    assert.strictEqual(proMonthlyDomainQuote.totalSar, 169);
+
+    // End-to-end saved-card auto-renewal with active custom domain add-on:
+    // 10a. Pro annual + active custom domain -> charges 1599 + 550 = 2149 SAR (214900 halalas).
+    state.tenants.set('pro_domain', {
+      tenant_slug: 'pro_domain',
+      business_name: 'متجر برو دومين',
+      phone: '966500000010',
+      subscription_status: 'grace',
+      subscription_end: '2026-12-01T00:00:00.000Z',
+      config_data: {
+        subscription: {
+          tier: 'pro',
+          planId: 'pro',
+          billingCycle: 'annual',
+          customFeatures: { hasCustomDomain: true },
+        },
+      },
+    });
+    state.paymentMethods.set('pro_domain', {
+      tenant_slug: 'pro_domain',
+      card_token: 'tok_pro_domain_annual',
+      card_brand: 'visa',
+      card_last4: '1111',
+      auto_renew: true,
+      plan_months: 12,
+    });
+
+    nextChargeStatus = 'paid';
+    chargeCallBody = null;
+    const proDomainRenew = await billingMod.chargeSavedCardTokenForTenant(
+      db,
+      db,
+      'pro_domain',
+      12,
+      'https://www.mken.live'
+    );
+    assert.strictEqual(proDomainRenew.ok, true);
+    assert.strictEqual(chargeCallBody.amount, (1599 + 550) * 100);
+    assert.strictEqual(chargeCallBody.metadata.plan_id, 'pro');
+    assert.strictEqual(chargeCallBody.metadata.billing_cycle, 'annual');
+    assert.strictEqual(chargeCallBody.metadata.include_custom_domain, true);
+    assert.strictEqual(state.invoices[0].tenant_slug, 'pro_domain');
+    assert.strictEqual(state.invoices[0].amount, 2149);
+    assert.strictEqual(state.tenants.get('pro_domain').config_data.subscription.customFeatures.hasCustomDomain, true);
+
+    // 10b. Ultimate annual + active custom domain -> charges 2399 SAR (0 SAR domain fee, never double-charged).
+    state.tenants.set('ultimate_domain', {
+      tenant_slug: 'ultimate_domain',
+      business_name: 'متجر ألتيميت',
+      phone: '966500000011',
+      subscription_status: 'grace',
+      subscription_end: '2026-12-01T00:00:00.000Z',
+      config_data: {
+        subscription: {
+          tier: 'ultimate',
+          planId: 'ultimate',
+          billingCycle: 'annual',
+          customFeatures: { hasCustomDomain: true },
+        },
+      },
+    });
+    state.paymentMethods.set('ultimate_domain', {
+      tenant_slug: 'ultimate_domain',
+      card_token: 'tok_ultimate_annual',
+      card_brand: 'mada',
+      card_last4: '2222',
+      auto_renew: true,
+      plan_months: 12,
+    });
+
+    chargeCallBody = null;
+    const ultimateDomainRenew = await billingMod.chargeSavedCardTokenForTenant(
+      db,
+      db,
+      'ultimate_domain',
+      12,
+      'https://www.mken.live'
+    );
+    assert.strictEqual(ultimateDomainRenew.ok, true);
+    assert.strictEqual(chargeCallBody.amount, 2399 * 100);
+    assert.strictEqual(chargeCallBody.metadata.plan_id, 'ultimate');
+    assert.strictEqual(chargeCallBody.metadata.billing_cycle, 'annual');
+    assert.strictEqual(chargeCallBody.metadata.include_custom_domain, true);
+    assert.strictEqual(state.invoices[0].tenant_slug, 'ultimate_domain');
+    assert.strictEqual(state.invoices[0].amount, 2399);
+
+    // 10c. Pro monthly + active custom domain -> charges only 169 SAR (never double-charges 550 SAR monthly) and preserves domain flag.
+    state.tenants.set('pro_monthly_domain', {
+      tenant_slug: 'pro_monthly_domain',
+      business_name: 'متجر برو شهري',
+      phone: '966500000012',
+      subscription_status: 'grace',
+      subscription_end: '2026-12-01T00:00:00.000Z',
+      config_data: {
+        subscription: {
+          tier: 'pro',
+          planId: 'pro',
+          billingCycle: 'monthly',
+          customFeatures: { hasCustomDomain: true },
+        },
+      },
+    });
+    state.paymentMethods.set('pro_monthly_domain', {
+      tenant_slug: 'pro_monthly_domain',
+      card_token: 'tok_pro_monthly',
+      card_brand: 'visa',
+      card_last4: '3333',
+      auto_renew: true,
+      plan_months: 1,
+    });
+
+    chargeCallBody = null;
+    const proMonthlyRenew = await billingMod.chargeSavedCardTokenForTenant(
+      db,
+      db,
+      'pro_monthly_domain',
+      1,
+      'https://www.mken.live'
+    );
+    assert.strictEqual(proMonthlyRenew.ok, true);
+    assert.strictEqual(chargeCallBody.amount, 169 * 100);
+    assert.strictEqual(chargeCallBody.metadata.include_custom_domain, false);
+    assert.strictEqual(
+      state.tenants.get('pro_monthly_domain').config_data.subscription.customFeatures.hasCustomDomain,
+      true,
+      'monthly renewal must preserve existing custom domain entitlement without double-charging'
+    );
   } finally {
     global.fetch = origFetch;
     if (prevSecret === undefined) delete process.env.MOYASAR_SECRET_KEY;

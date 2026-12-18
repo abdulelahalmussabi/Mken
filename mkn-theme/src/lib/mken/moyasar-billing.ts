@@ -18,6 +18,7 @@ import {
   resolvePlan,
   verifySaasPaymentAmount,
   type BillingCycle,
+  type CheckoutQuote,
   type PlanId,
 } from "@/lib/mken/plans";
 
@@ -98,10 +99,20 @@ function extractTenantPlanInfo(tenant: Record<string, unknown> | null | undefine
   billingCycle: BillingCycle;
   hasCustomDomain: boolean;
 } {
-  const config =
+  const primaryConfig =
     tenant?.config_data && typeof tenant.config_data === "object"
       ? (tenant.config_data as Record<string, unknown>)
       : {};
+  const savedConfig =
+    tenant?.saved_config_data && typeof tenant.saved_config_data === "object"
+      ? (tenant.saved_config_data as Record<string, unknown>)
+      : {};
+  const config =
+    primaryConfig.subscription && typeof primaryConfig.subscription === "object"
+      ? primaryConfig
+      : savedConfig.subscription && typeof savedConfig.subscription === "object"
+        ? savedConfig
+        : primaryConfig;
   const sub =
     config.subscription && typeof config.subscription === "object"
       ? (config.subscription as Record<string, unknown>)
@@ -125,6 +136,26 @@ function extractTenantPlanInfo(tenant: Record<string, unknown> | null | undefine
     Boolean(customFeatures.hasCustomDomain) ||
     (billingCycle === "annual" && resolved.plan.capabilities.freeCustomDomainOnAnnual);
   return { planId: resolved.planId, billingCycle, hasCustomDomain };
+}
+
+/**
+ * Compute the checkout quote for a saved-card recurring renewal.
+ * - Custom domain add-on (550 SAR/year) is billed annually when active on the tenant
+ *   and the renewal cycle is annual (0 SAR on Ultimate annual; never double-charged on monthly cycles).
+ * - An explicit boolean `includeCustomDomainOverride` (e.g. from manual billing UI) takes precedence.
+ */
+export function resolveRecurringRenewalQuote(params: {
+  planId: string | null | undefined;
+  cycle: BillingCycle;
+  tenantHasCustomDomain: boolean;
+  includeCustomDomainOverride?: boolean;
+}): CheckoutQuote {
+  const resolvedPlanId = resolvePlan(params.planId).planId;
+  const includeCustomDomain =
+    typeof params.includeCustomDomainOverride === "boolean"
+      ? params.includeCustomDomainOverride
+      : params.cycle === "annual" && params.tenantHasCustomDomain;
+  return getCheckoutQuote(resolvedPlanId, params.cycle, includeCustomDomain);
 }
 
 export function getMoyasarPublishableKey(): string {
@@ -578,21 +609,27 @@ export async function chargeSavedCardTokenForTenant(
 
   const { data: tenantRow } = await db
     .from(TENANT_TABLE)
-    .select("config_data, subscription_tier")
+    .select("*")
     .eq("tenant_slug", tenantSlug)
     .maybeSingle();
   const currentInfo = extractTenantPlanInfo(tenantRow as Record<string, unknown> | null);
 
+  const resolvedMonths =
+    parseSaaSPlanMonths(monthsOverride) ||
+    parseSaaSPlanMonths((method as { plan_months?: number } | null)?.plan_months);
   const cycle: BillingCycle =
     opts.billingCycle !== undefined && opts.billingCycle !== null && opts.billingCycle !== ""
-      ? parseBillingCycle(opts.billingCycle, DEFAULT_BILLING_CYCLE)
-      : billingCycleFromMonths(
-          parseSaaSPlanMonths(monthsOverride) ||
-            parseSaaSPlanMonths((method as { plan_months?: number } | null)?.plan_months) ||
-            12
-        );
-  const planId = resolvePlan(opts.planId || currentInfo.planId).planId;
-  const quote = getCheckoutQuote(planId, cycle, Boolean(opts.includeCustomDomain));
+      ? parseBillingCycle(opts.billingCycle, currentInfo.billingCycle)
+      : resolvedMonths
+        ? billingCycleFromMonths(resolvedMonths)
+        : currentInfo.billingCycle;
+  const quote = resolveRecurringRenewalQuote({
+    planId: opts.planId || currentInfo.planId,
+    cycle,
+    tenantHasCustomDomain: currentInfo.hasCustomDomain,
+    includeCustomDomainOverride:
+      typeof opts.includeCustomDomain === "boolean" ? opts.includeCustomDomain : undefined,
+  });
   const months = quote.months;
   const priceSar = quote.totalSar;
   const auth = Buffer.from(`${secret}:`).toString("base64");
@@ -606,7 +643,13 @@ export async function chargeSavedCardTokenForTenant(
     body: JSON.stringify({
       amount: Math.round(priceSar * 100),
       currency: "SAR",
-      description: `تجديد اشتراك مكّن (${tenantSlug} - ${quote.planNameAr} ${cycle === "annual" ? "سنوي" : "شهري"})`,
+      description: `تجديد اشتراك مكّن (${tenantSlug} - ${quote.planNameAr} ${cycle === "annual" ? "سنوي" : "شهري"}${
+        quote.includeCustomDomain
+          ? quote.freeCustomDomainApplied
+            ? " + دومين خاص مجاناً"
+            : " + دومين خاص"
+          : ""
+      })`,
       callback_url: `${callbackOrigin.replace(/\/+$/, "")}/admin/billing`,
       source: {
         type: "token",

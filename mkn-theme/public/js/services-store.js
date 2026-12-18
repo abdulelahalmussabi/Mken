@@ -1284,9 +1284,24 @@
     }).filter(Boolean);
   }
 
+  /**
+   * A service belongs to an activity when that is its catalog activity, or when
+   * the activity lists it and the service's own activity is not enabled.
+   * Women's salon reuses haircut/dye/manicure ids that still live on barber-salon.
+   */
+  function serviceListedOnActivity(service, activityId) {
+    if (!service) return false;
+    if (service.activityId === activityId) return true;
+    var config = loadConfig();
+    var enabled = (config && config.enabledActivities) || [];
+    if (enabled.indexOf(service.activityId) !== -1) return false;
+    var act = getActivityById(activityId);
+    return !!(act && Array.isArray(act.serviceIds) && act.serviceIds.indexOf(service.id) !== -1);
+  }
+
   /** Activity services preserving global enabled order. */
   function getEnabledServicesByActivity(activityId) {
-    return getEnabledServices().filter(function (s) { return s.activityId === activityId; });
+    return getEnabledServices().filter(function (s) { return serviceListedOnActivity(s, activityId); });
   }
 
   function getServiceById(id) {

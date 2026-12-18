@@ -6,12 +6,8 @@ import DashboardLayout from "@/components/DashboardLayout";
 import { useApp } from "@/context/AppContext";
 import { useOccasion } from "@/context/OccasionContext";
 import { supabase } from "@/lib/supabase/client";
-import activitiesCatalog from "@/data/catalog/activities.json";
 import { OrderStatus } from "@/types/database";
-
-const TRIAL_ACTIVITIES = (activitiesCatalog as Array<{ id: string; icon?: string; title: string }>).filter(
-  (a) => a.id !== "commerce"
-);
+import ActivityCombobox from "@/components/auth/ActivityCombobox";
 import {
   Store,
   Clock,
@@ -160,20 +156,16 @@ export default function DashboardOverviewPage() {
               <label htmlFor="trial_activity_id" className="block text-xs font-bold text-muted mb-1">
                 النشاط التجاري الرئيسي
               </label>
-              <select
+              <ActivityCombobox
                 id="trial_activity_id"
                 value={selectedActivityId}
-                onChange={(e) => setSelectedActivityId(e.target.value)}
+                onChange={setSelectedActivityId}
                 disabled={startingTrial}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-line text-foreground text-sm"
-              >
-                <option value="">اختر نوع النشاط (أو استخدم النشاط المختار عند التسجيل)...</option>
-                {TRIAL_ACTIVITIES.map((act) => (
-                  <option key={act.id} value={act.id}>
-                    {act.icon ? `${act.icon} ` : ""}{act.title}
-                  </option>
-                ))}
-              </select>
+                includeOther
+                allowEmpty
+                emptyLabel="استخدم النشاط المختار عند التسجيل"
+                placeholder="ابحث عن نوع النشاط أو اختره..."
+              />
             </div>
             {trialError && <p className="text-sm text-rose-500">{trialError}</p>}
             <button
