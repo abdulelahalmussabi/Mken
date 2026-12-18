@@ -25,6 +25,7 @@ export const PLATFORM_SYSTEM_SLUGS = new Set([
   "track",
   "queue",
   "queue-display",
+  "kitchen-display",
   "display",
   "pricing",
   "plans",
