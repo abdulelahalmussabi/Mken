@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { resolveTenantScope } from "@/lib/auth/scope";
 import { getServiceRoleDb } from "@/lib/mken/tenant";
 import {
+  deactivateExternalIcalFeed,
   registerExternalIcalFeed,
   rotateUnitIcalFeedToken,
   syncExternalIcalFeed,
@@ -116,6 +117,18 @@ export async function POST(request: Request) {
     }
     const res = await syncExternalIcalFeed(scope.slug, feedId);
     return NextResponse.json({ success: res.ok, ...res }, { status: res.ok ? 200 : 502 });
+  }
+
+  if (action === "deactivate_feed") {
+    const feedId = String(body.feedId || "").trim();
+    if (!feedId) {
+      return NextResponse.json({ success: false, message: "معرّف التغذية مطلوب" }, { status: 400 });
+    }
+    const res = await deactivateExternalIcalFeed(scope.slug, feedId);
+    if (!res.ok) {
+      return NextResponse.json({ success: false, message: res.error || "تعذّر إيقاف التغذية" }, { status: res.status || 400 });
+    }
+    return NextResponse.json({ success: true, feedId, deactivated: true });
   }
 
   return NextResponse.json({ success: false, message: "إجراء غير مدعوم" }, { status: 400 });

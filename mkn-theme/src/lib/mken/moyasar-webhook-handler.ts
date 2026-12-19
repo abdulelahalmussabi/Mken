@@ -104,7 +104,7 @@ export async function handleMoyasarWebhookRequest(
         { status: 403 }
       );
     }
-    if (type !== "booking" && type !== "order") {
+    if (type !== "booking" && type !== "cal_booking" && type !== "order") {
       return NextResponse.json(
         { error: `Forbidden: Tenant webhook cannot process payment type "${type}"` },
         { status: 403 }
@@ -139,6 +139,81 @@ export async function handleMoyasarWebhookRequest(
         metadata,
       });
       return NextResponse.json(result.body, { status: result.status });
+    }
+
+    if (type === "cal_booking") {
+      const appointmentId = str(metadata.appointment_id);
+      if (!appointmentId) {
+        return NextResponse.json({ error: "Missing appointment_id in payment metadata" }, { status: 400 });
+      }
+      const { data: calPay, error: calPayErr } = await db
+        .from("cal_payments")
+        .select("id, amount, status, gateway_payment_id")
+        .eq("tenant_id", slug)
+        .eq("appointment_id", appointmentId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (calPayErr) throw calPayErr;
+      if (!calPay) {
+        return NextResponse.json({ error: "Calendar payment record not found" }, { status: 404 });
+      }
+      if (calPay.status === "paid" && calPay.gateway_payment_id === paymentId) {
+        return NextResponse.json({
+          success: true,
+          message: "Already processed",
+          type: "cal_booking",
+          id: appointmentId,
+        });
+      }
+      if (Math.abs(paymentAmount - Number(calPay.amount)) > 0.01) {
+        return NextResponse.json({ error: "Payment amount mismatch" }, { status: 400 });
+      }
+      const nowIso = new Date().toISOString();
+      // Atomic idempotent update: only transition if not already paid
+      const { data: paidRows, error: payUpdErr } = await db
+        .from("cal_payments")
+        .update({
+          status: "paid",
+          gateway_provider: "moyasar",
+          gateway_payment_id: paymentId,
+          method: paymentMethod === "mada" || paymentMethod === "apple_pay" || paymentMethod === "card" ? paymentMethod : "moyasar",
+          paid_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq("id", calPay.id)
+        .eq("tenant_id", slug)
+        .neq("status", "paid")
+        .select("id");
+      if (payUpdErr) throw payUpdErr;
+      if (!paidRows || paidRows.length === 0) {
+        return NextResponse.json({
+          success: true,
+          message: "Already processed",
+          type: "cal_booking",
+          id: appointmentId,
+        });
+      }
+
+      await db
+        .from("cal_appointments")
+        .update({ status: "confirmed", updated_at: nowIso })
+        .eq("id", appointmentId)
+        .eq("tenant_id", slug)
+        .eq("status", "booked");
+
+      await db.from("cal_appointment_audit_logs").insert({
+        tenant_id: slug,
+        appointment_id: appointmentId,
+        actor_type: "system",
+        actor_id: "moyasar_webhook",
+        action: "status_changed",
+        reason: "تأكيد تلقائي بعد سداد العربون عبر ميسر",
+        old_values: { payment_status: calPay.status },
+        new_values: { payment_status: "paid", status: "confirmed", gateway_payment_id: paymentId },
+      });
+
+      return NextResponse.json({ success: true, type: "cal_booking", id: appointmentId });
     }
 
     if (type === "booking") {

@@ -180,6 +180,8 @@ export function evaluateNightlyAvailability(params: {
   lastSyncAt?: string | null;
   /** Prior total nights for the same guest in this unit during the active licence period (if known). */
   guestPriorNightsInPeriod?: number;
+  /** ISO YYYY-MM-DD dates closed via cal_special_hours (holidays/closures on tenant, branch, or resource). */
+  closedDates?: string[];
 }): NightlyAvailabilityResult {
   const {
     unit,
@@ -190,6 +192,7 @@ export function evaluateNightlyAvailability(params: {
     activeBookings,
     lastSyncAt = null,
     guestPriorNightsInPeriod = 0,
+    closedDates = [],
   } = params;
 
   const nights = diffNights(checkin, checkout);
@@ -236,8 +239,13 @@ export function evaluateNightlyAvailability(params: {
   const closedToDeparture = Boolean(checkoutDay?.closedToDeparture);
   let anyStopSell = false;
   let anySoldOut = false;
+  const closedDateSet = new Set(closedDates);
+  let anyClosedHoliday = false;
 
   for (const day of stayDates) {
+    if (closedDateSet.has(day)) {
+      anyClosedHoliday = true;
+    }
     const inv = invByDate.get(day);
     if (inv) {
       if (inv.stopSell) anyStopSell = true;
@@ -299,6 +307,20 @@ export function evaluateNightlyAvailability(params: {
       stopSell: anyStopSell,
       lastSyncAt,
       reason: "guests_exceed_capacity",
+    };
+  }
+
+  if (anyClosedHoliday) {
+    return {
+      available: false,
+      nights,
+      minStay: effectiveMinStay,
+      maxStay: effectiveMaxStay,
+      closedToArrival,
+      closedToDeparture,
+      stopSell: true,
+      lastSyncAt,
+      reason: "holiday_or_closure",
     };
   }
 
