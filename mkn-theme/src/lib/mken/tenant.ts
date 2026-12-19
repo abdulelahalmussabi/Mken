@@ -86,6 +86,8 @@ export interface MkenConfig {
   colorScheme?: {
     darkEnabled?: boolean;
   };
+  i18n?: import("@/lib/i18n").TenantI18nConfig;
+  translations?: import("@/lib/i18n").TenantTranslations;
   hospitality?: {
     vatRegistered?: boolean;
     pricesIncludeVat?: boolean;

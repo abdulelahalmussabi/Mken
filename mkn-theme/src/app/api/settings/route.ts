@@ -6,6 +6,8 @@ import {
   validateSettings,
   type SettingsUpdate,
 } from "@/lib/mken/settings";
+import { t } from "@/lib/i18n";
+import { getRequestLocale } from "@/lib/i18n/server";
 
 export async function GET(request: Request) {
   const scope = await resolveTenantScope(request);
@@ -29,6 +31,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 export async function PUT(request: Request) {
+  const reqLocale = getRequestLocale(request);
   const scope = await resolveTenantScope(request);
   if (!scope.slug) {
     return NextResponse.json(
@@ -58,10 +61,16 @@ export async function PUT(request: Request) {
     if (isObject(body.locationConfig)) {
       update.locationConfig = body.locationConfig as SettingsUpdate["locationConfig"];
     }
+    if (isObject(body.i18n)) {
+      update.i18n = body.i18n as SettingsUpdate["i18n"];
+    }
+    if (body.translations === null || isObject(body.translations)) {
+      update.translations = body.translations as SettingsUpdate["translations"];
+    }
 
     if (Object.keys(update).length === 0) {
       return NextResponse.json(
-        { success: false, message: "لا توجد حقول للتحديث" },
+        { success: false, message: t(reqLocale, "error.noFieldsToUpdate") },
         { status: 400 }
       );
     }
@@ -74,13 +83,13 @@ export async function PUT(request: Request) {
     const { settings, error } = await updateTenantSettings(scope.slug, update);
     if (error || !settings) {
       return NextResponse.json(
-        { success: false, message: error || "تعذّر حفظ الإعدادات" },
+        { success: false, message: error || t(reqLocale, "error.saveFailed") },
         { status: 500 }
       );
     }
 
     return NextResponse.json({ success: true, tenant: scope.slug, settings });
   } catch {
-    return NextResponse.json({ success: false, message: "طلب غير صالح" }, { status: 400 });
+    return NextResponse.json({ success: false, message: t(reqLocale, "error.invalidRequest") }, { status: 400 });
   }
 }

@@ -12,6 +12,8 @@ import {
 import type { SubscriptionNotice } from "@/lib/mken/subscription-state";
 import { boundTenantFromHostname } from "@/lib/mken/tenant-host";
 import { publicBrandSrc } from "@/lib/mken/logo-crop";
+import { useLanguage } from "@/context/LanguageContext";
+import { normalizeLocale } from "@/lib/i18n";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 export type AdminRole = "super" | "client" | null;
@@ -67,6 +69,7 @@ const AdminContext = createContext<AdminContextType | undefined>(undefined);
 const PLATFORM_DEFAULT: OccasionId = "none";
 
 export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { setLocale } = useLanguage();
   // The session lives in an HttpOnly cookie; the browser only mirrors what the server reports.
   const [session, setSession] = useState<AdminSession | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -95,6 +98,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setSession(data.session ?? null);
         setSaas(data.features ?? null);
         setSubscriptionNotice(data.subscriptionNotice ?? null);
+        const pref = normalizeLocale(data.preferredLocale);
+        if (pref && typeof window !== "undefined" && !new URLSearchParams(window.location.search).get("lang")) {
+          setLocale(pref, { skipAccountSync: true });
+        }
       })
       .catch(() => {
         if (sessionGen.current !== gen) return;

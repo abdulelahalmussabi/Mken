@@ -4,6 +4,8 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Order, Message, Profile } from "@/types/database";
 import { profileFromAuthUser } from "@/lib/auth/visitor-oauth";
+import { useLanguage } from "@/context/LanguageContext";
+import { normalizeLocale } from "@/lib/i18n";
 import {
   groupMessages,
   mapMessageRow,
@@ -43,6 +45,7 @@ async function browserSupabase() {
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const router = useRouter();
+  const { setLocale } = useLanguage();
   const [user, setUser] = useState<Profile | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
@@ -83,6 +86,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (cancelled || !result) return;
         const sessionUser = result.data.session?.user;
         setUser(sessionUser ? profileFromAuthUser(sessionUser) : null);
+        const metaLoc = normalizeLocale(sessionUser?.user_metadata?.preferred_locale);
+        if (metaLoc && typeof window !== "undefined" && !new URLSearchParams(window.location.search).get("lang")) {
+          setLocale(metaLoc, { skipAccountSync: true });
+        }
         setAuthReady(true);
       })
       .catch(() => {

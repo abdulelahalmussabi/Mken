@@ -14,17 +14,31 @@ import {
 import { loadPublicStorefrontResult } from "@/lib/mken/catalog";
 import { platformAliasRedirect } from "@/lib/mken/platform-aliases";
 import { isReservedSlug, isValidTenantSlugPattern } from "@/lib/mken/reserved-slugs";
+import {
+  DIR_HEADER,
+  LOCALE_COOKIE,
+  LOCALE_HEADER,
+  cookieDomainForHost,
+  localeDir,
+  normalizeLocale,
+  resolveLocale,
+  t,
+  type Locale,
+} from "@/lib/i18n";
 
-function serviceNotFoundResponse(): NextResponse {
+function serviceNotFoundResponse(locale: Locale = "ar"): NextResponse {
+  const dir = localeDir(locale);
+  const title = `${t(locale, "error.serviceNotFound")} | ${t(locale, "brand.name")}`;
+  const heading = `404 — ${t(locale, "error.serviceNotFound")}`;
   const html = [
     "<!DOCTYPE html>",
-    '<html lang="ar" dir="rtl">',
+    `<html lang="${locale}" dir="${dir}">`,
     "<head>",
     '<meta charset="utf-8">',
     '<meta name="robots" content="noindex, nofollow">',
-    "<title>الخدمة غير موجودة | مكّن</title>",
+    `<title>${title}</title>`,
     "</head>",
-    "<body><h1>404 — الخدمة غير موجودة</h1></body>",
+    `<body><h1>${heading}</h1></body>`,
     "</html>",
   ].join("");
   return new NextResponse(html, {
@@ -171,6 +185,38 @@ function lockBoundTenant(url: URL, pathname: string, tenant: string): NextRespon
 export async function proxy(request: NextRequest) {
   const url = request.nextUrl.clone();
   const pathname = url.pathname;
+  const queryLocale = normalizeLocale(url.searchParams.get("lang"));
+  const cookieLocale = normalizeLocale(request.cookies.get(LOCALE_COOKIE)?.value);
+  const resolvedLocale = resolveLocale({
+    queryLocale,
+    cookieLocale,
+    acceptLanguage: request.headers.get("accept-language"),
+  });
+  const resolvedDir = localeDir(resolvedLocale);
+
+  const requestHeaders = new Headers(request.headers instanceof Headers ? request.headers : undefined);
+  requestHeaders.set(LOCALE_HEADER, resolvedLocale);
+  requestHeaders.set(DIR_HEADER, resolvedDir);
+
+  const attachLocale = (res: NextResponse): NextResponse => {
+    if (res?.headers && typeof res.headers.set === "function") {
+      res.headers.set(LOCALE_HEADER, resolvedLocale);
+    }
+    if (queryLocale && res?.cookies && typeof res.cookies.set === "function") {
+      res.cookies.set(LOCALE_COOKIE, queryLocale, {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 365,
+        sameSite: "lax",
+        secure: url.protocol === "https:",
+        domain: cookieDomainForHost(request.headers.get("host")),
+      });
+    }
+    return res;
+  };
+  const nextWithLocale = () => attachLocale(NextResponse.next({ request: { headers: requestHeaders } }));
+  const rewriteWithLocale = (target: URL) =>
+    attachLocale(NextResponse.rewrite(target, { request: { headers: requestHeaders } }));
+
   const googleFile = googleHtmlVerificationResponse(pathname);
   if (googleFile) return googleFile;
   if (
@@ -277,7 +323,7 @@ export async function proxy(request: NextRequest) {
     if (!request.cookies.get(STAFF_COOKIE)?.value) {
       if (isStaffMeApi) {
         return NextResponse.json(
-          { success: false, message: "الجلسة منتهية، يرجى تسجيل الدخول" },
+          { success: false, message: t(resolvedLocale, "error.sessionExpired") },
           { status: 401 }
         );
       }
@@ -298,7 +344,7 @@ export async function proxy(request: NextRequest) {
     if (!hasAdminCookie(request)) {
       if (isAdminApi) {
         return NextResponse.json(
-          { success: false, message: "الجلسة منتهية، يرجى تسجيل الدخول" },
+          { success: false, message: t(resolvedLocale, "error.sessionExpired") },
           { status: 401 }
         );
       }
@@ -322,11 +368,11 @@ export async function proxy(request: NextRequest) {
   if (serviceRoute) {
     const status = await checkStorefrontServiceExists(serviceRoute.slug, serviceRoute.serviceId);
     if (status === "not_found") {
-      return serviceNotFoundResponse();
+      return serviceNotFoundResponse(resolvedLocale);
     }
     if (serviceRoute.isTenantAlias) {
       url.pathname = `/subscriber/${serviceRoute.slug}/services/${serviceRoute.serviceId}`;
-      const rewrite = NextResponse.rewrite(url);
+      const rewrite = rewriteWithLocale(url);
       try {
         return await attachUnclaimedRobotsHeader(rewrite, serviceRoute.slug);
       } catch {
@@ -337,28 +383,28 @@ export async function proxy(request: NextRequest) {
 
   if (tenant && pathname === "/") {
     url.pathname = `/subscriber/${tenant}`;
-    return attachUnclaimedRobotsHeader(NextResponse.rewrite(url), tenant);
+    return attachUnclaimedRobotsHeader(rewriteWithLocale(url), tenant);
   }
 
   const tenantSitePage = pathname.replace(/^\/+|\/+$/g, "").toLowerCase().replace(/\.html$/, "");
   if (tenant && /^(about|services|work|contact)$/.test(tenantSitePage)) {
     url.pathname = `/subscriber/${tenant}/${tenantSitePage}`;
-    return attachUnclaimedRobotsHeader(NextResponse.rewrite(url), tenant);
+    return attachUnclaimedRobotsHeader(rewriteWithLocale(url), tenant);
   }
 
   if (tenant && (pathname === "/book" || pathname === "/book.html") && !url.searchParams.has("tenant")) {
     url.searchParams.set("tenant", tenant);
-    return attachUnclaimedRobotsHeader(NextResponse.rewrite(url), tenant);
+    return attachUnclaimedRobotsHeader(rewriteWithLocale(url), tenant);
   }
 
   if (tenant && (pathname === "/store" || pathname === "/store.html")) {
     url.pathname = `/store/${tenant}`;
-    return attachUnclaimedRobotsHeader(NextResponse.rewrite(url), tenant);
+    return attachUnclaimedRobotsHeader(rewriteWithLocale(url), tenant);
   }
 
   if (pathname === "/book.html") {
     url.pathname = "/book";
-    return NextResponse.rewrite(url);
+    return rewriteWithLocale(url);
   }
 
   // Platform-only aliases. Tenant hosts keep /contact as the facility page.
@@ -398,7 +444,7 @@ export async function proxy(request: NextRequest) {
       isValidTenantSlugPattern(candidateSlug)
     ) {
       url.pathname = `/subscriber/${candidateSlug}`;
-      return attachUnclaimedRobotsHeader(NextResponse.rewrite(url), candidateSlug);
+      return attachUnclaimedRobotsHeader(rewriteWithLocale(url), candidateSlug);
     }
 
     if (
@@ -410,12 +456,12 @@ export async function proxy(request: NextRequest) {
       const subPage = segments[1];
       if (/^(about|services|work|contact)$/.test(subPage)) {
         url.pathname = `/subscriber/${candidateSlug}/${subPage}`;
-        return attachUnclaimedRobotsHeader(NextResponse.rewrite(url), candidateSlug);
+        return attachUnclaimedRobotsHeader(rewriteWithLocale(url), candidateSlug);
       }
     }
   }
 
-  const next = NextResponse.next();
+  const next = nextWithLocale();
   if (!tenant) return next;
   try {
     return await attachUnclaimedRobotsHeader(next, tenant);

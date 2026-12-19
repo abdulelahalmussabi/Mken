@@ -9,6 +9,7 @@ import { brandIconPath, publicBrandSrc } from "@/lib/mken/logo-crop";
 import { publicStoreName } from "@/lib/mken/public-name";
 import { fetchTenantRow, isPlatformSlug, toClientRecord } from "@/lib/mken/tenant";
 import type { StorefrontClient } from "@/types/database";
+import { localeMeta, type Locale } from "@/lib/i18n";
 
 export const SITE_NAME = "مكّن";
 
@@ -59,19 +60,41 @@ export async function tenantCanonicalOrigin(slug: string, requestHost?: string |
   }
 }
 
-export function marketingPageMeta(path: string, title: string, description: string): Metadata {
+export function buildHreflangAlternates(
+  canonicalUrl: string,
+  enabledLocales: readonly Locale[] = ["ar", "en"]
+): Record<string, string> {
+  const sep = canonicalUrl.includes("?") ? "&" : "?";
+  const langs: Record<string, string> = { "x-default": canonicalUrl };
+  if (enabledLocales.includes("ar")) langs.ar = `${canonicalUrl}${sep}lang=ar`;
+  if (enabledLocales.includes("en")) langs.en = `${canonicalUrl}${sep}lang=en`;
+  return langs;
+}
+
+export function marketingPageMeta(
+  path: string,
+  title: string,
+  description: string,
+  locale: Locale = "ar"
+): Metadata {
   const url = `${siteOrigin()}${path === "/" ? "" : path}`;
+  const meta = localeMeta(locale);
+  const siteName = locale === "en" ? "Makkan" : SITE_NAME;
   return {
     title,
     description,
-    alternates: { canonical: url },
+    alternates: {
+      canonical: url,
+      languages: buildHreflangAlternates(url),
+    },
     openGraph: {
       title,
       description,
       url,
-      locale: "ar_SA",
+      locale: meta.ogLocale,
+      alternateLocale: locale === "ar" ? ["en_US"] : ["ar_SA"],
       type: "website",
-      siteName: SITE_NAME,
+      siteName,
     },
     twitter: { card: "summary", title, description },
   };
@@ -112,7 +135,7 @@ export async function loadStorefrontSeo(slug: string): Promise<StorefrontClient 
   return record ? storefrontClient(record) : null;
 }
 
-const PAGE_TITLES: Record<string, (name: string) => string> = {
+const PAGE_TITLES_AR: Record<string, (name: string) => string> = {
   storefront: (name) => name,
   book: (name) => `حجز موعد — ${name}`,
   about: (name) => `من نحن — ${name}`,
@@ -121,13 +144,25 @@ const PAGE_TITLES: Record<string, (name: string) => string> = {
   contact: (name) => `اتصل بنا — ${name}`,
 };
 
+const PAGE_TITLES_EN: Record<string, (name: string) => string> = {
+  storefront: (name) => name,
+  book: (name) => `Book Appointment — ${name}`,
+  about: (name) => `About — ${name}`,
+  services: (name) => `Services — ${name}`,
+  work: (name) => `Our Work — ${name}`,
+  contact: (name) => `Contact — ${name}`,
+};
+
 export function tenantPageMetadata(
   client: StorefrontClient,
   path: string,
-  kind: "storefront" | "book" | "about" | "services" | "work" | "contact" = "storefront"
+  kind: "storefront" | "book" | "about" | "services" | "work" | "contact" = "storefront",
+  locale: Locale = "ar",
+  enabledLocales: readonly Locale[] = ["ar", "en"]
 ): Metadata {
   const name = publicStoreName(client.slug, client.name);
-  const title = (PAGE_TITLES[kind] || PAGE_TITLES.storefront)(name);
+  const titleMap = locale === "en" ? PAGE_TITLES_EN : PAGE_TITLES_AR;
+  const title = (titleMap[kind] || titleMap.storefront)(name);
   const description =
     client.subtitle ||
     client.tagline ||
@@ -135,32 +170,49 @@ export function tenantPageMetadata(
   const safeOgImage = resolveSafeOgImage(client.heroImage, client.logo, client.slug, PLATFORM_ICON);
   const images = [{ url: safeOgImage }];
   const hasRichHeroOg = safeOgImage === client.heroImage;
+  const meta = localeMeta(locale);
+  const siteName = locale === "en" ? "Makkan" : SITE_NAME;
 
-  const localizedKeywords = [
-    name,
-    client.location ? `${name} ${client.location}` : "",
-    client.location ? `خدمات ${name} في ${client.location}` : "",
-    `حجز ${name}`,
-    `عروض ${name}`,
-    client.tagline || "",
-    client.subtitle || "",
-    "حجز أونلاين",
-    "المملكة العربية السعودية",
-  ].filter(Boolean);
+  const localizedKeywords =
+    locale === "en"
+      ? [
+          name,
+          client.location ? `${name} ${client.location}` : "",
+          `Book ${name}`,
+          client.tagline || "",
+          client.subtitle || "",
+          "Online booking",
+          "Saudi Arabia",
+        ].filter(Boolean)
+      : [
+          name,
+          client.location ? `${name} ${client.location}` : "",
+          client.location ? `خدمات ${name} في ${client.location}` : "",
+          `حجز ${name}`,
+          `عروض ${name}`,
+          client.tagline || "",
+          client.subtitle || "",
+          "حجز أونلاين",
+          "المملكة العربية السعودية",
+        ].filter(Boolean);
 
   return {
-    title: { absolute: `${title} | ${SITE_NAME}` },
+    title: { absolute: `${title} | ${siteName}` },
     description,
     keywords: localizedKeywords,
     icons: brandMetadataIcons(client.slug),
-    alternates: { canonical: path },
+    alternates: {
+      canonical: path,
+      languages: buildHreflangAlternates(path, enabledLocales),
+    },
     openGraph: {
       title,
       description,
       url: path,
-      locale: "ar_SA",
+      locale: meta.ogLocale,
+      alternateLocale: locale === "ar" ? ["en_US"] : ["ar_SA"],
       type: "website",
-      siteName: SITE_NAME,
+      siteName,
       images,
     },
     twitter: {
