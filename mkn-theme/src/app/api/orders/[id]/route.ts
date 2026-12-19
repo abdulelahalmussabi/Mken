@@ -7,6 +7,7 @@ import {
   type OrderPaymentStatus,
   type OrderStatus,
 } from "@/lib/mken/orders";
+import { ensureDeliveryTaskForOrder } from "@/lib/mken/ronaq-delivery-service";
 
 export async function PATCH(
   request: Request,
@@ -62,6 +63,32 @@ export async function PATCH(
         { success: false, message: error || "تعذّر تحديث الطلب" },
         { status: notFound ? 404 : 500 }
       );
+    }
+
+    if (
+      order.fulfillmentMode === "ronaq_delivery" &&
+      (updates.status === "confirmed" || updates.paymentStatus === "paid")
+    ) {
+      const codAmountSar = order.paymentStatus === "paid" ? 0 : Number(order.paymentAmount || 0);
+      try {
+        await ensureDeliveryTaskForOrder({
+          tenantSlug: scope.slug,
+          orderId: order.id,
+          customerName: order.customerName || "عميل",
+          customerPhone: order.phone || "",
+          dropoffDistrict: order.district || "",
+          dropoffAddress: order.locationAddress || order.district || "",
+          dropoffNotes: order.notes || "",
+          parcelDescription: order.items.length
+            ? `طلب #${order.id} (${order.items.length} أصناف)`
+            : `طلب #${order.id}`,
+          codAmountSar,
+          declaredValueSar: Number(order.paymentAmount || 0),
+          webhookOrigin: new URL(request.url).origin,
+        });
+      } catch {
+        // Non-fatal: order status update still succeeds; failed dispatch is queued with alert.
+      }
     }
 
     return NextResponse.json({ success: true, order });
