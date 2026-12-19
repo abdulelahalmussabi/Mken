@@ -46,37 +46,23 @@ async function handleRatingReply(supabase, tenantSlug, phoneRaw, text) {
 
   if (error || !data || !data.id) return null;
 
-  const url = data.google_review_url || '';
-
-  if (stars >= 4) {
-    await supabase
-      .from('mken_review_requests')
-      .update({
-        stars,
-        status: url ? 'RATED_GOOGLE' : 'RATED_INTERNAL',
-        rated_at: new Date().toISOString()
-      })
-      .eq('id', data.id);
-    const name = data.customer_name ? ' ' + data.customer_name : '';
-    return url
-      ? 'شكراً لك' + name + '. يسعدنا تقييمك على خرائط جوجل من هنا:\n' + url
-      : 'شكراً لتقييمك ' + stars + ' نجوم. نقدّر ثقتك.';
-  }
+  const fallbackUrl = 'https://mken.live/r/' + encodeURIComponent(String(tenantSlug).trim().toLowerCase());
+  const url = (data.google_review_url || '').trim() || fallbackUrl;
 
   await supabase
     .from('mken_review_requests')
     .update({
       stars,
-      status: 'RATED_INTERNAL',
+      status: 'RATED_GOOGLE',
       rated_at: new Date().toISOString()
     })
     .eq('id', data.id);
 
   const name = data.customer_name ? ' ' + data.customer_name : '';
-  if (url) {
-    return 'نأسف جداً' + name + ' إن التجربة لم تكن بالمستوى المطلوب. ملاحظتك تهمنا وسنعالجها مع المدير فوراً.\nكما نرحب بمشاركة تقييمك الشفاف على خرائط جوجل عبر الرابط التالي:\n' + url;
+  if (stars <= 3) {
+    return 'شكراً لملاحظتك' + name + '. نأخذ تجربتك على محمل الجد وسيتابعها الفريق لتحسين الخدمة.\nكما نرحب بمشاركة تقييمك الصادق على خرائط Google مباشرة من هنا:\n' + url;
   }
-  return 'نأسف جداً' + name + ' إن التجربة لم تكن بالمستوى المطلوب. اكتب ملاحظتك هنا وسنعالجها مع المدير فوراً.';
+  return 'شكراً لمشاركتك رأيك' + name + '. يسعدنا إضافة تقييمك على خرائط Google مباشرة من هنا:\n' + url;
 }
 
 module.exports = { handleRatingReply, parseStarRating };

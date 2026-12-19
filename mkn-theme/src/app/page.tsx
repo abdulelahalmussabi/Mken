@@ -188,6 +188,27 @@ export default function HomePage() {
                 </div>
               </div>
               <aside className="p-8 rounded-3xl border border-white/10 bg-white/5 space-y-4">
+                <h3 className="font-bold text-base text-white">ماذا تمنحك المنصة عند التفعيل؟</h3>
+                <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+                  <div className="rounded-2xl border border-white/10 p-4">
+                    <dt className="text-xs text-zinc-300">ظهور محلي موثّق</dt>
+                    <dd className="text-sm font-bold text-emerald-300 mt-1">
+                      ربط مباشر مع Google Business Profile وخرائط Google
+                    </dd>
+                  </div>
+                  <div className="rounded-2xl border border-white/10 p-4">
+                    <dt className="text-xs text-zinc-300">مقاييس شفافة لكل تاجر</dt>
+                    <dd className="text-sm font-bold text-amber-200 mt-1">
+                      أرقام محسوبة من مصادر مربوطة مع المصدر والفترة وآخر مزامنة
+                    </dd>
+                  </div>
+                  <div className="rounded-2xl border border-white/10 p-4">
+                    <dt className="text-xs text-zinc-300">طلب تقييمات متوافق</dt>
+                    <dd className="text-sm font-bold text-emerald-300 mt-1">
+                      روابط تقييم مباشرة بلا تصفية أو شروط مسبقة
+                    </dd>
+                  </div>
+                </dl>
                 <h3 className="font-bold text-base text-white">ماذا يحدث بعد التسجيل؟</h3>
                 <ul className="space-y-3 text-sm text-zinc-200">
                   <li>اختر نشاطك من صفحة التسجيل ثم ابدأ التجربة المجانية لمدة 14 يوماً.</li>
