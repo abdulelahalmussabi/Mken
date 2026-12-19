@@ -37,6 +37,7 @@ import {
   Wallet,
   ClipboardCheck,
   BarChart3,
+  Bike,
 } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
 import { applyDocumentIcon, brandIconPath } from "@/lib/mken/logo-crop";
@@ -100,6 +101,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       : []),
     { name: "موظفو الطابور", href: "/admin/queue/staff" as Route, icon: KeyRound },
     { name: "الطلبات الواردة", href: "/admin/orders" as Route, icon: Inbox },
+    { name: "التوصيل (رونق)", href: "/admin/delivery" as Route, icon: Bike },
     { name: "الخدمات والكتالوج", href: "/admin/services" as Route, icon: LayoutGrid },
     { name: "الرسائل والواتساب", href: "/admin/messages" as Route, icon: MessageCircle, feature: "whatsapp" as const },
     { name: "الفواتير", href: "/admin/invoices" as Route, icon: Receipt, feature: "invoices" as const },
@@ -128,6 +130,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { name: "ثيمات العملاء", href: "/admin#clients" as Route, icon: Palette },
         { name: "إدارة العملاء", href: "/admin#manage" as Route, icon: Users },
         { name: "تراخيص Mken Lite", href: "/admin/licenses" as Route, icon: KeyRound },
+        { name: "عمليات التوصيل (مكّن)", href: "/admin/delivery/ops" as Route, icon: Bike },
         { name: "إعدادات النظام", href: "/admin#settings" as Route, icon: Settings },
       ],
     },
