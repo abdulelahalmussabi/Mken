@@ -5,6 +5,7 @@ import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import type { FinancialReportSummary, ReportPeriod } from "@/lib/mken/finance";
 import { BarChart3, Download, RefreshCw } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 const PERIODS: Array<{ id: ReportPeriod; label: string }> = [
   { id: "today", label: "اليوم" },
@@ -18,6 +19,7 @@ function money(v: number) {
 }
 
 export default function AdminReportsPage() {
+  const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients } = useAdmin();
   const { showToast } = useApp();
 
@@ -52,7 +54,7 @@ export default function AdminReportsPage() {
       }
       setReport(data.report);
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setLoading(false);
     }
@@ -94,7 +96,7 @@ export default function AdminReportsPage() {
   };
 
   return (
-    <div className="space-y-6 text-right">
+    <div className="space-y-6 text-start">
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-2">
@@ -105,7 +107,7 @@ export default function AdminReportsPage() {
               className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              تحديث
+              {_t("ui.s0896")}
             </button>
             <button
               type="button"
@@ -114,20 +116,20 @@ export default function AdminReportsPage() {
               className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs rounded-xl disabled:opacity-40"
             >
               <Download className="w-3.5 h-3.5" />
-              تصدير CSV
+              {_t("ui.s0928")}
             </button>
           </div>
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-violet-500/10 border border-violet-500/30 text-violet-300 text-xs font-bold">
             <BarChart3 className="w-3.5 h-3.5" />
-            <span>التقارير المالية والأرباح والخسائر (P&amp;L)</span>
+            <span>{_t("ui.s0536")}</span>
           </div>
         </div>
 
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
-            <h1 className="text-2xl font-extrabold text-white">الصورة المالية الشاملة للقرار الإداري</h1>
+            <h1 className="text-2xl font-extrabold text-white">{_t("ui.s0655")}</h1>
             <p className="text-xs text-slate-400 mt-1">
-              صافي الربح، المشتريات، المصروفات، هدر الجرد، ملخص ضريبة القيمة المضافة، وأداء الورديات في شاشة واحدة.
+              {_t("ui.s1500")}
             </p>
           </div>
           <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-2xl border border-slate-800">
@@ -148,7 +150,7 @@ export default function AdminReportsPage() {
 
         {isSuperAdmin && (
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-300">المنشأة</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
             <select
               value={selectedTenant}
               onChange={(e) => setSelectedTenant(e.target.value)}
@@ -175,71 +177,71 @@ export default function AdminReportsPage() {
           {/* Headline P&L Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-5 rounded-3xl bg-slate-900/80 border border-slate-800">
-              <p className="text-xs text-slate-400">صافي المبيعات ({report.invoiceCount} فاتورة)</p>
+              <p className="text-xs text-slate-400">{_t("ui.s1502")}{report.invoiceCount} {_t("ui.s1616")}</p>
               <p className="text-2xl font-black text-white mt-1.5">{money(report.netSales)}</p>
-              <p className="text-[11px] text-slate-500 mt-1">خصومات: {money(report.discounts)}</p>
+              <p className="text-[11px] text-slate-500 mt-1">{_t("ui.s1330")} {money(report.discounts)}</p>
             </div>
             <div className="p-5 rounded-3xl bg-slate-900/80 border border-slate-800">
-              <p className="text-xs text-slate-400">المشتريات + المصروفات</p>
+              <p className="text-xs text-slate-400">{_t("ui.s0749")}</p>
               <p className="text-2xl font-black text-rose-300 mt-1.5">
                 {money(report.purchasesNet + report.expensesTotal)}
               </p>
               <p className="text-[11px] text-slate-500 mt-1">
-                مشتريات: {money(report.purchasesNet)} · مصروفات: {money(report.expensesTotal)}
+                {_t("ui.s1872")} {money(report.purchasesNet)} {_t("ui.s0081")} {money(report.expensesTotal)}
               </p>
             </div>
             <div className="p-5 rounded-3xl bg-slate-900/80 border border-slate-800">
-              <p className="text-xs text-slate-400">خسائر وهدر الجرد ({report.stocktakeCount} جرد)</p>
+              <p className="text-xs text-slate-400">{_t("ui.s1326")}{report.stocktakeCount} {_t("ui.s1214")}</p>
               <p className="text-2xl font-black text-amber-300 mt-1.5">{money(report.shrinkageLoss)}</p>
-              <p className="text-[11px] text-slate-500 mt-1">أصناف ناقصة حالياً: {report.inventorySummary.lowStockCount}</p>
+              <p className="text-[11px] text-slate-500 mt-1">{_t("ui.s0134")} {report.inventorySummary.lowStockCount}</p>
             </div>
             <div className={`p-5 rounded-3xl border ${report.netProfit >= 0 ? "bg-emerald-500/10 border-emerald-500/40" : "bg-rose-500/10 border-rose-500/40"}`}>
-              <p className="text-xs text-slate-200 font-bold">صافي الربح التقديري (P&amp;L)</p>
+              <p className="text-xs text-slate-200 font-bold">{_t("ui.s1499")}</p>
               <p className={`text-2xl font-black mt-1.5 ${report.netProfit >= 0 ? "text-emerald-300" : "text-rose-300"}`}>
                 {money(report.netProfit)}
               </p>
-              <p className="text-[11px] text-slate-300 mt-1">بعد خصم التكلفة والمصروفات والهدر</p>
+              <p className="text-[11px] text-slate-300 mt-1">{_t("ui.s0843")}</p>
             </div>
           </div>
 
           {/* VAT + Payments + Inventory */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div className="p-5 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-2.5 text-xs">
-              <h2 className="text-sm font-extrabold text-white">ملخص ضريبة القيمة المضافة (15%)</h2>
-              <div className="flex justify-between"><span className="text-slate-400">ضريبة المبيعات (مخرجات)</span><strong className="text-white">{money(report.vatOutput)}</strong></div>
-              <div className="flex justify-between"><span className="text-slate-400">ضريبة المشتريات (مدخلات)</span><strong className="text-emerald-300">- {money(report.vatInput)}</strong></div>
-              <div className="flex justify-between pt-2 border-t border-slate-800"><span className="text-amber-300 font-bold">صافي الضريبة المستحقة</span><strong className="text-amber-300 text-sm">{money(report.vatNetPayable)}</strong></div>
+              <h2 className="text-sm font-extrabold text-white">{_t("ui.s1934")}</h2>
+              <div className="flex justify-between"><span className="text-slate-400">{_t("ui.s1531")}</span><strong className="text-white">{money(report.vatOutput)}</strong></div>
+              <div className="flex justify-between"><span className="text-slate-400">{_t("ui.s1532")}</span><strong className="text-emerald-300">- {money(report.vatInput)}</strong></div>
+              <div className="flex justify-between pt-2 border-t border-slate-800"><span className="text-amber-300 font-bold">{_t("ui.s1501")}</span><strong className="text-amber-300 text-sm">{money(report.vatNetPayable)}</strong></div>
             </div>
 
             <div className="p-5 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-2.5 text-xs">
-              <h2 className="text-sm font-extrabold text-white">توزيع التحصيل حسب طريقة الدفع</h2>
-              <div className="flex justify-between"><span className="text-slate-400">نقد (كاش)</span><strong className="text-emerald-300">{money(report.paymentBreakdown.cash)}</strong></div>
-              <div className="flex justify-between"><span className="text-slate-400">بطاقة / مدى</span><strong className="text-sky-300">{money(report.paymentBreakdown.card)}</strong></div>
-              <div className="flex justify-between"><span className="text-slate-400">تحويل بنكي</span><strong className="text-violet-300">{money(report.paymentBreakdown.transfer)}</strong></div>
-              <div className="flex justify-between pt-2 border-t border-slate-800"><span className="text-slate-300 font-bold">إجمالي المحصّل</span><strong className="text-white text-sm">{money(report.totalCollected)}</strong></div>
+              <h2 className="text-sm font-extrabold text-white">{_t("ui.s1119")}</h2>
+              <div className="flex justify-between"><span className="text-slate-400">{_t("ui.s2015")}</span><strong className="text-emerald-300">{money(report.paymentBreakdown.cash)}</strong></div>
+              <div className="flex justify-between"><span className="text-slate-400">{_t("ui.s0841")}</span><strong className="text-sky-300">{money(report.paymentBreakdown.card)}</strong></div>
+              <div className="flex justify-between"><span className="text-slate-400">{_t("ui.s0909")}</span><strong className="text-violet-300">{money(report.paymentBreakdown.transfer)}</strong></div>
+              <div className="flex justify-between pt-2 border-t border-slate-800"><span className="text-slate-300 font-bold">{_t("ui.s0188")}</span><strong className="text-white text-sm">{money(report.totalCollected)}</strong></div>
             </div>
 
             <div className="p-5 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-2.5 text-xs">
-              <h2 className="text-sm font-extrabold text-white">تقييم المخزون الحالي</h2>
-              <div className="flex justify-between"><span className="text-slate-400">عدد الأصناف</span><strong className="text-white">{report.inventorySummary.itemCount}</strong></div>
-              <div className="flex justify-between"><span className="text-slate-400">قيمة المخزون بالتكلفة</span><strong className="text-amber-300">{money(report.inventorySummary.costValue)}</strong></div>
-              <div className="flex justify-between"><span className="text-slate-400">قيمة المخزون بسعر البيع</span><strong className="text-emerald-300">{money(report.inventorySummary.sellValue)}</strong></div>
-              <div className="flex justify-between pt-2 border-t border-slate-800"><span className="text-rose-300">أصناف تحت الحد الأدنى</span><strong className="text-rose-300">{report.inventorySummary.lowStockCount}</strong></div>
+              <h2 className="text-sm font-extrabold text-white">{_t("ui.s1003")}</h2>
+              <div className="flex justify-between"><span className="text-slate-400">{_t("ui.s1562")}</span><strong className="text-white">{report.inventorySummary.itemCount}</strong></div>
+              <div className="flex justify-between"><span className="text-slate-400">{_t("ui.s1675")}</span><strong className="text-amber-300">{money(report.inventorySummary.costValue)}</strong></div>
+              <div className="flex justify-between"><span className="text-slate-400">{_t("ui.s1676")}</span><strong className="text-emerald-300">{money(report.inventorySummary.sellValue)}</strong></div>
+              <div className="flex justify-between pt-2 border-t border-slate-800"><span className="text-rose-300">{_t("ui.s0133")}</span><strong className="text-rose-300">{report.inventorySummary.lowStockCount}</strong></div>
             </div>
           </div>
 
           {/* Expenses by category */}
           <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
-            <h2 className="text-base font-extrabold text-white">توزيع المصروفات التشغيلية حسب التصنيف</h2>
+            <h2 className="text-base font-extrabold text-white">{_t("ui.s1120")}</h2>
             {report.expensesByCategory.length === 0 ? (
-              <p className="text-xs text-slate-400 py-4 text-center">لا توجد مصروفات مسجلة في هذه الفترة.</p>
+              <p className="text-xs text-slate-400 py-4 text-center">{_t("ui.s1735")}</p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {report.expensesByCategory.map((cat) => (
                   <div key={cat.category} className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-center justify-between">
                     <div>
                       <p className="text-sm font-bold text-white">{cat.category}</p>
-                      <p className="text-[11px] text-slate-400">{cat.count} قيد</p>
+                      <p className="text-[11px] text-slate-400">{cat.count} {_t("ui.s1670")}</p>
                     </div>
                     <span className="text-sm font-black text-rose-300">{money(cat.total)}</span>
                   </div>

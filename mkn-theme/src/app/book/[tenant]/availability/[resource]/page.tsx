@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { CalendarDays, CheckCircle2, Clock, Loader2, Users, XCircle } from "lucide-react";
 import { riyadhDateOffset } from "@/lib/calendar/riyadh-date";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface PublicAvailabilityPayload {
   resourceSlug: string;
@@ -31,6 +32,7 @@ function defaultDateOffset(days: number): string {
 }
 
 function UnitAvailabilityContent() {
+  const { t: _t } = useLanguage();
   const params = useParams<{ tenant: string; resource: string }>();
   const searchParams = useSearchParams();
 
@@ -66,23 +68,23 @@ function UnitAvailabilityContent() {
         );
         if (res.status === 404) {
           setResult(null);
-          setError("الوحدة غير موجودة أو غير مفعّلة حالياً");
+          setError(_t("ui.s0802"));
           return;
         }
         if (res.status === 429) {
           setResult(null);
-          setError("تم تجاوز حد الاستعلام المؤقت، يرجى المحاولة بعد دقيقة");
+          setError(_t("ui.s1030"));
           return;
         }
         if (!res.ok) {
           setResult(null);
-          setError("يرجى التحقق من تواريخ الوصول والمغادرة وعدد الضيوف");
+          setError(_t("ui.s2083"));
           return;
         }
         const data = (await res.json()) as PublicAvailabilityPayload;
         setResult(data);
       } catch {
-        setError("تعذّر الاتصال بالخادم");
+        setError(_t("ui.s0948"));
       } finally {
         setBusy(false);
       }
@@ -96,16 +98,16 @@ function UnitAvailabilityContent() {
     `/book/${encodeURIComponent(tenant)}/${encodeURIComponent(resource)}?${directBookQuery.toString()}` as Route;
 
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8">
+    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8">
       <div className="max-w-xl mx-auto space-y-6">
         <header className="space-y-2">
           <div className="inline-flex items-center gap-2 text-xs text-sky-400">
             <CalendarDays className="w-4 h-4" />
-            <span>استعلام التوافر المباشر</span>
+            <span>{_t("ui.s0388")}</span>
           </div>
-          <h1 className="text-2xl font-bold text-white">التحقق من توافر الوحدة</h1>
+          <h1 className="text-2xl font-bold text-white">{_t("ui.s0525")}</h1>
           <p className="text-sm text-slate-400">
-            اختر تواريخ الوصول والمغادرة للتحقق من التوافر الفوري والحجز المباشر مع المنشأة دون عمولة منصات خارجية.
+            {_t("ui.s0360")}
           </p>
         </header>
 
@@ -115,7 +117,7 @@ function UnitAvailabilityContent() {
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <label className="block space-y-1 text-sm">
-              <span className="text-slate-300">تاريخ الوصول</span>
+              <span className="text-slate-300">{_t("ui.s0885")}</span>
               <input
                 type="date"
                 value={checkin}
@@ -125,7 +127,7 @@ function UnitAvailabilityContent() {
               />
             </label>
             <label className="block space-y-1 text-sm">
-              <span className="text-slate-300">تاريخ المغادرة</span>
+              <span className="text-slate-300">{_t("ui.s0882")}</span>
               <input
                 type="date"
                 value={checkout}
@@ -138,7 +140,7 @@ function UnitAvailabilityContent() {
 
           <label className="block space-y-1 text-sm">
             <span className="inline-flex items-center gap-1.5 text-slate-300">
-              <Users className="w-4 h-4" /> عدد الضيوف
+              <Users className="w-4 h-4" /> {_t("ui.s1564")}
             </span>
             <input
               type="number"
@@ -157,7 +159,7 @@ function UnitAvailabilityContent() {
             className="w-full rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 font-semibold py-2.5 flex items-center justify-center gap-2 transition"
           >
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-            <span>فحص التوافر</span>
+            <span>{_t("ui.s1628")}</span>
           </button>
         </form>
 
@@ -177,43 +179,43 @@ function UnitAvailabilityContent() {
               )}
               <div>
                 <h2 className="font-bold text-lg text-white">
-                  {result.available ? "الوحدة متاحة للتواريخ المختارة" : "الوحدة غير متاحة للتواريخ المختارة"}
+                  {result.available ? _t("ui.s0803") : _t("ui.s0801")}
                 </h2>
-                <p className="text-xs text-slate-400">عدد الليالي: {result.nights}</p>
+                <p className="text-xs text-slate-400">{_t("ui.s1565")} {result.nights}</p>
               </div>
             </div>
 
             <dl className="grid grid-cols-2 gap-3 text-xs text-slate-300 border-t border-slate-800 pt-3">
               <div>
-                <dt className="text-slate-500">الحد الأدنى للإقامة</dt>
-                <dd className="font-medium">{result.minStay} ليلة</dd>
+                <dt className="text-slate-500">{_t("ui.s0571")}</dt>
+                <dd className="font-medium">{result.minStay} {_t("ui.s1791")}</dd>
               </div>
               <div>
-                <dt className="text-slate-500">الحد الأقصى للإقامة</dt>
+                <dt className="text-slate-500">{_t("ui.s0573")}</dt>
                 <dd className="font-medium">
-                  {result.maxStay !== null ? `${result.maxStay} ليلة` : "غير محدد"}
+                  {result.maxStay !== null ? `${result.maxStay} ليلة` : _t("ui.s1607")}
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-500">قيود الوصول / المغادرة</dt>
+                <dt className="text-slate-500">{_t("ui.s1678")}</dt>
                 <dd className="font-medium">
                   {result.closedToArrival
-                    ? "مغلق للوصول"
+                    ? _t("ui.s1903")
                     : result.closedToDeparture
-                      ? "مغلق للمغادرة"
+                      ? _t("ui.s1902")
                       : result.stopSell
-                        ? "موقوف مؤقتاً"
-                        : "لا توجد قيود"}
+                        ? _t("ui.s1968")
+                        : _t("ui.s1731")}
                 </dd>
               </div>
               <div>
                 <dt className="text-slate-500 inline-flex items-center gap-1">
-                  <Clock className="w-3.5 h-3.5" /> آخر مزامنة تقويم
+                  <Clock className="w-3.5 h-3.5" /> {_t("ui.s0092")}
                 </dt>
                 <dd className="font-medium">
                   {result.lastSyncAt
                     ? new Date(result.lastSyncAt).toLocaleString("ar-SA")
-                    : "مباشر من تقويم المنشأة"}
+                    : _t("ui.s1797")}
                 </dd>
               </div>
             </dl>
@@ -222,12 +224,12 @@ function UnitAvailabilityContent() {
               <div className="flex flex-wrap gap-3 text-xs text-slate-300 border-t border-slate-800 pt-3">
                 {result.licenseNumber ? (
                   <span>
-                    رقم الترخيص: <strong className="font-mono text-white">{result.licenseNumber}</strong>
+                    {_t("ui.s1401")} <strong className="font-mono text-white">{result.licenseNumber}</strong>
                   </span>
                 ) : null}
                 {result.classification ? (
                   <span>
-                    التصنيف: <strong className="text-white">{result.classification}</strong>
+                    {_t("ui.s0531")} <strong className="text-white">{result.classification}</strong>
                   </span>
                 ) : null}
               </div>
@@ -237,15 +239,15 @@ function UnitAvailabilityContent() {
               result.directBookingAllowed === false ? (
                 <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200 text-center font-medium">
                   {result.lodgingType === "private_hospitality"
-                    ? "الحجز متاح عبر المنصات المرخّصة"
-                    : result.bookingGateMessage || "الحجز المباشر غير متاح لهذه الوحدة حالياً"}
+                    ? _t("ui.s0570")
+                    : result.bookingGateMessage || _t("ui.s0569")}
                 </div>
               ) : (
                 <Link
                   href={directBookHref}
                   className="block w-full text-center rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 transition"
                 >
-                  المتابعة للحجز المباشر
+                  {_t("ui.s0724")}
                 </Link>
               )
             ) : null}

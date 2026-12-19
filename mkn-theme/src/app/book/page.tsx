@@ -28,6 +28,7 @@ import {
 import { WhatsappCta } from "@/components/social/NeonSocialIcons";
 import { submitPublicBooking } from "@/lib/mken/book-request";
 import { normalizeClickPhone } from "@/lib/mken/wa-click";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface ServiceOption {
   id: string;
@@ -73,6 +74,7 @@ function BookingSkeleton() {
 }
 
 function BookAppointmentContent() {
+  const { t: _t } = useLanguage();
   const searchParams = useSearchParams();
   const { currentSlug, occasionDetails } = useOccasion();
   const querySlug = searchParams.get("tenant") || searchParams.get("store") || searchParams.get("client");
@@ -269,7 +271,7 @@ function BookAppointmentContent() {
       showToast(`تم تطبيق كود الخصم (${occasionDetails.couponCode}) بنجاح!`, "success");
     } else {
       setCouponApplied(false);
-      showToast("كود الخصم المدخل غير صحيح", "error");
+      showToast(_t("ui.s1700"), "error");
     }
   };
 
@@ -277,19 +279,19 @@ function BookAppointmentContent() {
 
   if (aptId) {
     return (
-      <div className="min-h-screen flex flex-col bg-theme-main text-foreground font-sans" dir="rtl">
+      <div className="min-h-screen flex flex-col bg-theme-main text-foreground font-sans">
         <header className="sticky top-0 z-40 bg-background/90 border-b border-line">
           <div className="max-w-lg mx-auto px-4 h-16 flex items-center justify-between">
-            <span className="font-bold">إتمام دفع الحجز</span>
+            <span className="font-bold">{_t("ui.s0180")}</span>
             <Link href={tenantHome} className="text-sm text-muted">
-              العودة
+              {_t("ui.s0681")}
             </Link>
           </div>
         </header>
         <main className="flex-1 max-w-lg mx-auto w-full px-4 py-8">
           {payState === "loading" ? (
             <p className="text-muted flex items-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin" /> جاري تجهيز الدفع...
+              <Loader2 className="w-4 h-4 animate-spin" /> {_t("ui.s1167")}
             </p>
           ) : null}
           {payState === "error" ? <p className="text-rose-500">{payMessage}</p> : null}
@@ -301,7 +303,7 @@ function BookAppointmentContent() {
           {payState === "form" ? (
             <div className="space-y-4">
               <p className="font-semibold">
-                المبلغ المستحق: {payAmount} {payCurrency}
+                {_t("ui.s0719")} {payAmount} {payCurrency}
               </p>
               <div id="booking-moyasar-form" className="mysr-form" />
             </div>
@@ -321,15 +323,15 @@ function BookAppointmentContent() {
     e.preventDefault();
     if (isSubmitting) return;
     if (slotSchedule.closed || !effectiveTime) {
-      showToast("المنشأة مغلقة في التاريخ المختار — يرجى اختيار يوم آخر", "error");
+      showToast(_t("ui.s0772"), "error");
       return;
     }
     if (!clientName.trim() || !clientPhone.trim() || !selectedDate || !selectedService) {
-      showToast("يرجى تعبئة كافة الحقول المطلوبة (الاسم، الجوال، والتاريخ)", "error");
+      showToast(_t("ui.s2085"), "error");
       return;
     }
     if (!tenantSlug) {
-      showToast("رابط الحجز غير مرتبط بمنشأة", "error");
+      showToast(_t("ui.s1366"), "error");
       return;
     }
 
@@ -395,15 +397,15 @@ function BookAppointmentContent() {
                   <Building2 className="w-5 h-5" />
                 </div>
               )}
-              <div className="flex flex-col text-right min-w-0">
+              <div className="flex flex-col text-start min-w-0">
                 <span className="font-black text-lg sm:text-xl text-foreground flex items-center gap-2 leading-tight">
                   <span className="truncate">{tenantName}</span>
                   <span className="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
-                    حجز موعد اونلاين
+                    {_t("ui.s1240")}
                   </span>
                 </span>
                 <span className="text-xs text-muted truncate">
-                  {tenantTagline || "خدمات الضيافة والإقامة المباشرة"}
+                  {tenantTagline || _t("ui.s1313")}
                 </span>
               </div>
             </Link>
@@ -412,15 +414,15 @@ function BookAppointmentContent() {
           <div className="flex items-center gap-3 shrink-0">
             <Link
               href={tenantHome}
-              aria-label="موقع المنشأة"
+              aria-label={_t("ui.s1963")}
               className="px-4 py-2 bg-surface hover:bg-surface-2 text-foreground border border-line text-xs font-bold rounded-xl transition flex items-center gap-1.5"
             >
               <Building2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>موقع المنشأة</span>
+              <span>{_t("ui.s1963")}</span>
             </Link>
 
             {inquiryWaHref ? (
-              <WhatsappCta href={inquiryWaHref} size="sm" label="تواصل واتساب" compactOnMobile />
+              <WhatsappCta href={inquiryWaHref} size="sm" label={_t("ui.s1115")} compactOnMobile />
             ) : null}
           </div>
         </div>
@@ -448,14 +450,14 @@ function BookAppointmentContent() {
       )}
 
       {/* Main Booking Body */}
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8 text-right">
+      <main className="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8 text-start">
         {/* Title */}
         <div className="space-y-2 text-center max-w-xl mx-auto">
           <h1 className="text-3xl sm:text-4xl font-black text-foreground tracking-tight">
-            احجز موعدك في {tenantName}
+            {_t("ui.s0334")} {tenantName}
           </h1>
           <p className="text-sm text-muted">
-            اختر الخدمة والموعد المناسب – سنؤكد موعدك فوراً عبر الواتساب مع تطبيق الخصم المستحق.
+            {_t("ui.s0347")}
           </p>
           <OccasionSymbolsStrip className="justify-center pt-2" />
         </div>
@@ -467,12 +469,12 @@ function BookAppointmentContent() {
               <span className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center text-xs font-black">
                 1
               </span>
-              اختر الخدمة المطلوبة *
+              {_t("ui.s0346")}
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-h-32">
               {catalogServices.length === 0 ? (
-                <p className="text-sm text-slate-700 dark:text-zinc-300 min-h-16">لا توجد خدمات متاحة للحجز حالياً.</p>
+                <p className="text-sm text-slate-700 dark:text-zinc-300 min-h-16">{_t("ui.s1716")}</p>
               ) : (
                 catalogServices.map((srv) => {
                 const isSelected = selectedService?.id === srv.id;
@@ -506,12 +508,12 @@ function BookAppointmentContent() {
               <span className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center text-xs font-black">
                 2
               </span>
-              اختر التاريخ والوقت المناسب *
+              {_t("ui.s0343")}
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
-                <label htmlFor="booking-date" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">تاريخ الموعد *</label>
+                <label htmlFor="booking-date" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">{_t("ui.s0883")}</label>
                 <div className="relative">
                   <input
                     id="booking-date"
@@ -525,10 +527,10 @@ function BookAppointmentContent() {
               </div>
 
               <div>
-                <label htmlFor="booking-time" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">الوقت المفضّل *</label>
+                <label htmlFor="booking-time" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">{_t("ui.s0809")}</label>
                 {slotSchedule.closed ? (
                   <p className="px-4 py-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs font-bold text-rose-400">
-                    هذا اليوم مغلق — يرجى اختيار تاريخ آخر
+                    {_t("ui.s2036")}
                   </p>
                 ) : (
                   <select
@@ -554,25 +556,25 @@ function BookAppointmentContent() {
               <span className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center text-xs font-black">
                 3
               </span>
-              {occasionDetails.couponCode ? "معلوماتك الشخصية وكوبون الخصم" : "معلوماتك الشخصية وتفاصيل الطلب"}
+              {occasionDetails.couponCode ? _t("ui.s1900") : _t("ui.s1899")}
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
-                <label htmlFor="booking-name" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">الاسم الثلاثي *</label>
+                <label htmlFor="booking-name" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">{_t("ui.s0484")}</label>
                 <input
                   id="booking-name"
                   type="text"
                   required
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
-                  placeholder="مثال: عبدالله الفهد"
+                  placeholder={_t("ui.s1823")}
                   className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground placeholder:text-muted/70 focus:outline-none focus:border-amber-500"
                 />
               </div>
 
               <div>
-                <label htmlFor="booking-phone" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">رقم الجوال (الواتساب) *</label>
+                <label htmlFor="booking-phone" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">{_t("ui.s1404")}</label>
                 <input
                   id="booking-phone"
                   type="tel"
@@ -589,7 +591,7 @@ function BookAppointmentContent() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <div>
                   <label htmlFor="booking-vehicle-type" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">
-                    نوع / حجم المركبة
+                    {_t("ui.s2024")}
                   </label>
                   <select
                     id="booking-vehicle-type"
@@ -597,22 +599,22 @@ function BookAppointmentContent() {
                     onChange={(e) => setVehicleType(e.target.value)}
                     className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground focus:outline-none focus:border-amber-500"
                   >
-                    <option value="">اختر حجم السيارة...</option>
-                    <option value="سيدان (صغيرة / متوسطة)">سيدان (صغيرة / متوسطة)</option>
-                    <option value="دفع رباعي / SUV">دفع رباعي / SUV</option>
-                    <option value="بيك أب / فان">بيك أب / فان</option>
+                    <option value="">{_t("ui.s0361")}</option>
+                    <option value={_t("ui.s1481")}>{_t("ui.s1481")}</option>
+                    <option value={_t("ui.s1356")}>{_t("ui.s1356")}</option>
+                    <option value={_t("ui.s0862")}>{_t("ui.s0862")}</option>
                   </select>
                 </div>
                 <div>
                   <label htmlFor="booking-vehicle-plate" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">
-                    رقم اللوحة (اختياري)
+                    {_t("ui.s1413")}
                   </label>
                   <input
                     id="booking-vehicle-plate"
                     type="text"
                     value={vehiclePlate}
                     onChange={(e) => setVehiclePlate(e.target.value)}
-                    placeholder="مثال: أ ب ج 1234"
+                    placeholder={_t("ui.s1816")}
                     className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground placeholder:text-muted/70 focus:outline-none focus:border-amber-500"
                   />
                 </div>
@@ -620,13 +622,13 @@ function BookAppointmentContent() {
             )}
 
             <div>
-              <label htmlFor="booking-notes" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">ملاحظات أو طلبات خاصة (اختياري)</label>
+              <label htmlFor="booking-notes" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">{_t("ui.s1926")}</label>
               <textarea
                 id="booking-notes"
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="أية ملاحظات أو تفاصيل إضافية تود إبلاغنا بها..."
+                placeholder={_t("ui.s0172")}
                 className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground placeholder:text-muted/70 focus:outline-none focus:border-amber-500 resize-none"
               />
             </div>
@@ -635,14 +637,14 @@ function BookAppointmentContent() {
             <div className="p-4 bg-background rounded-2xl border border-line space-y-3">
               <label className="block text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
                 <Tag className="w-3.5 h-3.5" />
-                كوبون الخصم
+                {_t("ui.s1694")}
               </label>
               <div className="flex items-center gap-2">
                 <input
                   type="text"
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
-                  placeholder="ادخل كود الخصم..."
+                  placeholder={_t("ui.s0382")}
                   className="flex-1 px-4 py-2.5 bg-surface border border-line rounded-xl text-sm text-foreground uppercase tracking-wider font-mono focus:outline-none placeholder:text-muted/70"
                 />
                 <button
@@ -650,14 +652,14 @@ function BookAppointmentContent() {
                   onClick={handleApplyCoupon}
                   className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow transition"
                 >
-                  تطبيق
+                  {_t("ui.s0933")}
                 </button>
               </div>
 
               {couponApplied && (
                 <p className="text-xs text-emerald-400 font-medium flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  تم تطبيق الخصم{occasionDetails.discountText ? `: ${occasionDetails.discountText}` : ""}
+                  {_t("ui.s1037")}{occasionDetails.discountText ? `: ${occasionDetails.discountText}` : ""}
                 </p>
               )}
             </div>
@@ -673,7 +675,7 @@ function BookAppointmentContent() {
               style={{ backgroundColor: occasionDetails.accentColor, color: readableOn(occasionDetails.accentColor) }}
             >
               <Send className="w-5 h-5" />
-              {isSubmitting ? "جاري حفظ الحجز..." : `تأكيد حجز الموعد في ${tenantName}`}
+              {isSubmitting ? _t("ui.s1184") : `تأكيد حجز الموعد في ${tenantName}`}
             </button>
           </div>
         </form>

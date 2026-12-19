@@ -25,6 +25,7 @@ import {
   Copy,
   Lock,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export interface LivePreviewEditorProps {
   tenantSlug: string;
@@ -51,6 +52,7 @@ export function LivePreviewEditor({
   initialSecondaryColor = "#10b981",
   onSaveToServer,
 }: LivePreviewEditorProps) {
+  const { t: _t } = useLanguage();
   // Form State
   const [name, setName] = useState(initialName);
   const [tagline, setTagline] = useState(initialTagline);
@@ -251,15 +253,15 @@ export function LivePreviewEditor({
               {bridgeState.status === "connected"
                 ? `المعاينة الفورية نشطة (${bridgeState.latencyMs}ms)`
                 : bridgeState.status === "handshaking"
-                ? "جاري تهيئة بيئة العزل..."
-                : "غير متصل"}
+                ? _t("ui.s1182")
+                : _t("ui.s1606")}
             </span>
           </div>
 
           {draftSavedAt ? (
             <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-400">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-              محفوظ تلقائياً في جوالك
+              {_t("ui.s1840")}
             </span>
           ) : null}
         </div>
@@ -272,7 +274,7 @@ export function LivePreviewEditor({
             className={`p-1.5 rounded-lg text-xs font-medium transition ${
               activeDevice === "mobile-iphone" ? "bg-amber-500 text-slate-950 font-bold" : "text-slate-400 hover:text-white"
             }`}
-            title="آيفون"
+            title={_t("ui.s0095")}
           >
             <Smartphone className="w-4 h-4" />
           </button>
@@ -282,7 +284,7 @@ export function LivePreviewEditor({
             className={`p-1.5 rounded-lg text-xs font-medium transition ${
               activeDevice === "mobile-android" ? "bg-amber-500 text-slate-950 font-bold" : "text-slate-400 hover:text-white"
             }`}
-            title="أندرويد"
+            title={_t("ui.s0153")}
           >
             <Smartphone className="w-4 h-4 rotate-90" />
           </button>
@@ -292,7 +294,7 @@ export function LivePreviewEditor({
             className={`p-1.5 rounded-lg text-xs font-medium transition ${
               activeDevice === "tablet-ipad" ? "bg-amber-500 text-slate-950 font-bold" : "text-slate-400 hover:text-white"
             }`}
-            title="جهاز لوحي"
+            title={_t("ui.s1223")}
           >
             <Tablet className="w-4 h-4" />
           </button>
@@ -302,7 +304,7 @@ export function LivePreviewEditor({
             className={`p-1.5 rounded-lg text-xs font-medium transition ${
               activeDevice === "desktop" ? "bg-amber-500 text-slate-950 font-bold" : "text-slate-400 hover:text-white"
             }`}
-            title="كمبيوتر"
+            title={_t("ui.s1693")}
           >
             <Monitor className="w-4 h-4" />
           </button>
@@ -319,7 +321,7 @@ export function LivePreviewEditor({
             className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl transition"
           >
             <Share2 className="w-3.5 h-3.5 text-amber-400" />
-            <span>مشاركة المسودة</span>
+            <span>{_t("ui.s1868")}</span>
           </button>
 
           <button
@@ -329,7 +331,7 @@ export function LivePreviewEditor({
             className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold rounded-xl transition disabled:opacity-50"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>{serverSavePending ? "جاري الحفظ..." : "نشر التعديلات"}</span>
+            <span>{serverSavePending ? _t("ui.s1159") : _t("ui.s1988")}</span>
           </button>
         </div>
       </header>
@@ -341,49 +343,49 @@ export function LivePreviewEditor({
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
               <Sliders className="w-4 h-4 text-amber-400" />
-              خصائص المتجر والواجهة
+              {_t("ui.s1327")}
             </h2>
             <span className="text-[11px] text-amber-400 font-bold bg-amber-400/10 px-2 py-0.5 rounded-lg border border-amber-400/20">
-              تحديث حي 0ms
+              {_t("ui.s0899")}
             </span>
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-300">اسم المنشأة / المتجر</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0414")}</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="مثال: مطعم شواية الرياض"
+              placeholder={_t("ui.s1828")}
               className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white outline-none focus:border-amber-500 transition"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-300">السلوجان / العنوان الترويجي</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0642")}</label>
             <input
               type="text"
               value={tagline}
               onChange={(e) => setTagline(e.target.value)}
-              placeholder="مثال: أشهى المأكولات النجدية الأصيلة"
+              placeholder={_t("ui.s1817")}
               className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white outline-none focus:border-amber-500 transition"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-300">الوصف التعريفي</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0805")}</label>
             <textarea
               rows={3}
               value={subtitle}
               onChange={(e) => setSubtitle(e.target.value)}
-              placeholder="وصف مختصر للخدمات وتفاصيل التوصيل والحجز..."
+              placeholder={_t("ui.s2065")}
               className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white outline-none focus:border-amber-500 transition"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3 pt-1">
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">اللون الأساسي</label>
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s0710")}</label>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
@@ -401,7 +403,7 @@ export function LivePreviewEditor({
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">اللون الثانوي</label>
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s0711")}</label>
               <div className="flex items-center gap-2">
                 <input
                   type="color"
@@ -422,7 +424,7 @@ export function LivePreviewEditor({
           {serverSaveMessage ? (
             <div
               className={`p-3 rounded-xl text-xs flex items-center gap-2 ${
-                serverSaveMessage.includes("بنجاح")
+                serverSaveMessage.includes(_t("ui.s0845"))
                   ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
                   : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
               }`}
@@ -461,7 +463,7 @@ export function LivePreviewEditor({
               src={previewSrc}
               onLoad={onIframeLoad}
               className="w-full flex-1 border-0 bg-white"
-              title="معاينة المتجر الحية"
+              title={_t("ui.s1884")}
               sandbox="allow-scripts allow-forms allow-popups"
             />
           </div>
@@ -478,7 +480,7 @@ export function LivePreviewEditor({
               className="w-full py-3.5 px-4 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold text-sm rounded-2xl shadow-xl flex items-center justify-center gap-2"
             >
               <Eye className="w-4 h-4" />
-              <span>افتح المعاينة الفورية (شاشة كاملة)</span>
+              <span>{_t("ui.s0437")}</span>
             </button>
           </div>
 
@@ -490,7 +492,7 @@ export function LivePreviewEditor({
                 <div className="px-4 py-3 bg-slate-950 flex items-center justify-between border-b border-slate-800">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                    <span className="text-xs font-bold text-white">معاينة الجوال التفاعلية</span>
+                    <span className="text-xs font-bold text-white">{_t("ui.s1881")}</span>
                   </div>
                   <button
                     type="button"
@@ -505,7 +507,7 @@ export function LivePreviewEditor({
                 <iframe
                   src={previewSrc}
                   className="w-full flex-1 border-0 bg-white"
-                  title="معاينة المتجر للجوال"
+                  title={_t("ui.s1885")}
                   sandbox="allow-scripts allow-forms allow-popups"
                 />
               </div>
@@ -517,11 +519,11 @@ export function LivePreviewEditor({
       {/* Ephemeral Share Modal (Saudi PDPL Safe) */}
       {shareModalOpen ? (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-md w-full text-right text-slate-100 space-y-4 shadow-2xl relative">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-md w-full text-start text-slate-100 space-y-4 shadow-2xl relative">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-white flex items-center gap-2">
                 <Share2 className="w-4 h-4 text-amber-400" />
-                مشاركة مسودة معاينة مؤقتة
+                {_t("ui.s1871")}
               </h3>
               <button
                 type="button"
@@ -533,11 +535,11 @@ export function LivePreviewEditor({
             </div>
 
             <p className="text-xs text-slate-300 leading-relaxed">
-              هذا الرابط مخصص للمعاينة الداخلية مع شركائك. الرابط مؤمن برمز سري (PIN)، وتنقضي صلاحيته تلقائياً بعد 24 ساعة، ولا تتم فهرسته في محركات البحث وفق نظام حماية البيانات الشخصية.
+              {_t("ui.s2034")}
             </p>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">رمز الدخول السري (PIN)</label>
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s1433")}</label>
               <div className="flex items-center gap-2">
                 <input
                   type="text"
@@ -546,13 +548,13 @@ export function LivePreviewEditor({
                   onChange={(e) => setSharePin(e.target.value)}
                   className="w-28 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-center text-sm font-mono tracking-widest text-amber-400 outline-none"
                 />
-                <span className="text-[11px] text-slate-400">مطلوب من الشريك لفتح المسودة</span>
+                <span className="text-[11px] text-slate-400">{_t("ui.s1880")}</span>
               </div>
             </div>
 
             {shareUrl ? (
               <div className="space-y-2 pt-2">
-                <label className="block text-xs font-bold text-slate-300">رابط المعاينة المباشر</label>
+                <label className="block text-xs font-bold text-slate-300">{_t("ui.s1372")}</label>
                 <div className="flex items-center gap-2 bg-slate-950 p-2 rounded-xl border border-slate-800">
                   <input
                     type="text"
@@ -566,7 +568,7 @@ export function LivePreviewEditor({
                     className="px-3 py-1.5 bg-amber-500 text-slate-950 font-bold text-xs rounded-lg flex items-center gap-1"
                   >
                     <Copy className="w-3.5 h-3.5" />
-                    <span>{copiedLink ? "تم النسخ!" : "نسخ"}</span>
+                    <span>{copiedLink ? _t("ui.s1027") : _t("ui.s1979")}</span>
                   </button>
                 </div>
               </div>
@@ -579,7 +581,7 @@ export function LivePreviewEditor({
                 disabled={shareLoading}
                 className="w-full py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 transition"
               >
-                {shareLoading ? "جاري إنشاء الرابط المشفر..." : "تحديث رابط المسودة"}
+                {shareLoading ? _t("ui.s1145") : _t("ui.s0900")}
               </button>
             </div>
           </div>

@@ -6,6 +6,7 @@ import type { Route } from "next";
 import { CalendarCheck, Clock, MapPin, Sparkles, Star } from "lucide-react";
 import { OccasionSymbolsStrip } from "@/components/occasions/OccasionSymbolsStrip";
 import { WhatsappCta } from "@/components/social/NeonSocialIcons";
+import { useLanguage } from "@/context/LanguageContext";
 
 export interface FullBleedHeroProps {
   name: string;
@@ -50,6 +51,7 @@ export function FullBleedHero({
   sectionClassName,
   scrimClassName,
 }: FullBleedHeroProps) {
+  const { t: _t } = useLanguage();
   const place = location.split(/[-–,]/)[0]?.trim() || "مواقعنا وفروعنا";
 
   return (
@@ -65,7 +67,7 @@ export function FullBleedHero({
 
       <div className="storefront-hero-fullbleed__content relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 sm:px-6 lg:px-8">
         {promo}
-        <div className="mt-auto space-y-6 pt-8 text-right">
+        <div className="mt-auto space-y-6 pt-8 text-start">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-black/35 px-4 py-2 text-xs font-bold text-white shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-md">
             <Sparkles className="h-4 w-4 text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]" />
             <span className="drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">{kicker}</span>
@@ -111,7 +113,7 @@ export function FullBleedHero({
               className="flex items-center gap-2 rounded-2xl border border-white/25 bg-white/15 px-6 py-4 text-base font-bold text-white shadow-xs backdrop-blur-xl transition-colors hover:bg-white/25"
             >
               <Clock className="h-5 w-5 text-amber-200" />
-              احجز موعد أونلاين
+              {_t("ui.s0332")}
             </Link>
             {whatsappHref ? <WhatsappCta href={whatsappHref} size="lg" /> : null}
           </div>
@@ -128,7 +130,7 @@ export function FullBleedHero({
             >
               <MapPin className="h-3.5 w-3.5 text-emerald-300" />
               <span>{place}</span>
-              <span className="text-[10px] font-normal text-white/70">| الخريطة والفروع ↓</span>
+              <span className="text-[10px] font-normal text-white/70">{_t("ui.s0060")}</span>
             </a>
           </div>
         </div>

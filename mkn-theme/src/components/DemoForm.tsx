@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Send, CheckCircle2, AlertCircle, Sparkles } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 const formSchema = z.object({
   name: z.string().min(3, { message: "الاسم يجب أن يتكون من 3 حروف على الأقل" }),
@@ -14,6 +15,7 @@ const formSchema = z.object({
 type FormValues = z.infer<typeof formSchema>;
 
 export default function DemoForm() {
+  const { t: _t } = useLanguage();
   const [submittedData, setSubmittedData] = useState<FormValues | null>(null);
 
   const {
@@ -36,18 +38,18 @@ export default function DemoForm() {
     <div className="w-full max-w-md bg-slate-900/80 backdrop-blur-md border border-slate-800 rounded-2xl p-6 shadow-xl">
       <div className="flex items-center gap-2 mb-4">
         <Sparkles className="w-5 h-5 text-indigo-400" />
-        <h2 className="text-lg font-bold text-slate-100">تجربة التحقق باستخدام Zod & React Hook Form</h2>
+        <h2 className="text-lg font-bold text-slate-100">{_t("ui.s0891")}</h2>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div>
           <label htmlFor="name" className="block text-sm font-medium text-slate-300 mb-1">
-            الاسم الكامل
+            {_t("ui.s0485")}
           </label>
           <input
             id="name"
             type="text"
-            placeholder="أدخل اسمك هنا"
+            placeholder={_t("ui.s0111")}
             {...register("name")}
             className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
           />
@@ -61,7 +63,7 @@ export default function DemoForm() {
 
         <div>
           <label htmlFor="email" className="block text-sm font-medium text-slate-300 mb-1">
-            البريد الإلكتروني
+            {_t("ui.s0507")}
           </label>
           <input
             id="email"
@@ -84,7 +86,7 @@ export default function DemoForm() {
           className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold py-2.5 px-4 rounded-xl shadow-lg transition-all disabled:opacity-50 cursor-pointer"
         >
           <Send className="w-4 h-4" />
-          {isSubmitting ? "جاري الإرسال..." : "اختبار التحقق"}
+          {isSubmitting ? _t("ui.s1146") : _t("ui.s0340")}
         </button>
       </form>
 
@@ -92,8 +94,8 @@ export default function DemoForm() {
         <div className="mt-4 p-3 bg-emerald-950/50 border border-emerald-800/50 rounded-xl text-emerald-300 text-xs flex items-start gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold">تم التحقق من النموذج بنجاح!</p>
-            <p className="mt-0.5 text-emerald-400">الاسم: {submittedData.name} | البريد: {submittedData.email}</p>
+            <p className="font-semibold">{_t("ui.s1022")}</p>
+            <p className="mt-0.5 text-emerald-400">{_t("ui.s0488")} {submittedData.name} {_t("ui.s0059")} {submittedData.email}</p>
           </div>
         </div>
       )}

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useAdmin } from "@/context/AdminContext";
 import type { ReactNode } from "react";
 import { isUsableLogoSrc } from "@/lib/mken/logo-crop";
+import { useLanguage } from "@/context/LanguageContext";
 
 export function BrandCutout({
   src,
@@ -40,7 +41,8 @@ export function PlatformMark({
   className?: string;
   fallback: ReactNode;
 }) {
+  const { t: _t } = useLanguage();
   const { platformLogo } = useAdmin();
   if (!isUsableLogoSrc(platformLogo)) return <>{fallback}</>;
-  return <BrandCutout src={platformLogo} alt="مكّن" className={className} />;
+  return <BrandCutout src={platformLogo} alt={_t("ui.s1922")} className={className} />;
 }

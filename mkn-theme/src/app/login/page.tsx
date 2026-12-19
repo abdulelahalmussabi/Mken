@@ -14,6 +14,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { LogIn, Mail, Lock, AlertCircle, Loader2, Sparkles, Eye, EyeOff } from "lucide-react";
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
+import { useLanguage } from "@/context/LanguageContext";
 
 const loginSchema = z.object({
   email: z.string().email({ message: "يرجى إدخال بريد إلكتروني صحيح" }),
@@ -23,6 +24,7 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
+  const { t: _t } = useLanguage();
   const [authError, setAuthError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [resending, setResending] = useState(false);
@@ -50,7 +52,7 @@ export default function LoginPage() {
         setAuthError(result.message);
         return;
       }
-      showToast("تم تسجيل الدخول بنجاح.", "success");
+      showToast(_t("ui.s1035"), "success");
       router.push("/dashboard");
     } catch {
       setAuthError("تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.");
@@ -93,17 +95,17 @@ export default function LoginPage() {
               className="w-12 h-12 rounded-2xl flex items-center justify-center font-extrabold text-2xl text-slate-950 mx-auto shadow-lg"
               style={{ backgroundColor: occasionDetails.accentColor }}
             >
-              م
+              {_t("ui.s1792")}
             </div>
             {activeOccasion !== "none" && (
               <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-950/80 rounded-full text-xs font-bold text-amber-300 border border-white/20">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>أهلاً بك في {occasionDetails.shortName}</span>
+                <span>{_t("ui.s0157")} {occasionDetails.shortName}</span>
               </div>
             )}
-            <h1 className="text-2xl font-extrabold text-foreground">تسجيل الدخول إلى منصة مكّن</h1>
+            <h1 className="text-2xl font-extrabold text-foreground">{_t("ui.s0921")}</h1>
             <p className="text-muted text-xs">
-              ادخل بحساب جوجل أو آبل، أو بالبريد لإدارة طلباتك
+              {_t("ui.s0381")}
             </p>
           </div>
 
@@ -111,7 +113,7 @@ export default function LoginPage() {
 
           <div className="flex items-center gap-3 text-[11px] text-muted">
             <span className="flex-1 h-px bg-line" />
-            أو بالبريد
+            {_t("ui.s0161")}
             <span className="flex-1 h-px bg-line" />
           </div>
 
@@ -128,7 +130,7 @@ export default function LoginPage() {
                   disabled={resending}
                   className="text-amber-300 font-bold underline hover:text-amber-200 disabled:opacity-50 cursor-pointer"
                 >
-                  {resending ? "جارٍ إعادة الإرسال..." : "إعادة إرسال رابط التأكيد"}
+                  {resending ? _t("ui.s1189") : _t("ui.s0267")}
                 </button>
               )}
               {resendMessage && <p className="text-emerald-300 font-medium">{resendMessage}</p>}
@@ -139,7 +141,7 @@ export default function LoginPage() {
             <div>
               <label htmlFor="email" className="block text-xs font-bold text-muted mb-1 flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5 text-amber-400" />
-                البريد الإلكتروني
+                {_t("ui.s0507")}
               </label>
               <input
                 id="email"
@@ -147,7 +149,7 @@ export default function LoginPage() {
                 placeholder="example@domain.com"
                 {...register("email")}
                 disabled={isSubmitting}
-                className="w-full px-4 py-3 bg-background border border-line rounded-xl text-foreground placeholder-muted focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all text-sm dir-ltr text-right"
+                className="w-full px-4 py-3 bg-background border border-line rounded-xl text-foreground placeholder-muted focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all text-sm dir-ltr text-start"
               />
               {errors.email && (
                 <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
@@ -161,13 +163,13 @@ export default function LoginPage() {
               <div className="flex items-center justify-between mb-1">
                 <label htmlFor="password" className="block text-xs font-bold text-muted flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 text-amber-400" />
-                  كلمة المرور
+                  {_t("ui.s1689")}
                 </label>
                 <Link
                   href="/forgot-password"
                   className="text-xs text-amber-800 dark:text-amber-200 hover:underline font-medium"
                 >
-                  نسيت كلمة المرور؟
+                  {_t("ui.s1985")}
                 </Link>
               </div>
               <div className="relative">
@@ -177,12 +179,12 @@ export default function LoginPage() {
                   placeholder="••••••••"
                   {...register("password")}
                   disabled={isSubmitting}
-                  className="w-full px-4 py-3 pl-11 bg-background border border-line rounded-xl text-foreground placeholder-muted focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all text-sm dir-ltr text-right"
+                  className="w-full px-4 py-3 pe-11 bg-background border border-line rounded-xl text-foreground placeholder-muted focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all text-sm dir-ltr text-start"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                  aria-label={showPassword ? _t("ui.s0199") : _t("ui.s0266")}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-muted hover:text-foreground cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -205,21 +207,21 @@ export default function LoginPage() {
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  جاري تسجيل الدخول...
+                  {_t("ui.s1181")}
                 </>
               ) : (
                 <>
                   <LogIn className="w-4 h-4" />
-                  تسجيل الدخول
+                  {_t("ui.s0919")}
                 </>
               )}
             </button>
           </form>
 
           <div className="pt-4 border-t border-line text-center text-xs text-muted">
-            ليس لديك حساب بعد؟{" "}
+            {_t("ui.s1790")}{" "}
             <Link href="/register" className="text-amber-800 dark:text-amber-200 font-bold hover:underline">
-              إنشاء حساب جديد
+              {_t("ui.s0300")}
             </Link>
           </div>
         </div>

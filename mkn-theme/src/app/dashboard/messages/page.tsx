@@ -5,8 +5,10 @@ import Link from "next/link";
 import DashboardLayout from "@/components/DashboardLayout";
 import { useApp } from "@/context/AppContext";
 import { MessageSquare, Store, ChevronLeft, Send, ArrowRight, User } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function MessagesHubPage() {
+  const { t: _t } = useLanguage();
   const { user, authReady, portalLoading, orders, messages, addMessage } = useApp();
   const [selectedOrderId, setSelectedOrderId] = useState<string>("");
   const [replyContent, setReplyContent] = useState("");
@@ -44,26 +46,26 @@ export default function MessagesHubPage() {
         <div className="p-6 sm:p-8 rounded-3xl bg-surface border border-line shadow-xl space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-bold text-orange-600 dark:text-orange-400 bg-orange-500/10 dark:bg-orange-950/40 px-3 py-1 rounded-full border border-orange-500/30 dark:border-orange-800/40">
             <MessageSquare className="w-3.5 h-3.5" />
-            مركز المحادثات
+            {_t("ui.s1854")}
           </div>
-          <h1 className="text-2xl font-extrabold text-foreground">المراسلات المباشرة لطلباتك</h1>
+          <h1 className="text-2xl font-extrabold text-foreground">{_t("ui.s0742")}</h1>
           <p className="text-muted text-xs">
-            تواصل مباشرة مع فريق عمل وتحسين مكّن لجميع طلبات أنشطتك التجارية.
+            {_t("ui.s1111")}
           </p>
         </div>
 
         {portalLoading ? (
-          <p className="text-center py-12 text-muted text-sm">جاري تحميل المحادثات…</p>
+          <p className="text-center py-12 text-muted text-sm">{_t("ui.s1169")}</p>
         ) : orders.length === 0 ? (
           <div className="p-12 text-center rounded-3xl bg-surface border border-line space-y-3">
             <MessageSquare className="w-10 h-10 text-muted mx-auto" />
-            <p className="text-sm font-bold text-foreground">لا توجد محادثات بعد</p>
-            <p className="text-xs text-muted">قدّم طلب تحسين جديد، ثم راسل فريق مكّن من هنا.</p>
+            <p className="text-sm font-bold text-foreground">{_t("ui.s1733")}</p>
+            <p className="text-xs text-muted">{_t("ui.s1663")}</p>
             <Link
               href="/dashboard/requests"
               className="inline-flex items-center gap-1 text-xs font-bold text-orange-500 hover:underline"
             >
-              الانتقال إلى الطلبات
+              {_t("ui.s0495")}
               <ChevronLeft className="w-3.5 h-3.5" />
             </Link>
           </div>
@@ -72,7 +74,7 @@ export default function MessagesHubPage() {
             {/* Orders Conversations Selector Sidebar */}
             <div className="lg:col-span-4 space-y-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-muted px-1">
-                الطلبات والمحادثات ({orders.length})
+                {_t("ui.s0659")}{orders.length})
               </h3>
               <div className="space-y-2 max-h-[480px] overflow-y-auto">
                 {orders.map((ord) => {
@@ -84,7 +86,7 @@ export default function MessagesHubPage() {
                     <button
                       key={ord.id}
                       onClick={() => setSelectedOrderId(ord.id)}
-                      className={`w-full text-right p-4 rounded-2xl border transition-all cursor-pointer ${
+                      className={`w-full text-start p-4 rounded-2xl border transition-all cursor-pointer ${
                         isSelected
                           ? "bg-surface border-orange-500/50 shadow-lg shadow-orange-500/10"
                           : "bg-surface-2 border-line hover:border-orange-500/30"
@@ -95,14 +97,14 @@ export default function MessagesHubPage() {
                           #{ord.id}
                         </span>
                         <span className="text-[10px] text-muted">
-                          {msgs.length} رسالة
+                          {msgs.length} {_t("ui.s1394")}
                         </span>
                       </div>
                       <h4 className="font-bold text-foreground text-xs truncate">
                         {ord.store_name}
                       </h4>
                       <p className="text-[11px] text-muted truncate mt-1">
-                        {lastMsg ? lastMsg.content : "لا توجد رسائل سابقة..."}
+                        {lastMsg ? lastMsg.content : _t("ui.s1721")}
                       </p>
                     </button>
                   );
@@ -117,13 +119,13 @@ export default function MessagesHubPage() {
                   <div className="flex items-center justify-between border-b border-line pb-3">
                     <div>
                       <h3 className="font-bold text-foreground text-sm">{currentOrder.store_name}</h3>
-                      <p className="text-[11px] text-muted dir-ltr text-right">#{currentOrder.id}</p>
+                      <p className="text-[11px] text-muted dir-ltr text-start">#{currentOrder.id}</p>
                     </div>
                     <Link
                       href={`/orders/${currentOrder.id}`}
                       className="text-xs text-orange-600 dark:text-orange-400 hover:underline font-bold flex items-center gap-1"
                     >
-                      صفحة التفاصيل الكاملة
+                      {_t("ui.s1508")}
                       <ChevronLeft className="w-3.5 h-3.5" />
                     </Link>
                   </div>
@@ -132,7 +134,7 @@ export default function MessagesHubPage() {
                   <div className="flex-1 overflow-y-auto space-y-3 px-1 py-1">
                     {currentMessages.length === 0 ? (
                       <div className="h-full flex items-center justify-center text-center text-xs text-muted">
-                        لا توجد رسائل سابقة في هذا الطلب. اكتب رسالتك أدناه.
+                        {_t("ui.s1720")}
                       </div>
                     ) : (
                       currentMessages.map((msg) => {
@@ -143,7 +145,7 @@ export default function MessagesHubPage() {
                             className={`flex flex-col ${isMe ? "items-start" : "items-end"} space-y-1`}
                           >
                             <span className="text-[10px] text-muted px-1">
-                              {isMe ? "أنت" : msg.sender_name || "فريق مكّن"}
+                              {isMe ? _t("ui.s0150") : msg.sender_name || _t("ui.s1637")}
                             </span>
                             <div
                               className={`max-w-xs sm:max-w-md p-3.5 rounded-2xl text-xs leading-relaxed ${
@@ -164,7 +166,7 @@ export default function MessagesHubPage() {
                   <form onSubmit={handleQuickSend} className="pt-3 border-t border-line flex gap-2">
                     <input
                       type="text"
-                      placeholder="اكتب ردك المباشر هنا..."
+                      placeholder={_t("ui.s0446")}
                       value={replyContent}
                       onChange={(e) => setReplyContent(e.target.value)}
                       disabled={sending}
@@ -176,13 +178,13 @@ export default function MessagesHubPage() {
                       className="px-5 py-2.5 bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs rounded-xl disabled:opacity-50 transition-all flex items-center gap-1 shrink-0"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      إرسال
+                      {_t("ui.s0216")}
                     </button>
                   </form>
                 </>
               ) : (
                 <div className="h-full flex items-center justify-center text-xs text-slate-500">
-                  اختر طلباً لمشاهدة المحادثة
+                  {_t("ui.s0365")}
                 </div>
               )}
             </div>

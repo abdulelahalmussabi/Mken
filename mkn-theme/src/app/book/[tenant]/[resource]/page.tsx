@@ -23,6 +23,7 @@ import {
   type NightlyBookingConfirmationSummary,
   type NightlyHospitalityPolicies,
 } from "@/lib/calendar/types";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface PublicUnitBookingInfo {
   resourceSlug: string;
@@ -56,6 +57,7 @@ function defaultDateOffset(days: number): string {
 }
 
 function UnitDirectBookingContent() {
+  const { t: _t } = useLanguage();
   const params = useParams<{ tenant: string; resource: string }>();
   const searchParams = useSearchParams();
 
@@ -189,7 +191,7 @@ function UnitDirectBookingContent() {
         });
       }
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setBusy(false);
     }
@@ -198,7 +200,7 @@ function UnitDirectBookingContent() {
   const availabilityHref = `/book/${encodeURIComponent(tenant)}/availability/${encodeURIComponent(resource)}` as Route;
 
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8">
+    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8">
       <div className="max-w-xl mx-auto space-y-6">
         <header className="space-y-2">
           <div className="inline-flex items-center gap-2 text-xs text-emerald-400">
@@ -206,11 +208,11 @@ function UnitDirectBookingContent() {
             <span>
               {isPrivateHospitality
                 ? PRIVATE_HOSPITALITY_BOOKING_NOTE_AR
-                : "حجز مباشر مع المنشأة دون عمولة منصات"}
+                : _t("ui.s1239")}
             </span>
           </div>
           <h1 className="text-2xl font-bold text-white">
-            {unitInfo?.unitName || "حجز الوحدة مباشرة"}
+            {unitInfo?.unitName || _t("ui.s1233")}
           </h1>
           {unitInfo?.tradeNameAr ? (
             <div className="text-xs text-slate-300">
@@ -221,43 +223,43 @@ function UnitDirectBookingContent() {
             </div>
           ) : null}
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>رمز الوحدة: {resource}</span>
+            <span>{_t("ui.s1437")} {resource}</span>
             <Link href={availabilityHref} className="text-sky-400 hover:underline inline-flex items-center gap-1">
               <CalendarDays className="w-3.5 h-3.5" />
-              <span>فحص التوافر</span>
+              <span>{_t("ui.s1628")}</span>
             </Link>
           </div>
           {safeRef ? (
             <p className="text-xs text-sky-300 bg-sky-500/10 border border-sky-500/30 rounded-lg px-3 py-2">
-              سيتم نسب الحجز المباشر لرابط الإحالة: <span className="font-mono">{safeRef}</span>
+              {_t("ui.s1480")} <span className="font-mono">{safeRef}</span>
             </p>
           ) : null}
         </header>
 
         {/* Price (incl. 15% VAT) + Ministry of Tourism License Number & Classification Card */}
         <section
-          aria-label="السعر وبيانات الترخيص السياحي"
+          aria-label={_t("ui.s0638")}
           className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 space-y-3"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <div className="text-xs text-slate-400">
                 {unitInfo?.vatRegistered
-                  ? "السعر الإجمالي شامل ضريبة القيمة المضافة 15%"
-                  : "السعر الإجمالي"}
+                  ? _t("ui.s0636")
+                  : _t("ui.s0635")}
               </div>
               {loadingUnit && !unitInfo ? (
                 <div className="text-sm text-slate-400 inline-flex items-center gap-1.5 mt-0.5">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>جاري تحميل تفاصيل الوحدة...</span>
+                  <span>{_t("ui.s1174")}</span>
                 </div>
               ) : unitInfo?.totalInclVat !== null && unitInfo?.totalInclVat !== undefined ? (
                 <div className="space-y-0.5">
                   <div className="text-xl font-bold text-white">
                     {unitInfo.totalInclVat.toFixed(2)} {unitInfo.currency || "SAR"}{" "}
                     <span className="text-xs font-normal text-slate-400">
-                      ({unitInfo.nights} {unitInfo.nights === 1 ? "ليلة" : "ليالٍ"}
-                      {unitInfo.vatRegistered ? " — شامل ضريبة 15%" : ""})
+                      ({unitInfo.nights} {unitInfo.nights === 1 ? _t("ui.s1791") : _t("ui.s1789")}
+                      {unitInfo.vatRegistered ? _t("ui.s2112") : ""})
                     </span>
                   </div>
                   {unitInfo.vatRegistered &&
@@ -266,7 +268,7 @@ function UnitDirectBookingContent() {
                   unitInfo.vatAmount !== null &&
                   unitInfo.vatAmount !== undefined ? (
                     <div className="text-[11px] text-slate-400">
-                      المبلغ قبل الضريبة: {unitInfo.subtotal.toFixed(2)} {unitInfo.currency || "SAR"} + ضريبة القيمة المضافة (15%): {unitInfo.vatAmount.toFixed(2)} {unitInfo.currency || "SAR"}
+                      {_t("ui.s0721")} {unitInfo.subtotal.toFixed(2)} {unitInfo.currency || "SAR"} {_t("ui.s0010")} {unitInfo.vatAmount.toFixed(2)} {unitInfo.currency || "SAR"}
                     </div>
                   ) : null}
                 </div>
@@ -276,16 +278,16 @@ function UnitDirectBookingContent() {
                   <span className="text-xs font-normal text-slate-400">
                     {unitInfo.vatRegistered
                       ? unitInfo.pricesIncludeVat === false
-                        ? "/ ليلة (+ 15% ضريبة القيمة المضافة)"
-                        : "/ ليلة (شامل ضريبة القيمة المضافة 15%)"
-                      : "/ ليلة"}
+                        ? _t("ui.s0018")
+                        : _t("ui.s0019")
+                      : _t("ui.s0017")}
                   </span>
                 </div>
               ) : (
                 <div className="text-sm font-medium text-slate-300">
                   {unitInfo?.vatRegistered
-                    ? "يُحدَّد السعر حسب التواريخ المختارة (شامل ضريبة القيمة المضافة 15%)"
-                    : "يُحدَّد السعر حسب التواريخ المختارة"}
+                    ? _t("ui.s2100")
+                    : _t("ui.s2099")}
                 </div>
               )}
             </div>
@@ -302,14 +304,14 @@ function UnitDirectBookingContent() {
               {unitInfo.licenseNumber ? (
                 <span className="inline-flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>رقم ترخيص وزارة السياحة:</span>
+                  <span>{_t("ui.s1421")}</span>
                   <strong className="font-mono text-white">{unitInfo.licenseNumber}</strong>
                 </span>
               ) : null}
               {unitInfo.classification ? (
                 <span className="inline-flex items-center gap-1.5">
                   <Award className="w-3.5 h-3.5 text-amber-400" />
-                  <span>التصنيف:</span>
+                  <span>{_t("ui.s0531")}</span>
                   <strong className="text-white">{unitInfo.classification}</strong>
                 </span>
               ) : null}
@@ -322,10 +324,10 @@ function UnitDirectBookingContent() {
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-emerald-300 font-bold text-lg">
                 <CheckCircle2 className="w-6 h-6" />
-                <span>تأكيد الحجز / Booking Confirmation</span>
+                <span>{_t("ui.s0869")}</span>
               </div>
               <p className="text-xs text-slate-300">
-                رقم المرجع / Booking Reference:{" "}
+                {_t("ui.s1414")}{" "}
                 <span className="font-mono text-white">{confirmation.bookingId}</span>
               </p>
             </div>
@@ -333,33 +335,33 @@ function UnitDirectBookingContent() {
             {/* Bilingual (AR + EN) Compliance Details */}
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs border-t border-emerald-500/20 pt-4">
               <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-0.5">
-                <dt className="text-slate-400">الاسم التجاري / Trade Name</dt>
+                <dt className="text-slate-400">{_t("ui.s0483")}</dt>
                 <dd className="font-semibold text-white">{confirmation.tradeNameAr}</dd>
                 {confirmation.tradeNameEn !== confirmation.tradeNameAr ? (
-                  <dd dir="ltr" className="text-slate-300 text-left">{confirmation.tradeNameEn}</dd>
+                  <dd dir="ltr" className="text-slate-300 text-end">{confirmation.tradeNameEn}</dd>
                 ) : null}
               </div>
 
               <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-0.5">
-                <dt className="text-slate-400">رقم الترخيص / License Number</dt>
+                <dt className="text-slate-400">{_t("ui.s1400")}</dt>
                 <dd className="font-mono font-semibold text-white">
                   {confirmation.licenseNumber || "—"}
                 </dd>
               </div>
 
               <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-0.5">
-                <dt className="text-slate-400">التصنيف / Classification</dt>
+                <dt className="text-slate-400">{_t("ui.s0530")}</dt>
                 <dd className="font-semibold text-white">{confirmation.classificationAr}</dd>
-                <dd dir="ltr" className="text-slate-300 text-left">{confirmation.classificationEn}</dd>
+                <dd dir="ltr" className="text-slate-300 text-end">{confirmation.classificationEn}</dd>
               </div>
 
               <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-0.5">
-                <dt className="text-slate-400">تواريخ الإقامة / Stay Dates</dt>
+                <dt className="text-slate-400">{_t("ui.s1108")}</dt>
                 <dd className="font-mono font-semibold text-white">
                   {confirmation.checkinDate} → {confirmation.checkoutDate}
                 </dd>
                 <dd className="text-slate-300">
-                  {confirmation.nights} {confirmation.nights === 1 ? "ليلة" : "ليالٍ"} / {confirmation.nights}{" "}
+                  {confirmation.nights} {confirmation.nights === 1 ? _t("ui.s1791") : _t("ui.s1789")} / {confirmation.nights}{" "}
                   {confirmation.nights === 1 ? "night" : "nights"}
                 </dd>
               </div>
@@ -367,8 +369,8 @@ function UnitDirectBookingContent() {
               <div className="sm:col-span-2 rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-1">
                 <dt className="text-slate-400">
                   {confirmation.vatRegistered
-                    ? "الإجمالي شامل ضريبة القيمة المضافة 15% / Total incl. 15% VAT"
-                    : "الإجمالي / Total"}
+                    ? _t("ui.s0463")
+                    : _t("ui.s0461")}
                 </dt>
                 {confirmation.totalInclVat !== null ? (
                   <>
@@ -379,8 +381,7 @@ function UnitDirectBookingContent() {
                     confirmation.subtotal !== null &&
                     confirmation.vatAmount !== null ? (
                       <dd className="text-[11px] text-slate-400">
-                        المبلغ قبل الضريبة / Subtotal: {confirmation.subtotal.toFixed(2)} {confirmation.currency} •
-                        ضريبة القيمة المضافة 15% / 15% VAT: {confirmation.vatAmount.toFixed(2)} {confirmation.currency}
+                        {_t("ui.s0720")} {confirmation.subtotal.toFixed(2)} {confirmation.currency} {_t("ui.s2115")} {confirmation.vatAmount.toFixed(2)} {confirmation.currency}
                       </dd>
                     ) : null}
                   </>
@@ -388,10 +389,10 @@ function UnitDirectBookingContent() {
                   <>
                     <dd className="font-semibold text-white">
                       {confirmation.vatRegistered
-                        ? "يُحدَّد عند التأكيد (شامل ضريبة القيمة المضافة 15%)"
-                        : "يُحدَّد عند التأكيد"}
+                        ? _t("ui.s2102")
+                        : _t("ui.s2101")}
                     </dd>
-                    <dd dir="ltr" className="text-slate-300 text-left">
+                    <dd dir="ltr" className="text-slate-300 text-end">
                       {confirmation.vatRegistered
                         ? "Confirmed by property (inclusive of 15% VAT)"
                         : "Confirmed by property"}
@@ -402,13 +403,13 @@ function UnitDirectBookingContent() {
 
               <div className="sm:col-span-2 rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-1.5">
                 <dt className="text-slate-400">
-                  أوقات تسجيل الدخول والمغادرة / Check-in &amp; Check-out Times
+                  {_t("ui.s0168")}
                 </dt>
                 <dd className="text-slate-100">
-                  تسجيل الدخول: {confirmation.policies.checkinTimeAr} • تسجيل المغادرة:{" "}
+                  {_t("ui.s0923")} {confirmation.policies.checkinTimeAr} {_t("ui.s2117")}{" "}
                   {confirmation.policies.checkoutTimeAr}
                 </dd>
-                <dd dir="ltr" className="text-slate-300 text-left">
+                <dd dir="ltr" className="text-slate-300 text-end">
                   Check-in: {confirmation.policies.checkinTimeEn} • Check-out:{" "}
                   {confirmation.policies.checkoutTimeEn}
                 </dd>
@@ -416,17 +417,17 @@ function UnitDirectBookingContent() {
 
               <div className="sm:col-span-2 rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-1.5">
                 <dt className="text-slate-400">
-                  سياسة الإلغاء والاسترداد / Cancellation &amp; Refund Policy
+                  {_t("ui.s1473")}
                 </dt>
                 <dd className="text-slate-100">{confirmation.policies.cancellationPolicyAr}</dd>
-                <dd dir="ltr" className="text-slate-300 text-left">
+                <dd dir="ltr" className="text-slate-300 text-end">
                   {confirmation.policies.cancellationPolicyEn}
                 </dd>
               </div>
             </dl>
 
             <p className="text-xs text-slate-400">
-              المصدر / Source: {confirmation.source === "referral" ? "إحالة مباشرة / Referral" : "حجز مباشر / Direct"}
+              {_t("ui.s0751")} {confirmation.source === "referral" ? _t("ui.s0191") : _t("ui.s1237")}
               {confirmation.referralCode ? ` (${confirmation.referralCode})` : ""}
             </p>
           </div>
@@ -437,20 +438,20 @@ function UnitDirectBookingContent() {
               <span>
                 {isPrivateHospitality
                   ? PRIVATE_HOSPITALITY_BOOKING_NOTE_AR
-                  : "الحجز المباشر غير متاح حالياً"}
+                  : _t("ui.s0568")}
               </span>
             </div>
             <p className="text-sm text-slate-200">
               {isPrivateHospitality
-                ? "وفق ضوابط وزارة السياحة لوحدات الإيواء الخاص، لا يتوفر الحجز المباشر أو الدفع الإلكتروني عبر الموقع، ويتم الحجز من خلال المنصات المرخّصة مع استمرار مزامنة التوافر عبر iCal."
-                : unitInfo?.bookingGateMessage || "يرجى مراجعة المنشأة للتحقق من حالة الترخيص السياحي."}
+                ? _t("ui.s2068")
+                : unitInfo?.bookingGateMessage || _t("ui.s2086")}
             </p>
             <Link
               href={availabilityHref}
               className="inline-flex items-center gap-1.5 text-xs text-sky-300 hover:underline"
             >
               <CalendarDays className="w-4 h-4" />
-              <span>العودة لصفحة فحص التوافر</span>
+              <span>{_t("ui.s0685")}</span>
             </Link>
           </div>
         ) : (
@@ -460,7 +461,7 @@ function UnitDirectBookingContent() {
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="block space-y-1 text-sm">
-                <span className="text-slate-300">تاريخ الوصول</span>
+                <span className="text-slate-300">{_t("ui.s0885")}</span>
                 <input
                   type="date"
                   value={checkin}
@@ -470,7 +471,7 @@ function UnitDirectBookingContent() {
                 />
               </label>
               <label className="block space-y-1 text-sm">
-                <span className="text-slate-300">تاريخ المغادرة</span>
+                <span className="text-slate-300">{_t("ui.s0882")}</span>
                 <input
                   type="date"
                   value={checkout}
@@ -482,7 +483,7 @@ function UnitDirectBookingContent() {
             </div>
 
             <label className="block space-y-1 text-sm">
-              <span className="text-slate-300">عدد الضيوف</span>
+              <span className="text-slate-300">{_t("ui.s1564")}</span>
               <input
                 type="number"
                 min={1}
@@ -495,7 +496,7 @@ function UnitDirectBookingContent() {
             </label>
 
             <label className="block space-y-1 text-sm">
-              <span className="text-slate-300">الاسم الكامل</span>
+              <span className="text-slate-300">{_t("ui.s0485")}</span>
               <input
                 type="text"
                 value={customerName}
@@ -506,7 +507,7 @@ function UnitDirectBookingContent() {
             </label>
 
             <label className="block space-y-1 text-sm">
-              <span className="text-slate-300">البريد الإلكتروني</span>
+              <span className="text-slate-300">{_t("ui.s0507")}</span>
               <input
                 type="email"
                 value={customerEmail}
@@ -517,7 +518,7 @@ function UnitDirectBookingContent() {
             </label>
 
             <label className="block space-y-1 text-sm">
-              <span className="text-slate-300">رقم الجوال (اختياري)</span>
+              <span className="text-slate-300">{_t("ui.s1403")}</span>
               <input
                 type="tel"
                 value={customerPhone}
@@ -529,31 +530,31 @@ function UnitDirectBookingContent() {
             {/* Pre-Payment Disclosure: Cancellation/Refund & Check-in/Check-out Policies (AR + EN) */}
             {unitInfo?.policies ? (
               <section
-                aria-label="سياسة الإلغاء وأوقات الدخول والمغادرة قبل الدفع"
+                aria-label={_t("ui.s1471")}
                 className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3.5 space-y-2.5 text-xs"
               >
                 <div className="font-semibold text-sky-200 flex items-center gap-1.5">
                   <FileText className="w-4 h-4" />
-                  <span>السياسات قبل الدفع وتأكيد الحجز / Policies Before Payment</span>
+                  <span>{_t("ui.s0643")}</span>
                 </div>
                 <div className="space-y-1 text-slate-200">
                   <div className="inline-flex items-center gap-1.5 font-medium text-slate-100">
                     <Clock className="w-3.5 h-3.5 text-sky-400" />
-                    <span>أوقات تسجيل الدخول والمغادرة / Check-in &amp; Check-out:</span>
+                    <span>{_t("ui.s0169")}</span>
                   </div>
                   <p>
-                    الدخول: {unitInfo.policies.checkinTimeAr} • المغادرة: {unitInfo.policies.checkoutTimeAr}
+                    {_t("ui.s0596")} {unitInfo.policies.checkinTimeAr} {_t("ui.s2116")} {unitInfo.policies.checkoutTimeAr}
                   </p>
-                  <p dir="ltr" className="text-slate-400 text-left">
+                  <p dir="ltr" className="text-slate-400 text-end">
                     Check-in: {unitInfo.policies.checkinTimeEn} • Check-out: {unitInfo.policies.checkoutTimeEn}
                   </p>
                 </div>
                 <div className="space-y-1 text-slate-200 border-t border-slate-800 pt-2">
                   <div className="font-medium text-slate-100">
-                    سياسة الإلغاء والاسترداد / Cancellation &amp; Refund Policy:
+                    {_t("ui.s1474")}
                   </div>
                   <p>{unitInfo.policies.cancellationPolicyAr}</p>
-                  <p dir="ltr" className="text-slate-400 text-left">
+                  <p dir="ltr" className="text-slate-400 text-end">
                     {unitInfo.policies.cancellationPolicyEn}
                   </p>
                 </div>
@@ -568,7 +569,7 @@ function UnitDirectBookingContent() {
                 className="mt-0.5 rounded border-slate-600 bg-slate-950"
               />
               <span>
-                أوافق اختيارياً على استلام متابعة تسويقية من المنشأة فقط (وفق نظام حماية البيانات الشخصية PDPL، ويمكنني الإلغاء في أي وقت).
+                {_t("ui.s0164")}
               </span>
             </label>
 
@@ -584,7 +585,7 @@ function UnitDirectBookingContent() {
               className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-semibold py-2.5 flex items-center justify-center gap-2 transition"
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-              <span>تأكيد الحجز المباشر</span>
+              <span>{_t("ui.s0871")}</span>
             </button>
           </form>
         )}

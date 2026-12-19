@@ -14,20 +14,23 @@ import {
   tenantPageMetadata,
 } from "@/lib/mken/seo";
 import { publicStoreName } from "@/lib/mken/public-name";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { getServerI18n } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
+  const { locale, t } = await getServerI18n();
   const host = hostnameFromHeaders(await headers());
   const slug = boundTenantFromHostname(host);
   if (!slug) {
     return {
-      ...marketingPageMeta("/book", "حجز موعد", "احجز موعداً لدى منشأة على منصة مكّن من صفحة المنشأة."),
+      ...marketingPageMeta("/book", t("storefront.booking.title"), t("brand.platformDesc"), locale),
       robots: noIndexRobots,
     };
   }
   const client = await loadStorefrontSeo(slug);
-  if (!client) return { title: "المنشأة غير موجودة", robots: noIndexRobots };
+  if (!client) return { title: t("error.tenantNotFound"), robots: noIndexRobots };
   const origin = await tenantCanonicalOrigin(slug);
-  return tenantPageMetadata(client, `${origin}/book`, "book");
+  return tenantPageMetadata(client, `${origin}/book`, "book", locale);
 }
 
 export default async function BookLayout({ children }: { children: React.ReactNode }) {
@@ -50,6 +53,12 @@ export default async function BookLayout({ children }: { children: React.ReactNo
           replaceCanonicals={["https://mken.live/book", "https://www.mken.live/book"]}
         />
       ) : null}
+      <div className="sticky top-0 z-40 border-b border-line bg-background/90 backdrop-blur-md">
+        <div className="max-w-5xl mx-auto px-4 h-12 flex items-center justify-between gap-2">
+          <span className="text-sm font-bold text-foreground truncate">{name || SITE_NAME}</span>
+          <LanguageSwitcher variant="compact" />
+        </div>
+      </div>
       {children}
     </>
   );

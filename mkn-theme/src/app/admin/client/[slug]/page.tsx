@@ -23,6 +23,7 @@ import {
   FileBadge,
 } from "lucide-react";
 import { BrandLogoUploader } from "@/components/BrandLogoUploader";
+import { useLanguage } from "@/context/LanguageContext";
 
 const occasionsList = Object.values(SAUDI_OCCASIONS);
 
@@ -46,6 +47,7 @@ function themePicksForClient(client?: { customThemes?: { id: string; name: strin
 }
 
 export default function ClientDetailPage() {
+  const { t: _t } = useLanguage();
   const params = useParams();
   const slug = (params?.slug as string) || "";
 
@@ -100,7 +102,7 @@ export default function ClientDetailPage() {
   if (clientsLoading || authLoading) {
     return (
       <>
-        <p className="text-center py-20 text-slate-400 text-sm">جاري تحميل بيانات المنشأة…</p>
+        <p className="text-center py-20 text-slate-400 text-sm">{_t("ui.s1173")}</p>
       </>
     );
   }
@@ -110,13 +112,13 @@ export default function ClientDetailPage() {
       <>
         <div className="text-center py-20 space-y-4">
           <Info className="w-12 h-12 text-slate-500 mx-auto" />
-          <p className="text-slate-300 font-bold">لم يتم العثور على المنشأة المطلوبة ({slug})</p>
+          <p className="text-slate-300 font-bold">{_t("ui.s1769")}{slug})</p>
           <Link
             href={session?.role === "client" ? "/admin/client" : "/admin"}
             className="inline-flex items-center gap-2 px-6 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-2xl transition-all"
           >
             <ArrowRight className="w-4 h-4" />
-            العودة للوحة التحكم
+            {_t("ui.s0689")}
           </Link>
         </div>
       </>
@@ -144,7 +146,7 @@ export default function ClientDetailPage() {
 
     setIsSaving(false);
     if (result.success) {
-      showToast("تم حفظ وتحديث بيانات العميل بنجاح ✨", "success");
+      showToast(_t("ui.s1076"), "success");
     } else {
       showToast(result.message || "تعذّر حفظ التغييرات", "error");
     }
@@ -152,7 +154,7 @@ export default function ClientDetailPage() {
 
   return (
     <>
-      <div className="space-y-8 text-right">
+      <div className="space-y-8 text-start">
         {/* Header */}
         <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-2">
           <div className="flex items-center justify-between">
@@ -162,18 +164,18 @@ export default function ClientDetailPage() {
               className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl shadow-lg transition-all"
             >
               <ExternalLink className="w-4 h-4" />
-              معاينة صفحة العميل
+              {_t("ui.s1888")}
             </Link>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs font-bold">
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>إدارة العميل: {targetClient.slug}</span>
+              <span>{_t("ui.s0208")} {targetClient.slug}</span>
             </div>
           </div>
           <h1 className="text-2xl font-extrabold text-white">{targetClient.name}</h1>
           <p className="text-slate-400 text-xs">
-            معرف العميل: <code className="text-blue-400 font-mono">{targetClient.slug}</code>
+            {_t("ui.s1893")} <code className="text-blue-400 font-mono">{targetClient.slug}</code>
             {" · "}
-            المسار: <code className="text-slate-300 font-mono">/subscriber/{targetClient.slug}</code>
+            {_t("ui.s0748")} <code className="text-slate-300 font-mono">/subscriber/{targetClient.slug}</code>
           </p>
         </div>
 
@@ -181,22 +183,22 @@ export default function ClientDetailPage() {
         <form onSubmit={handleSaveSettings} className="p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-6">
           <div className="flex items-center gap-2 pb-4 border-b border-slate-800">
             <Building2 className="w-5 h-5 text-amber-400" />
-            <h2 className="text-lg font-extrabold text-white">إعدادات المنشأة وبيانات التواصل</h2>
+            <h2 className="text-lg font-extrabold text-white">{_t("ui.s0278")}</h2>
           </div>
 
           <BrandLogoUploader
             value={targetClient.logo || ""}
             onPersist={async (logo) => {
               const result = await updateClient(targetClient.slug, { logo });
-              if (result.success) showToast(logo ? "تم حفظ الشعار على صفحة الزائر" : "تم إزالة الشعار", "success");
-              else showToast(result.message || "تعذّر حفظ الشعار", "error");
+              if (result.success) showToast(logo ? _t("ui.s1065") : _t("ui.s1007"), "success");
+              else showToast(result.message || _t("ui.s0967"), "error");
               return result;
             }}
           />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">اسم المنشأة التجاري *</label>
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s0415")}</label>
               <input
                 type="text"
                 required
@@ -207,7 +209,7 @@ export default function ClientDetailPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">العنوان الفرعي / السلوجان</label>
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s0675")}</label>
               <input
                 type="text"
                 value={tagline}
@@ -217,7 +219,7 @@ export default function ClientDetailPage() {
             </div>
 
             <div className="md:col-span-2 space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">الوصف التعريفي بالمنشأة</label>
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s0806")}</label>
               <textarea
                 rows={2}
                 value={subtitle}
@@ -229,7 +231,7 @@ export default function ClientDetailPage() {
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-300 flex items-center gap-1">
                 <Phone className="w-3.5 h-3.5 text-emerald-400" />
-                <span>رقم الهاتف المباشر</span>
+                <span>{_t("ui.s1416")}</span>
               </label>
               <input
                 type="text"
@@ -244,7 +246,7 @@ export default function ClientDetailPage() {
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-300 flex items-center gap-1">
                 <MessageCircle className="w-3.5 h-3.5 text-sky-400" />
-                <span>رقم الواتساب</span>
+                <span>{_t("ui.s1418")}</span>
               </label>
               <input
                 type="text"
@@ -259,13 +261,13 @@ export default function ClientDetailPage() {
             <div className="md:col-span-2 space-y-1.5">
               <label className="block text-xs font-bold text-slate-300 flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-amber-400" />
-                <span>العنوان والموقع الجغرافي</span>
+                <span>{_t("ui.s0677")}</span>
               </label>
               <input
                 type="text"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="حي العليا - الرياض، المملكة العربية السعودية"
+                placeholder={_t("ui.s1308")}
                 className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-amber-500"
               />
             </div>
@@ -274,24 +276,24 @@ export default function ClientDetailPage() {
           <div className="pt-2 border-t border-slate-800 space-y-4">
             <div className="flex items-center gap-2">
               <FileBadge className="w-5 h-5 text-amber-400" />
-              <h3 className="text-base font-extrabold text-white">السجل التجاري</h3>
+              <h3 className="text-base font-extrabold text-white">{_t("ui.s0626")}</h3>
             </div>
             <p className="text-[11px] text-slate-500">
-              يظهر اسم ورقم السجل في تذييل الموقع العام بجانب عبارة حقوق النشر.
+              {_t("ui.s2089")}
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-300">اسم السجل التجاري</label>
+                <label className="block text-xs font-bold text-slate-300">{_t("ui.s0398")}</label>
                 <input
                   type="text"
                   value={commercialRegistryName}
                   onChange={(e) => setCommercialRegistryName(e.target.value)}
-                  placeholder="الاسم كما في السجل التجاري"
+                  placeholder={_t("ui.s0487")}
                   className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-amber-500"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-300">رقم السجل التجاري</label>
+                <label className="block text-xs font-bold text-slate-300">{_t("ui.s1409")}</label>
                 <input
                   type="text"
                   value={commercialRegistryNumber}
@@ -309,7 +311,7 @@ export default function ClientDetailPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Tag className="w-5 h-5 text-emerald-400" />
-                <h3 className="text-base font-extrabold text-white">إدارة العروض وكوبونات الخصم</h3>
+                <h3 className="text-base font-extrabold text-white">{_t("ui.s0207")}</h3>
               </div>
               <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-300">
                 <input
@@ -318,14 +320,14 @@ export default function ClientDetailPage() {
                   onChange={(e) => setDiscountEnabled(e.target.checked)}
                   className="w-4 h-4 rounded border-slate-700 text-amber-500 focus:ring-amber-500 bg-slate-950"
                 />
-                <span>تفعيل شريط العرض والخصم في الصفحة</span>
+                <span>{_t("ui.s0998")}</span>
               </label>
             </div>
 
             {discountEnabled && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-950/70 border border-slate-800">
                 <div className="space-y-1.5 md:col-span-2">
-                  <label className="block text-xs font-bold text-slate-300">عنوان الإعلان الرئيسي</label>
+                  <label className="block text-xs font-bold text-slate-300">{_t("ui.s1599")}</label>
                   <input
                     type="text"
                     value={promoTitle}
@@ -335,7 +337,7 @@ export default function ClientDetailPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-300">كود الخصم المخصص</label>
+                  <label className="block text-xs font-bold text-slate-300">{_t("ui.s1699")}</label>
                   <input
                     type="text"
                     value={couponCode}
@@ -347,7 +349,7 @@ export default function ClientDetailPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-300">نص الخصم / العرض</label>
+                  <label className="block text-xs font-bold text-slate-300">{_t("ui.s1995")}</label>
                   <input
                     type="text"
                     value={discountText}
@@ -367,7 +369,7 @@ export default function ClientDetailPage() {
               className="px-6 py-3.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-extrabold text-sm rounded-xl shadow-xl transition-all flex items-center justify-center gap-2"
             >
               <Save className="w-4 h-4" />
-              <span>{isSaving ? "جاري الحفظ..." : "حفظ التغييرات والعروض"}</span>
+              <span>{isSaving ? _t("ui.s1159") : _t("ui.s1276")}</span>
             </button>
           </div>
         </form>
@@ -376,7 +378,7 @@ export default function ClientDetailPage() {
         <section id="theme" className="space-y-5">
           <div className="flex items-center gap-3">
             <Palette className="w-5 h-5 text-amber-400" />
-            <h2 className="text-lg font-extrabold text-white">ثيم الصفحة</h2>
+            <h2 className="text-lg font-extrabold text-white">{_t("ui.s1136")}</h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -391,10 +393,10 @@ export default function ClientDetailPage() {
                     if (result.success) {
                       showToast(`تم تغيير الثيم إلى: ${opt.name}`, "success");
                     } else {
-                      showToast(result.message || "تعذّر تغيير الثيم", "error");
+                      showToast(result.message || _t("ui.s0965"), "error");
                     }
                   }}
-                  className={`p-5 rounded-3xl border text-right transition-all relative ${
+                  className={`p-5 rounded-3xl border text-start transition-all relative ${
                     isActive
                       ? "bg-slate-900 border-amber-500 shadow-xl ring-2 ring-amber-500/30"
                       : "bg-slate-900/60 border-slate-800 hover:border-slate-600"
@@ -403,7 +405,7 @@ export default function ClientDetailPage() {
                   {isActive && (
                     <div className="absolute top-3 left-3 bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full text-[10px] font-black flex items-center gap-1">
                       <Check className="w-3 h-3" />
-                      مُفعَّل
+                      {_t("ui.s1970")}
                     </div>
                   )}
 
@@ -422,13 +424,13 @@ export default function ClientDetailPage() {
                   {opt.coupon ? (
                     <div className="flex items-center gap-1.5 text-[11px]">
                       <Gift className="w-3 h-3 text-amber-400" />
-                      <span className="text-slate-500">كود الخصم:</span>
+                      <span className="text-slate-500">{_t("ui.s1701")}</span>
                       <code className="font-mono font-bold text-amber-300">{couponCode || opt.coupon}</code>
                     </div>
                   ) : (
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
                       <Palette className="w-3 h-3 text-amber-400" />
-                      <span className="font-bold">هوية</span>
+                      <span className="font-bold">{_t("ui.s2046")}</span>
                     </div>
                   )}
                 </button>

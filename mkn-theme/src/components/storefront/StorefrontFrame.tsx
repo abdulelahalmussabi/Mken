@@ -28,6 +28,13 @@ import type {
 import { DEFAULT_CLIENTS } from "@/data/default-clients";
 import { publicHeroSrc, publicStoreName } from "@/lib/mken/public-name";
 import { ColorSchemeToggle } from "@/components/ColorSchemeToggle";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/context/LanguageContext";
+import {
+  getTenantTranslationEntry,
+  resolveMerchantText,
+  type TenantTranslations,
+} from "@/lib/i18n";
 import { BrandCutout } from "@/components/PlatformMark";
 import { useColorScheme } from "@/context/ColorSchemeContext";
 import { applyDocumentIcon, brandIconPath, isUsableLogoSrc, publicMediaSrc, resolveLogoRenderSrc } from "@/lib/mken/logo-crop";
@@ -91,12 +98,13 @@ export function StorefrontSocialLinks({
   size?: "sm" | "md";
   excludeWhatsapp?: boolean;
 }) {
+  const { t: _t } = useLanguage();
   const rows = items.filter((row) => row.url && (excludeWhatsapp ? row.id !== "whatsapp" : true));
   if (!rows.length) return null;
   const box = size === "md" ? "w-12 h-12" : "w-10 h-10";
   const glyph = size === "md" ? 28 : 22;
   return (
-    <nav className="flex flex-wrap items-center gap-2" aria-label="حسابات التواصل">
+    <nav className="flex flex-wrap items-center gap-2" aria-label={_t("ui.s1262")}>
       {rows.map((row) => (
         <a
           key={row.id}
@@ -199,9 +207,12 @@ export function StorefrontFrame({
   slug: string;
   children: React.ReactNode;
 }) {
+  const { t: _t } = useLanguage();
   const pathname = usePathname() || "/";
   const { occasionDetails } = useOccasion();
   const { showToast, user, logout } = useApp();
+  const { locale, t, setStorefrontLocaleScope } = useLanguage();
+  const [tenantTranslations, setTenantTranslations] = useState<TenantTranslations | undefined>(undefined);
   const { setDarkEnabled } = useColorScheme();
   const [storeClient, setStoreClient] = useState<StorefrontClient | null>(null);
   const [catalog, setCatalog] = useState<StorefrontCatalog | null>(null);
@@ -698,6 +709,10 @@ export function StorefrontFrame({
               map: null,
             }
           );
+          if (data.i18n) {
+            setStorefrontLocaleScope(data.i18n);
+          }
+          setTenantTranslations(data.translations);
           setLoadState("ready");
         } else {
           if (slug === "demo" || (typeof window !== "undefined" && window.location.search.includes("preview=true"))) {
@@ -718,6 +733,7 @@ export function StorefrontFrame({
       });
     return () => {
       cancelled = true;
+      setStorefrontLocaleScope(null);
     };
   }, [slug]);
 
@@ -880,7 +896,7 @@ export function StorefrontFrame({
     e.preventDefault();
     if (!storeInfo || isSubmitting) return;
     if (!clientName.trim() || !clientPhone.trim()) {
-      showToast("يرجى ملء كافة البيانات المطلوب إدخالها", "error");
+      showToast(_t("ui.s2087"), "error");
       return;
     }
 
@@ -928,13 +944,13 @@ export function StorefrontFrame({
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background text-foreground">
         {loadState === "missing" ? (
           <>
-            <p className="text-lg font-bold">المنشأة غير موجودة</p>
-            <p className="text-sm text-muted">لا توجد بيانات معزولة للنطاق {slug || "—"}</p>
+            <p className="text-lg font-bold">{_t("ui.s0770")}</p>
+            <p className="text-sm text-muted">{_t("ui.s1711")} {slug || "—"}</p>
           </>
         ) : (
           <>
             <Loader2 className="w-8 h-8 animate-spin text-amber-400" />
-            <p className="text-sm">جاري تحميل بيانات المنشأة…</p>
+            <p className="text-sm">{_t("ui.s1173")}</p>
           </>
         )}
       </div>
@@ -1010,11 +1026,24 @@ export function StorefrontFrame({
                 )}
                 <div className="min-w-0">
                   <h1 className={brandTitleClass(headerOverlay)}>
-                    {storeInfo.name}
+                    {resolveMerchantText(
+                      storeInfo.name,
+                      locale,
+                      getTenantTranslationEntry(tenantTranslations, locale)?.name
+                    )}
                   </h1>
-                  <p className={brandTaglineClass(headerOverlay)}>{storeInfo.tagline}</p>
+                  <p className={brandTaglineClass(headerOverlay)}>
+                    {resolveMerchantText(
+                      storeInfo.tagline,
+                      locale,
+                      getTenantTranslationEntry(tenantTranslations, locale)?.tagline
+                    )}
+                  </p>
                 </div>
               </Link>
+              <LanguageSwitcher
+                variant={headerOverlay ? "pill" : "compact"}
+              />
               <ColorSchemeToggle
                 className={
                   headerOverlay
@@ -1031,7 +1060,17 @@ export function StorefrontFrame({
                   href={item.href as Route}
                   className={desktopNavLinkClass(headerOverlay, isActive(item.id))}
                 >
-                  {item.label}
+                  {locale === "en" && item.id === "home"
+                    ? t("storefront.nav.home")
+                    : locale === "en" && item.id === "about"
+                      ? t("storefront.nav.about")
+                      : locale === "en" && item.id === "services"
+                        ? t("storefront.nav.services")
+                        : locale === "en" && item.id === "work"
+                          ? t("storefront.nav.work")
+                          : locale === "en" && item.id === "contact"
+                            ? t("storefront.nav.contact")
+                            : item.label}
                 </Link>
               ))}
               <Link
@@ -1039,7 +1078,7 @@ export function StorefrontFrame({
                 className="px-3.5 py-1.5 text-xs font-bold text-amber-950 dark:text-amber-100 bg-amber-100 dark:bg-amber-950/40 hover:bg-amber-200 border border-amber-300 dark:border-amber-700 rounded-full transition flex items-center gap-1"
               >
                 <CalendarCheck className="w-3.5 h-3.5" />
-                حجز موعد أونلاين
+                {t("storefront.cta.bookNow")}
               </Link>
             </nav>
 
@@ -1053,8 +1092,8 @@ export function StorefrontFrame({
                     type="button"
                     onClick={logout}
                     className={`p-2 rounded-xl border cursor-pointer ${headerOverlay ? "bg-white/10 border-white/30 text-white" : "bg-surface border-line text-muted hover:text-foreground"}`}
-                    aria-label="تسجيل الخروج"
-                    title="تسجيل الخروج"
+                    aria-label={t("nav.logout")}
+                    title={t("nav.logout")}
                   >
                     <LogOut className="w-4 h-4" />
                   </button>
@@ -1065,7 +1104,7 @@ export function StorefrontFrame({
                   className={visitorLoginClass(headerOverlay)}
                 >
                   <LogIn className="w-3.5 h-3.5" />
-                  دخول الزائر
+                  {t("nav.login")}
                 </Link>
               )}
               <Link
@@ -1074,8 +1113,8 @@ export function StorefrontFrame({
                 style={{ backgroundColor: dynamicAccent }}
               >
                 <CalendarCheck className="w-4 h-4" />
-                <span className="hidden sm:inline">احجز موعدك أونلاين</span>
-                <span className="sm:hidden">احجز</span>
+                <span className="hidden sm:inline">{_t("ui.s0333")}</span>
+                <span className="sm:hidden">{_t("ui.s0328")}</span>
               </Link>
               {storeInfo.whatsapp ? (
                 <WhatsappCta href={inquiryWaHref} size="sm" compactOnMobile />
@@ -1112,7 +1151,7 @@ export function StorefrontFrame({
               href={bookHref as Route}
               className="px-5 py-3 bg-background border border-line text-foreground font-bold text-sm rounded-2xl"
             >
-              احجز موعد أونلاين
+              {_t("ui.s0332")}
             </Link>
             {inquiryWaHref ? <WhatsappCta href={inquiryWaHref} size="md" /> : null}
             {pages.enabled.contact ? (
@@ -1120,13 +1159,13 @@ export function StorefrontFrame({
                 href={href("contact") as Route}
                 className="px-5 py-3 bg-surface-2 text-foreground font-bold text-sm rounded-2xl"
               >
-                تواصل معنا
+                {_t("ui.s1113")}
               </Link>
             ) : null}
           </div>
         </Reveal>
 
-        <Reveal as="footer" disabled={!onHome} className="bg-background border-t border-line pt-12 pb-8 text-right">
+        <Reveal as="footer" disabled={!onHome} className="bg-background border-t border-line pt-12 pb-8 text-start">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pb-8 border-b border-line">
               <div className="space-y-3">
@@ -1150,7 +1189,7 @@ export function StorefrontFrame({
                 </div>
               </div>
               <div className="space-y-3">
-                <h4 className="text-xs font-extrabold text-foreground">تواصل معنا</h4>
+                <h4 className="text-xs font-extrabold text-foreground">{_t("ui.s1113")}</h4>
                 <ul className="space-y-2 text-xs text-muted">
                   <li className="flex items-center gap-2">
                     <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
@@ -1166,14 +1205,14 @@ export function StorefrontFrame({
                     <li className="flex items-center gap-2">
                       <WhatsappMark size={18} />
                       <a href={inquiryWaHref} target="_blank" rel="noreferrer">
-                        محادثة واتساب مباشرة
+                        {_t("ui.s1833")}
                       </a>
                     </li>
                   ) : null}
                 </ul>
                 {contactExtras.social.some((row) => row.url) || storeClient?.socialLinks ? (
                   <div className="pt-1 space-y-2">
-                    <p className="text-[11px] font-bold text-foreground">تابعنا</p>
+                    <p className="text-[11px] font-bold text-foreground">{_t("ui.s0879")}</p>
                     <NeonSocialRow
                       socialLinks={
                         storeClient?.socialLinks && Object.values(storeClient.socialLinks).some(Boolean)
@@ -1191,25 +1230,25 @@ export function StorefrontFrame({
                 ) : null}
               </div>
               <div className="space-y-3">
-                <h4 className="text-xs font-extrabold text-foreground">إدارة المنشأة</h4>
+                <h4 className="text-xs font-extrabold text-foreground">{_t("ui.s0209")}</h4>
                 <Link
                   href={`/admin/login?client=${slug}` as Route}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface hover:bg-surface-2 border border-line text-amber-700 text-xs font-bold"
                 >
                   <Zap className="w-4 h-4" />
-                  تسجيل دخول الأدمن / الموظفين
+                  {_t("ui.s0924")}
                 </Link>
               </div>
             </div>
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted">
               <div className="space-y-1">
                 <div>
-                  جميع الحقوق محفوظة © {new Date().getFullYear()}{" "}
+                  {_t("ui.s1221")} {new Date().getFullYear()}{" "}
                   {storeInfo.commercialRegistryName || storeInfo.name}
                 </div>
                 {storeInfo.commercialRegistryNumber ? (
                   <div className="flex items-center gap-2">
-                    <span>السجل التجاري:</span>
+                    <span>{_t("ui.s0631")}</span>
                     <span dir="ltr" className="font-mono font-bold text-foreground">
                       {storeInfo.commercialRegistryNumber}
                     </span>
@@ -1218,15 +1257,15 @@ export function StorefrontFrame({
               </div>
               <div className="flex items-center gap-4 text-[11px]">
                 <Link href={"/privacy" as Route} className="hover:text-foreground transition-colors">
-                  سياسة الخصوصية وحماية البيانات (PDPL)
+                  {_t("ui.s1476")}
                 </Link>
                 <span>•</span>
                 <Link href={"/terms" as Route} className="hover:text-foreground transition-colors">
-                  الشروط والأحكام
+                  {_t("ui.s0647")}
                 </Link>
                 <span>•</span>
                 <Link href={"/" as Route} className="text-muted hover:text-foreground font-bold">
-                  مشغّل بواسطة منصة مكّن 🇸🇦
+                  {_t("ui.s1873")}
                 </Link>
               </div>
             </div>
@@ -1237,33 +1276,33 @@ export function StorefrontFrame({
 
         {bookingOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
-            <div className="bg-surface border border-line rounded-3xl max-w-lg w-full p-6 space-y-6 shadow-2xl text-right relative">
+            <div className="bg-surface border border-line rounded-3xl max-w-lg w-full p-6 space-y-6 shadow-2xl text-start relative">
               <button onClick={() => setBookingOpen(false)} className="absolute top-5 left-5 text-muted hover:text-foreground">
                 <X className="w-5 h-5" />
               </button>
               <h3 className="text-xl font-extrabold text-foreground flex items-center gap-2">
                 <CalendarCheck className="w-5 h-5 text-amber-400" />
-                حجز موعد في {storeInfo.name}
+                {_t("ui.s1241")} {storeInfo.name}
               </h3>
               <form onSubmit={handleBookingSubmit} className="space-y-4">
                 {!user ? (
                   <div className="space-y-2">
-                    <p className="text-[11px] text-muted font-medium">دخول سريع لتعبئة الاسم من حسابك</p>
+                    <p className="text-[11px] text-muted font-medium">{_t("ui.s1348")}</p>
                     <SocialAuthButtons compact nextPath="/" />
                     <div className="flex items-center gap-3 text-[11px] text-muted">
                       <span className="flex-1 h-px bg-line" />
-                      أو يدوياً
+                      {_t("ui.s0163")}
                       <span className="flex-1 h-px bg-line" />
                     </div>
                   </div>
                 ) : (
                   <p className="text-[11px] text-emerald-600 font-bold">
-                    مسجّل كـ {user.full_name}
-                    {user.provider === "google" ? " عبر جوجل" : user.provider === "apple" ? " عبر آبل" : ""}
+                    {_t("ui.s1862")} {user.full_name}
+                    {user.provider === "google" ? _t("ui.s1557") : user.provider === "apple" ? _t("ui.s1555") : ""}
                   </p>
                 )}
                 <div>
-                  <label className="block text-xs font-bold text-muted mb-1">الاسم الكامل *</label>
+                  <label className="block text-xs font-bold text-muted mb-1">{_t("ui.s0486")}</label>
                   <input
                     required
                     value={clientName}
@@ -1272,7 +1311,7 @@ export function StorefrontFrame({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-muted mb-1">رقم الجوال *</label>
+                  <label className="block text-xs font-bold text-muted mb-1">{_t("ui.s1406")}</label>
                   <input
                     type="tel"
                     required
@@ -1294,11 +1333,11 @@ export function StorefrontFrame({
                     onChange={(e) => setBookingTime(e.target.value)}
                     className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm"
                   >
-                    <option value="14:00">02:00 مساءً</option>
-                    <option value="16:00">04:00 مساءً</option>
-                    <option value="18:00">06:00 مساءً</option>
-                    <option value="20:00">08:00 مساءً</option>
-                    <option value="22:00">10:00 مساءً</option>
+                    <option value="14:00">{_t("ui.s0020")}</option>
+                    <option value="16:00">{_t("ui.s0021")}</option>
+                    <option value="18:00">{_t("ui.s0022")}</option>
+                    <option value="20:00">{_t("ui.s0023")}</option>
+                    <option value="22:00">{_t("ui.s0028")}</option>
                   </select>
                 </div>
                 <button
@@ -1307,7 +1346,7 @@ export function StorefrontFrame({
                   className="w-full py-3.5 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-60"
                   style={{ backgroundColor: accentColor }}
                 >
-                  {isSubmitting ? "جاري حفظ الحجز..." : "تأكيد الحجز ومتابعة عبر الواتساب"}
+                  {isSubmitting ? _t("ui.s1184") : _t("ui.s0872")}
                 </button>
               </form>
             </div>

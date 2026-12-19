@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useAdmin } from "@/context/AdminContext";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   QUEUE_ROLE_LABELS,
   QUEUE_STAFF_ROLES,
@@ -55,7 +56,9 @@ type OneTimePinBanner = {
 };
 
 export default function AdminQueueStaffPage() {
+  const { t: _t } = useLanguage();
   const { session, authLoading } = useAdmin();
+  const { locale, dir } = useLanguage();
   const allowed = canAccessQueueStaffAdmin(session);
 
   const [users, setUsers] = useState<QueueStaffUser[]>([]);
@@ -93,7 +96,7 @@ export default function AdminQueueStaffPage() {
       setUsers(result.users);
       setCounters(result.counters);
     } catch {
-      setError("تعذّر الاتصال بالخادم.");
+      setError(_t("ui.s0950"));
     } finally {
       setLoading(false);
     }
@@ -106,14 +109,14 @@ export default function AdminQueueStaffPage() {
 
   if (!authLoading && (!allowed || deniedByServer)) {
     return (
-      <div dir="rtl" lang="ar" className="max-w-2xl mx-auto p-6 text-right">
+      <div lang="ar" className="max-w-2xl mx-auto p-6 text-start">
         <div className="p-6 rounded-3xl bg-rose-950/30 border border-rose-900/60 space-y-3">
           <div className="inline-flex items-center gap-2 text-rose-300 font-bold text-sm">
             <ShieldAlert className="w-5 h-5" />
-            <span>غير مصرح لك بفتح هذه الصفحة</span>
+            <span>{_t("ui.s1612")}</span>
           </div>
           <p className="text-xs text-slate-300 leading-6">
-            إدارة موظفي الطابور والأرقام السرية مخصصة لمدير المنشأة فقط. لا يمكن لموظف الكاونتر أو الاستقبال فتح هذه الصفحة.
+            {_t("ui.s0213")}
           </p>
         </div>
       </div>
@@ -169,7 +172,7 @@ export default function AdminQueueStaffPage() {
       setForm(EMPTY_FORM);
       await load();
     } catch {
-      setError("تعذّر الاتصال بالخادم.");
+      setError(_t("ui.s0950"));
     } finally {
       setSaving(false);
     }
@@ -225,7 +228,7 @@ export default function AdminQueueStaffPage() {
       setNotice(result.message || "تم تعيين رقم سري مؤقت جديد وإيقاف الجلسات السابقة.");
       await load();
     } catch {
-      setError("تعذّر الاتصال بالخادم.");
+      setError(_t("ui.s0950"));
     } finally {
       setBusyId(null);
     }
@@ -256,7 +259,7 @@ export default function AdminQueueStaffPage() {
       setNotice(result.message || "تم تعطيل الموظف وإيقاف دخوله فوراً.");
       await load();
     } catch {
-      setError("تعذّر الاتصال بالخادم.");
+      setError(_t("ui.s0950"));
     } finally {
       setBusyId(null);
     }
@@ -284,10 +287,10 @@ export default function AdminQueueStaffPage() {
         setError(result.error || "تعذّر تفعيل حساب الموظف.");
         return;
       }
-      setNotice("تم تفعيل حساب الموظف بنجاح.");
+      setNotice(_t("ui.s1045"));
       await load();
     } catch {
-      setError("تعذّر الاتصال بالخادم.");
+      setError(_t("ui.s0950"));
     } finally {
       setBusyId(null);
     }
@@ -306,13 +309,13 @@ export default function AdminQueueStaffPage() {
   const activeCount = users.filter((u) => u.is_active).length;
 
   return (
-    <div dir="rtl" lang="ar" className="space-y-6 text-right">
+    <div lang={locale} dir={dir} className="space-y-6 text-start">
       {/* Header */}
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-300 text-xs font-bold">
             <UsersRound className="w-3.5 h-3.5" />
-            <span>إدارة موظفي الطابور</span>
+            <span>{_t("ui.s0212")}</span>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <button
@@ -322,36 +325,36 @@ export default function AdminQueueStaffPage() {
               className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              تحديث
+              {_t("ui.s0896")}
             </button>
             <Link
               href="/queue/staff/login"
               className="flex items-center gap-1.5 px-4 py-2 bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold text-xs rounded-xl"
             >
               <KeyRound className="w-3.5 h-3.5" />
-              شاشة دخول الموظفين
+              {_t("ui.s1487")}
             </Link>
           </div>
         </div>
 
         <div className="space-y-1">
-          <h1 className="text-2xl font-extrabold text-white">موظفو الطابور والكاونترات</h1>
+          <h1 className="text-2xl font-extrabold text-white">{_t("ui.s1960")}</h1>
           <p className="text-xs text-slate-400 leading-6">
-            أضف موظفي الكاونتر والاستقبال واربط كل موظف بالكاونتر مباشرة بمعرّفه. أي تعديل على الدور أو الكاونتر أو الحالة أو الرقم السري يوقف الجلسة القديمة فوراً.
+            {_t("ui.s0141")}
           </p>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
           <div className="p-3 rounded-2xl bg-slate-950/60 border border-slate-800">
-            <p className="text-[11px] text-slate-400">إجمالي الموظفين</p>
+            <p className="text-[11px] text-slate-400">{_t("ui.s0190")}</p>
             <p className="text-xl font-black text-white mt-0.5">{users.length}</p>
           </div>
           <div className="p-3 rounded-2xl bg-slate-950/60 border border-slate-800">
-            <p className="text-[11px] text-slate-400">النشطون حالياً</p>
+            <p className="text-[11px] text-slate-400">{_t("ui.s0790")}</p>
             <p className="text-xl font-black text-emerald-400 mt-0.5">{activeCount}</p>
           </div>
           <div className="p-3 rounded-2xl bg-slate-950/60 border border-slate-800">
-            <p className="text-[11px] text-slate-400">الكاونترات المتاحة</p>
+            <p className="text-[11px] text-slate-400">{_t("ui.s0705")}</p>
             <p className="text-xl font-black text-sky-400 mt-0.5">{counters.length}</p>
           </div>
         </div>
@@ -371,13 +374,13 @@ export default function AdminQueueStaffPage() {
                   : `الرقم السري المؤقت الجديد للموظف: ${oneTimePin.userName}`}
               </p>
               <p className="text-xs text-amber-100/90 leading-6">
-                يظهر هذا الرقم السري (6 أرقام) مرة واحدة فقط ولن يُعرض مجدداً بعد إغلاق هذه الرسالة. سلّمه للموظف الآن.
+                {_t("ui.s2091")}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setOneTimePin(null)}
-              aria-label="إغلاق رسالة الرقم السري"
+              aria-label={_t("ui.s0284")}
               className="p-1.5 rounded-lg text-amber-200 hover:bg-amber-900/50"
             >
               <X className="w-4 h-4" />
@@ -398,7 +401,7 @@ export default function AdminQueueStaffPage() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold"
             >
               {copiedPin ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copiedPin ? "تم النسخ" : "نسخ الرقم"}
+              {copiedPin ? _t("ui.s1026") : _t("ui.s1982")}
             </button>
           </div>
         </div>
@@ -422,7 +425,7 @@ export default function AdminQueueStaffPage() {
       >
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h2 className="text-base font-extrabold text-white">
-            {form.id ? "تعديل بيانات الموظف" : "إضافة موظف جديد"}
+            {form.id ? _t("ui.s0944") : _t("ui.s0254")}
           </h2>
           {form.id && (
             <button
@@ -430,7 +433,7 @@ export default function AdminQueueStaffPage() {
               onClick={() => setForm(EMPTY_FORM)}
               className="text-xs font-bold text-slate-400 hover:text-white"
             >
-              إلغاء التعديل
+              {_t("ui.s0289")}
             </button>
           )}
         </div>
@@ -438,7 +441,7 @@ export default function AdminQueueStaffPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="space-y-1.5">
             <label htmlFor="staff-full-name" className="block text-xs font-bold text-slate-300">
-              الاسم الكامل
+              {_t("ui.s0485")}
             </label>
             <input
               id="staff-full-name"
@@ -446,14 +449,14 @@ export default function AdminQueueStaffPage() {
               required
               value={form.full_name}
               onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-              placeholder="مثال: سارة العتيبي"
+              placeholder={_t("ui.s1820")}
               className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-amber-500"
             />
           </div>
 
           <div className="space-y-1.5">
             <label htmlFor="staff-phone" className="block text-xs font-bold text-slate-300">
-              الجوال (اختياري)
+              {_t("ui.s0562")}
             </label>
             <input
               id="staff-phone"
@@ -463,13 +466,13 @@ export default function AdminQueueStaffPage() {
               value={form.phone}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
               placeholder="+9665xxxxxxxx"
-              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-left focus:outline-none focus:border-amber-500"
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-end focus:outline-none focus:border-amber-500"
             />
           </div>
 
           <div className="space-y-1.5">
             <label htmlFor="staff-role" className="block text-xs font-bold text-slate-300">
-              الدور
+              {_t("ui.s0600")}
             </label>
             <select
               id="staff-role"
@@ -490,7 +493,7 @@ export default function AdminQueueStaffPage() {
 
           <div className="space-y-1.5">
             <label htmlFor="staff-counter" className="block text-xs font-bold text-slate-300">
-              الكاونتر
+              {_t("ui.s0703")}
             </label>
             <select
               id="staff-counter"
@@ -498,7 +501,7 @@ export default function AdminQueueStaffPage() {
               onChange={(e) => setForm({ ...form, counter_id: e.target.value })}
               className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-amber-500"
             >
-              <option value="">بدون كاونتر محدد</option>
+              <option value="">{_t("ui.s0832")}</option>
               {counters.map((counter) => (
                 <option key={counter.id} value={counter.id}>
                   {counter.name || `كاونتر ${counter.counter_number}`}
@@ -512,8 +515,8 @@ export default function AdminQueueStaffPage() {
         <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
           <p className="text-[11px] text-slate-400">
             {form.id
-              ? "عند حفظ تغيير الدور أو الكاونتر سيُطلب من الموظف تسجيل الدخول مجدداً."
-              : "سيتم توليد رقم سري مؤقت من 6 أرقام تلقائياً ويظهر مرة واحدة فقط بعد الإضافة."}
+              ? _t("ui.s1597")
+              : _t("ui.s1478")}
           </p>
           <button
             type="submit"
@@ -521,20 +524,20 @@ export default function AdminQueueStaffPage() {
             className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs transition-all disabled:opacity-50"
           >
             <Plus className="w-4 h-4" />
-            {saving ? "جاري الحفظ..." : form.id ? "حفظ التعديلات" : "إضافة موظف وتوليد PIN"}
+            {saving ? _t("ui.s1159") : form.id ? _t("ui.s1274") : _t("ui.s0255")}
           </button>
         </div>
       </form>
 
       {/* Staff List */}
       <section className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4">
-        <h2 className="text-base font-extrabold text-white">قائمة موظفي الطابور</h2>
+        <h2 className="text-base font-extrabold text-white">{_t("ui.s1660")}</h2>
 
         {loading ? (
           <div className="h-28 rounded-2xl bg-slate-950/60 border border-slate-800 animate-pulse" />
         ) : users.length === 0 ? (
           <p className="text-sm text-slate-400">
-            لا يوجد موظفو طابور مسجّلون بعد. أضف أول موظف من النموذج أعلاه.
+            {_t("ui.s1758")}
           </p>
         ) : (
           <div className="space-y-3">
@@ -560,18 +563,18 @@ export default function AdminQueueStaffPage() {
                             : "bg-rose-500/15 text-rose-300 border-rose-500/30"
                         }`}
                       >
-                        {user.is_active ? "نشط" : "معطّل"}
+                        {user.is_active ? _t("ui.s1991") : _t("ui.s1898")}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-3 flex-wrap text-xs text-slate-400">
-                      <span>الكاونتر: {counterLabelForUser(user, counters)}</span>
+                      <span>{_t("ui.s0704")} {counterLabelForUser(user, counters)}</span>
                       {user.phone && (
                         <span dir="ltr" className="font-mono">
                           {user.phone}
                         </span>
                       )}
-                      <span>{user.has_pin ? "الرقم السري مفعّل" : "بدون رقم سري"}</span>
+                      <span>{user.has_pin ? _t("ui.s0611") : _t("ui.s0830")}</span>
                     </div>
                   </div>
 
@@ -583,7 +586,7 @@ export default function AdminQueueStaffPage() {
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-700 hover:border-slate-500 text-xs font-bold text-slate-200 disabled:opacity-50"
                     >
                       <Pencil className="w-3.5 h-3.5" />
-                      تعديل
+                      {_t("ui.s0939")}
                     </button>
 
                     <button
@@ -593,7 +596,7 @@ export default function AdminQueueStaffPage() {
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-xs font-bold text-amber-300 disabled:opacity-50"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      إعادة تعيين
+                      {_t("ui.s0271")}
                     </button>
 
                     {user.is_active ? (
@@ -604,7 +607,7 @@ export default function AdminQueueStaffPage() {
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-xs font-bold text-rose-300 disabled:opacity-50"
                       >
                         <UserX className="w-3.5 h-3.5" />
-                        تعطيل
+                        {_t("ui.s0972")}
                       </button>
                     ) : (
                       <button
@@ -614,7 +617,7 @@ export default function AdminQueueStaffPage() {
                         className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-bold text-emerald-300 disabled:opacity-50"
                       >
                         <UserCheck className="w-3.5 h-3.5" />
-                        تفعيل
+                        {_t("ui.s0993")}
                       </button>
                     )}
                   </div>

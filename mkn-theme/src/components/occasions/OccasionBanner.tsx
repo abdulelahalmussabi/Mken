@@ -6,6 +6,7 @@ import { useOccasion, type OccasionId } from "@/context/OccasionContext";
 import { isAdminPathname } from "@/lib/mken/admin-path";
 import { AdsShowcaseModal, useTenantPublicAds } from "@/components/occasions/AdsShowcaseModal";
 import { Copy, Check, Megaphone } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 /** Compact badge label shown in the top occasion strip (matches original UI). */
 const BANNER_BADGE: Partial<Record<OccasionId, string>> = {
@@ -71,6 +72,7 @@ const DEFAULT_SURFACE = {
 };
 
 export const OccasionBanner: React.FC = () => {
+  const { t: _t } = useLanguage();
   const { activeOccasion, occasionDetails, copyCoupon, isMounted, currentSlug } = useOccasion();
   const pathname = usePathname();
   const [copied, setCopied] = useState(false);
@@ -103,7 +105,7 @@ export const OccasionBanner: React.FC = () => {
           >
             {badgeLabel}
           </span>
-          <span className="font-semibold text-white/95 text-center sm:text-right leading-snug">
+          <span className="font-semibold text-white/95 text-center sm:text-start leading-snug">
             {stripTitle}
           </span>
         </div>
@@ -116,7 +118,7 @@ export const OccasionBanner: React.FC = () => {
             className="relative flex items-center gap-1.5 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-black px-3 py-1 rounded-lg text-xs transition-all shadow-md shadow-emerald-500/20 hover:scale-105 active:scale-95"
           >
             <Megaphone className="w-3.5 h-3.5" />
-            <span>العروض والإعلانات</span>
+            <span>{_t("ui.s0666")}</span>
             {ads.length > 0 && (
               <span className="absolute -top-1.5 -left-1.5 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-rose-500 text-[10px] text-white font-black leading-[1.1rem] text-center">
                 {ads.length}
@@ -128,7 +130,7 @@ export const OccasionBanner: React.FC = () => {
             type="button"
             onClick={handleCopy}
             className="flex items-center gap-1.5 bg-black/25 hover:bg-black/40 border border-white/15 px-3 py-1.5 rounded-lg text-xs transition-colors"
-            title="نسخ كود الخصم"
+            title={_t("ui.s1983")}
           >
             <code className="font-mono font-bold text-amber-200 tracking-wider">
               {occasionDetails.couponCode}

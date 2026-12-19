@@ -5,6 +5,7 @@ import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import type { CashShift, ExpensePaymentMethod, ExpenseRecord } from "@/lib/mken/finance";
 import { Wallet, Lock, Unlock, PlusCircle, RefreshCw, Trash2 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 const EXPENSE_CATEGORIES = [
   "مياه وكهرباء",
@@ -21,6 +22,7 @@ function money(v: number) {
 }
 
 export default function AdminCashPage() {
+  const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients } = useAdmin();
   const { showToast } = useApp();
 
@@ -71,7 +73,7 @@ export default function AdminCashPage() {
       setShifts(data.shifts || []);
       setExpenses(data.expenses || []);
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setLoading(false);
     }
@@ -98,7 +100,7 @@ export default function AdminCashPage() {
       await load();
       return true;
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
       return false;
     } finally {
       setBusy(false);
@@ -117,7 +119,7 @@ export default function AdminCashPage() {
   const handleCloseShift = async (e: React.FormEvent) => {
     e.preventDefault();
     if (actualCash === "") {
-      showToast("أدخل المبلغ النقدي المعدود فعلياً في الدرج", "error");
+      showToast(_t("ui.s0112"), "error");
       return;
     }
     const ok = await postAction(
@@ -133,7 +135,7 @@ export default function AdminCashPage() {
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!(Number(expAmount) > 0)) {
-      showToast("أدخل مبلغ المصروف بشكل صحيح", "error");
+      showToast(_t("ui.s0123"), "error");
       return;
     }
     const ok = await postAction(
@@ -153,7 +155,7 @@ export default function AdminCashPage() {
   };
 
   return (
-    <div className="space-y-6 text-right">
+    <div className="space-y-6 text-start">
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <button
@@ -163,24 +165,24 @@ export default function AdminCashPage() {
             className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            تحديث
+            {_t("ui.s0896")}
           </button>
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
             <Wallet className="w-3.5 h-3.5" />
-            <span>صناديق النقد والورديات والمصروفات</span>
+            <span>{_t("ui.s1515")}</span>
           </div>
         </div>
 
         <div>
-          <h1 className="text-2xl font-extrabold text-white">ضبط الصندوق والورديات والمصروفات</h1>
+          <h1 className="text-2xl font-extrabold text-white">{_t("ui.s1527")}</h1>
           <p className="text-xs text-slate-400 mt-1">
-            افتح وردية الكاشير، راقب النقد مقابل الشبكة/التحويل لحظياً، سجّل المصروفات، وأغلق الدرج بكشف فوري لأي عجز أو فائض.
+            {_t("ui.s0441")}
           </p>
         </div>
 
         {isSuperAdmin && (
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-300">المنشأة</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
             <select
               value={selectedTenant}
               onChange={(e) => setSelectedTenant(e.target.value)}
@@ -202,11 +204,11 @@ export default function AdminCashPage() {
           <form onSubmit={handleOpenShift} className="space-y-4">
             <div className="flex items-center gap-2 text-amber-300 font-bold text-sm">
               <Unlock className="w-4 h-4" />
-              <span>لا توجد وردية مفتوحة — افتح صندوق الوردية الآن</span>
+              <span>{_t("ui.s1743")}</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="space-y-1">
-                <span className="block text-xs font-bold text-slate-300">العهدة الافتتاحية (ر.س)</span>
+                <span className="block text-xs font-bold text-slate-300">{_t("ui.s0680")}</span>
                 <input
                   type="number"
                   min="0"
@@ -217,11 +219,11 @@ export default function AdminCashPage() {
                 />
               </label>
               <label className="space-y-1">
-                <span className="block text-xs font-bold text-slate-300">اسم الكاشير / المسؤول</span>
+                <span className="block text-xs font-bold text-slate-300">{_t("ui.s0406")}</span>
                 <input
                   value={cashierName}
                   onChange={(e) => setCashierName(e.target.value)}
-                  placeholder="مثال: خالد - وردية الصباح"
+                  placeholder={_t("ui.s1819")}
                   className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white"
                 />
               </label>
@@ -231,7 +233,7 @@ export default function AdminCashPage() {
                   disabled={busy}
                   className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm disabled:opacity-50"
                 >
-                  فتح الصندوق الآن
+                  {_t("ui.s1619")}
                 </button>
               </div>
             </div>
@@ -240,45 +242,45 @@ export default function AdminCashPage() {
           <div className="space-y-5">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-                وردية مفتوحة · {activeShift.cashierName}
+                {_t("ui.s2060")} {activeShift.cashierName}
               </span>
               <span className="text-xs text-slate-400">
-                فُتحت في: {new Date(activeShift.openedAt).toLocaleString("ar-SA")}
+                {_t("ui.s1653")} {new Date(activeShift.openedAt).toLocaleString("ar-SA")}
               </span>
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800">
-                <p className="text-[11px] text-slate-400">العهدة الافتتاحية</p>
+                <p className="text-[11px] text-slate-400">{_t("ui.s0679")}</p>
                 <p className="text-base font-black text-white mt-1">{money(activeShift.openingFloat)}</p>
               </div>
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800">
-                <p className="text-[11px] text-slate-400">مبيعات نقد</p>
+                <p className="text-[11px] text-slate-400">{_t("ui.s1803")}</p>
                 <p className="text-base font-black text-emerald-300 mt-1">{money(activeShift.cashSales)}</p>
               </div>
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800">
-                <p className="text-[11px] text-slate-400">شبكة / مدى</p>
+                <p className="text-[11px] text-slate-400">{_t("ui.s1490")}</p>
                 <p className="text-base font-black text-sky-300 mt-1">{money(activeShift.cardSales)}</p>
               </div>
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800">
-                <p className="text-[11px] text-slate-400">تحويل بنكي</p>
+                <p className="text-[11px] text-slate-400">{_t("ui.s0909")}</p>
                 <p className="text-base font-black text-violet-300 mt-1">{money(activeShift.transferSales)}</p>
               </div>
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800">
-                <p className="text-[11px] text-slate-400">مصروفات + مشتريات نقد</p>
+                <p className="text-[11px] text-slate-400">{_t("ui.s1875")}</p>
                 <p className="text-base font-black text-rose-300 mt-1">
                   {money(activeShift.cashExpenses + activeShift.cashPurchases)}
                 </p>
               </div>
               <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30">
-                <p className="text-[11px] text-amber-200">النقد المتوقع بالدرج</p>
+                <p className="text-[11px] text-amber-200">{_t("ui.s0793")}</p>
                 <p className="text-base font-black text-amber-300 mt-1">{money(activeShift.expectedCash)}</p>
               </div>
             </div>
 
             <form onSubmit={handleCloseShift} className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-800">
               <label className="space-y-1">
-                <span className="block text-xs font-bold text-slate-300">النقد الفعلي المعدود في الدرج *</span>
+                <span className="block text-xs font-bold text-slate-300">{_t("ui.s0792")}</span>
                 <input
                   type="number"
                   min="0"
@@ -290,11 +292,11 @@ export default function AdminCashPage() {
                 />
               </label>
               <label className="space-y-1">
-                <span className="block text-xs font-bold text-slate-300">ملاحظة الإغلاق</span>
+                <span className="block text-xs font-bold text-slate-300">{_t("ui.s1930")}</span>
                 <input
                   value={closeNotes}
                   onChange={(e) => setCloseNotes(e.target.value)}
-                  placeholder="تبرير أي فرق إن وجد..."
+                  placeholder={_t("ui.s0888")}
                   className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white"
                 />
               </label>
@@ -305,7 +307,7 @@ export default function AdminCashPage() {
                   className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-slate-950 font-extrabold text-sm disabled:opacity-50"
                 >
                   <Lock className="w-4 h-4" />
-                  إغلاق الوردية ومطابقة الصندوق
+                  {_t("ui.s0283")}
                 </button>
               </div>
             </form>
@@ -318,11 +320,11 @@ export default function AdminCashPage() {
         <form onSubmit={handleAddExpense} className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4">
           <h2 className="text-base font-extrabold text-white flex items-center gap-2">
             <PlusCircle className="w-4 h-4 text-amber-400" />
-            تسجيل مصروف تشغيلي
+            {_t("ui.s0926")}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="space-y-1">
-              <span className="block text-xs font-bold text-slate-300">التصنيف</span>
+              <span className="block text-xs font-bold text-slate-300">{_t("ui.s0528")}</span>
               <select
                 value={expCategory}
                 onChange={(e) => setExpCategory(e.target.value)}
@@ -334,30 +336,30 @@ export default function AdminCashPage() {
               </select>
             </label>
             <label className="space-y-1">
-              <span className="block text-xs font-bold text-slate-300">مصدر الدفع</span>
+              <span className="block text-xs font-bold text-slate-300">{_t("ui.s1874")}</span>
               <select
                 value={expMethod}
                 onChange={(e) => setExpMethod(e.target.value as ExpensePaymentMethod)}
                 className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white"
               >
-                <option value="cash">نقد من الصندوق</option>
-                <option value="card">بطاقة / مدى</option>
-                <option value="transfer">تحويل بنكي</option>
+                <option value="cash">{_t("ui.s2017")}</option>
+                <option value="card">{_t("ui.s0841")}</option>
+                <option value="transfer">{_t("ui.s0909")}</option>
               </select>
             </label>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="sm:col-span-2 space-y-1">
-              <span className="block text-xs font-bold text-slate-300">البيان / الوصف</span>
+              <span className="block text-xs font-bold text-slate-300">{_t("ui.s0515")}</span>
               <input
                 value={expDesc}
                 onChange={(e) => setExpDesc(e.target.value)}
-                placeholder="مثال: صيانة مضخة الضغط العالي"
+                placeholder={_t("ui.s1822")}
                 className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white"
               />
             </label>
             <label className="space-y-1">
-              <span className="block text-xs font-bold text-slate-300">المبلغ (ر.س) *</span>
+              <span className="block text-xs font-bold text-slate-300">{_t("ui.s0717")}</span>
               <input
                 type="number"
                 min="0.01"
@@ -374,14 +376,14 @@ export default function AdminCashPage() {
             disabled={busy}
             className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm disabled:opacity-50"
           >
-            حفظ المصروف
+            {_t("ui.s1288")}
           </button>
         </form>
 
         <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
-          <h2 className="text-base font-extrabold text-white">أحدث المصروفات التشغيلية</h2>
+          <h2 className="text-base font-extrabold text-white">{_t("ui.s0103")}</h2>
           {expenses.length === 0 ? (
-            <p className="text-xs text-slate-400 py-8 text-center">لا توجد مصروفات مسجلة بعد.</p>
+            <p className="text-xs text-slate-400 py-8 text-center">{_t("ui.s1734")}</p>
           ) : (
             <div className="space-y-2 max-h-72 overflow-y-auto">
               {expenses.slice(0, 20).map((exp) => (
@@ -389,7 +391,7 @@ export default function AdminCashPage() {
                   <div>
                     <p className="text-sm font-bold text-white">{exp.description}</p>
                     <p className="text-[11px] text-slate-400">
-                      {exp.category} · {exp.paymentMethod === "cash" ? "نقد" : exp.paymentMethod === "card" ? "بطاقة" : "تحويل"} ·{" "}
+                      {exp.category} · {exp.paymentMethod === "cash" ? _t("ui.s2014") : exp.paymentMethod === "card" ? _t("ui.s0840") : _t("ui.s0908")} ·{" "}
                       {new Date(exp.createdAt).toLocaleDateString("ar-SA")}
                     </p>
                   </div>
@@ -397,9 +399,9 @@ export default function AdminCashPage() {
                     <span className="text-sm font-black text-rose-300">{money(exp.amount)}</span>
                     <button
                       type="button"
-                      onClick={() => postAction({ action: "delete-expense", id: exp.id }, "تم حذف المصروف")}
+                      onClick={() => postAction({ action: "delete-expense", id: exp.id }, _t("ui.s1057"))}
                       className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
-                      title="حذف"
+                      title={_t("ui.s1249")}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -413,19 +415,19 @@ export default function AdminCashPage() {
 
       {/* Closed Shifts History */}
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
-        <h2 className="text-base font-extrabold text-white">سجل الورديات والمطابقات</h2>
+        <h2 className="text-base font-extrabold text-white">{_t("ui.s1454")}</h2>
         {shifts.length === 0 ? (
-          <p className="text-xs text-slate-400 py-6 text-center">لم تُسجّل أي ورديات بعد.</p>
+          <p className="text-xs text-slate-400 py-6 text-center">{_t("ui.s1765")}</p>
         ) : (
           <div className="space-y-2.5">
             {shifts.map((sh) => (
               <div key={sh.id} className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
                 <div className="space-y-1">
                   <p className="text-sm font-bold text-white">
-                    {sh.cashierName} — {sh.status === "open" ? "مفتوحة حالياً" : "مغلقة"}
+                    {sh.cashierName} — {sh.status === "open" ? _t("ui.s1912") : _t("ui.s1904")}
                   </p>
                   <p className="text-[11px] text-slate-400">
-                    متوقع: {money(sh.expectedCash)} | فعلي: {sh.actualCash !== null ? money(sh.actualCash) : "—"} | شبكة: {money(sh.cardSales)}
+                    {_t("ui.s1813")} {money(sh.expectedCash)} {_t("ui.s0062")} {sh.actualCash !== null ? money(sh.actualCash) : "—"} {_t("ui.s0061")} {money(sh.cardSales)}
                   </p>
                 </div>
                 {sh.variance !== null && (
@@ -439,7 +441,7 @@ export default function AdminCashPage() {
                     }`}
                   >
                     {sh.variance === 0
-                      ? "مطابق 100%"
+                      ? _t("ui.s1878")
                       : sh.variance < 0
                         ? `عجز ${money(Math.abs(sh.variance))}`
                         : `فائض ${money(sh.variance)}`}

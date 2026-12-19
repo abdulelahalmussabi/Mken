@@ -1,12 +1,20 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/context/LanguageContext";
 
 type Phase = "loading" | "success" | "error" | "delay";
 
 export default function LicenseSuccessPage() {
+  const { t: _t } = useLanguage();
+  const { locale, t } = useLanguage();
   const [phase, setPhase] = useState<Phase>("loading");
-  const [message, setMessage] = useState("نحن نتحقق من دفعتك عبر Moyasar ونصدر مفتاح الترخيص.");
+  const [message, setMessage] = useState(
+    locale === "en"
+      ? "Verifying your Moyasar payment and issuing your license key."
+      : "نحن نتحقق من دفعتك عبر Moyasar ونصدر مفتاح الترخيص."
+  );
   const [licenseKey, setLicenseKey] = useState("");
   const [plan, setPlan] = useState("");
   const [copied, setCopied] = useState(false);
@@ -17,7 +25,7 @@ export default function LicenseSuccessPage() {
     const status = params.get("status") || "";
     if (!paymentId) {
       setPhase("error");
-      setMessage("رقم عملية الدفع غير موجود في الرابط. ارجع لصفحة التسعير أو تواصل مع الدعم.");
+      setMessage(_t("ui.s1423"));
       return;
     }
     if (status && status !== "paid" && status !== "captured") {
@@ -75,7 +83,10 @@ export default function LicenseSuccessPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0b0f19] text-slate-100 flex items-center justify-center p-5" dir="rtl">
+    <div className="min-h-screen bg-[#0b0f19] text-slate-100 flex flex-col items-center justify-center p-5">
+      <div className="w-full max-w-lg flex justify-end mb-4">
+        <LanguageSwitcher variant="pill" />
+      </div>
       <div className="w-full max-w-lg rounded-3xl border border-slate-800 bg-slate-900 p-8 text-center">
         <div
           className={`mx-auto mb-6 w-20 h-20 rounded-full flex items-center justify-center text-3xl font-black border-2 ${
@@ -89,32 +100,44 @@ export default function LicenseSuccessPage() {
           {phase === "success" || phase === "delay" ? "✓" : phase === "error" ? "✕" : "…"}
         </div>
         <h1 className="text-2xl font-black mb-3">
-          {phase === "success" ? "تم الدفع وتفعيل الترخيص" : phase === "error" ? "عذراً، فشلت العملية" : phase === "delay" ? "تم الدفع وجاري إصدار المفتاح" : "جارٍ التحقق من الدفع"}
+          {phase === "success"
+            ? t("public.license.successTitle")
+            : phase === "error"
+              ? t("status.error")
+              : phase === "delay"
+                ? locale === "en"
+                  ? "Payment received, issuing license key"
+                  : _t("ui.s1024")
+                : locale === "en"
+                  ? "Verifying payment..."
+                  : _t("ui.s1194")}
         </h1>
         <p className="text-sm text-slate-400 leading-relaxed">{message}</p>
 
         {phase === "success" ? (
           <>
             <div className="mt-6 rounded-2xl border border-slate-700 bg-slate-950 px-4 py-4">
-              <p className="text-[11px] text-slate-500 mb-1">مفتاح الترخيص {plan ? `— ${plan}` : ""}</p>
+              <p className="text-[11px] text-slate-500 mb-1">
+                {locale === "en" ? "License Key" : _t("ui.s1907")} {plan ? `— ${plan}` : ""}
+              </p>
               <p className="font-mono font-bold text-amber-300 tracking-wide" dir="ltr">
                 {licenseKey}
               </p>
             </div>
-            <ol className="text-right text-xs text-slate-400 mt-5 space-y-1 list-decimal ps-5">
-              <li>انسخ المفتاح أعلاه.</li>
-              <li>افتح تطبيق Mken Lite على جهازك.</li>
-              <li>الإعدادات ← الترخيص والحماية.</li>
-              <li>ألصق المفتاح واضغط تفعيل لربط هذا الجهاز.</li>
+            <ol className="text-start text-xs text-slate-400 mt-5 space-y-1 list-decimal ps-5">
+              <li>{locale === "en" ? "Copy the key above." : _t("ui.s0815")}</li>
+              <li>{locale === "en" ? "Open Mken Lite on your device." : _t("ui.s0440")}</li>
+              <li>{locale === "en" ? "Go to Settings → License & Security." : _t("ui.s0470")}</li>
+              <li>{locale === "en" ? "Paste the key and click Activate." : _t("ui.s0149")}</li>
             </ol>
             <button type="button" onClick={copy} className="mt-6 w-full py-2.5 rounded-xl bg-sky-500 text-slate-950 font-extrabold text-sm">
-              {copied ? "تم النسخ" : "نسخ مفتاح الترخيص"}
+              {copied ? t("action.copied") : t("action.copy")}
             </button>
           </>
         ) : null}
 
         <a href="/license" className="mt-4 inline-block text-sm text-sky-400">
-          العودة للتسعير
+          {t("public.pricing.goToLicense")}
         </a>
       </div>
     </div>

@@ -8,6 +8,7 @@ import Footer from "@/components/Footer";
 import { HomeSeasonalBar } from "@/components/home/HomeSeasonalBar";
 import { PlanPrices } from "@/components/marketing/PlanPrices";
 import { SITE_DEFAULT_DESCRIPTION, SITE_DEFAULT_TITLE, marketingPageMeta } from "@/lib/mken/seo";
+import { getServerI18n } from "@/lib/i18n/server";
 
 const HomePreviewCard = dynamic(
   () => import("@/components/home/HomePreviewCard").then((mod) => mod.HomePreviewCard),
@@ -63,60 +64,61 @@ const REASONS = [
   },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const { t: _t } = await getServerI18n();
   return (
-    <div dir="rtl" className="min-h-screen flex flex-col bg-transparent text-foreground font-sans">
+    <div className="min-h-screen flex flex-col bg-transparent text-foreground font-sans">
       <Navbar />
       <main className="flex-1">
         <section className="relative z-10 overflow-hidden pt-12 pb-20 lg:pt-20 lg:pb-32 border-b border-white/10 bg-[#09090B]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-              <div className="lg:col-span-7 space-y-6 text-right">
+              <div className="lg:col-span-7 space-y-6 text-start">
                 <p className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.05] border border-white/10 text-zinc-100 text-xs font-bold">
                   <Sparkles className="w-4 h-4 text-emerald-300" aria-hidden />
-                  المنصة المتخصصة للسوق السعودي
+                  {_t("ui.s0775")}
                 </p>
                 <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-white leading-tight tracking-tight">
-                  اجعل نشاطك التجاري{" "}
-                  <span className="text-emerald-300">الخيار الأبرز</span> في منطقتك
+                  {_t("ui.s0327")}{" "}
+                  <span className="text-emerald-300">{_t("ui.s0591")}</span> {_t("ui.s1650")}
                 </h1>
                 <p className="text-zinc-200 text-base sm:text-lg leading-relaxed max-w-2xl">
-                  نساعد أصحاب الأنشطة التجارية والمتاجر في المملكة العربية السعودية على تصدر خرائط Google ونتائج البحث المحلية.
+                  {_t("ui.s1975")}
                 </p>
                 <div className="flex flex-col sm:flex-row gap-4">
                   <Link
                     href="/register"
                     className="inline-flex items-center justify-center gap-2 px-7 py-4 font-extrabold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-2xl"
                   >
-                    ابدأ التجربة المجانية
+                    {_t("ui.s0321")}
                     <ArrowLeft className="w-5 h-5" aria-hidden />
                   </Link>
                   <Link
                     href={"/preview" as Route}
                     className="inline-flex items-center justify-center gap-2 px-7 py-4 font-extrabold text-white bg-emerald-700 hover:bg-emerald-800 rounded-2xl"
                   >
-                    جهّز معاينة موقعك الآن
+                    {_t("ui.s1224")}
                   </Link>
                   <Link
                     href="/register"
                     className="inline-flex items-center justify-center gap-2 px-6 py-4 border border-white/15 rounded-2xl text-white text-sm font-bold"
                   >
-                    إنشاء حساب تاجر
+                    {_t("ui.s0299")}
                   </Link>
                 </div>
                 <HomeSeasonalBar />
                 <ul className="flex flex-wrap gap-4 text-xs text-zinc-200">
                   <li className="flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-emerald-300" aria-hidden />
-                    حلول موثوقة وعالية الجودة
+                    {_t("ui.s1302")}
                   </li>
                   <li className="flex items-center gap-2">
                     <Zap className="w-4 h-4 text-emerald-300" aria-hidden />
-                    سرعة وسهولة التفعيل
+                    {_t("ui.s1465")}
                   </li>
                   <li className="flex items-center gap-2">
                     <Users className="w-4 h-4 text-sky-300" aria-hidden />
-                    خدمة مخصصة للأعمال
+                    {_t("ui.s1318")}
                   </li>
                 </ul>
               </div>
@@ -131,13 +133,13 @@ export default function HomePage() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
             <div className="text-center space-y-4 max-w-3xl mx-auto">
               <p className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 px-3.5 py-1.5 rounded-full bg-emerald-100 border border-emerald-200">
-                خدماتنا المتخصصة
+                {_t("ui.s1315")}
               </p>
               <h2 className="text-3xl sm:text-4xl font-extrabold text-[#09090B] leading-[1.35]">
-                كل ما يحتاجه نشاطك التجاري لتصدر نتائج البحث والخرائط
+                {_t("ui.s1685")}
               </h2>
               <p className="text-slate-700 text-sm leading-relaxed">
-                حلول لتحسين بيانات النشاط على خرائط Google والجمهور المحلي في السعودية.
+                {_t("ui.s1301")}
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -167,10 +169,10 @@ export default function HomePage() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
               <div className="space-y-6">
                 <h2 className="text-3xl sm:text-4xl font-extrabold text-white leading-[1.35]">
-                  لماذا مكّن؟
+                  {_t("ui.s1773")}
                 </h2>
                 <p className="text-zinc-200 text-sm leading-relaxed">
-                  منصة مواقع وحجز وفوترة وواتساب للأنشطة المحلية، مع لوحة للتاجر بعد تأكيد الحساب.
+                  {_t("ui.s1948")}
                 </p>
                 <div className="space-y-4">
                   {REASONS.map((reason) => {
@@ -188,30 +190,30 @@ export default function HomePage() {
                 </div>
               </div>
               <aside className="p-8 rounded-3xl border border-white/10 bg-white/5 space-y-4">
-                <h3 className="font-bold text-base text-white">إحصائيات التأثير المحقق</h3>
+                <h3 className="font-bold text-base text-white">{_t("ui.s0193")}</h3>
                 <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
                   <div className="rounded-2xl border border-white/10 p-4">
-                    <dt className="text-xs text-zinc-300">زيادة الاتصالات المباشرة</dt>
+                    <dt className="text-xs text-zinc-300">{_t("ui.s1445")}</dt>
                     <dd className="text-3xl font-black text-emerald-300 tabular-nums">+350%</dd>
                   </div>
                   <div className="rounded-2xl border border-white/10 p-4">
-                    <dt className="text-xs text-zinc-300">متوسط رضا أصحاب الأنشطة</dt>
+                    <dt className="text-xs text-zinc-300">{_t("ui.s1812")}</dt>
                     <dd className="text-3xl font-black text-amber-200 tabular-nums">4.9 / 5</dd>
                   </div>
                   <div className="rounded-2xl border border-white/10 p-4">
-                    <dt className="text-xs text-zinc-300">بدء التنفيذ من التقديم</dt>
-                    <dd className="text-3xl font-black text-emerald-300 tabular-nums">24 ساعة</dd>
+                    <dt className="text-xs text-zinc-300">{_t("ui.s0825")}</dt>
+                    <dd className="text-3xl font-black text-emerald-300 tabular-nums">{_t("ui.s0034")}</dd>
                   </div>
                 </dl>
-                <h3 className="font-bold text-base text-white">ماذا يحدث بعد التسجيل؟</h3>
+                <h3 className="font-bold text-base text-white">{_t("ui.s1796")}</h3>
                 <ul className="space-y-3 text-sm text-zinc-200">
-                  <li>اختر نشاطك من صفحة التسجيل ثم ابدأ التجربة المجانية لمدة 14 يوماً.</li>
-                  <li>تنشئ الحساب من صفحة التسجيل بالاسم والبريد ورقم الجوال.</li>
-                  <li>إذا طُلب تأكيد البريد، تفتح الرابط ثم تسجّل الدخول.</li>
-                  <li>لوحة التحكم تعرض الطلبات والرسائل والمنشأة إن كانت مربوطة بحسابك.</li>
+                  <li>{_t("ui.s0370")}</li>
+                  <li>{_t("ui.s1105")}</li>
+                  <li>{_t("ui.s0215")}</li>
+                  <li>{_t("ui.s1782")}</li>
                 </ul>
                 <Link href="/help" className="inline-flex font-bold text-emerald-300 underline">
-                  أسئلة التسجيل والدعم
+                  {_t("ui.s0128")}
                 </Link>
               </aside>
             </div>
@@ -223,13 +225,13 @@ export default function HomePage() {
         <section id="contact" className="relative z-10 py-20 bg-[#F8FAFC]">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
             <div className="text-center space-y-3">
-              <h2 className="text-3xl font-extrabold text-[#09090B]">تواصل مع فريق مكّن</h2>
+              <h2 className="text-3xl font-extrabold text-[#09090B]">{_t("ui.s1112")}</h2>
               <p className="text-slate-700 text-sm">
-                أو راسلنا مباشرة على{" "}
+                {_t("ui.s0162")}{" "}
                 <a className="font-bold text-emerald-800 underline" href="mailto:info@mken.live">
                   info@mken.live
                 </a>{" "}
-                وواتساب{" "}
+                {_t("ui.s2074")}{" "}
                 <a className="font-bold text-emerald-800 underline" href="https://wa.me/966543530333">
                   <span dir="ltr">+966 54 353 0333</span>
                 </a>
@@ -244,9 +246,9 @@ export default function HomePage() {
       <a
         href="https://wa.me/966543530333"
         className="fixed bottom-5 left-5 z-50 inline-flex items-center gap-2 rounded-full bg-[#075E54] text-white px-4 py-3 shadow-xl font-bold text-sm"
-        aria-label="تواصل عبر واتساب"
+        aria-label={_t("ui.s1110")}
       >
-        واتساب
+        {_t("ui.s2050")}
       </a>
       <Footer />
     </div>

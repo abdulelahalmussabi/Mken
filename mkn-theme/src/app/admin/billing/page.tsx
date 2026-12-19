@@ -21,6 +21,7 @@ import {
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { resolveAdminClient } from "@/lib/mken/admin-client";
+import { useLanguage } from "@/context/LanguageContext";
 
 type PlanDef = {
   months: 1 | 3 | 6 | 12;
@@ -124,6 +125,7 @@ function buildReceiptShareText(inv: InvoiceRow, snap: BillingSnapshot): string {
 }
 
 function BillingPageInner() {
+  const { locale, dir, t: _t } = useLanguage();
   const { isSuperAdmin, clients } = useAdmin();
   const { showToast } = useApp();
   const router = useRouter();
@@ -257,7 +259,7 @@ function BillingPageInner() {
         router.replace(nextUrl as Route);
       })
       .catch(() => {
-        showToast("تعذّر التحقق من الدفعة بعد العودة من 3DS", "error");
+        showToast(_t("ui.s0952"), "error");
       });
   }, [apiUrl, callbackPaymentId, clientQuery, router, showToast]);
 
@@ -331,13 +333,13 @@ function BillingPageInner() {
 
   const startThreeDsSaveCardCheckout = () => {
     if (!snapshot?.publishableKey) {
-      showToast("مفتاح MOYASAR_PUBLISHABLE_KEY غير مهيّأ في البيئة", "error");
+      showToast(_t("ui.s1906"), "error");
       return;
     }
     setFormInitError("");
     setCheckoutRunId((n) => n + 1);
     if (!window.Moyasar && !moyasarReady) {
-      showToast("جاري تحميل نموذج الدفع Moyasar...", "info");
+      showToast(_t("ui.s1179"), "info");
     }
   };
 
@@ -362,7 +364,7 @@ function BillingPageInner() {
       }
       showToast(`تمت دورة التجديد بالتوكن بنجاح (${data.paymentId || ""})`, "success");
     } catch {
-      showToast("تعذّر الاتصال بخادم التجديد", "error");
+      showToast(_t("ui.s0951"), "error");
     } finally {
       setBusyAction("");
     }
@@ -404,7 +406,7 @@ function BillingPageInner() {
       const data = (await res.json()) as { success?: boolean; billing?: BillingSnapshot; message?: string };
       if (data.billing) setSnapshot(data.billing);
       if (res.ok && data.success) {
-        showToast("تم حذف البطاقة المحفوظة", "info");
+        showToast(_t("ui.s1053"), "info");
       } else {
         showToast(data.message || "تعذّر حذف البطاقة", "error");
       }
@@ -432,7 +434,7 @@ function BillingPageInner() {
 
     const doc = frame.contentDocument || frame.contentWindow?.document;
     if (!doc || !frame.contentWindow) {
-      showToast("تعذّر تجهيز نافذة الطباعة", "error");
+      showToast(_t("ui.s0956"), "error");
       return;
     }
 
@@ -443,12 +445,12 @@ function BillingPageInner() {
 
     doc.open();
     doc.write(`<!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="${locale}" dir="${dir}">
 <head>
 <meta charset="utf-8" />
 <title>${escapeHtml(titleText)} — ${escapeHtml(opNumber)}</title>
 <style>
-  body { font-family: Tahoma, Arial, sans-serif; color: #0f172a; margin: 32px; direction: rtl; }
+  body { font-family: Tahoma, Arial, sans-serif; color: #0f172a; margin: 32px; direction: ${dir}; }
   .sheet { max-width: 680px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; }
   .head { border-bottom: 2px solid #e2e8f0; padding-bottom: 14px; margin-bottom: 18px; }
   .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #ecfdf5; color: #065f46; font-size: 12px; font-weight: bold; }
@@ -467,17 +469,17 @@ function BillingPageInner() {
     <div class="head">
       <span class="badge">${escapeHtml(titleText)}</span>
       <h1>${escapeHtml(issuer.entityName)}</h1>
-      ${issuer.crNumber ? `<p class="sub">السجل التجاري: <span class="ltr">${escapeHtml(issuer.crNumber)}</span></p>` : ""}
-      <p class="sub">العميل: ${escapeHtml(snapshot.businessName)} (<span class="ltr">${escapeHtml(snapshot.tenantSlug)}</span>)</p>
+      ${issuer.crNumber ? `<p class="sub">${locale === "en" ? "CR Number" : "السجل التجاري"}: <span class="ltr">${escapeHtml(issuer.crNumber)}</span></p>` : ""}
+      <p class="sub">${locale === "en" ? "Customer" : "العميل"}: ${escapeHtml(snapshot.businessName)} (<span class="ltr">${escapeHtml(snapshot.tenantSlug)}</span>)</p>
     </div>
     <table>
-      <tr><td>رقم الفاتورة</td><td><span class="ltr">${escapeHtml(inv.id)}</span></td></tr>
-      <tr><td>رقم العملية</td><td><span class="ltr">${escapeHtml(opNumber)}</span></td></tr>
-      <tr><td>الباقة والمدة</td><td>اشتراك منصة مكّن (${escapeHtml(String(inv.months))} شهر)</td></tr>
-      <tr><td>وسيلة الدفع</td><td><span class="ltr">${escapeHtml((inv.payment_method || "-").toUpperCase())}</span></td></tr>
-      <tr><td>الحالة</td><td>${escapeHtml(inv.status)}</td></tr>
-      <tr><td>التاريخ</td><td>${escapeHtml(formatArabicDate(inv.created_at))}</td></tr>
-      <tr class="total"><td>المبلغ الإجمالي المدفوع</td><td>${escapeHtml(String(inv.amount))} ر.س</td></tr>
+      <tr><td>${locale === "en" ? "Invoice #" : "رقم الفاتورة"}</td><td><span class="ltr">${escapeHtml(inv.id)}</span></td></tr>
+      <tr><td>${locale === "en" ? "Transaction #" : "رقم العملية"}</td><td><span class="ltr">${escapeHtml(opNumber)}</span></td></tr>
+      <tr><td>${locale === "en" ? "Plan & Duration" : "الباقة والمدة"}</td><td>${locale === "en" ? `Makkan Platform (${escapeHtml(String(inv.months))} mo)` : `اشتراك منصة مكّن (${escapeHtml(String(inv.months))} شهر)`}</td></tr>
+      <tr><td>${locale === "en" ? "Payment Method" : "وسيلة الدفع"}</td><td><span class="ltr">${escapeHtml((inv.payment_method || "-").toUpperCase())}</span></td></tr>
+      <tr><td>${_t("field.status")}</td><td>${escapeHtml(inv.status)}</td></tr>
+      <tr><td>${_t("field.date")}</td><td>${escapeHtml(formatArabicDate(inv.created_at))}</td></tr>
+      <tr class="total"><td>${locale === "en" ? "Total Paid" : "المبلغ الإجمالي المدفوع"}</td><td>${locale === "en" ? `SAR ${escapeHtml(String(inv.amount))}` : `${escapeHtml(String(inv.amount))} ر.س`}</td></tr>
     </table>
     <div class="note">${noteText}</div>
   </div>
@@ -492,9 +494,9 @@ function BillingPageInner() {
     if (!snapshot) return;
     try {
       await navigator.clipboard.writeText(buildReceiptShareText(inv, snapshot));
-      showToast("تم نسخ بيانات الفاتورة بنجاح", "success");
+      showToast(_t("ui.s1086"), "success");
     } catch {
-      showToast("تعذّر النسخ التلقائي — يمكنك نسخ التفاصيل من النافذة", "error");
+      showToast(_t("ui.s0955"), "error");
     }
   };
 
@@ -519,7 +521,7 @@ function BillingPageInner() {
     return (
       <div className="flex items-center justify-center py-20 text-slate-400 gap-2 text-sm">
         <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
-        <span>جاري تحميل بيانات الاشتراك والفوترة...</span>
+        <span>{_t("ui.s1172")}</span>
       </div>
     );
   }
@@ -528,42 +530,42 @@ function BillingPageInner() {
     return (
       <div className="p-6 rounded-3xl bg-rose-950/40 border border-rose-800/60 text-rose-200 text-sm flex items-center gap-3">
         <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
-        <span>{pageError || "تعذّر تحميل بيانات الفوترة"}</span>
+        <span>{pageError || _t("ui.s0962")}</span>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 text-right">
+    <div className="space-y-6 text-start">
       {/* Header & Current Subscription */}
       <div className="p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold">
             <CreditCard className="w-3.5 h-3.5" />
-            <span>الاشتراك والدفع المتكرر (Moyasar)</span>
+            <span>{_t("ui.s0490")}</span>
             {snapshot.isTestMode && (
-              <span className="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 text-[10px]">بيئة تجريبية</span>
+              <span className="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 text-[10px]">{_t("ui.s0857")}</span>
             )}
           </div>
           <h1 className="text-2xl font-extrabold text-white">{snapshot.businessName}</h1>
           <p className="text-xs text-slate-400">
-            حالة الاشتراك:{" "}
+            {_t("ui.s1229")}{" "}
             <span className="text-emerald-400 font-bold">{snapshot.subscriptionStatus}</span>
             {" · "}
-            ينتهي في: <span className="text-slate-200 font-bold">{formatArabicDate(snapshot.subscriptionEnd)}</span>
+            {_t("ui.s2095")} <span className="text-slate-200 font-bold">{formatArabicDate(snapshot.subscriptionEnd)}</span>
           </p>
         </div>
 
         <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2 min-w-[260px]">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-400 font-bold">البطاقة المحفوظة (Token)</span>
+            <span className="text-slate-400 font-bold">{_t("ui.s0513")}</span>
             {snapshot.savedCard.hasCard ? (
               <span className="inline-flex items-center gap-1 text-emerald-400 font-bold">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                محفوظة
+                {_t("ui.s1845")}
               </span>
             ) : (
-              <span className="text-slate-500">غير محفوظة بعد</span>
+              <span className="text-slate-500">{_t("ui.s1609")}</span>
             )}
           </div>
 
@@ -586,13 +588,13 @@ function BillingPageInner() {
                       : "bg-slate-900 border-slate-700 text-slate-300"
                   }`}
                 >
-                  {snapshot.savedCard.autoRenew ? "التجديد التلقائي: مفعّل" : "التجديد التلقائي: متوقف"}
+                  {snapshot.savedCard.autoRenew ? _t("ui.s0522") : _t("ui.s0521")}
                 </button>
                 <button
                   type="button"
                   onClick={removeSavedCard}
                   disabled={busyAction !== ""}
-                  title="إزالة البطاقة المحفوظة"
+                  title={_t("ui.s0228")}
                   className="p-1.5 rounded-xl bg-rose-950/60 border border-rose-800/60 text-rose-300 hover:bg-rose-900/60"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -601,7 +603,7 @@ function BillingPageInner() {
             </>
           ) : (
             <p className="text-[11px] text-slate-500">
-              أكمل الدفعة الأولى عبر 3DS أدناه لحفظ رمز البطاقة للتجديد التلقائي.
+              {_t("ui.s0145")}
             </p>
           )}
         </div>
@@ -611,7 +613,7 @@ function BillingPageInner() {
       <div className="p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-5">
         <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
           <ShieldCheck className="w-5 h-5 text-amber-400" />
-          <h2 className="text-base font-extrabold text-white">اختر مدة الاشتراك</h2>
+          <h2 className="text-base font-extrabold text-white">{_t("ui.s0368")}</h2>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -622,14 +624,14 @@ function BillingPageInner() {
                 key={plan.months}
                 type="button"
                 onClick={() => setSelectedMonths(plan.months)}
-                className={`p-4 rounded-2xl border text-right transition-all ${
+                className={`p-4 rounded-2xl border text-start transition-all ${
                   active
                     ? "bg-amber-500/15 border-amber-500 text-white shadow-lg"
                     : "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700"
                 }`}
               >
                 <div className="text-xs font-bold text-amber-300">{plan.label}</div>
-                <div className="text-2xl font-black mt-1">{plan.priceSar} ر.س</div>
+                <div className="text-2xl font-black mt-1">{plan.priceSar} {_t("ui.s1359")}</div>
               </button>
             );
           })}
@@ -643,7 +645,7 @@ function BillingPageInner() {
             className="px-5 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-extrabold text-xs shadow-lg flex items-center gap-2 disabled:opacity-50"
           >
             <CreditCard className="w-4 h-4" />
-            <span>الدفع الأول بـ 3DS وحفظ البطاقة ({activePlan.priceSar} ر.س)</span>
+            <span>{_t("ui.s0597")}{activePlan.priceSar} {_t("ui.s1362")}</span>
           </button>
 
           {snapshot.savedCard.hasCard && (
@@ -658,18 +660,18 @@ function BillingPageInner() {
               ) : (
                 <RefreshCw className="w-4 h-4" />
               )}
-              <span>تشغيل دورة تجديد بالتوكن المحفوظ ({activePlan.priceSar} ر.س)</span>
+              <span>{_t("ui.s0927")}{activePlan.priceSar} {_t("ui.s1362")}</span>
             </button>
           )}
         </div>
 
         {snapshot.isTestMode && (
           <div className="p-3.5 rounded-2xl bg-sky-950/40 border border-sky-800/60 text-sky-200 text-xs space-y-1">
-            <p className="font-bold">بيانات الاختبار (Sandbox):</p>
+            <p className="font-bold">{_t("ui.s0859")}</p>
             <p>
               Visa: <code className="font-mono bg-slate-950 px-1.5 py-0.5 rounded" dir="ltr">4111 1111 1111 1111</code>
               {" · "}mada: <code className="font-mono bg-slate-950 px-1.5 py-0.5 rounded" dir="ltr">4201 3201 1111 1010</code>
-              {" · "}اسم من كلمتين (مثل <code className="font-mono" dir="ltr">Test User</code>)، وتاريخ مستقبلي (<code className="font-mono" dir="ltr">12/28</code>) و CVC أي 3 أرقام.
+              {" · "}{_t("ui.s0420")} <code className="font-mono" dir="ltr">Test User</code>{_t("ui.s0008")}<code className="font-mono" dir="ltr">12/28</code>{_t("ui.s0006")}
             </p>
           </div>
         )}
@@ -680,7 +682,7 @@ function BillingPageInner() {
               <p className="text-xs font-bold text-rose-700 text-center py-4">{formInitError}</p>
             ) : !moyasarReady ? (
               <p className="text-xs font-bold text-slate-600 text-center py-6">
-                جاري تحميل نموذج الدفع الآمن من Moyasar...
+                {_t("ui.s1180")}
               </p>
             ) : null}
             <div ref={moyasarHostRef} className="w-full flex justify-center" />
@@ -690,29 +692,29 @@ function BillingPageInner() {
 
       {/* Recent Invoices */}
       <div className="p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-4">
-        <h2 className="text-base font-extrabold text-white">سجل فواتير الاشتراك</h2>
+        <h2 className="text-base font-extrabold text-white">{_t("ui.s1458")}</h2>
         {snapshot.recentInvoices.length === 0 ? (
-          <p className="text-xs text-slate-500">لا توجد فواتير مسجلة لهذا المستأجر بعد.</p>
+          <p className="text-xs text-slate-500">{_t("ui.s1729")}</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs text-right">
+            <table className="w-full text-xs text-start">
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="py-2 px-3">رقم العملية</th>
-                  <th className="py-2 px-3">المبلغ</th>
-                  <th className="py-2 px-3">المدة</th>
-                  <th className="py-2 px-3">الوسيلة</th>
-                  <th className="py-2 px-3">الحالة</th>
-                  <th className="py-2 px-3">التاريخ</th>
-                  <th className="py-2 px-3">الإيصال</th>
+                  <th className="py-2 px-3">{_t("ui.s1411")}</th>
+                  <th className="py-2 px-3">{_t("ui.s0716")}</th>
+                  <th className="py-2 px-3">{_t("ui.s0736")}</th>
+                  <th className="py-2 px-3">{_t("ui.s0804")}</th>
+                  <th className="py-2 px-3">{_t("ui.s0564")}</th>
+                  <th className="py-2 px-3">{_t("ui.s0519")}</th>
+                  <th className="py-2 px-3">{_t("ui.s0474")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
                 {snapshot.recentInvoices.map((inv) => (
                   <tr key={inv.id} className="text-slate-200">
                     <td className="py-2.5 px-3 font-mono text-[11px]" dir="ltr">{inv.payment_id || inv.id}</td>
-                    <td className="py-2.5 px-3 font-bold">{inv.amount} ر.س</td>
-                    <td className="py-2.5 px-3">{inv.months} شهر</td>
+                    <td className="py-2.5 px-3 font-bold">{inv.amount} {_t("ui.s1359")}</td>
+                    <td className="py-2.5 px-3">{inv.months} {_t("ui.s1496")}</td>
                     <td className="py-2.5 px-3 font-mono" dir="ltr">{inv.payment_method || "-"}</td>
                     <td className="py-2.5 px-3 text-emerald-400 font-bold">{inv.status}</td>
                     <td className="py-2.5 px-3 text-slate-400">{formatArabicDate(inv.created_at)}</td>
@@ -723,7 +725,7 @@ function BillingPageInner() {
                         className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-[11px] font-bold transition-colors"
                       >
                         <FileText className="w-3.5 h-3.5 text-amber-400" />
-                        <span>عرض ومشاركة</span>
+                        <span>{_t("ui.s1581")}</span>
                       </button>
                     </td>
                   </tr>
@@ -744,23 +746,23 @@ function BillingPageInner() {
         const emailSubject = encodeURIComponent(`إيصال اشتراك مكّن — رقم العملية ${opNumber}`);
         return (
           <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-700 shadow-2xl p-6 space-y-5 text-right max-h-[90vh] overflow-y-auto">
+            <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-slate-700 shadow-2xl p-6 space-y-5 text-start max-h-[90vh] overflow-y-auto">
               <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
                 <div className="space-y-1">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold">
-                    {issuer.vatRegistered ? "فاتورة ضريبية مبسطة" : "إيصال دفع إلكتروني (غير ضريبي)"}
+                    {issuer.vatRegistered ? _t("ui.s1615") : _t("ui.s0302")}
                   </span>
                   <h3 className="text-base font-extrabold text-white">{issuer.entityName}</h3>
                   {issuer.crNumber && (
                     <p className="text-[11px] text-slate-400">
-                      السجل التجاري: <span className="font-mono" dir="ltr">{issuer.crNumber}</span>
+                      {_t("ui.s0631")} <span className="font-mono" dir="ltr">{issuer.crNumber}</span>
                     </p>
                   )}
                 </div>
                 <button
                   type="button"
                   onClick={() => setActiveReceipt(null)}
-                  aria-label="إغلاق"
+                  aria-label={_t("ui.s0282")}
                   className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
                 >
                   <X className="w-4 h-4" />
@@ -769,39 +771,39 @@ function BillingPageInner() {
 
               <div className="space-y-2.5 text-xs">
                 <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70">
-                  <span className="text-slate-400">العميل</span>
+                  <span className="text-slate-400">{_t("ui.s0671")}</span>
                   <span className="text-slate-100 font-bold">{snapshot.businessName}</span>
                 </div>
                 <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70 gap-3">
-                  <span className="text-slate-400 shrink-0">رقم الفاتورة</span>
+                  <span className="text-slate-400 shrink-0">{_t("ui.s1412")}</span>
                   <span className="text-slate-200 font-mono text-[11px] truncate" dir="ltr">{activeReceipt.id}</span>
                 </div>
                 <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70 gap-3">
-                  <span className="text-slate-400 shrink-0">رقم العملية</span>
+                  <span className="text-slate-400 shrink-0">{_t("ui.s1411")}</span>
                   <span className="text-amber-300 font-mono text-[11px] font-bold truncate" dir="ltr">{opNumber}</span>
                 </div>
                 <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70">
-                  <span className="text-slate-400">الباقة والمدة</span>
-                  <span className="text-slate-200 font-bold">اشتراك مكّن ({activeReceipt.months} شهر)</span>
+                  <span className="text-slate-400">{_t("ui.s0503")}</span>
+                  <span className="text-slate-200 font-bold">{_t("ui.s0423")}{activeReceipt.months} {_t("ui.s1497")}</span>
                 </div>
                 <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70">
-                  <span className="text-slate-400">وسيلة الدفع</span>
+                  <span className="text-slate-400">{_t("ui.s2063")}</span>
                   <span className="text-slate-200 font-mono" dir="ltr">{(activeReceipt.payment_method || "-").toUpperCase()}</span>
                 </div>
                 <div className="flex items-center justify-between py-1.5 border-b border-slate-800/70">
-                  <span className="text-slate-400">التاريخ</span>
+                  <span className="text-slate-400">{_t("ui.s0519")}</span>
                   <span className="text-slate-200">{formatArabicDate(activeReceipt.created_at)}</span>
                 </div>
                 <div className="flex items-center justify-between py-2 rounded-2xl bg-slate-950/80 border border-slate-800 px-3">
-                  <span className="text-slate-300 font-bold">المبلغ الإجمالي</span>
-                  <span className="text-lg font-black text-emerald-400">{activeReceipt.amount} ر.س</span>
+                  <span className="text-slate-300 font-bold">{_t("ui.s0718")}</span>
+                  <span className="text-lg font-black text-emerald-400">{activeReceipt.amount} {_t("ui.s1359")}</span>
                 </div>
               </div>
 
               <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 text-[11px] text-slate-400">
                 {issuer.vatRegistered && issuer.vatNumber
                   ? `الرقم الضريبي: ${issuer.vatNumber}`
-                  : "إيصال سداد إلكتروني مبسط — المنشأة غير مسجلة في ضريبة القيمة المضافة ولا يتضمن ضريبة 15%."}
+                  : _t("ui.s0303")}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -811,7 +813,7 @@ function BillingPageInner() {
                   className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs inline-flex items-center gap-1.5"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  <span>طباعة / PDF</span>
+                  <span>{_t("ui.s1535")}</span>
                 </button>
                 <button
                   type="button"
@@ -819,7 +821,7 @@ function BillingPageInner() {
                   className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs inline-flex items-center gap-1.5"
                 >
                   <Share2 className="w-3.5 h-3.5" />
-                  <span>مشاركة الفاتورة</span>
+                  <span>{_t("ui.s1867")}</span>
                 </button>
                 <button
                   type="button"
@@ -827,19 +829,19 @@ function BillingPageInner() {
                   className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs inline-flex items-center gap-1.5"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  <span>نسخ</span>
+                  <span>{_t("ui.s1979")}</span>
                 </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3 text-[11px]">
-                <span className="text-slate-400 font-bold ml-1">مشاركة عبر:</span>
+                <span className="text-slate-400 font-bold me-1">{_t("ui.s1870")}</span>
                 <a
                   href={`https://wa.me/?text=${encodedText}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-xl bg-emerald-950/70 border border-emerald-700/50 text-emerald-300 font-bold hover:bg-emerald-900/60"
                 >
-                  واتساب
+                  {_t("ui.s2050")}
                 </a>
                 <a
                   href={`https://t.me/share/url?url=${shareUrl}&text=${encodedText}`}
@@ -847,7 +849,7 @@ function BillingPageInner() {
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-xl bg-sky-950/70 border border-sky-700/50 text-sky-300 font-bold hover:bg-sky-900/60"
                 >
-                  تيليجرام
+                  {_t("ui.s1132")}
                 </a>
                 <a
                   href={`https://twitter.com/intent/tweet?text=${encodedText}`}
@@ -855,14 +857,14 @@ function BillingPageInner() {
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold hover:bg-slate-700"
                 >
-                  إكس (X)
+                  {_t("ui.s0286")}
                 </a>
                 <a
                   href={`mailto:?subject=${emailSubject}&body=${encodedText}`}
                   className="px-3 py-1.5 rounded-xl bg-amber-950/60 border border-amber-700/50 text-amber-300 font-bold hover:bg-amber-900/60 inline-flex items-center gap-1"
                 >
                   <Mail className="w-3 h-3" />
-                  <span>الإيميل</span>
+                  <span>{_t("ui.s0475")}</span>
                 </a>
               </div>
             </div>
@@ -874,11 +876,12 @@ function BillingPageInner() {
 }
 
 export default function AdminBillingPage() {
+  const { t: _t } = useLanguage();
   return (
     <Suspense
       fallback={
         <div className="flex items-center justify-center py-20 text-slate-400 text-sm">
-          جاري تحميل صفحة الاشتراك...
+          {_t("ui.s1175")}
         </div>
       }
     >

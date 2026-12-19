@@ -32,6 +32,7 @@ import {
   Wallet,
   Sparkles,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 type ViewMode = "day" | "week" | "month";
 type GroupMode = "staff" | "resource";
@@ -86,6 +87,7 @@ function formatTimeShort(iso: string): string {
 }
 
 export default function AdminUnifiedCalendarPage() {
+  const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients } = useAdmin();
   const { showToast } = useApp();
 
@@ -245,7 +247,7 @@ export default function AdminUnifiedCalendarPage() {
         });
       }
     } catch {
-      showToast("تعذّر تحميل بيانات التقويم", "error");
+      showToast(_t("ui.s0960"), "error");
     } finally {
       setLoading(false);
     }
@@ -288,7 +290,7 @@ export default function AdminUnifiedCalendarPage() {
   const handleQuickBook = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!quickServiceId || !quickSlotStart || !quickCustomerName || !quickCustomerEmail) {
-      showToast("يرجى إكمال بيانات الحجز بما فيها البريد الإلكتروني للعميل", "error");
+      showToast(_t("ui.s2081"), "error");
       return;
     }
     setQuickBusy(true);
@@ -312,7 +314,7 @@ export default function AdminUnifiedCalendarPage() {
         showToast(data.message || "تعذّر تأكيد الحجز", "error");
         return;
       }
-      showToast("تم حجز الموعد بنجاح", "success");
+      showToast(_t("ui.s1052"), "success");
       setQuickOpen(false);
       setQuickCustomerName("");
       setQuickCustomerEmail("");
@@ -335,7 +337,7 @@ export default function AdminUnifiedCalendarPage() {
       showToast(data.message || "تعذّر حذف/إلغاء الموعد", "error");
       return;
     }
-    showToast("تم إلغاء الموعد وتحرير الفترة وتسجيل التدقيق", "success");
+    showToast(_t("ui.s1015"), "success");
     setSelectedAppt(null);
     setCancelReasonInput("");
     await loadAll();
@@ -352,7 +354,7 @@ export default function AdminUnifiedCalendarPage() {
       showToast(data.message || "تعذّر حفظ التعديل", "error");
       return;
     }
-    showToast("تم حفظ التعديل في سجل التدقيق", "success");
+    showToast(_t("ui.s1064"), "success");
     setSelectedAppt(null);
     await loadAll();
   };
@@ -413,7 +415,7 @@ export default function AdminUnifiedCalendarPage() {
       showToast(data.message || "تعذّر نقل الموعد بسبب تعارض", "error");
       return;
     }
-    showToast("تم نقل الموعد والتحقق من عدم التعارض", "success");
+    showToast(_t("ui.s1091"), "success");
     await loadAll();
   };
 
@@ -457,16 +459,16 @@ export default function AdminUnifiedCalendarPage() {
   const selfBookingLink = tenant ? `/book/calendar?tenant=${encodeURIComponent(tenant)}` : "/book/calendar";
 
   return (
-    <div className="space-y-6 text-slate-100" dir="rtl">
+    <div className="space-y-6 text-slate-100">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <CalendarDays className="w-6 h-6 text-sky-400" />
-            التقويم الموحد والحجوزات
+            {_t("ui.s0538")}
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            إدارة المواعيد حسب المختص أو الغرفة مع منع التضارب التلقائي ورابط الحجز الذاتي 24/7
+            {_t("ui.s0210")}
           </p>
         </div>
 
@@ -478,7 +480,7 @@ export default function AdminUnifiedCalendarPage() {
             className="px-3 py-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-medium text-sky-300 flex items-center gap-1.5"
           >
             <Sparkles className="w-4 h-4" />
-            صفحة الحجز الذاتي
+            {_t("ui.s1509")}
           </a>
           <button
             type="button"
@@ -489,13 +491,13 @@ export default function AdminUnifiedCalendarPage() {
             className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
-            حجز سريع (3 نقرات)
+            {_t("ui.s1236")}
           </button>
           <button
             type="button"
             onClick={loadAll}
             className="p-2 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800"
-            title="تحديث"
+            title={_t("ui.s0896")}
           >
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -508,9 +510,9 @@ export default function AdminUnifiedCalendarPage() {
           <div className="flex items-center gap-2.5 text-sm text-amber-200">
             <AlertTriangle className="w-5 h-5 shrink-0 text-amber-400" />
             <div>
-              <span className="font-bold">حدّد نوع الإيواء ورقم الترخيص</span>
+              <span className="font-bold">{_t("ui.s1248")}</span>
               <span className="text-xs text-amber-100/80 block">
-                توجد {unclassifiedNightlyUnitsCount} وحدة ليلية بدون تصنيف إيواء أو رقم ترخيص. أكمل بياناتها من تبويب الإعداد قبل تفعيل الإلزام الصارم.
+                {_t("ui.s1116")} {unclassifiedNightlyUnitsCount} {_t("ui.s2058")}
               </span>
             </div>
           </div>
@@ -520,7 +522,7 @@ export default function AdminUnifiedCalendarPage() {
               onClick={() => setActiveTab("setup")}
               className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold"
             >
-              الانتقال للإعداد
+              {_t("ui.s0497")}
             </button>
           ) : null}
         </div>
@@ -530,10 +532,10 @@ export default function AdminUnifiedCalendarPage() {
       <div className="flex flex-wrap gap-2">
         {(
           [
-            { id: "calendar", label: "التقويم", icon: CalendarDays },
+            { id: "calendar", label: _t("ui.s0537"), icon: CalendarDays },
             { id: "crm", label: `العملاء (${customers.length})`, icon: Contact },
-            { id: "setup", label: "الموظفون والخدمات والغرف", icon: Settings },
-            { id: "operations", label: "المناوبات والعمولات والانتظار", icon: Wallet },
+            { id: "setup", label: _t("ui.s0780"), icon: Settings },
+            { id: "operations", label: _t("ui.s0768"), icon: Wallet },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -587,7 +589,7 @@ export default function AdminUnifiedCalendarPage() {
                 onClick={() => setFocusDate(toIsoDate(new Date()))}
                 className="px-3 py-1.5 rounded-lg border border-slate-700 text-xs hover:bg-slate-800"
               >
-                اليوم
+                {_t("ui.s0811")}
               </button>
             </div>
 
@@ -602,7 +604,7 @@ export default function AdminUnifiedCalendarPage() {
                       viewMode === m ? "bg-sky-500 text-slate-950 font-semibold" : "text-slate-400"
                     }`}
                   >
-                    {m === "day" ? "يومي" : m === "week" ? "أسبوعي" : "شهري"}
+                    {m === "day" ? _t("ui.s2097") : m === "week" ? _t("ui.s0129") : _t("ui.s1498")}
                   </button>
                 ))}
               </div>
@@ -616,7 +618,7 @@ export default function AdminUnifiedCalendarPage() {
                   }`}
                 >
                   <Users className="w-3.5 h-3.5" />
-                  المختصون
+                  {_t("ui.s0733")}
                 </button>
                 <button
                   type="button"
@@ -626,7 +628,7 @@ export default function AdminUnifiedCalendarPage() {
                   }`}
                 >
                   <DoorOpen className="w-3.5 h-3.5" />
-                  الغرف/الكراسي
+                  {_t("ui.s0690")}
                 </button>
               </div>
             </div>
@@ -637,15 +639,15 @@ export default function AdminUnifiedCalendarPage() {
             <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60">
               {columns.length === 0 ? (
                 <div className="p-10 text-center text-slate-400 text-sm">
-                  أضف {groupMode === "staff" ? "موظفين" : "غرف أو كراسي أو غسالات"} من تبويب «الموظفون والخدمات والغرف» لبدء استخدام التقويم.
+                  {_t("ui.s0135")} {groupMode === "staff" ? _t("ui.s1961") : _t("ui.s1602")} {_t("ui.s1944")}
                 </div>
               ) : (
                 <table className="w-full border-collapse min-w-[680px]">
                   <thead>
                     <tr className="border-b border-slate-800 bg-slate-950/70">
-                      <th className="w-24 p-3 text-xs text-slate-400 text-right">الوقت</th>
+                      <th className="w-24 p-3 text-xs text-slate-400 text-start">{_t("ui.s0808")}</th>
                       {columns.map((col) => (
-                        <th key={col.id} className="p-3 text-right border-r border-slate-800">
+                        <th key={col.id} className="p-3 text-start border-r border-slate-800">
                           <div className="flex items-center gap-2">
                             <span
                               className="w-2.5 h-2.5 rounded-full"
@@ -689,10 +691,10 @@ export default function AdminUnifiedCalendarPage() {
                                     className={`cursor-grab active:cursor-grabbing rounded-xl border p-2 text-xs ${STATUS_META[appt.status].badge}`}
                                   >
                                     <div className="font-semibold truncate">
-                                      {appt.customerName || "عميل"}
+                                      {appt.customerName || _t("ui.s1589")}
                                     </div>
                                     <div className="text-[11px] opacity-85 truncate">
-                                      {appt.serviceName || "خدمة"} • {formatTimeShort(appt.startAt)}
+                                      {appt.serviceName || _t("ui.s1317")} • {formatTimeShort(appt.startAt)}
                                     </div>
                                   </div>
                                 ))}
@@ -711,7 +713,7 @@ export default function AdminUnifiedCalendarPage() {
             <div className="rounded-2xl border border-slate-800 bg-slate-900/60 divide-y divide-slate-800">
               {appointments.length === 0 ? (
                 <div className="p-10 text-center text-slate-400 text-sm">
-                  لا توجد مواعيد في هذه الفترة.
+                  {_t("ui.s1741")}
                 </div>
               ) : (
                 appointments.map((appt) => (
@@ -722,7 +724,7 @@ export default function AdminUnifiedCalendarPage() {
                   >
                     <div>
                       <div className="font-semibold text-sm">
-                        {appt.customerName || "عميل"} — {appt.serviceName || "خدمة"}
+                        {appt.customerName || _t("ui.s1589")} — {appt.serviceName || _t("ui.s1317")}
                       </div>
                       <div className="text-xs text-slate-400 mt-1 flex items-center gap-3">
                         <span className="flex items-center gap-1">
@@ -732,8 +734,8 @@ export default function AdminUnifiedCalendarPage() {
                           })}{" "}
                           • {formatTimeShort(appt.startAt)}
                         </span>
-                        {appt.staffName && <span>المختص: {appt.staffName}</span>}
-                        {appt.resourceName && <span>المورد: {appt.resourceName}</span>}
+                        {appt.staffName && <span>{_t("ui.s0732")} {appt.staffName}</span>}
+                        {appt.resourceName && <span>{_t("ui.s0778")} {appt.resourceName}</span>}
                       </div>
                     </div>
                     <span className={`px-2.5 py-1 rounded-full border text-xs ${STATUS_META[appt.status].badge}`}>
@@ -751,11 +753,11 @@ export default function AdminUnifiedCalendarPage() {
       {activeTab === "crm" && (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden">
           <div className="p-4 border-b border-slate-800 font-semibold text-sm">
-            سجل عملاء التقويم (التاريخ، الملاحظات، عداد عدم الحضور)
+            {_t("ui.s1457")}
           </div>
           <div className="divide-y divide-slate-800">
             {customers.length === 0 ? (
-              <div className="p-8 text-center text-slate-400 text-sm">لا يوجد عملاء بعد.</div>
+              <div className="p-8 text-center text-slate-400 text-sm">{_t("ui.s1755")}</div>
             ) : (
               customers.map((c) => (
                 <div key={c.id} className="p-4 flex flex-wrap items-center justify-between gap-4">
@@ -766,7 +768,7 @@ export default function AdminUnifiedCalendarPage() {
                   </div>
                   <div className="flex items-center gap-3 text-xs">
                     <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200">
-                      إجمالي الحجوزات: {c.totalBookings}
+                      {_t("ui.s0185")} {c.totalBookings}
                     </span>
                     <span
                       className={`px-2.5 py-1 rounded-lg ${
@@ -775,7 +777,7 @@ export default function AdminUnifiedCalendarPage() {
                           : "bg-slate-800 text-slate-400"
                       }`}
                     >
-                      عدم حضور: {c.noShowCount}
+                      {_t("ui.s1567")} {c.noShowCount}
                     </span>
                   </div>
                 </div>
@@ -790,19 +792,19 @@ export default function AdminUnifiedCalendarPage() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Add Staff */}
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
-            <h2 className="font-semibold text-sm">إضافة مختص / موظف</h2>
+            <h2 className="font-semibold text-sm">{_t("ui.s0251")}</h2>
             <div className="grid grid-cols-2 gap-2">
               <input
                 value={newStaffName}
                 onChange={(e) => setNewStaffName(e.target.value)}
-                placeholder="اسم المختص"
+                placeholder={_t("ui.s0407")}
                 className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
               />
               <input
                 type="number"
                 value={newStaffCommission}
                 onChange={(e) => setNewStaffCommission(e.target.value)}
-                placeholder="نسبة العمولة %"
+                placeholder={_t("ui.s1977")}
                 className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
               />
             </div>
@@ -825,52 +827,52 @@ export default function AdminUnifiedCalendarPage() {
                       saturday: { shifts: [{ start: "09:00", end: "22:00" }] },
                     },
                   },
-                  "تمت إضافة المختص"
+                  _t("ui.s1093")
                 );
                 setNewStaffName("");
               }}
               className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-semibold text-xs"
             >
-              حفظ المختص
+              {_t("ui.s1287")}
             </button>
           </div>
 
           {/* Add Service */}
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
-            <h2 className="font-semibold text-sm">إضافة خدمة (المدة + الفاصل + العربون)</h2>
+            <h2 className="font-semibold text-sm">{_t("ui.s0244")}</h2>
             <div className="grid grid-cols-2 gap-2">
               <input
                 value={newServiceName}
                 onChange={(e) => setNewServiceName(e.target.value)}
-                placeholder="اسم الخدمة"
+                placeholder={_t("ui.s0397")}
                 className="col-span-2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
               />
               <input
                 type="number"
                 value={newServiceDuration}
                 onChange={(e) => setNewServiceDuration(e.target.value)}
-                placeholder="المدة (دقيقة)"
+                placeholder={_t("ui.s0737")}
                 className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
               />
               <input
                 type="number"
                 value={newServiceBuffer}
                 onChange={(e) => setNewServiceBuffer(e.target.value)}
-                placeholder="الفاصل buffer (دقيقة)"
+                placeholder={_t("ui.s0692")}
                 className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
               />
               <input
                 type="number"
                 value={newServicePrice}
                 onChange={(e) => setNewServicePrice(e.target.value)}
-                placeholder="السعر (ريال)"
+                placeholder={_t("ui.s0634")}
                 className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
               />
               <input
                 type="number"
                 value={newServiceDeposit}
                 onChange={(e) => setNewServiceDeposit(e.target.value)}
-                placeholder="العربون (0 = بدون)"
+                placeholder={_t("ui.s0664")}
                 className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
               />
             </div>
@@ -887,24 +889,24 @@ export default function AdminUnifiedCalendarPage() {
                     price: Number(newServicePrice || 0),
                     depositAmount: Number(newServiceDeposit || 0),
                   },
-                  "تمت إضافة الخدمة"
+                  _t("ui.s1092")
                 );
                 setNewServiceName("");
               }}
               className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-semibold text-xs"
             >
-              حفظ الخدمة
+              {_t("ui.s1278")}
             </button>
           </div>
 
           {/* Add Resource */}
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
-            <h2 className="font-semibold text-sm">إضافة مورد (كرسي صالون / غرفة سبا / غسالة)</h2>
+            <h2 className="font-semibold text-sm">{_t("ui.s0252")}</h2>
             <div className="grid grid-cols-2 gap-2">
               <input
                 value={newResourceName}
                 onChange={(e) => setNewResourceName(e.target.value)}
-                placeholder="مثال: غرفة سبا 1 أو كرسي 2"
+                placeholder={_t("ui.s1825")}
                 className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
               />
               <select
@@ -912,10 +914,10 @@ export default function AdminUnifiedCalendarPage() {
                 onChange={(e) => setNewResourceType(e.target.value)}
                 className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
               >
-                <option value="chair">كرسي صالون (chair)</option>
-                <option value="room">غرفة سبا (room)</option>
-                <option value="bed">سرير عناية (bed)</option>
-                <option value="washer">غسالة (washer)</option>
+                <option value="chair">{_t("ui.s1681")}</option>
+                <option value="room">{_t("ui.s1603")}</option>
+                <option value="bed">{_t("ui.s1466")}</option>
+                <option value="washer">{_t("ui.s1604")}</option>
               </select>
             </div>
             <button
@@ -929,13 +931,13 @@ export default function AdminUnifiedCalendarPage() {
                     resourceType: newResourceType,
                     bookingUnit: "slot",
                   },
-                  "تمت إضافة المورد"
+                  _t("ui.s1095")
                 );
                 setNewResourceName("");
               }}
               className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-semibold text-xs"
             >
-              حفظ المورد
+              {_t("ui.s1291")}
             </button>
           </div>
 
@@ -944,10 +946,10 @@ export default function AdminUnifiedCalendarPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-semibold text-sm">
-                  وحدات الإيواء الليلي وتراخيص وزارة السياحة
+                  {_t("ui.s2057")}
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  يلزم تحديد نوع الإيواء ورقم الترخيص الساري لتفعيل الحجز المباشر. وحدات الإيواء الخاص تُحجز عبر المنصات المرخّصة مع استمرار مزامنة iCal.
+                  {_t("ui.s2093")}
                 </p>
               </div>
               {editingUnitId ? (
@@ -965,7 +967,7 @@ export default function AdminUnifiedCalendarPage() {
                   }}
                   className="text-xs text-slate-400 hover:text-slate-200 underline"
                 >
-                  إلغاء التعديل
+                  {_t("ui.s0289")}
                 </button>
               ) : null}
             </div>
@@ -974,11 +976,11 @@ export default function AdminUnifiedCalendarPage() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!unitName.trim()) {
-                  showToast("اسم الوحدة الليلية مطلوب", "error");
+                  showToast(_t("ui.s0419"), "error");
                   return;
                 }
                 if (!unitLodgingType) {
-                  showToast("يرجى اختيار نوع الإيواء (إيواء خاص / مرفق ضيافة سياحية / فندق)", "error");
+                  showToast(_t("ui.s2082"), "error");
                   return;
                 }
                 void createSetupEntity(
@@ -993,7 +995,7 @@ export default function AdminUnifiedCalendarPage() {
                     licenseExpiresOn: unitLicenseExpiresOn.trim() || null,
                     classification: unitClassification.trim() || null,
                   },
-                  editingUnitId ? "تم تحديث بيانات الوحدة والترخيص" : "تمت إضافة الوحدة الليلية"
+                  editingUnitId ? _t("ui.s1032") : _t("ui.s1096")
                 );
                 setEditingUnitId(null);
                 setUnitName("");
@@ -1010,14 +1012,14 @@ export default function AdminUnifiedCalendarPage() {
                 <input
                   value={unitName}
                   onChange={(e) => setUnitName(e.target.value)}
-                  placeholder="اسم الوحدة (مثال: شاليه 1 / جناح 201)"
+                  placeholder={_t("ui.s0418")}
                   required
                   className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
                 />
                 <input
                   value={unitSlug}
                   onChange={(e) => setUnitSlug(e.target.value)}
-                  placeholder="الرمز العام (مثال: chalet-1)"
+                  placeholder={_t("ui.s0618")}
                   className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono"
                 />
                 <input
@@ -1026,7 +1028,7 @@ export default function AdminUnifiedCalendarPage() {
                   max={50}
                   value={unitCapacity}
                   onChange={(e) => setUnitCapacity(e.target.value)}
-                  placeholder="السعة (عدد الضيوف)"
+                  placeholder={_t("ui.s0632")}
                   className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
                 />
               </div>
@@ -1038,11 +1040,11 @@ export default function AdminUnifiedCalendarPage() {
                     setUnitLodgingType(e.target.value as "" | Exclude<LodgingType, "unset">)
                   }
                   required
-                  aria-label="نوع الإيواء"
+                  aria-label={_t("ui.s2025")}
                   className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
                 >
                   <option value="" disabled>
-                    اختر نوع الإيواء (مطلوب)
+                    {_t("ui.s0371")}
                   </option>
                   {LODGING_TYPE_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -1053,27 +1055,27 @@ export default function AdminUnifiedCalendarPage() {
                 <input
                   value={unitLicenseNumber}
                   onChange={(e) => setUnitLicenseNumber(e.target.value)}
-                  placeholder="رقم ترخيص وزارة السياحة"
+                  placeholder={_t("ui.s1420")}
                   className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-mono"
                 />
                 <input
                   type="date"
                   value={unitLicenseExpiresOn}
                   onChange={(e) => setUnitLicenseExpiresOn(e.target.value)}
-                  aria-label="تاريخ انتهاء الترخيص"
+                  aria-label={_t("ui.s0886")}
                   className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
                 />
                 <input
                   value={unitClassification}
                   onChange={(e) => setUnitClassification(e.target.value)}
-                  placeholder="التصنيف (مثال: 4 نجوم / فئة أ)"
+                  placeholder={_t("ui.s0529")}
                   className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
                 />
               </div>
 
               {unitLodgingType === "private_hospitality" ? (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                  تنبيه نظامي (إيواء خاص): سيتم تعطيل الحجز المباشر والدفع الإلكتروني على الموقع تلقائياً وعرض «الحجز متاح عبر المنصات المرخّصة»، مع استمرار عمل مزامنة iCal وتطبيق حد 29 ليلة متصلة / 90 ليلة خلال سنة الترخيص لكل نزيل.
+                  {_t("ui.s1101")}
                 </div>
               ) : null}
 
@@ -1081,7 +1083,7 @@ export default function AdminUnifiedCalendarPage() {
                 type="submit"
                 className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-semibold text-xs"
               >
-                {editingUnitId ? "تحديث الوحدة الليلية" : "حفظ الوحدة الليلية"}
+                {editingUnitId ? _t("ui.s0897") : _t("ui.s1293")}
               </button>
             </form>
 
@@ -1102,10 +1104,10 @@ export default function AdminUnifiedCalendarPage() {
                           <span className="font-mono text-slate-400">({u.publicSlug})</span>
                         </div>
                         <div className="text-slate-400 flex flex-wrap gap-3">
-                          <span>النوع: {LODGING_TYPE_LABEL_MAP[lType]}</span>
-                          <span>الترخيص: {lic || "غير مسجّل"}</span>
-                          {exp ? <span>الانتهاء: {exp}</span> : null}
-                          {u.classification ? <span>التصنيف: {u.classification}</span> : null}
+                          <span>{_t("ui.s0796")} {LODGING_TYPE_LABEL_MAP[lType]}</span>
+                          <span>{_t("ui.s0526")} {lic || _t("ui.s1611")}</span>
+                          {exp ? <span>{_t("ui.s0500")} {exp}</span> : null}
+                          {u.classification ? <span>{_t("ui.s0531")} {u.classification}</span> : null}
                         </div>
                       </div>
                       <button
@@ -1122,7 +1124,7 @@ export default function AdminUnifiedCalendarPage() {
                         }}
                         className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200"
                       >
-                        تعديل
+                        {_t("ui.s0939")}
                       </button>
                     </div>
                   );
@@ -1134,9 +1136,9 @@ export default function AdminUnifiedCalendarPage() {
           {/* Hospitality VAT & Policy Settings */}
           <div className="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-4">
             <div>
-              <h2 className="font-semibold text-sm">إعدادات الضريبة وسياسات الإيواء الليلي</h2>
+              <h2 className="font-semibold text-sm">{_t("ui.s0275")}</h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                تظهر سياسة الإلغاء وأوقات تسجيل الدخول والمغادرة للضيف قبل الدفع وفي تأكيد الحجز (عربي + إنجليزي).
+                {_t("ui.s0938")}
               </p>
             </div>
             <form
@@ -1152,7 +1154,7 @@ export default function AdminUnifiedCalendarPage() {
                     cancellationPolicyAr: hospCancelAr,
                     cancellationPolicyEn: hospCancelEn,
                   },
-                  "تم حفظ إعدادات الضريبة وسياسات الإيواء"
+                  _t("ui.s1060")
                 );
               }}
               className="space-y-3"
@@ -1164,7 +1166,7 @@ export default function AdminUnifiedCalendarPage() {
                     checked={hospVatRegistered}
                     onChange={(e) => setHospVatRegistered(e.target.checked)}
                   />
-                  <span>المنشأة مسجّلة في ضريبة القيمة المضافة (15%)</span>
+                  <span>{_t("ui.s0771")}</span>
                 </label>
                 <label className="inline-flex items-center gap-2">
                   <input
@@ -1174,14 +1176,14 @@ export default function AdminUnifiedCalendarPage() {
                     disabled={!hospVatRegistered}
                   />
                   <span className={!hospVatRegistered ? "text-slate-500" : ""}>
-                    الأسعار المعروضة شاملة ضريبة القيمة المضافة
+                    {_t("ui.s0450")}
                   </span>
                 </label>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <label className="block space-y-1 text-xs">
-                  <span className="text-slate-400">وقت تسجيل الدخول (HH:MM)</span>
+                  <span className="text-slate-400">{_t("ui.s2069")}</span>
                   <input
                     type="time"
                     value={hospCheckinTime}
@@ -1190,7 +1192,7 @@ export default function AdminUnifiedCalendarPage() {
                   />
                 </label>
                 <label className="block space-y-1 text-xs">
-                  <span className="text-slate-400">وقت تسجيل المغادرة (HH:MM)</span>
+                  <span className="text-slate-400">{_t("ui.s2070")}</span>
                   <input
                     type="time"
                     value={hospCheckoutTime}
@@ -1202,12 +1204,12 @@ export default function AdminUnifiedCalendarPage() {
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 <label className="block space-y-1 text-xs">
-                  <span className="text-slate-400">سياسة الإلغاء والاسترداد (عربي)</span>
+                  <span className="text-slate-400">{_t("ui.s1472")}</span>
                   <textarea
                     rows={2}
                     value={hospCancelAr}
                     onChange={(e) => setHospCancelAr(e.target.value)}
-                    placeholder="إلغاء مجاني قبل 24 ساعة من موعد تسجيل الدخول..."
+                    placeholder={_t("ui.s0293")}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
                   />
                 </label>
@@ -1228,14 +1230,14 @@ export default function AdminUnifiedCalendarPage() {
                 type="submit"
                 className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-semibold text-xs"
               >
-                حفظ إعدادات الضريبة والسياسات
+                {_t("ui.s1267")}
               </button>
             </form>
           </div>
 
           {/* Special Hours / Closed Days / Ramadan */}
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
-            <h2 className="font-semibold text-sm">أيام الإغلاق وساعات رمضان الخاصة</h2>
+            <h2 className="font-semibold text-sm">{_t("ui.s0171")}</h2>
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="date"
@@ -1246,7 +1248,7 @@ export default function AdminUnifiedCalendarPage() {
               <input
                 value={specialLabel}
                 onChange={(e) => setSpecialLabel(e.target.value)}
-                placeholder="التسمية (رمضان / إجازة)"
+                placeholder={_t("ui.s0527")}
                 className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
               />
             </div>
@@ -1256,7 +1258,7 @@ export default function AdminUnifiedCalendarPage() {
                 checked={specialClosed}
                 onChange={(e) => setSpecialClosed(e.target.checked)}
               />
-              يوم إغلاق كامل (غير متاح للحجز)
+              {_t("ui.s2096")}
             </label>
             <button
               type="button"
@@ -1276,12 +1278,12 @@ export default function AdminUnifiedCalendarPage() {
                           { start: "21:00", end: "02:00" },
                         ],
                   },
-                  "تم حفظ ساعات العمل الخاصة"
+                  _t("ui.s1069")
                 )
               }
               className="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-semibold text-xs"
             >
-              حفظ القاعدة ({specialHours.length} قواعد)
+              {_t("ui.s1285")}{specialHours.length} {_t("ui.s1668")}
             </button>
           </div>
         </div>
@@ -1291,15 +1293,15 @@ export default function AdminUnifiedCalendarPage() {
       {activeTab === "operations" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-            <h3 className="font-semibold text-sm mb-2">عمولات الموظفين ({opsData.commissions.length})</h3>
+            <h3 className="font-semibold text-sm mb-2">{_t("ui.s1588")}{opsData.commissions.length})</h3>
             <p className="text-xs text-slate-400">
-              تُحسب العمولات تلقائياً عند إكمال كل موعد بناءً على نسبة عمولة المختص.
+              {_t("ui.s1133")}
             </p>
           </div>
           <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-            <h3 className="font-semibold text-sm mb-2">المناوبات ({opsData.shifts.length})</h3>
+            <h3 className="font-semibold text-sm mb-2">{_t("ui.s0767")}{opsData.shifts.length})</h3>
             <p className="text-xs text-slate-400">
-              جدولة مناوبات الموظفين اليومية ومطابقة الصندوق ({opsData.reconciliations.length}) وقائمة الانتظار ({opsData.waitlist.length}).
+              {_t("ui.s1208")}{opsData.reconciliations.length}{_t("ui.s0007")}{opsData.waitlist.length}).
             </p>
           </div>
         </div>
@@ -1313,7 +1315,7 @@ export default function AdminUnifiedCalendarPage() {
             className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-base">حجز سريع (3 نقرات)</h3>
+              <h3 className="font-bold text-base">{_t("ui.s1236")}</h3>
               <button type="button" onClick={() => setQuickOpen(false)}>
                 <X className="w-5 h-5 text-slate-400" />
               </button>
@@ -1326,10 +1328,10 @@ export default function AdminUnifiedCalendarPage() {
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2"
                 required
               >
-                <option value="">1. اختر الخدمة</option>
+                <option value="">{_t("ui.s0026")}</option>
                 {services.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name} ({s.durationMinutes} د — {s.price} {s.currency})
+                    {s.name} ({s.durationMinutes} {_t("ui.s1337")} {s.price} {s.currency})
                   </option>
                 ))}
               </select>
@@ -1346,7 +1348,7 @@ export default function AdminUnifiedCalendarPage() {
                   onChange={(e) => setQuickStaffId(e.target.value)}
                   className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2"
                 >
-                  <option value="any">أي مختص متاح</option>
+                  <option value="any">{_t("ui.s0170")}</option>
                   {staff.map((st) => (
                     <option key={st.id} value={st.id}>
                       {st.name}
@@ -1356,11 +1358,11 @@ export default function AdminUnifiedCalendarPage() {
               </div>
 
               <div>
-                <div className="text-xs text-slate-400 mb-1.5">2. اختر الوقت المتاح فعلياً:</div>
+                <div className="text-xs text-slate-400 mb-1.5">{_t("ui.s0032")}</div>
                 <div className="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto">
                   {quickSlots.length === 0 ? (
                     <div className="col-span-3 text-xs text-amber-300 py-2">
-                      لا توجد أوقات متاحة لهذا اليوم.
+                      {_t("ui.s1707")}
                     </div>
                   ) : (
                     quickSlots.map((slot) => (
@@ -1384,7 +1386,7 @@ export default function AdminUnifiedCalendarPage() {
               <input
                 value={quickCustomerName}
                 onChange={(e) => setQuickCustomerName(e.target.value)}
-                placeholder="3. اسم العميل"
+                placeholder={_t("ui.s0037")}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2"
                 required
               />
@@ -1392,20 +1394,20 @@ export default function AdminUnifiedCalendarPage() {
                 type="email"
                 value={quickCustomerEmail}
                 onChange={(e) => setQuickCustomerEmail(e.target.value)}
-                placeholder="البريد الإلكتروني للعميل (مطلوب)"
+                placeholder={_t("ui.s0511")}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2"
                 required
               />
               <input
                 value={quickCustomerPhone}
                 onChange={(e) => setQuickCustomerPhone(e.target.value)}
-                placeholder="رقم الجوال (اختياري)"
+                placeholder={_t("ui.s1403")}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2"
               />
               <input
                 value={quickNotes}
                 onChange={(e) => setQuickNotes(e.target.value)}
-                placeholder="ملاحظات (اختياري)"
+                placeholder={_t("ui.s1924")}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2"
               />
             </div>
@@ -1415,7 +1417,7 @@ export default function AdminUnifiedCalendarPage() {
               disabled={quickBusy || !quickSlotStart}
               className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-bold text-sm"
             >
-              {quickBusy ? "جاري التأكيد..." : "تأكيد الحجز"}
+              {quickBusy ? _t("ui.s1149") : _t("ui.s0868")}
             </button>
           </form>
         </div>
@@ -1426,16 +1428,16 @@ export default function AdminUnifiedCalendarPage() {
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-base">تفاصيل الموعد</h3>
+              <h3 className="font-bold text-base">{_t("ui.s0990")}</h3>
               <button type="button" onClick={() => setSelectedAppt(null)}>
                 <X className="w-5 h-5 text-slate-400" />
               </button>
             </div>
             <div className="text-sm space-y-1.5 text-slate-300">
-              <div>العميل: {selectedAppt.customerName} ({selectedAppt.customerPhone})</div>
-              <div>الخدمة: {selectedAppt.serviceName}</div>
-              <div>الوقت: {formatTimeShort(selectedAppt.startAt)} — {formatTimeShort(selectedAppt.endAt)}</div>
-              <div>الحالة: {STATUS_META[selectedAppt.status].label}</div>
+              <div>{_t("ui.s0672")} {selectedAppt.customerName} ({selectedAppt.customerPhone})</div>
+              <div>{_t("ui.s0586")} {selectedAppt.serviceName}</div>
+              <div>{_t("ui.s0810")} {formatTimeShort(selectedAppt.startAt)} — {formatTimeShort(selectedAppt.endAt)}</div>
+              <div>{_t("ui.s0566")} {STATUS_META[selectedAppt.status].label}</div>
             </div>
 
             <div className="flex flex-wrap gap-2 pt-2">
@@ -1445,7 +1447,7 @@ export default function AdminUnifiedCalendarPage() {
                   onClick={() => handleTransition(selectedAppt.id, "confirmed")}
                   className="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold flex items-center gap-1"
                 >
-                  <Check className="w-3.5 h-3.5" /> تأكيد
+                  <Check className="w-3.5 h-3.5" /> {_t("ui.s0864")}
                 </button>
               )}
               {(selectedAppt.status === "booked" || selectedAppt.status === "confirmed") && (
@@ -1455,21 +1457,21 @@ export default function AdminUnifiedCalendarPage() {
                     onClick={() => handleTransition(selectedAppt.id, "completed")}
                     className="px-3 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold"
                   >
-                    إكمال
+                    {_t("ui.s0287")}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleTransition(selectedAppt.id, "no_show")}
                     className="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-1"
                   >
-                    <AlertTriangle className="w-3.5 h-3.5" /> لم يحضر
+                    <AlertTriangle className="w-3.5 h-3.5" /> {_t("ui.s1771")}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleMerchantDelete(selectedAppt.id)}
                     className="px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-200 text-xs"
                   >
-                    حذف / إلغاء (تحرير الفترة)
+                    {_t("ui.s1250")}
                   </button>
                 </>
               )}
@@ -1478,20 +1480,20 @@ export default function AdminUnifiedCalendarPage() {
                 onClick={() => handleIssueInvoice(selectedAppt.id)}
                 className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs flex items-center gap-1"
               >
-                <Receipt className="w-3.5 h-3.5" /> فاتورة ZATCA
+                <Receipt className="w-3.5 h-3.5" /> {_t("ui.s1613")}
               </button>
             </div>
             <div className="space-y-2 pt-2 border-t border-slate-800">
               <input
                 value={editNotesInput}
                 onChange={(e) => setEditNotesInput(e.target.value)}
-                placeholder="تعديل الملاحظات..."
+                placeholder={_t("ui.s0942")}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs"
               />
               <input
                 value={cancelReasonInput}
                 onChange={(e) => setCancelReasonInput(e.target.value)}
-                placeholder="سبب الإلغاء / الحذف (يُحفظ في سجل التدقيق)"
+                placeholder={_t("ui.s1449")}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs"
               />
               <button
@@ -1499,7 +1501,7 @@ export default function AdminUnifiedCalendarPage() {
                 onClick={() => handleMerchantSaveNotes(selectedAppt.id)}
                 className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs"
               >
-                حفظ الملاحظات
+                {_t("ui.s1290")}
               </button>
             </div>
           </div>

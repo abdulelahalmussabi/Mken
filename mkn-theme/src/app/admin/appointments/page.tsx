@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Wallet,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 const STATUS_META: Record<AppointmentStatus, { label: string; className: string }> = {
   confirmed: {
@@ -50,6 +51,7 @@ const PAYMENT_LABELS: Record<string, string> = {
 type Filter = "all" | AppointmentStatus | "cancel_requests";
 
 export default function AdminAppointmentsPage() {
+  const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients } = useAdmin();
   const { showToast } = useApp();
 
@@ -92,7 +94,7 @@ export default function AdminAppointmentsPage() {
       }
     } catch {
       setAppointments([]);
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -119,7 +121,7 @@ export default function AdminAppointmentsPage() {
       setAppointments((prev) => prev.map((a) => (a.id === id ? data.appointment : a)));
       showToast(cancelAction === "approve" ? "تم اعتماد الإلغاء" : "تم رفض طلب الإلغاء", "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setBusyId(null);
     }
@@ -144,7 +146,7 @@ export default function AdminAppointmentsPage() {
       setAppointments((prev) => prev.map((a) => (a.id === id ? data.appointment : a)));
       showToast(`تم تحديث الحالة إلى: ${STATUS_META[status].label}`, "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setBusyId(null);
     }
@@ -177,7 +179,7 @@ export default function AdminAppointmentsPage() {
 
   return (
     <>
-      <div className="space-y-8 text-right">
+      <div className="space-y-8 text-start">
         {/* Header */}
         <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -188,19 +190,19 @@ export default function AdminAppointmentsPage() {
               className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              تحديث
+              {_t("ui.s0896")}
             </button>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs font-bold">
               <CalendarDays className="w-3.5 h-3.5" />
-              <span>المواعيد والتقويم</span>
+              <span>{_t("ui.s0776")}</span>
             </div>
           </div>
 
-          <h1 className="text-2xl font-extrabold text-white">حجوزات ومواعيد المنشأة</h1>
+          <h1 className="text-2xl font-extrabold text-white">{_t("ui.s1243")}</h1>
 
           {isSuperAdmin && (
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">المنشأة</label>
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
               <select
                 value={selectedTenant}
                 onChange={(e) => setSelectedTenant(e.target.value)}
@@ -219,17 +221,17 @@ export default function AdminAppointmentsPage() {
         {/* Status filters */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
           {([
-            { id: "all" as Filter, label: "الكل", value: appointments.length },
-            { id: "pending" as Filter, label: "قيد الانتظار", value: counts.pending },
-            { id: "confirmed" as Filter, label: "مؤكد", value: counts.confirmed },
-            { id: "cancelled" as Filter, label: "ملغي", value: counts.cancelled },
-            { id: "cancel_requests" as Filter, label: "طلبات إلغاء", value: cancelRequestCount },
+            { id: "all" as Filter, label: _t("ui.s0706"), value: appointments.length },
+            { id: "pending" as Filter, label: _t("ui.s1671"), value: counts.pending },
+            { id: "confirmed" as Filter, label: _t("ui.s1793"), value: counts.confirmed },
+            { id: "cancelled" as Filter, label: _t("ui.s1941"), value: counts.cancelled },
+            { id: "cancel_requests" as Filter, label: _t("ui.s1547"), value: cancelRequestCount },
           ]).map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setFilter(tab.id)}
-              className={`p-4 rounded-2xl border text-right transition-all ${
+              className={`p-4 rounded-2xl border text-start transition-all ${
                 filter === tab.id
                   ? "bg-gradient-to-r from-amber-600 to-orange-500 border-amber-500 text-white shadow-lg shadow-amber-500/20"
                   : "bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-600"
@@ -258,7 +260,7 @@ export default function AdminAppointmentsPage() {
         ) : visible.length === 0 ? (
           <div className="p-12 rounded-3xl bg-slate-900/60 border border-slate-800 text-center space-y-2">
             <CalendarDays className="w-10 h-10 text-slate-600 mx-auto" />
-            <p className="text-slate-400 text-sm font-bold">لا توجد مواعيد في هذا التصنيف</p>
+            <p className="text-slate-400 text-sm font-bold">{_t("ui.s1739")}</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -297,13 +299,13 @@ export default function AdminAppointmentsPage() {
                   <div className="flex items-center gap-4 text-xs text-slate-400 flex-wrap justify-end">
                     {apt.stayBooking && apt.nights ? (
                       <span className="flex items-center gap-1">
-                        {apt.nights} {apt.stayUnit || "ليلة"}
+                        {apt.nights} {apt.stayUnit || _t("ui.s1791")}
                         <Moon className="w-3.5 h-3.5 text-indigo-400" />
                       </span>
                     ) : null}
                     {apt.partySize ? (
                       <span className="flex items-center gap-1">
-                        {apt.partySize} أشخاص
+                        {apt.partySize} {_t("ui.s0130")}
                         <Users className="w-3.5 h-3.5 text-slate-500" />
                       </span>
                     ) : null}
@@ -328,7 +330,7 @@ export default function AdminAppointmentsPage() {
 
                   {apt.cancelRequestedAt && apt.status !== "cancelled" && (
                     <p className="text-xs font-bold text-amber-300 bg-amber-950/40 border border-amber-800/50 rounded-2xl p-3">
-                      طلب إلغاء من العميل — بانتظار اعتمادك
+                      {_t("ui.s1543")}
                     </p>
                   )}
 
@@ -342,7 +344,7 @@ export default function AdminAppointmentsPage() {
                           className="flex items-center gap-1.5 px-4 py-2 bg-rose-950/40 border border-rose-800/50 hover:bg-rose-900/50 text-rose-400 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
                         >
                           <X className="w-3.5 h-3.5" />
-                          اعتماد الإلغاء
+                          {_t("ui.s0430")}
                         </button>
                         <button
                           type="button"
@@ -350,7 +352,7 @@ export default function AdminAppointmentsPage() {
                           onClick={() => decideCancel(apt.id, "reject")}
                           className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
                         >
-                          رفض الطلب
+                          {_t("ui.s1395")}
                         </button>
                       </>
                     )}
@@ -359,7 +361,7 @@ export default function AdminAppointmentsPage() {
                         href={`/admin/sales${isSuperAdmin ? `?client=${encodeURIComponent(tenant)}` : ""}`}
                         className="flex items-center gap-1.5 px-4 py-2 bg-amber-500/15 border border-amber-500/40 hover:bg-amber-500/25 text-amber-300 rounded-xl text-xs font-bold transition-all"
                       >
-                        تحويل لفاتورة كاشير
+                        {_t("ui.s0910")}
                       </a>
                     )}
                     {apt.status !== "confirmed" && (
@@ -370,7 +372,7 @@ export default function AdminAppointmentsPage() {
                         className="flex items-center gap-1.5 px-4 py-2 bg-emerald-950/40 border border-emerald-800/50 hover:bg-emerald-900/50 text-emerald-400 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
                       >
                         <Check className="w-3.5 h-3.5" />
-                        تأكيد
+                        {_t("ui.s0864")}
                       </button>
                     )}
                     {apt.status !== "cancelled" && !apt.cancelRequestedAt && (
@@ -381,7 +383,7 @@ export default function AdminAppointmentsPage() {
                         className="flex items-center gap-1.5 px-4 py-2 bg-rose-950/40 border border-rose-800/50 hover:bg-rose-900/50 text-rose-400 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
                       >
                         <X className="w-3.5 h-3.5" />
-                        إلغاء
+                        {_t("ui.s0288")}
                       </button>
                     )}
                   </div>

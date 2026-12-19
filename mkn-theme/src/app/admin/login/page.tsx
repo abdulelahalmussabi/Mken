@@ -7,10 +7,14 @@ import type { Route } from "next";
 import { useAdmin } from "@/context/AdminContext";
 import { Shield, Eye, EyeOff, LogIn, ArrowRight } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/context/LanguageContext";
 import { adminReturnPath } from "@/lib/mken/admin-landing";
 
 export default function AdminLoginPage() {
+  const { t: _t } = useLanguage();
   const { loginAdmin, isAdmin, session, saas } = useAdmin();
+  const { t } = useLanguage();
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -41,7 +45,7 @@ export default function AdminLoginPage() {
       const next = adminReturnPath(result.role, result.hasInvoices === true, window.location.search);
       window.location.assign(next);
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
       setLoading(false);
     }
   };
@@ -51,6 +55,10 @@ export default function AdminLoginPage() {
       {/* Background glow */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 rounded-full bg-amber-500/5 blur-3xl pointer-events-none" />
       <div className="absolute bottom-1/4 right-1/4 w-64 h-64 rounded-full bg-orange-500/5 blur-3xl pointer-events-none" />
+
+      <div className="absolute top-5 end-5 z-20">
+        <LanguageSwitcher variant="pill" />
+      </div>
 
       <main className="w-full max-w-md space-y-8 relative z-10">
         {/* Header */}
@@ -66,9 +74,9 @@ export default function AdminLoginPage() {
             />
           </div>
           <div>
-            <h1 className="text-3xl font-black text-white">لوحة تحكم مكّن</h1>
+            <h1 className="text-3xl font-black text-white">{t("admin.login.title")}</h1>
             <p className="text-slate-400 text-sm mt-1">
-              دخول آمن للمديرين وأدمن العملاء
+              {t("admin.login.subtitle")}
             </p>
           </div>
         </div>
@@ -79,7 +87,7 @@ export default function AdminLoginPage() {
             {/* Email */}
             <div className="space-y-1.5">
               <label htmlFor="admin-email" className="block text-xs font-bold text-slate-300">
-                البريد الإلكتروني
+                {t("field.email")}
               </label>
               <input
                 id="admin-email"
@@ -98,13 +106,13 @@ export default function AdminLoginPage() {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label htmlFor="admin-password" className="block text-xs font-bold text-slate-300">
-                  كلمة المرور
+                  {_t("ui.s1689")}
                 </label>
                 <Link
                   href={{ pathname: "/forgot-password", query: { from: "admin" } }}
                   className="text-xs text-amber-400 hover:underline font-medium"
                 >
-                  نسيت كلمة المرور؟
+                  {_t("ui.s1985")}
                 </Link>
               </div>
               <div className="relative">
@@ -117,12 +125,12 @@ export default function AdminLoginPage() {
                   placeholder="••••••••"
                   autoComplete="current-password"
                   dir="ltr"
-                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors font-mono pr-11"
+                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500 transition-colors font-mono ps-11"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass(!showPass)}
-                  aria-label={showPass ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                  aria-label={showPass ? _t("ui.s0199") : _t("ui.s0266")}
                   className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors"
                 >
                   {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -145,11 +153,11 @@ export default function AdminLoginPage() {
               className="w-full py-3.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-extrabold text-sm rounded-xl shadow-xl transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100"
             >
               {loading ? (
-                <span className="animate-pulse">جاري التحقق...</span>
+                <span className="animate-pulse">{_t("ui.s1154")}</span>
               ) : (
                 <>
                   <LogIn className="w-4 h-4" />
-                  <span>دخول لوحة التحكم</span>
+                  <span>{_t("ui.s1349")}</span>
                 </>
               )}
             </button>
@@ -162,7 +170,7 @@ export default function AdminLoginPage() {
             href="/staff/login"
             className="inline-flex items-center gap-1.5 text-xs text-sky-400 hover:text-sky-300 transition-colors"
           >
-            بوابة الموظفين
+            {_t("ui.s0854")}
           </Link>
           <br />
           <Link
@@ -170,7 +178,7 @@ export default function AdminLoginPage() {
             className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-300 transition-colors"
           >
             <ArrowRight className="w-3.5 h-3.5" />
-            العودة للموقع
+            {_t("ui.s0688")}
           </Link>
         </div>
       </main>

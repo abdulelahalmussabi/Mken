@@ -20,6 +20,7 @@ import {
   User,
   X,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface CatalogService {
   id: string;
@@ -52,6 +53,7 @@ const REFUND_LABELS: Record<string, string> = {
 };
 
 export default function CustomerTenantCalendarPage() {
+  const { t: _t } = useLanguage();
   const params = useParams<{ tenant: string }>();
   const tenant = String(params?.tenant || "").trim().toLowerCase();
 
@@ -288,13 +290,13 @@ export default function CustomerTenantCalendarPage() {
   // Unauthenticated view: Passwordless Magic Link / Email OTP sign-in
   if (!signedInEmail) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4" dir="rtl">
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
         <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-slate-800 p-6 space-y-5">
           <div className="text-center space-y-1.5">
             <CalendarDays className="w-10 h-10 text-sky-400 mx-auto" />
-            <h1 className="text-xl font-bold">تقويم مواعيدي</h1>
+            <h1 className="text-xl font-bold">{_t("ui.s1002")}</h1>
             <p className="text-xs text-slate-400">
-              سجّل الدخول ببريدك الإلكتروني (رابط سحري أو رمز تحقق بدون كلمة مرور) لعرض وإدارة مواعيدك الخاصة فقط.
+              {_t("ui.s1461")}
             </p>
           </div>
 
@@ -320,7 +322,7 @@ export default function CustomerTenantCalendarPage() {
                   value={emailInput}
                   onChange={(e) => setEmailInput(e.target.value)}
                   placeholder="name@example.com"
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl pr-10 pl-3 py-2.5 text-sm"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl ps-10 pe-3 py-2.5 text-sm"
                 />
               </div>
               <button
@@ -328,7 +330,7 @@ export default function CustomerTenantCalendarPage() {
                 disabled={authBusy}
                 className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-bold text-sm"
               >
-                {authBusy ? "جاري الإرسال..." : "إرسال رابط الدخول / رمز التحقق"}
+                {authBusy ? _t("ui.s1146") : _t("ui.s0222")}
               </button>
             </form>
           ) : (
@@ -336,7 +338,7 @@ export default function CustomerTenantCalendarPage() {
               <input
                 value={otpInput}
                 onChange={(e) => setOtpInput(e.target.value)}
-                placeholder="أدخل رمز التحقق المرسل لبريدك"
+                placeholder={_t("ui.s0119")}
                 required
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-center tracking-widest font-mono"
               />
@@ -345,7 +347,7 @@ export default function CustomerTenantCalendarPage() {
                 disabled={authBusy}
                 className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-bold text-sm"
               >
-                {authBusy ? "جاري التحقق..." : "دخول إلى مواعيدي"}
+                {authBusy ? _t("ui.s1154") : _t("ui.s1343")}
               </button>
             </form>
           )}
@@ -355,13 +357,13 @@ export default function CustomerTenantCalendarPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 py-8 px-4" dir="rtl">
+    <div className="min-h-screen bg-slate-950 text-slate-100 py-8 px-4">
       <div className="max-w-3xl mx-auto space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
           <div>
             <h1 className="text-xl font-bold flex items-center gap-2">
               <CalendarDays className="w-5 h-5 text-sky-400" />
-              مواعيدي في {tenant}
+              {_t("ui.s1951")} {tenant}
             </h1>
             <p className="text-xs text-slate-400 mt-0.5">{signedInEmail}</p>
           </div>
@@ -370,14 +372,14 @@ export default function CustomerTenantCalendarPage() {
               href={`/book/calendar?tenant=${encodeURIComponent(tenant)}` as Route}
               className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs"
             >
-              + حجز موعد جديد
+              {_t("ui.s0009")}
             </Link>
             <button
               type="button"
               onClick={handleSignOut}
               className="px-3 py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-xs flex items-center gap-1"
             >
-              <LogOut className="w-3.5 h-3.5" /> خروج
+              <LogOut className="w-3.5 h-3.5" /> {_t("ui.s1323")}
             </button>
           </div>
         </header>
@@ -398,9 +400,9 @@ export default function CustomerTenantCalendarPage() {
         <div className="flex gap-2">
           {(
             [
-              { id: "upcoming", label: "القادمة" },
-              { id: "past", label: "السابقة" },
-              { id: "cancelled", label: "الملغاة" },
+              { id: "upcoming", label: _t("ui.s0700") },
+              { id: "past", label: _t("ui.s0623") },
+              { id: "cancelled", label: _t("ui.s0763") },
             ] as const
           ).map((t) => (
             <button
@@ -421,10 +423,10 @@ export default function CustomerTenantCalendarPage() {
         {/* Appointment cards */}
         <div className="space-y-3">
           {loading ? (
-            <div className="py-10 text-center text-xs text-slate-400">جاري تحميل مواعيدك...</div>
+            <div className="py-10 text-center text-xs text-slate-400">{_t("ui.s1178")}</div>
           ) : filtered.length === 0 ? (
             <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center text-sm text-slate-400">
-              لا توجد مواعيد في هذا القسم.
+              {_t("ui.s1740")}
             </div>
           ) : (
             filtered.map((appt) => {
@@ -439,7 +441,7 @@ export default function CustomerTenantCalendarPage() {
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm">{appt.serviceName || "خدمة"}</span>
+                      <span className="font-bold text-sm">{appt.serviceName || _t("ui.s1317")}</span>
                       <span className={`px-2 py-0.5 rounded-full border text-[11px] ${meta.cls}`}>
                         {meta.label}
                       </span>
@@ -480,7 +482,7 @@ export default function CustomerTenantCalendarPage() {
                         onClick={() => openEditModal(appt)}
                         className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs flex items-center gap-1"
                       >
-                        <Edit3 className="w-3.5 h-3.5" /> تعديل
+                        <Edit3 className="w-3.5 h-3.5" /> {_t("ui.s0939")}
                       </button>
                       <button
                         type="button"
@@ -490,7 +492,7 @@ export default function CustomerTenantCalendarPage() {
                         }}
                         className="px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 hover:bg-rose-500/25 text-xs flex items-center gap-1"
                       >
-                        <Trash2 className="w-3.5 h-3.5" /> إلغاء
+                        <Trash2 className="w-3.5 h-3.5" /> {_t("ui.s0288")}
                       </button>
                     </div>
                   )}
@@ -509,7 +511,7 @@ export default function CustomerTenantCalendarPage() {
             className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-base">تعديل الموعد</h3>
+              <h3 className="font-bold text-base">{_t("ui.s0943")}</h3>
               <button type="button" onClick={() => setEditing(null)}>
                 <X className="w-5 h-5 text-slate-400" />
               </button>
@@ -531,7 +533,7 @@ export default function CustomerTenantCalendarPage() {
                 onChange={(e) => setEditStaffId(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2"
               >
-                <option value="any">أي مختص متاح</option>
+                <option value="any">{_t("ui.s0170")}</option>
                 {staff.map((st) => (
                   <option key={st.id} value={st.id}>
                     {st.name}
@@ -567,7 +569,7 @@ export default function CustomerTenantCalendarPage() {
               disabled={editBusy || !editStartAt}
               className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-bold text-sm"
             >
-              {editBusy ? "جاري الحفظ..." : "حفظ التعديل"}
+              {editBusy ? _t("ui.s1159") : _t("ui.s1273")}
             </button>
           </form>
         </div>
@@ -577,11 +579,11 @@ export default function CustomerTenantCalendarPage() {
       {cancelling && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-5 space-y-4">
-            <h3 className="font-bold text-base">تأكيد إلغاء الموعد</h3>
+            <h3 className="font-bold text-base">{_t("ui.s0866")}</h3>
             <input
               value={cancelReason}
               onChange={(e) => setCancelReason(e.target.value)}
-              placeholder="سبب الإلغاء (اختياري)"
+              placeholder={_t("ui.s1448")}
               className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
             />
             <div className="flex gap-2">
@@ -591,14 +593,14 @@ export default function CustomerTenantCalendarPage() {
                 onClick={handleConfirmCancel}
                 className="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm"
               >
-                {cancelBusy ? "جاري الإلغاء..." : "نعم، إلغاء الموعد"}
+                {cancelBusy ? _t("ui.s1148") : _t("ui.s2010")}
               </button>
               <button
                 type="button"
                 onClick={() => setCancelling(null)}
                 className="px-4 py-2.5 rounded-xl bg-slate-800 text-sm"
               >
-                تراجع
+                {_t("ui.s0913")}
               </button>
             </div>
           </div>

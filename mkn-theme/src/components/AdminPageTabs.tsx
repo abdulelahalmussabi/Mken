@@ -9,9 +9,10 @@ import { useApp } from "@/context/AppContext";
 import { resolveAdminClient, writeStoredAdminClient } from "@/lib/mken/admin-client";
 import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
 import type { AppearancePublic, AppearanceUpdate } from "@/lib/mken/appearance";
+import { useLanguage } from "@/context/LanguageContext";
 
 export const ADMIN_INPUT =
-  "w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-emerald-500";
+  "w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-start focus:outline-none focus:border-emerald-500";
 
 export interface AdminTab {
   href: Route;
@@ -107,7 +108,7 @@ export function AdminPageTabs({ tabs, query }: { tabs: AdminTab[]; query: string
   const pathname = usePathname();
 
   return (
-    <div dir="rtl" className="flex gap-1 overflow-x-auto border-b border-slate-800">
+    <div className="flex gap-1 overflow-x-auto border-b border-slate-800">
       {tabs.map((tab) => {
         const active = pathname === tab.href || (tab.href !== "/admin/ads" && pathname.startsWith(`${tab.href}/`));
         return (
@@ -135,6 +136,7 @@ export function AdminSectionLayout({
   tabs: AdminTab[];
   children: React.ReactNode;
 }) {
+  const { t: _t } = useLanguage();
   const { tenant, query, isSuperAdmin, clients } = useAdminTenant();
   const pathname = usePathname();
   const router = useRouter();
@@ -151,10 +153,10 @@ export function AdminSectionLayout({
   }, [isSuperAdmin, clients, query, pathname, router]);
 
   return (
-    <div className="space-y-6 text-right" dir="rtl">
+    <div className="space-y-6 text-start">
       {isSuperAdmin && (
         <div className="space-y-1.5">
-          <label className="block text-xs font-bold text-slate-300">المنشأة</label>
+          <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
           <select
             value={
               clients.find((c) => c.slug.toLowerCase() === tenant.toLowerCase())?.slug || tenant
@@ -166,7 +168,7 @@ export function AdminSectionLayout({
             }}
             className={ADMIN_INPUT}
           >
-            <option value="">اختر المنشأة</option>
+            <option value="">{_t("ui.s0353")}</option>
             {tenant && !clients.some((c) => c.slug.toLowerCase() === tenant.toLowerCase()) && (
               <option value={tenant}>{tenant}</option>
             )}

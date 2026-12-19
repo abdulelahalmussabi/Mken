@@ -11,6 +11,7 @@ import {
   MAX_SOURCE_BYTES,
   padCropRect,
 } from "@/lib/mken/logo-crop";
+import { useLanguage } from "@/context/LanguageContext";
 
 type PersistResult = { success: boolean; message?: string } | boolean | void;
 
@@ -85,6 +86,7 @@ export function BrandLogoUploader({
   onPersist: (logo: string) => Promise<PersistResult> | PersistResult;
   disabled?: boolean;
 }) {
+  const { t: _t } = useLanguage();
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -132,7 +134,7 @@ export function BrandLogoUploader({
 
   return (
     <div className="space-y-3">
-      <label className="block text-xs font-bold text-slate-300">شعار المنشأة</label>
+      <label className="block text-xs font-bold text-slate-300">{_t("ui.s1493")}</label>
       <div className="flex flex-wrap items-center gap-4">
         <div
           className="w-20 h-20 rounded-2xl border border-slate-700 overflow-hidden flex items-center justify-center shrink-0"
@@ -146,7 +148,7 @@ export function BrandLogoUploader({
         >
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={preview} alt="معاينة الشعار" className="w-full h-full object-contain" />
+            <img src={preview} alt={_t("ui.s1882")} className="w-full h-full object-contain" />
           ) : (
             <ImagePlus className="w-7 h-7 text-slate-500" />
           )}
@@ -162,7 +164,7 @@ export function BrandLogoUploader({
               }`}
             >
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImagePlus className="w-3.5 h-3.5" />}
-              رفع شعار
+              {_t("ui.s1396")}
             </label>
             {preview ? (
               <button
@@ -172,12 +174,12 @@ export function BrandLogoUploader({
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 text-rose-300 hover:bg-slate-700 disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                إزالة
+                {_t("ui.s0227")}
               </button>
             ) : null}
           </div>
           <p className="text-[11px] text-slate-500 leading-relaxed">
-            PNG مفرّغ (خلفية شفافة) أفضل. نفرّغ اللوح الأبيض أو الأسود تلقائياً حتى يتكيّف الشعار مع أي ثيم.
+            {_t("ui.s0046")}
           </p>
           {hint ? <p className="text-[11px] font-bold text-amber-300">{hint}</p> : null}
         </div>

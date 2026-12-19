@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { canonicalTenantSlug, fetchTenantRow, getServiceRoleDb } from "@/lib/mken/tenant";
+import { normalizeTenantI18n } from "@/lib/i18n";
+import { getRequestLocale } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -14,7 +16,7 @@ export const revalidate = 0;
  * 4. Cache-Control: no-store to ensure the latest GBP review link is always resolved.
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   try {
@@ -33,6 +35,19 @@ export async function GET(
 
     const tenantRow = await fetchTenantRow(slug);
     const config = tenantRow?.config_data || {};
+    const tenantI18n = normalizeTenantI18n(config.i18n);
+    const resolvedLocale = getRequestLocale(request, { tenantI18n });
+    const withHl = (rawUrl: string): string => {
+      try {
+        const u = new URL(rawUrl);
+        if (u.hostname.endsWith("google.com") && !u.searchParams.has("hl")) {
+          u.searchParams.set("hl", resolvedLocale);
+        }
+        return u.toString();
+      } catch {
+        return rawUrl;
+      }
+    };
 
     // 1. Direct newReviewUrl from GBP locations cache
     const gbpLocations = config.gbp?.locations || [];
@@ -65,7 +80,7 @@ export async function GET(
     }
 
     if (placeId) {
-      const writeReviewUrl = `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
+      const writeReviewUrl = withHl(`https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`);
       return redirectResponse(writeReviewUrl);
     }
 

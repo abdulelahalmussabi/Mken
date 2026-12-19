@@ -10,6 +10,7 @@ import {
   TrendingUp,
   Sparkles,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export interface TenantSeoHeroCardsProps {
   // Card 1: الظهور على الخرائط
@@ -43,6 +44,7 @@ export default function TenantSeoHeroCards({
   napScore,
   onActionClick,
 }: TenantSeoHeroCardsProps) {
+  const { t: _t } = useLanguage();
   // ==========================================
   // 1. حساب بطاقة الظهور على الخرائط
   // ==========================================
@@ -177,16 +179,16 @@ export default function TenantSeoHeroCards({
   }
 
   return (
-    <section className="space-y-4" aria-label="لوحة السيو المحلي السريعة">
+    <section className="space-y-4" aria-label={_t("ui.s1784")}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-amber-400" />
-          <h2 className="text-sm font-extrabold text-white">المؤشرات الحيوية لظهور نشاطك التجاري</h2>
+          <h2 className="text-sm font-extrabold text-white">{_t("ui.s0714")}</h2>
         </div>
-        <span className="text-[11px] text-slate-400">تحديث فوري مباشر</span>
+        <span className="text-[11px] text-slate-400">{_t("ui.s0901")}</span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4" dir="rtl">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* ==================== البطاقة 1: الظهور ==================== */}
         <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 flex flex-col justify-between space-y-4 shadow-xl hover:border-slate-700 transition-all">
           <div className="space-y-3">
@@ -195,7 +197,7 @@ export default function TenantSeoHeroCards({
                 <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400">
                   <MapPin className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-bold text-slate-200">الظهور على الخرائط</span>
+                <span className="text-xs font-bold text-slate-200">{_t("ui.s0660")}</span>
               </div>
               <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-lg border ${mapBadgeClass}`}>
                 {mapBadge}
@@ -205,7 +207,7 @@ export default function TenantSeoHeroCards({
             <div>
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-black text-white tracking-tight">{mapValue}</span>
-                <span className="text-xs text-slate-400">متوسط الرانك</span>
+                <span className="text-xs text-slate-400">{_t("ui.s1811")}</span>
               </div>
               <p className="text-[11px] text-slate-400 mt-1 leading-5">{mapSubtext}</p>
             </div>
@@ -224,11 +226,11 @@ export default function TenantSeoHeroCards({
             <button
               type="button"
               onClick={() => onActionClick && onActionClick(mapActionId)}
-              className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-amber-500/40 text-right transition-colors"
+              className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-amber-500/40 text-start transition-colors"
             >
               <TrendingUp className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="text-[10px] text-amber-300 font-bold">الإجراء المقترح التالي:</p>
+                <p className="text-[10px] text-amber-300 font-bold">{_t("ui.s0459")}</p>
                 <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
                   {mapActionText}
                 </p>
@@ -246,7 +248,7 @@ export default function TenantSeoHeroCards({
                 <div className="p-2 rounded-xl bg-sky-500/10 text-sky-400">
                   <Star className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-bold text-slate-200">سمعة النشاط والتقييمات</span>
+                <span className="text-xs font-bold text-slate-200">{_t("ui.s1469")}</span>
               </div>
               <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-lg border ${repBadgeClass}`}>
                 {repBadge}
@@ -256,7 +258,7 @@ export default function TenantSeoHeroCards({
             <div>
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-black text-white tracking-tight">{repValue}</span>
-                <span className="text-xs text-slate-400">معدل الرضا</span>
+                <span className="text-xs text-slate-400">{_t("ui.s1892")}</span>
               </div>
               <p className="text-[11px] text-slate-400 mt-1 leading-5">{repSubtext}</p>
             </div>
@@ -275,11 +277,11 @@ export default function TenantSeoHeroCards({
             <button
               type="button"
               onClick={() => onActionClick && onActionClick("reviews")}
-              className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-sky-500/40 text-right transition-colors"
+              className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-sky-500/40 text-start transition-colors"
             >
               <CheckCircle2 className="w-4 h-4 text-sky-400 mt-0.5 shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="text-[10px] text-sky-300 font-bold">الإجراء المقترح التالي:</p>
+                <p className="text-[10px] text-sky-300 font-bold">{_t("ui.s0459")}</p>
                 <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
                   {repActionText}
                 </p>
@@ -297,7 +299,7 @@ export default function TenantSeoHeroCards({
                 <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
                   <AlertTriangle className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-bold text-slate-200">اكتمال الملف وتطابق NAP</span>
+                <span className="text-xs font-bold text-slate-200">{_t("ui.s0447")}</span>
               </div>
               <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-lg border ${healthBadgeClass}`}>
                 {healthBadge}
@@ -307,7 +309,7 @@ export default function TenantSeoHeroCards({
             <div>
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-black text-white tracking-tight">{healthValue}</span>
-                <span className="text-xs text-slate-400">تطابق وتوافق</span>
+                <span className="text-xs text-slate-400">{_t("ui.s0932")}</span>
               </div>
               <p className="text-[11px] text-slate-400 mt-1 leading-5">{healthSubtext}</p>
             </div>
@@ -326,11 +328,11 @@ export default function TenantSeoHeroCards({
             <button
               type="button"
               onClick={() => onActionClick && onActionClick(healthActionId)}
-              className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-emerald-500/40 text-right transition-colors"
+              className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-emerald-500/40 text-start transition-colors"
             >
               <Sparkles className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="text-[10px] text-emerald-300 font-bold">الإجراء المقترح التالي:</p>
+                <p className="text-[10px] text-emerald-300 font-bold">{_t("ui.s0459")}</p>
                 <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
                   {healthActionText}
                 </p>

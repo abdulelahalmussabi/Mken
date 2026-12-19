@@ -14,6 +14,7 @@ import {
   Save,
   Sparkles,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface AttributeOption {
   key: string;
@@ -137,6 +138,7 @@ interface Props {
 }
 
 export default function GbpAttributesAndCategories({ query, locationId, onToast }: Props) {
+  const { t: _t } = useLanguage();
   const [selectedAttributes, setSelectedAttributes] = useState<Record<string, boolean>>({});
   const [secondaryCategories, setSecondaryCategories] = useState<string[]>([]);
   const [customCategoryInput, setCustomCategoryInput] = useState("");
@@ -254,7 +256,7 @@ export default function GbpAttributesAndCategories({ query, locationId, onToast 
   }
 
   return (
-    <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-6" dir="rtl">
+    <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-6">
       {/* رأس القسم */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-5">
         <div className="flex items-center gap-3">
@@ -263,10 +265,10 @@ export default function GbpAttributesAndCategories({ query, locationId, onToast 
           </div>
           <div>
             <h3 className="text-base font-bold text-white flex items-center gap-2">
-              خصائص المنشأة والتصنيفات الفرعية (GBP Attributes & Categories)
+              {_t("ui.s1328")}
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              تحديد سمات النشاط الدقيقة ووسائل الدفع السعودية يعزز ظهورك في نتائج البحث المحلية المرشحة (Filter Chips).
+              {_t("ui.s0903")}
             </p>
           </div>
         </div>
@@ -279,7 +281,7 @@ export default function GbpAttributesAndCategories({ query, locationId, onToast 
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition disabled:opacity-50"
           >
             <Save className="w-3.5 h-3.5 text-amber-400" />
-            {saving ? "جاري الحفظ..." : "حفظ محلياً"}
+            {saving ? _t("ui.s1159") : _t("ui.s1298")}
           </button>
           <button
             type="button"
@@ -288,7 +290,7 @@ export default function GbpAttributesAndCategories({ query, locationId, onToast 
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white transition disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
-            {syncing ? "جاري المزامنة..." : "مزامنة مع خرائط Google"}
+            {syncing ? _t("ui.s1165") : _t("ui.s1860")}
           </button>
         </div>
       </div>
@@ -298,17 +300,17 @@ export default function GbpAttributesAndCategories({ query, locationId, onToast 
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-amber-400" />
-            <h4 className="text-xs font-bold text-slate-200">التصنيفات الفرعية الإضافية (حتى 9 تصنيفات)</h4>
+            <h4 className="text-xs font-bold text-slate-200">{_t("ui.s0532")}</h4>
           </div>
           <span className="text-[11px] font-mono text-slate-400 bg-slate-800 px-2.5 py-0.5 rounded-full border border-slate-700">
-            {secondaryCategories.length} / 9 مختارة
+            {secondaryCategories.length} {_t("ui.s0015")}
           </span>
         </div>
 
         {/* التصنيفات المختارة حالياً */}
         <div className="flex flex-wrap gap-2 min-h-9 p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
           {secondaryCategories.length === 0 ? (
-            <span className="text-xs text-slate-500 py-1">لم يتم اختيار أي تصنيف فرعي إضافي بعد.</span>
+            <span className="text-xs text-slate-500 py-1">{_t("ui.s1768")}</span>
           ) : (
             secondaryCategories.map((cat) => (
               <span
@@ -320,7 +322,7 @@ export default function GbpAttributesAndCategories({ query, locationId, onToast 
                   type="button"
                   onClick={() => removeCategory(cat)}
                   className="hover:text-rose-400 transition"
-                  title="حذف التصنيف"
+                  title={_t("ui.s1252")}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -331,7 +333,7 @@ export default function GbpAttributesAndCategories({ query, locationId, onToast 
 
         {/* اقتراحات سريعة بنقرة واحدة */}
         <div className="space-y-1.5">
-          <p className="text-[11px] text-slate-400">اقتراحات سريعة تلائم نشاطك (اضغط للإضافة):</p>
+          <p className="text-[11px] text-slate-400">{_t("ui.s0442")}</p>
           <div className="flex flex-wrap gap-1.5">
             {suggestedList.map((sug) => {
               const selected = secondaryCategories.includes(sug);
@@ -365,7 +367,7 @@ export default function GbpAttributesAndCategories({ query, locationId, onToast 
                 addCategory(customCategoryInput);
               }
             }}
-            placeholder="أضف تصنيفاً إضافياً مخصصاً..."
+            placeholder={_t("ui.s0138")}
             className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500"
           />
           <button
@@ -374,7 +376,7 @@ export default function GbpAttributesAndCategories({ query, locationId, onToast 
             className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 inline-flex items-center gap-1 transition"
           >
             <Plus className="w-3.5 h-3.5 text-amber-400" />
-            إضافة
+            {_t("ui.s0237")}
           </button>
         </div>
       </div>
@@ -385,7 +387,7 @@ export default function GbpAttributesAndCategories({ query, locationId, onToast 
         <div className="p-4 rounded-2xl bg-slate-950/50 border border-slate-800 space-y-3">
           <div className="flex items-center gap-2 text-emerald-400 border-b border-slate-800/80 pb-2.5">
             <CreditCard className="w-4 h-4" />
-            <h5 className="text-xs font-bold text-white">وسائل الدفع والتحصيل</h5>
+            <h5 className="text-xs font-bold text-white">{_t("ui.s2061")}</h5>
           </div>
 
           <div className="space-y-2">
@@ -418,7 +420,7 @@ export default function GbpAttributesAndCategories({ query, locationId, onToast 
           <div className="p-2.5 rounded-xl bg-emerald-950/20 border border-emerald-800/30 text-[10px] text-emerald-300 leading-relaxed flex items-start gap-2">
             <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>
-              إقرار نظامي: تفعيل وسائل الدفع الإلكتروني يتطلب توفرها الفعلي في المتجر وفق لوائح مكافحة التستر والبنك المركزي (SAMA).
+              {_t("ui.s0285")}
             </span>
           </div>
         </div>
@@ -427,7 +429,7 @@ export default function GbpAttributesAndCategories({ query, locationId, onToast 
         <div className="p-4 rounded-2xl bg-slate-950/50 border border-slate-800 space-y-3">
           <div className="flex items-center gap-2 text-sky-400 border-b border-slate-800/80 pb-2.5">
             <Building2 className="w-4 h-4" />
-            <h5 className="text-xs font-bold text-white">المرافق وسهولة الوصول</h5>
+            <h5 className="text-xs font-bold text-white">{_t("ui.s0743")}</h5>
           </div>
 
           <div className="space-y-2">
@@ -462,7 +464,7 @@ export default function GbpAttributesAndCategories({ query, locationId, onToast 
         <div className="p-4 rounded-2xl bg-slate-950/50 border border-slate-800 space-y-3">
           <div className="flex items-center gap-2 text-amber-400 border-b border-slate-800/80 pb-2.5">
             <CalendarCheck className="w-4 h-4" />
-            <h5 className="text-xs font-bold text-white">خيارات الحجز والخدمة</h5>
+            <h5 className="text-xs font-bold text-white">{_t("ui.s1336")}</h5>
           </div>
 
           <div className="space-y-2">

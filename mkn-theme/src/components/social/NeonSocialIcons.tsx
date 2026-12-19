@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import React from "react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export type SocialPlatform =
   | "twitter"
@@ -550,6 +551,7 @@ export function WhatsappCta({
   compactOnMobile?: boolean;
   className?: string;
 }) {
+  const { t: _t } = useLanguage();
   const glyph = floating ? 32 : { sm: 18, md: 22, lg: 24 }[size];
   const pad = {
     sm: "px-3 py-2 text-xs rounded-xl gap-1.5",
@@ -563,13 +565,13 @@ export function WhatsappCta({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        title="تواصل معنا عبر واتساب"
+        title={_t("ui.s1114")}
         aria-label={label}
         className={`fixed bottom-5 left-5 z-50 w-14 h-14 rounded-2xl inline-flex items-center justify-center border shadow-2xl transition hover:-translate-y-0.5 hover:scale-105 ${className}`}
         style={{ borderColor: WA.borderGlow, backgroundColor: "rgba(6, 32, 20, 0.94)" }}
       >
         <WhatsappMark size={glyph} />
-        <span className="sr-only">تواصل معنا عبر واتساب</span>
+        <span className="sr-only">{_t("ui.s1114")}</span>
       </a>
     );
   }

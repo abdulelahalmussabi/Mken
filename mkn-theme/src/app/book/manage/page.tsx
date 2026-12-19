@@ -5,8 +5,10 @@ import { useSearchParams } from "next/navigation";
 import type { AvailableSlot } from "@/lib/calendar/types";
 import { riyadhTodayIsoDate } from "@/lib/calendar/riyadh-date";
 import { Calendar, CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 function ManageBookingContent() {
+  const { t: _t } = useLanguage();
   const searchParams = useSearchParams();
   const tenant = (searchParams.get("tenant") || "").trim().toLowerCase();
   const token = (searchParams.get("token") || "").trim();
@@ -41,7 +43,7 @@ function ManageBookingContent() {
         else setAppointment(data.appointment);
       })
       .catch(() => {
-        if (!cancelled) setError("تعذّر الاتصال بالخادم");
+        if (!cancelled) setError(_t("ui.s0948"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -97,9 +99,9 @@ function ManageBookingContent() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4" dir="rtl">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
       <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-slate-800 p-6 space-y-5">
-        <h1 className="text-xl font-bold">إدارة موعدك</h1>
+        <h1 className="text-xl font-bold">{_t("ui.s0214")}</h1>
 
         {error && (
           <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-200 p-3 text-sm flex items-center gap-2">
@@ -128,13 +130,13 @@ function ManageBookingContent() {
                   minute: "2-digit",
                 })}
               </div>
-              <div className="text-xs text-slate-400">الحالة الحالية: {appointment.status}</div>
+              <div className="text-xs text-slate-400">{_t("ui.s0565")} {appointment.status}</div>
             </div>
 
             {(appointment.status === "booked" || appointment.status === "confirmed") && (
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <div className="text-xs font-semibold text-slate-300">إعادة جدولة إلى موعد آخر:</div>
+                  <div className="text-xs font-semibold text-slate-300">{_t("ui.s0272")}</div>
                   <input
                     type="date"
                     value={newDate}
@@ -164,7 +166,7 @@ function ManageBookingContent() {
                     onClick={() => handleAction("reschedule")}
                     className="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-bold text-sm"
                   >
-                    تأكيد إعادة الجدولة
+                    {_t("ui.s0865")}
                   </button>
                 </div>
 
@@ -174,7 +176,7 @@ function ManageBookingContent() {
                   onClick={() => handleAction("cancel")}
                   className="w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-200 font-semibold text-sm"
                 >
-                  إلغاء الموعد
+                  {_t("ui.s0292")}
                 </button>
               </div>
             )}
@@ -186,11 +188,12 @@ function ManageBookingContent() {
 }
 
 export default function PublicManageBookingPage() {
+  const { t: _t } = useLanguage();
   return (
     <Suspense
       fallback={
         <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">
-          جاري التحميل...
+          {_t("ui.s1155")}
         </div>
       }
     >

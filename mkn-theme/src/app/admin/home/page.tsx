@@ -9,6 +9,7 @@ import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { withAdminClientHref, writeStoredAdminClient } from "@/lib/mken/admin-client";
 import type { DashboardPeriod, MerchantDashboard } from "@/lib/mken/merchant-dashboard";
+import { useLanguage } from "@/context/LanguageContext";
 
 const PERIODS: { id: DashboardPeriod; label: string }[] = [
   { id: "today", label: "اليوم" },
@@ -42,6 +43,7 @@ function dismissKey(slug: string): string {
 }
 
 function SalesBars({ points }: { points: { label: string; total: number; ymd: string }[] }) {
+  const { t: _t } = useLanguage();
   const max = Math.max(...points.map((point) => point.total), 0);
   const width = 320;
   const height = 112;
@@ -49,7 +51,7 @@ function SalesBars({ points }: { points: { label: string; total: number; ymd: st
   const barWidth = (width - gap * (points.length - 1)) / Math.max(points.length, 1);
   return (
     <div>
-      <svg viewBox={`0 0 ${width} ${height + 28}`} className="w-full" role="img" aria-label="مبيعات آخر سبعة أيام">
+      <svg viewBox={`0 0 ${width} ${height + 28}`} className="w-full" role="img" aria-label={_t("ui.s1801")}>
         {points.map((point, index) => {
           const barHeight = max <= 0 ? 3 : Math.max(4, (point.total / max) * height);
           const x = index * (barWidth + gap);
@@ -76,6 +78,7 @@ function SalesBars({ points }: { points: { label: string; total: number; ymd: st
 }
 
 function ProgressRing({ progress }: { progress: number }) {
+  const { t: _t } = useLanguage();
   const radius = 26;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference * (1 - Math.min(1, Math.max(0, progress)));
@@ -96,13 +99,14 @@ function ProgressRing({ progress }: { progress: number }) {
         transform="rotate(-90 36 36)"
       />
       <text x="36" y="40" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="700">
-        {percent.toLocaleString("ar-SA")}٪
+        {percent.toLocaleString("ar-SA")}{_t("ui.s2108")}
       </text>
     </svg>
   );
 }
 
 export default function AdminHomePage() {
+  const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients, saas } = useAdmin();
   const { showToast } = useApp();
   const searchParams = useSearchParams();
@@ -152,7 +156,7 @@ export default function AdminHomePage() {
       }
     } catch {
       setData(null);
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -203,7 +207,7 @@ export default function AdminHomePage() {
     const url = `${window.location.origin}${path}`;
     try {
       await navigator.clipboard.writeText(url);
-      showToast("تم نسخ رابط الحجز");
+      showToast(_t("ui.s1088"));
     } catch {
       showToast(url);
     }
@@ -216,16 +220,16 @@ export default function AdminHomePage() {
   }
 
   return (
-    <div className="space-y-5 text-right">
+    <div className="space-y-5 text-start">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="inline-flex items-center gap-2 text-2xl font-black text-white">
             <Sun className="h-6 w-6 text-amber-300" aria-hidden="true" />
-            اليوم
+            {_t("ui.s0811")}
           </h1>
-          <p className="mt-1 text-xs text-slate-400">أرقام منشأتك بتوقيت الرياض</p>
+          <p className="mt-1 text-xs text-slate-400">{_t("ui.s0126")}</p>
         </div>
-        <div role="tablist" aria-label="فترة المؤشرات" className="flex rounded-2xl bg-slate-900 p-1">
+        <div role="tablist" aria-label={_t("ui.s1624")} className="flex rounded-2xl bg-slate-900 p-1">
           {PERIODS.map((item) => (
             <button
               key={item.id}
@@ -245,7 +249,7 @@ export default function AdminHomePage() {
 
       {isSuperAdmin && (
         <label className="block text-xs font-bold text-slate-300">
-          المنشأة
+          {_t("ui.s0769")}
           <select
             value={tenant}
             onChange={(event) => {
@@ -260,7 +264,7 @@ export default function AdminHomePage() {
             }}
             className="mt-1 min-h-12 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 text-sm text-slate-100"
           >
-            <option value="">اختر المنشأة</option>
+            <option value="">{_t("ui.s0353")}</option>
             {clients.map((client) => (
               <option key={client.slug} value={client.slug}>
                 {client.name} ({client.slug})
@@ -270,13 +274,13 @@ export default function AdminHomePage() {
         </label>
       )}
 
-      <section aria-label="إجراءات سريعة" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <section aria-label={_t("ui.s0183")} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Link
           href={invoiceHref}
           className="flex min-h-24 flex-col items-center justify-center gap-2 rounded-3xl bg-amber-500 px-4 text-center text-base font-black text-slate-950 shadow-lg shadow-amber-500/20"
         >
           <ShoppingCart className="h-6 w-6" aria-hidden="true" />
-          {!isSuperAdmin && !saas.hasInvoices ? "تجديد الاشتراك" : "فاتورة جديدة"}
+          {!isSuperAdmin && !saas.hasInvoices ? _t("ui.s0890") : _t("ui.s1614")}
         </Link>
         {owner && (
           <Link
@@ -284,7 +288,7 @@ export default function AdminHomePage() {
             className="flex min-h-24 flex-col items-center justify-center gap-2 rounded-3xl border border-slate-700 bg-slate-900 px-4 text-center text-base font-black text-white"
           >
             <CalendarDays className="h-6 w-6 text-emerald-300" aria-hidden="true" />
-            حجز جديد
+            {_t("ui.s1234")}
           </Link>
         )}
         <Link
@@ -292,7 +296,7 @@ export default function AdminHomePage() {
           className="flex min-h-24 flex-col items-center justify-center gap-2 rounded-3xl border border-slate-700 bg-slate-900 px-4 text-center text-base font-black text-white"
         >
           <Contact className="h-6 w-6 text-emerald-300" aria-hidden="true" />
-          إضافة عميل
+          {_t("ui.s0248")}
         </Link>
       </section>
 
@@ -303,7 +307,7 @@ export default function AdminHomePage() {
       )}
 
       {loading && !data ? (
-        <div className="space-y-3" aria-busy="true" aria-label="جارٍ تحميل المؤشرات">
+        <div className="space-y-3" aria-busy="true" aria-label={_t("ui.s1198")}>
           <div className="grid grid-cols-2 gap-3">
             <div className="h-28 animate-pulse rounded-3xl bg-slate-900" />
             <div className="h-28 animate-pulse rounded-3xl bg-slate-900" />
@@ -314,22 +318,22 @@ export default function AdminHomePage() {
         </div>
       ) : data ? (
         <>
-          <section aria-label="المؤشرات" className="grid grid-cols-2 gap-3">
+          <section aria-label={_t("ui.s0713")} className="grid grid-cols-2 gap-3">
             <KpiCard
-              title="المبيعات"
+              title={_t("ui.s0723")}
               state={data.sections.sales}
               blank={!data.kpis.sales || data.kpis.sales.current === 0}
               value={data.kpis.sales ? money(data.kpis.sales.current) : null}
               hint={data.kpis.sales ? changeText(data.kpis.sales.change) : ""}
-              empty="لا مبيعات في هذه الفترة"
+              empty={_t("ui.s1750")}
             />
             <KpiCard
-              title="الفواتير"
+              title={_t("ui.s0698")}
               state={data.sections.invoices}
               blank={!data.kpis.invoices || data.kpis.invoices.current === 0}
               value={data.kpis.invoices ? countLabel(data.kpis.invoices.current) : null}
               hint={data.kpis.invoices ? changeText(data.kpis.invoices.change) : ""}
-              empty="لا فواتير في هذه الفترة"
+              empty={_t("ui.s1747")}
             />
             {owner && (
               <KpiCard
@@ -342,28 +346,28 @@ export default function AdminHomePage() {
                     ? `${countLabel(data.kpis.bookings.pending)} بانتظار التأكيد`
                     : ""
                 }
-                empty="لا حجوزات في هذه الفترة"
+                empty={_t("ui.s1744")}
               />
             )}
             {owner && (
               <KpiCard
-                title="عملاء جدد"
+                title={_t("ui.s1587")}
                 state={data.sections.customers}
                 blank={!data.kpis.customers || data.kpis.customers.current === 0}
                 value={data.kpis.customers ? countLabel(data.kpis.customers.current) : null}
                 hint={data.kpis.customers ? changeText(data.kpis.customers.change) : ""}
-                empty="لا عملاء جدد في هذه الفترة"
+                empty={_t("ui.s1745")}
               />
             )}
           </section>
 
           {owner && (
-            <section aria-label="أجندة اليوم" className="space-y-3 rounded-3xl border border-slate-800 bg-slate-900/70 p-4">
-              <h2 className="text-sm font-black text-white">أجندة اليوم</h2>
+            <section aria-label={_t("ui.s0100")} className="space-y-3 rounded-3xl border border-slate-800 bg-slate-900/70 p-4">
+              <h2 className="text-sm font-black text-white">{_t("ui.s0100")}</h2>
               {data.sections.agenda === "error" ? (
-                <p className="text-sm text-rose-200">تعذّر تحميل مواعيد اليوم</p>
+                <p className="text-sm text-rose-200">{_t("ui.s0964")}</p>
               ) : !data.agenda?.length ? (
-                <p className="text-sm text-slate-400">لا مواعيد في يوم {data.todayYmd}</p>
+                <p className="text-sm text-slate-400">{_t("ui.s1753")} {data.todayYmd}</p>
               ) : (
                 <ul className="space-y-2">
                   {data.agenda.map((item) => (
@@ -375,14 +379,14 @@ export default function AdminHomePage() {
                         <span className="text-xs font-black text-amber-300" dir="ltr">
                           {item.time || "—"}
                         </span>
-                        <span className="min-w-0 flex-1 text-right">
+                        <span className="min-w-0 flex-1 text-start">
                           <span className="block truncate text-sm font-bold text-white">{item.customerName}</span>
                           <span className="block truncate text-xs text-slate-400">
                             {item.service} · {item.staff}
                           </span>
                         </span>
                         <span className="shrink-0 rounded-full bg-slate-800 px-2 py-1 text-[11px] font-bold text-slate-200">
-                          {item.cancelRequested ? "طلب إلغاء" : item.statusLabel}
+                          {item.cancelRequested ? _t("ui.s1542") : item.statusLabel}
                         </span>
                       </Link>
                     </li>
@@ -393,8 +397,8 @@ export default function AdminHomePage() {
           )}
 
           {data.alerts.length > 0 && (
-            <section aria-label="تنبيهات" className="space-y-2">
-              <h2 className="text-sm font-black text-white">تنبيهات</h2>
+            <section aria-label={_t("ui.s1103")} className="space-y-2">
+              <h2 className="text-sm font-black text-white">{_t("ui.s1103")}</h2>
               <ul className="space-y-2">
                 {data.alerts.map((alert) => (
                   <li key={alert.id}>
@@ -415,24 +419,24 @@ export default function AdminHomePage() {
             </section>
           )}
 
-          <section aria-label="مبيعات سبعة أيام" className="space-y-3 rounded-3xl border border-slate-800 bg-slate-900/70 p-4">
-            <h2 className="text-sm font-black text-white">مبيعات ٧ أيام</h2>
+          <section aria-label={_t("ui.s1802")} className="space-y-3 rounded-3xl border border-slate-800 bg-slate-900/70 p-4">
+            <h2 className="text-sm font-black text-white">{_t("ui.s1804")}</h2>
             {data.sections.chart === "error" ? (
-              <p className="text-sm text-rose-200">تعذّر تحميل الرسم</p>
+              <p className="text-sm text-rose-200">{_t("ui.s0959")}</p>
             ) : data.chart.every((point) => point.total === 0) ? (
-              <p className="text-sm text-slate-400">لا مبيعات في آخر سبعة أيام</p>
+              <p className="text-sm text-slate-400">{_t("ui.s1749")}</p>
             ) : (
               <SalesBars points={data.chart} />
             )}
           </section>
 
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            <section aria-label="الأكثر مبيعاً" className="space-y-2 rounded-3xl border border-slate-800 bg-slate-900/70 p-4">
-              <h2 className="text-sm font-black text-white">الأكثر مبيعاً</h2>
+            <section aria-label={_t("ui.s0456")} className="space-y-2 rounded-3xl border border-slate-800 bg-slate-900/70 p-4">
+              <h2 className="text-sm font-black text-white">{_t("ui.s0456")}</h2>
               {data.sections.items === "error" ? (
-                <p className="text-sm text-rose-200">تعذّر تحميل البنود</p>
+                <p className="text-sm text-rose-200">{_t("ui.s0958")}</p>
               ) : data.topItems.length === 0 ? (
-                <p className="text-sm text-slate-400">لا بنود مباعة في هذه الفترة</p>
+                <p className="text-sm text-slate-400">{_t("ui.s1703")}</p>
               ) : (
                 <ul className="space-y-2">
                   {data.topItems.map((item) => (
@@ -446,19 +450,19 @@ export default function AdminHomePage() {
                 </ul>
               )}
             </section>
-            <section aria-label="طرق الدفع" className="space-y-2 rounded-3xl border border-slate-800 bg-slate-900/70 p-4">
-              <h2 className="text-sm font-black text-white">طرق الدفع</h2>
+            <section aria-label={_t("ui.s1539")} className="space-y-2 rounded-3xl border border-slate-800 bg-slate-900/70 p-4">
+              <h2 className="text-sm font-black text-white">{_t("ui.s1539")}</h2>
               {data.sections.payments === "error" ? (
-                <p className="text-sm text-rose-200">تعذّر تحميل طرق الدفع</p>
+                <p className="text-sm text-rose-200">{_t("ui.s0963")}</p>
               ) : data.payments.length === 0 ? (
-                <p className="text-sm text-slate-400">لا مدفوعات في هذه الفترة</p>
+                <p className="text-sm text-slate-400">{_t("ui.s1751")}</p>
               ) : (
                 <ul className="space-y-2">
                   {data.payments.map((slice) => (
                     <li key={slice.method} className="flex min-h-12 items-center justify-between gap-3 text-sm">
                       <span className="font-bold text-white">{slice.label}</span>
                       <span className="text-slate-400">
-                        {money(slice.total)} · {slice.share.toLocaleString("ar-SA")}٪
+                        {money(slice.total)} · {slice.share.toLocaleString("ar-SA")}{_t("ui.s2108")}
                       </span>
                     </li>
                   ))}
@@ -468,12 +472,12 @@ export default function AdminHomePage() {
           </div>
 
           {owner && data.checklist && !checklistHidden && (
-            <section aria-label="تهيئة المنشأة" className="space-y-3 rounded-3xl border border-emerald-500/30 bg-slate-900/80 p-4">
+            <section aria-label={_t("ui.s1107")} className="space-y-3 rounded-3xl border border-emerald-500/30 bg-slate-900/80 p-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-black text-white">ابدأ منشأتك</h2>
+                  <h2 className="text-sm font-black text-white">{_t("ui.s0323")}</h2>
                   <p className="text-xs text-slate-400">
-                    {countLabel(data.checklist.done)} من {countLabel(data.checklist.total)}
+                    {countLabel(data.checklist.done)} {_t("ui.s1943")} {countLabel(data.checklist.total)}
                   </p>
                 </div>
                 <ProgressRing progress={data.checklist.progress} />
@@ -482,11 +486,11 @@ export default function AdminHomePage() {
                 {data.checklist.steps.map((step) => (
                   <li key={step.id} className="flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-slate-950 px-3">
                     <span className={step.done ? "text-sm font-bold text-emerald-300" : "text-sm font-bold text-white"}>
-                      {step.done ? "تم" : "متبقٍ"} · {step.label}
+                      {step.done ? _t("ui.s1004") : _t("ui.s1806")} · {step.label}
                     </span>
                     {!step.done && step.href && (
                       <Link href={href(step.href)} className="min-h-10 rounded-xl bg-slate-800 px-3 py-2 text-xs font-black text-amber-200">
-                        فتح
+                        {_t("ui.s1617")}
                       </Link>
                     )}
                     {!step.done && step.action === "share-booking" && (
@@ -495,7 +499,7 @@ export default function AdminHomePage() {
                         onClick={() => void shareBookingLink()}
                         className="min-h-10 rounded-xl bg-amber-500 px-3 py-2 text-xs font-black text-slate-950"
                       >
-                        نسخ الرابط
+                        {_t("ui.s1981")}
                       </button>
                     )}
                   </li>
@@ -506,13 +510,13 @@ export default function AdminHomePage() {
                 onClick={() => void dismissChecklist()}
                 className="min-h-12 w-full rounded-2xl border border-slate-700 text-sm font-bold text-slate-300"
               >
-                إخفاء القائمة
+                {_t("ui.s0194")}
               </button>
             </section>
           )}
         </>
       ) : (
-        !error && <p className="text-sm text-slate-400">اختر المنشأة لعرض يومها.</p>
+        !error && <p className="text-sm text-slate-400">{_t("ui.s0358")}</p>
       )}
     </div>
   );
@@ -533,11 +537,12 @@ function KpiCard({
   state: "ok" | "missing" | "error";
   blank: boolean;
 }) {
+  const { t: _t } = useLanguage();
   return (
     <article className="min-h-28 rounded-3xl border border-slate-800 bg-slate-900/80 p-4">
       <h2 className="text-xs font-bold text-slate-400">{title}</h2>
       {state === "error" ? (
-        <p className="mt-3 text-sm text-rose-200">تعذّر التحميل</p>
+        <p className="mt-3 text-sm text-rose-200">{_t("ui.s0953")}</p>
       ) : blank ? (
         <p className="mt-3 text-sm text-slate-400">{empty}</p>
       ) : (

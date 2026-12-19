@@ -7,6 +7,8 @@ import {
   type ContactPayload,
 } from "@/lib/mken/contact-message";
 import { publicSupabaseEnv } from "@/lib/supabase/public-env";
+import { getRequestLocale } from "@/lib/i18n/server";
+import type { Locale } from "@/lib/i18n";
 
 const WINDOW_MS = 60_000;
 const MAX_ATTEMPTS = 5;
@@ -43,11 +45,11 @@ async function insertContact(row: ContactPayload): Promise<{ error?: string | nu
   return { error: error ? error.message : null };
 }
 
-async function emailContact(row: ContactPayload): Promise<{ sent: boolean; error?: string }> {
+async function emailContact(row: ContactPayload, locale: Locale = "ar"): Promise<{ sent: boolean; error?: string }> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   if (!apiKey) return { sent: false, error: "RESEND_API_KEY not configured" };
   const from = process.env.MKEN_EMAIL_FROM?.trim() || "منصة مكّن <noreply@mken.live>";
-  const bodies = contactEmailBodies(row);
+  const bodies = contactEmailBodies(row, locale);
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -73,9 +75,16 @@ async function emailContact(row: ContactPayload): Promise<{ sent: boolean; error
 }
 
 export async function POST(request: Request) {
+  const reqLocale = getRequestLocale(request);
   if (rateLimited(clientIp(request))) {
     return NextResponse.json(
-      { success: false, message: "تم إرسال عدة رسائل. انتظر دقيقة ثم حاول مرة أخرى." },
+      {
+        success: false,
+        message:
+          reqLocale === "en"
+            ? "Too many messages sent. Please wait a minute and try again."
+            : "تم إرسال عدة رسائل. انتظر دقيقة ثم حاول مرة أخرى.",
+      },
       { status: 429 }
     );
   }
@@ -87,10 +96,14 @@ export async function POST(request: Request) {
     body = null;
   }
 
-  const result = await deliverContactMessage(body, {
-    insert: insertContact,
-    sendEmail: process.env.RESEND_API_KEY?.trim() ? emailContact : undefined,
-  });
+  const result = await deliverContactMessage(
+    body,
+    {
+      insert: insertContact,
+      sendEmail: process.env.RESEND_API_KEY?.trim() ? (row) => emailContact(row, reqLocale) : undefined,
+    },
+    reqLocale
+  );
 
   if (!result.ok) {
     return NextResponse.json({ success: false, message: result.message }, { status: 400 });

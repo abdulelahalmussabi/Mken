@@ -3,6 +3,7 @@
 import { Suspense } from "react";
 import { AdminSectionLayout } from "@/components/AdminPageTabs";
 import type { Route } from "next";
+import { useLanguage } from "@/context/LanguageContext";
 
 const TABS = [
   { href: "/admin/interface" as Route, label: "العناوين" },
@@ -12,8 +13,9 @@ const TABS = [
 ];
 
 export default function InterfaceLayout({ children }: { children: React.ReactNode }) {
+  const { t: _t } = useLanguage();
   return (
-    <Suspense fallback={<div className="text-slate-400 text-sm">جاري التحميل...</div>}>
+    <Suspense fallback={<div className="text-slate-400 text-sm">{_t("ui.s1155")}</div>}>
       <AdminSectionLayout tabs={TABS}>{children}</AdminSectionLayout>
     </Suspense>
   );

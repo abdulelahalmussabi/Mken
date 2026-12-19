@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useAdminTenant } from "@/components/AdminPageTabs";
 import { generateQrSvg } from "@/lib/mken/qr-svg";
+import { useLanguage } from "@/context/LanguageContext";
 
 const STATUS: Record<string, string> = {
   PENDING: "بانتظار الإرسال",
@@ -36,6 +37,7 @@ type RequestRow = {
 };
 
 export default function LocalReviewRequestsPage() {
+  const { t: _t } = useLanguage();
   const { tenant, query, authLoading } = useAdminTenant();
   const [rows, setRows] = useState<RequestRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,7 +63,7 @@ export default function LocalReviewRequestsPage() {
     if (authLoading) return;
     if (!tenant) {
       setLoading(false);
-      setError("اختر المنشأة أولاً");
+      setError(_t("ui.s0354"));
       return;
     }
     setLoading(true);
@@ -78,7 +80,7 @@ export default function LocalReviewRequestsPage() {
         setRows(data.requests || []);
       }
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -106,7 +108,7 @@ export default function LocalReviewRequestsPage() {
   }, [reviewShortUrl]);
 
   return (
-    <div className="space-y-8" dir="rtl">
+    <div className="space-y-8">
       {/* 1. قسم كود ورابط التقييم المباشر (Google Maps Direct Review Hub) */}
       <section className="p-6 md:p-8 rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 border border-slate-800 shadow-xl space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -116,13 +118,13 @@ export default function LocalReviewRequestsPage() {
             </div>
             <div>
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                رابط وكود جمع التقييمات السريع
+                {_t("ui.s1379")}
                 <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-2.5 py-0.5">
-                  توجيه مباشر 307
+                  {_t("ui.s1117")}
                 </span>
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                رابط ذكي دائم يوجّه عميلك فوراً إلى صندوق كتابة المراجعة على خرائط جوجل بدون شروط أو تصفية.
+                {_t("ui.s1377")}
               </p>
             </div>
           </div>
@@ -134,7 +136,7 @@ export default function LocalReviewRequestsPage() {
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition"
             >
               <Printer className="w-4 h-4 text-amber-400" />
-              طباعة استند الطاولة / الكرت
+              {_t("ui.s1538")}
             </button>
             <a
               href={waShareUrl}
@@ -143,7 +145,7 @@ export default function LocalReviewRequestsPage() {
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-600 text-xs font-semibold text-white transition shadow-sm"
             >
               <Share2 className="w-4 h-4" />
-              مشاركة عبر واتساب
+              {_t("ui.s1869")}
             </a>
           </div>
         </div>
@@ -153,7 +155,7 @@ export default function LocalReviewRequestsPage() {
           {/* صندوق الرابط */}
           <div className="md:col-span-2 space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs text-slate-300 font-medium">الرابط المباشر للتقييم على Google:</label>
+              <label className="text-xs text-slate-300 font-medium">{_t("ui.s0604")}</label>
               <div className="flex items-center gap-2">
                 <input
                   type="text"
@@ -170,12 +172,12 @@ export default function LocalReviewRequestsPage() {
                   {copied ? (
                     <>
                       <Check className="w-4 h-4 text-emerald-400" />
-                      <span className="text-emerald-400 font-medium">تم النسخ</span>
+                      <span className="text-emerald-400 font-medium">{_t("ui.s1026")}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-4 h-4 text-slate-400" />
-                      <span>نسخ</span>
+                      <span>{_t("ui.s1979")}</span>
                     </>
                   )}
                 </button>
@@ -184,7 +186,7 @@ export default function LocalReviewRequestsPage() {
                   target="_blank"
                   rel="noreferrer"
                   className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-400 hover:text-white shrink-0 transition"
-                  title="تجربة فتح الرابط في نافذة جديدة"
+                  title={_t("ui.s0892")}
                 >
                   <ExternalLink className="w-4 h-4" />
                 </a>
@@ -196,11 +198,10 @@ export default function LocalReviewRequestsPage() {
               <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
               <div className="text-[11px] leading-5 text-slate-300 space-y-1">
                 <span className="font-bold text-white block">
-                  معتمد ومطابق لسياسات Google وحماية المستهلك السعودي (Zero Review Gating):
+                  {_t("ui.s1891")}
                 </span>
                 <p className="text-slate-400">
-                  يتم فتح نافذة التقييم الحقيقية لجميع العملاء دون اشتراط نجوم مسبقة أو حجب أي رأي، مما يحمي ملفك من
-                  العقوبات اليدوية (Manual Action) من Google ويمنح نشاطك ثقة ومصداقية كاملة.
+                  {_t("ui.s2077")}
                 </p>
               </div>
             </div>
@@ -215,7 +216,7 @@ export default function LocalReviewRequestsPage() {
               />
             ) : (
               <div className="w-44 h-44 flex items-center justify-center text-xs text-slate-400">
-                جاري توليد الرمز...
+                {_t("ui.s1183")}
               </div>
             )}
             <div className="mt-2 text-center">
@@ -224,7 +225,7 @@ export default function LocalReviewRequestsPage() {
                   <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                 ))}
               </div>
-              <p className="text-[11px] font-bold text-slate-800">امسح الكود لتقييمنا على Google</p>
+              <p className="text-[11px] font-bold text-slate-800">{_t("ui.s0813")}</p>
             </div>
           </div>
         </div>
@@ -235,9 +236,9 @@ export default function LocalReviewRequestsPage() {
         <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800 flex items-center gap-3">
           <MessageCircleHeart className="w-5 h-5 text-amber-400 shrink-0" />
           <div>
-            <h3 className="text-sm font-bold text-white">سجل استبيانات المواعيد السابقة</h3>
+            <h3 className="text-sm font-bold text-white">{_t("ui.s1452")}</h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              قائمة رسائل ما بعد الموعد المنفذة عبر النظام. يتم عزل البيانات تماماً وفق ضوابط نظام حماية البيانات الشخصية (PDPL).
+              {_t("ui.s1659")}
             </p>
           </div>
         </div>
@@ -250,24 +251,24 @@ export default function LocalReviewRequestsPage() {
           </p>
         ) : rows.length === 0 ? (
           <div className="p-8 text-center rounded-3xl bg-slate-900/40 border border-slate-800/80">
-            <p className="text-sm text-slate-400">لا توجد طلبات تقييم سابقة مسجلة لهذه المنشأة بعد.</p>
+            <p className="text-sm text-slate-400">{_t("ui.s1725")}</p>
           </div>
         ) : (
           <div className="overflow-x-auto rounded-3xl border border-slate-800 bg-slate-900/40">
-            <table className="w-full text-xs text-right">
+            <table className="w-full text-xs text-start">
               <thead>
                 <tr className="text-slate-400 bg-slate-900/80 border-b border-slate-800">
-                  <th className="p-3.5">العميل</th>
-                  <th className="p-3.5">الجوال</th>
-                  <th className="p-3.5">التقييم</th>
-                  <th className="p-3.5">الحالة</th>
-                  <th className="p-3.5">تاريخ الإرسال</th>
+                  <th className="p-3.5">{_t("ui.s0671")}</th>
+                  <th className="p-3.5">{_t("ui.s0561")}</th>
+                  <th className="p-3.5">{_t("ui.s0539")}</th>
+                  <th className="p-3.5">{_t("ui.s0564")}</th>
+                  <th className="p-3.5">{_t("ui.s0880")}</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.id} className="border-t border-slate-800/60 hover:bg-slate-800/30 transition">
-                    <td className="p-3.5 text-slate-200 font-medium">{row.customerName || "عميل مكّن"}</td>
+                    <td className="p-3.5 text-slate-200 font-medium">{row.customerName || _t("ui.s1591")}</td>
                     <td className="p-3.5 text-slate-400 font-mono" dir="ltr">
                       {row.phone || "—"}
                     </td>
@@ -298,7 +299,7 @@ export default function LocalReviewRequestsPage() {
       </section>
 
       {/* 3. كرت الطباعة المخفي المخصص لاستند الطاولة أو الفاتورة (@media print) */}
-      <div className="hidden print:flex print:fixed print:inset-0 print:bg-white print:z-[99999] flex-col items-center justify-center p-8 text-center text-slate-900 font-sans" dir="rtl">
+      <div className="hidden print:flex print:fixed print:inset-0 print:bg-white print:z-[99999] flex-col items-center justify-center p-8 text-center text-slate-900 font-sans">
         <div className="max-w-md w-full border-4 border-slate-900 rounded-3xl p-8 flex flex-col items-center gap-4">
           <div className="flex items-center gap-1.5 text-amber-500">
             {[...Array(5)].map((_, i) => (
@@ -306,9 +307,9 @@ export default function LocalReviewRequestsPage() {
             ))}
           </div>
 
-          <h1 className="text-2xl font-extrabold text-slate-900">رأيك يصنع الفرق!</h1>
+          <h1 className="text-2xl font-extrabold text-slate-900">{_t("ui.s1363")}</h1>
           <p className="text-sm text-slate-600">
-            امسح الكود بكاميرا جوالك وشاركنا تجربتك وتقييمك على خرائط Google
+            {_t("ui.s0812")}
           </p>
 
           <div
@@ -320,7 +321,7 @@ export default function LocalReviewRequestsPage() {
             <p className="text-xs font-bold text-slate-800" dir="ltr">
               {reviewShortUrl}
             </p>
-            <p className="text-[11px] text-slate-500">شكراً لزيارتكم ونسعد بخدمتكم دائماً</p>
+            <p className="text-[11px] text-slate-500">{_t("ui.s1495")}</p>
           </div>
         </div>
       </div>

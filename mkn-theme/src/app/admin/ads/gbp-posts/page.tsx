@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, Loader2, Sparkles, Send } from "lucide-react";
 import { ADMIN_INPUT, useAdminTenant } from "@/components/AdminPageTabs";
 import { useApp } from "@/context/AppContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 type ScheduledGbpPost = {
   id: string;
@@ -22,6 +23,7 @@ const STATUS: Record<string, string> = {
 };
 
 export default function GbpPostsPage() {
+  const { t: _t } = useLanguage();
   const { tenant, query, authLoading } = useAdminTenant();
   const { showToast } = useApp();
   const [posts, setPosts] = useState<ScheduledGbpPost[]>([]);
@@ -38,7 +40,7 @@ export default function GbpPostsPage() {
     if (authLoading) return;
     if (!tenant) {
       setLoading(false);
-      setError("اختر المنشأة أولاً");
+      setError(_t("ui.s0354"));
       return;
     }
     setLoading(true);
@@ -53,7 +55,7 @@ export default function GbpPostsPage() {
         setPosts(data.posts || []);
       }
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -107,26 +109,26 @@ export default function GbpPostsPage() {
   };
 
   return (
-    <div className="space-y-6" dir="rtl">
+    <div className="space-y-6">
       <section className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4">
         <div className="flex items-start gap-3">
           <CalendarClock className="w-5 h-5 text-amber-400 mt-0.5" />
           <div>
-            <h1 className="text-lg font-extrabold text-white">جدولة منشورات خرائط جوجل</h1>
+            <h1 className="text-lg font-extrabold text-white">{_t("ui.s1210")}</h1>
             <p className="text-xs text-slate-400 mt-1 leading-6">
-              يُنشر تلقائياً في الموعد عبر الربط الحالي لجوجل بيزنس. اربط الفرع من التواجد المحلي إن لم يكن مربوطاً. زر الحجز يُرسل برابط UTM.
+              {_t("ui.s2104")}
             </p>
           </div>
         </div>
-        <input className={ADMIN_INPUT} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="موضوع المنشور" />
-        <textarea className={ADMIN_INPUT} rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="نص المنشور" />
+        <input className={ADMIN_INPUT} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder={_t("ui.s1957")} />
+        <textarea className={ADMIN_INPUT} rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={_t("ui.s1998")} />
         {ctaUrl ? (
           <p className="text-[11px] text-slate-400 break-all" dir="ltr">
             CTA UTM: {ctaUrl}
           </p>
         ) : (
           <p className="text-[11px] text-slate-500">
-            عند النشر يُضاف زر احجز برابط الموقع مع utm_source=google_posts و utm_medium=local_pack.
+            {_t("ui.s1595")}
           </p>
         )}
         <input
@@ -138,15 +140,15 @@ export default function GbpPostsPage() {
         <div className="flex flex-wrap gap-3">
           <button type="button" disabled={generating} onClick={generate} className="inline-flex items-center gap-2 px-4 py-3 bg-slate-100 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-50">
             {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-            توليد بالذكاء
+            {_t("ui.s1127")}
           </button>
           <button type="button" disabled={saving || !text.trim() || !publishAt} onClick={() => save(false)} className="inline-flex items-center gap-2 px-4 py-3 bg-amber-500 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-50">
             <CalendarClock className="w-4 h-4" />
-            جدولة
+            {_t("ui.s1207")}
           </button>
           <button type="button" disabled={saving || !text.trim()} onClick={() => save(true)} className="inline-flex items-center gap-2 px-4 py-3 bg-slate-800 text-white font-extrabold text-sm rounded-xl disabled:opacity-50">
             <Send className="w-4 h-4" />
-            نشر الآن
+            {_t("ui.s1987")}
           </button>
         </div>
       </section>
@@ -156,7 +158,7 @@ export default function GbpPostsPage() {
       ) : error ? (
         <p className="text-sm text-rose-300 font-bold">{error}</p>
       ) : posts.length === 0 ? (
-        <p className="text-sm text-slate-400">لا منشورات مجدولة بعد.</p>
+        <p className="text-sm text-slate-400">{_t("ui.s1752")}</p>
       ) : (
         posts.map((post) => (
           <article key={post.id} className="p-5 rounded-3xl bg-slate-900/80 border border-slate-800">

@@ -3,7 +3,7 @@ import React from "react";
 export default function AdminSettingsLoading() {
   return (
     <>
-      <div className="p-8 space-y-6 animate-pulse text-right">
+      <div className="p-8 space-y-6 animate-pulse text-start">
         <div className="h-8 w-48 bg-slate-800 rounded-xl" />
         <div className="h-4 w-full bg-slate-800/60 rounded-lg" />
         <div className="h-4 w-3/4 bg-slate-800/60 rounded-lg" />

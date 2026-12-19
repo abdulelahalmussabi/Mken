@@ -5,8 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
 import { Loader2 } from "lucide-react";
 import { visitorSafeNext } from "@/lib/auth/visitor-oauth";
+import { useLanguage } from "@/context/LanguageContext";
 
 function AuthCallbackInner() {
+  const { t: _t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState("");
@@ -37,7 +39,7 @@ function AuthCallbackInner() {
         router.replace(next as Route);
       })
       .catch(() => {
-        if (!cancelled) setError("تعذّر إكمال تسجيل الدخول");
+        if (!cancelled) setError(_t("ui.s0947"));
       });
 
     return () => {
@@ -55,13 +57,13 @@ function AuthCallbackInner() {
             onClick={() => router.replace("/login")}
             className="text-xs font-bold text-amber-400 hover:underline"
           >
-            العودة لتسجيل الدخول
+            {_t("ui.s0682")}
           </button>
         </>
       ) : (
         <>
           <Loader2 className="w-8 h-8 animate-spin text-amber-400" />
-          <p className="text-sm">جاري إكمال الدخول بحسابك…</p>
+          <p className="text-sm">{_t("ui.s1143")}</p>
         </>
       )}
     </div>

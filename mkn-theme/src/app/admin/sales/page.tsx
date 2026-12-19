@@ -28,6 +28,7 @@ import {
   type PosDraftLine,
 } from "@/lib/mken/sale-math";
 import { Minus, Plus, Printer, Search, ShoppingCart, MessageCircle, Trash2 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface ServiceHit {
   id: string;
@@ -57,6 +58,7 @@ function withParams(path: string, baseQuery: string, extra?: Record<string, stri
 }
 
 export default function AdminSalesPage() {
+  const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients, saas } = useAdmin();
   const searchParams = useSearchParams();
   const { showToast } = useApp();
@@ -349,7 +351,7 @@ export default function AdminSalesPage() {
     const name = customName.trim();
     const unitPrice = Number(customPrice);
     if (!name || !Number.isFinite(unitPrice) || unitPrice < 0) {
-      showToast("أدخل اسم البند وسعره", "error");
+      showToast(_t("ui.s0105"), "error");
       return;
     }
     addLine({ name, unitPrice, kind: "custom" });
@@ -370,7 +372,7 @@ export default function AdminSalesPage() {
     const name = newName.trim();
     const phone = newPhone.trim();
     if (!name) {
-      showToast("أدخل اسم العميل", "error");
+      showToast(_t("ui.s0106"), "error");
       return;
     }
     setAddingCustomer(true);
@@ -388,9 +390,9 @@ export default function AdminSalesPage() {
       chooseCustomer(data.customer);
       setNewName("");
       setNewPhone("");
-      showToast("تم حفظ العميل", "success");
+      showToast(_t("ui.s1067"), "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setAddingCustomer(false);
     }
@@ -398,11 +400,11 @@ export default function AdminSalesPage() {
 
   const issue = async () => {
     if (!cart.length) {
-      showToast("السلة فارغة", "error");
+      showToast(_t("ui.s0640"), "error");
       return;
     }
     if (!splitOk) {
-      showToast("مبالغ التقسيم لا تطابق الإجمالي", "error");
+      showToast(_t("ui.s1798"), "error");
       return;
     }
     setIssuing(true);
@@ -463,9 +465,9 @@ export default function AdminSalesPage() {
         .catch(() => {
           /* ignore */
         });
-      showToast("تم إصدار الفاتورة", "success");
+      showToast(_t("ui.s1009"), "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setIssuing(false);
     }
@@ -485,14 +487,14 @@ export default function AdminSalesPage() {
 
   if (!isSuperAdmin && !saas.hasInvoices) {
     return (
-      <div className="mx-auto max-w-lg space-y-4 rounded-3xl border border-amber-500/40 bg-amber-500/10 p-6 text-right">
-        <h1 className="text-2xl font-black text-white">الاشتراك متوقف</h1>
+      <div className="mx-auto max-w-lg space-y-4 rounded-3xl border border-amber-500/40 bg-amber-500/10 p-6 text-start">
+        <h1 className="text-2xl font-black text-white">{_t("ui.s0489")}</h1>
         <p className="text-sm leading-relaxed text-amber-50">{INVOICE_RENEW_MESSAGE}</p>
         <Link
           href={"/admin/billing" as Route}
           className="inline-flex min-h-14 w-full items-center justify-center rounded-2xl bg-amber-500 px-5 text-base font-black text-slate-950"
         >
-          تجديد الاشتراك
+          {_t("ui.s0890")}
         </Link>
       </div>
     );
@@ -500,12 +502,12 @@ export default function AdminSalesPage() {
 
   if (issued && printable) {
     return (
-      <div className="mx-auto max-w-lg space-y-4 text-right">
+      <div className="mx-auto max-w-lg space-y-4 text-start">
         <div className="rounded-3xl border border-emerald-500/40 bg-white p-5 text-slate-950 shadow-xl">
-          <p className="text-center text-xs font-bold text-emerald-700">فاتورة ضريبية مبسطة</p>
+          <p className="text-center text-xs font-bold text-emerald-700">{_t("ui.s1615")}</p>
           <h1 className="text-center text-2xl font-black">{printable.sellerName}</h1>
           {printable.vatNumber && (
-            <p className="text-center text-xs text-slate-600">الرقم الضريبي: {printable.vatNumber}</p>
+            <p className="text-center text-xs text-slate-600">{_t("ui.s0616")} {printable.vatNumber}</p>
           )}
           <p className="mt-2 text-center font-mono text-sm" dir="ltr">
             {printable.invoiceNumber}
@@ -521,23 +523,23 @@ export default function AdminSalesPage() {
             ))}
           </ul>
           <div className="mt-3 space-y-1 border-t border-slate-200 pt-3 text-sm">
-            <p className="flex justify-between"><span>{money(printable.subtotal)}</span><span>المجموع قبل الخصم</span></p>
+            <p className="flex justify-between"><span>{money(printable.subtotal)}</span><span>{_t("ui.s0728")}</span></p>
             {printable.discount > 0 && (
-              <p className="flex justify-between"><span>{money(printable.discount)}</span><span>الخصم</span></p>
+              <p className="flex justify-between"><span>{money(printable.discount)}</span><span>{_t("ui.s0589")}</span></p>
             )}
             <p className="flex justify-between">
               <span>{money(roundMoney(printable.subtotal - printable.discount))}</span>
-              <span>المجموع الخاضع للضريبة</span>
+              <span>{_t("ui.s0727")}</span>
             </p>
             <p className="flex justify-between">
               <span>{money(printable.taxAmount)}</span>
-              <span>ضريبة القيمة المضافة ({Math.round(printable.vatRate * 1000) / 10}%)</span>
+              <span>{_t("ui.s1529")}{Math.round(printable.vatRate * 1000) / 10}%)</span>
             </p>
-            <p className="flex justify-between text-lg font-black"><span>{money(printable.totalAmount)}</span><span>الإجمالي</span></p>
+            <p className="flex justify-between text-lg font-black"><span>{money(printable.totalAmount)}</span><span>{_t("ui.s0460")}</span></p>
           </div>
           {printable.qrTlv && (
             <img
-              alt="رمز الفاتورة الضريبية"
+              alt={_t("ui.s1436")}
               src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(printable.qrTlv)}`}
               className="mx-auto mt-4 h-36 w-36"
             />
@@ -550,7 +552,7 @@ export default function AdminSalesPage() {
             className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-slate-800 text-sm font-black text-white"
           >
             <Printer className="h-5 w-5" />
-            طباعة 80مم
+            {_t("ui.s1536")}
           </button>
           <button
             type="button"
@@ -558,7 +560,7 @@ export default function AdminSalesPage() {
             className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-slate-800 text-sm font-black text-white"
           >
             <Printer className="h-5 w-5" />
-            طباعة A4
+            {_t("ui.s1537")}
           </button>
           <a
             href={whatsAppInvoiceUrl(printable)}
@@ -567,14 +569,14 @@ export default function AdminSalesPage() {
             className="col-span-2 flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-sm font-black text-white"
           >
             <MessageCircle className="h-5 w-5" />
-            مشاركة عبر واتساب
+            {_t("ui.s1869")}
           </a>
           <button
             type="button"
             onClick={startNewSale}
             className="col-span-2 min-h-14 rounded-2xl bg-amber-500 text-base font-black text-slate-950"
           >
-            فاتورة جديدة
+            {_t("ui.s1614")}
           </button>
         </div>
       </div>
@@ -582,18 +584,18 @@ export default function AdminSalesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 text-right">
+    <div className="mx-auto max-w-3xl space-y-4 text-start">
       <div className="flex items-center justify-between gap-3">
         <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-300">
           <ShoppingCart className="h-4 w-4" />
-          البيع والفواتير
+          {_t("ui.s0517")}
         </div>
-        <h1 className="text-2xl font-black text-white">فاتورة جديدة</h1>
+        <h1 className="text-2xl font-black text-white">{_t("ui.s1614")}</h1>
       </div>
 
       {isSuperAdmin && (
         <label className="block space-y-1 text-xs font-bold text-slate-300">
-          المنشأة
+          {_t("ui.s0769")}
           <select
             value={selectedTenant}
             onChange={(event) => setSelectedTenant(event.target.value)}
@@ -609,15 +611,15 @@ export default function AdminSalesPage() {
       )}
 
       <label className="block space-y-1 text-xs font-bold text-slate-300" htmlFor="sale-search">
-        ابحث عن منتج أو خدمة
+        {_t("ui.s0317")}
         <div className="relative">
           <input
             id="sale-search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onKeyDown={onSearchKeyDown}
-            placeholder="الاسم أو الباركود ثم إدخال"
-            className="min-h-14 w-full rounded-2xl border border-slate-800 bg-slate-950 px-4 py-3 pr-12 text-base text-slate-100"
+            placeholder={_t("ui.s0482")}
+            className="min-h-14 w-full rounded-2xl border border-slate-800 bg-slate-950 px-4 py-3 ps-12 text-base text-slate-100"
           />
           <Search className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
         </div>
@@ -625,7 +627,7 @@ export default function AdminSalesPage() {
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {matches.length === 0 ? (
-          <p className="text-sm text-slate-400 sm:col-span-2">لا يوجد منتج أو خدمة مطابقة</p>
+          <p className="text-sm text-slate-400 sm:col-span-2">{_t("ui.s1757")}</p>
         ) : (
           matches.map((item) => (
             <button
@@ -645,9 +647,9 @@ export default function AdminSalesPage() {
                   kind: item.kind,
                 });
               }}
-              className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 text-right"
+              className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-4 text-start"
             >
-              <span className="font-bold text-amber-300">{item.price == null ? "حدد السعر" : money(item.price)}</span>
+              <span className="font-bold text-amber-300">{item.price == null ? _t("ui.s1246") : money(item.price)}</span>
               <span>
                 <span className="block text-base font-bold text-white">{item.name}</span>
                 <span className="text-xs text-slate-500">{item.hint}</span>
@@ -659,7 +661,7 @@ export default function AdminSalesPage() {
 
       <div className="grid grid-cols-1 gap-2 rounded-3xl border border-slate-800 bg-slate-900/70 p-4 sm:grid-cols-[1fr_8rem_auto]">
         <label className="text-xs font-bold text-slate-300" htmlFor="custom-name">
-          بند حر أو خدمة بدون سعر
+          {_t("ui.s0847")}
           <input
             id="custom-name"
             value={customName}
@@ -668,7 +670,7 @@ export default function AdminSalesPage() {
           />
         </label>
         <label className="text-xs font-bold text-slate-300" htmlFor="custom-price">
-          السعر
+          {_t("ui.s0633")}
           <input
             id="custom-price"
             value={customPrice}
@@ -682,14 +684,14 @@ export default function AdminSalesPage() {
           onClick={addCustom}
           className="min-h-12 self-end rounded-xl bg-slate-800 px-4 text-sm font-black text-white"
         >
-          إضافة
+          {_t("ui.s0237")}
         </button>
       </div>
 
       <div className="space-y-2">
         {cart.length === 0 ? (
           <p className="rounded-3xl border border-dashed border-slate-700 p-8 text-center text-sm text-slate-400">
-            السلة فارغة — اختر منتجاً أو خدمة
+            {_t("ui.s0641")}
           </p>
         ) : (
           cart.map((line) => (
@@ -738,7 +740,7 @@ export default function AdminSalesPage() {
         )}
       </div>
 
-      <section className="space-y-3 rounded-3xl border border-slate-800 bg-slate-900/70 p-4" aria-label="العميل">
+      <section className="space-y-3 rounded-3xl border border-slate-800 bg-slate-900/70 p-4" aria-label={_t("ui.s0671")}>
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -752,7 +754,7 @@ export default function AdminSalesPage() {
             }}
             className={`min-h-12 rounded-xl text-sm font-black ${walkIn ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-200"}`}
           >
-            عميل نقدي
+            {_t("ui.s1592")}
           </button>
           <button
             type="button"
@@ -760,7 +762,7 @@ export default function AdminSalesPage() {
             onClick={() => setWalkIn(false)}
             className={`min-h-12 rounded-xl text-sm font-black ${!walkIn ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-200"}`}
           >
-            اختيار عميل
+            {_t("ui.s0377")}
           </button>
         </div>
         {!walkIn && (
@@ -772,7 +774,7 @@ export default function AdminSalesPage() {
               </p>
             )}
             <label className="block text-xs font-bold text-slate-300" htmlFor="customer-search">
-              ابحث بالاسم أو الجوال
+              {_t("ui.s0313")}
               <input
                 id="customer-search"
                 value={customerQuery}
@@ -793,17 +795,17 @@ export default function AdminSalesPage() {
             ))}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
               <label className="text-xs font-bold text-slate-300" htmlFor="new-customer-name">
-                عميل جديد
+                {_t("ui.s1590")}
                 <input
                   id="new-customer-name"
                   value={newName}
                   onChange={(event) => setNewName(event.target.value)}
-                  placeholder="الاسم"
+                  placeholder={_t("ui.s0480")}
                   className="mt-1 min-h-12 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 text-base"
                 />
               </label>
               <label className="text-xs font-bold text-slate-300" htmlFor="new-customer-phone">
-                الجوال
+                {_t("ui.s0561")}
                 <input
                   id="new-customer-phone"
                   value={newPhone}
@@ -820,7 +822,7 @@ export default function AdminSalesPage() {
                 disabled={addingCustomer}
                 className="min-h-12 self-end rounded-xl bg-slate-800 px-4 text-sm font-black text-white disabled:opacity-50"
               >
-                {addingCustomer ? "جارٍ الحفظ…" : "حفظ العميل"}
+                {addingCustomer ? _t("ui.s1197") : _t("ui.s1283")}
               </button>
             </div>
           </div>
@@ -828,7 +830,7 @@ export default function AdminSalesPage() {
       </section>
 
       <div className="space-y-2">
-        <p className="text-xs font-bold text-slate-300">الخصم</p>
+        <p className="text-xs font-bold text-slate-300">{_t("ui.s0589")}</p>
         <div className="grid grid-cols-[auto_auto_1fr] gap-2">
           <button
             type="button"
@@ -836,7 +838,7 @@ export default function AdminSalesPage() {
             onClick={() => setDiscountMode("amount")}
             className={`min-h-12 rounded-xl px-4 text-sm font-black ${discountMode === "amount" ? "bg-amber-500 text-slate-950" : "bg-slate-800"}`}
           >
-            مبلغ
+            {_t("ui.s1799")}
           </button>
           <button
             type="button"
@@ -844,7 +846,7 @@ export default function AdminSalesPage() {
             onClick={() => setDiscountMode("percent")}
             className={`min-h-12 rounded-xl px-4 text-sm font-black ${discountMode === "percent" ? "bg-amber-500 text-slate-950" : "bg-slate-800"}`}
           >
-            نسبة ٪
+            {_t("ui.s1978")}
           </button>
           <input
             id="discount-value"
@@ -852,7 +854,7 @@ export default function AdminSalesPage() {
             onChange={(event) => setDiscountValue(event.target.value)}
             inputMode="decimal"
             placeholder={discountMode === "percent" ? "0" : "0.00"}
-            aria-label={discountMode === "percent" ? "نسبة الخصم" : "مبلغ الخصم"}
+            aria-label={discountMode === "percent" ? _t("ui.s1976") : _t("ui.s1800")}
             className="min-h-12 rounded-xl border border-slate-800 bg-slate-950 px-3 text-base"
           />
         </div>
@@ -877,33 +879,33 @@ export default function AdminSalesPage() {
       {paymentMethod === "split" && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <label className="text-xs font-bold text-slate-300">
-            نقد
+            {_t("ui.s2014")}
             <input value={splitCash} onChange={(event) => setSplitCash(event.target.value)} inputMode="decimal" className="mt-1 min-h-12 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 text-base" />
           </label>
           <label className="text-xs font-bold text-slate-300">
-            بطاقة / مدى
+            {_t("ui.s0841")}
             <input value={splitCard} onChange={(event) => setSplitCard(event.target.value)} inputMode="decimal" className="mt-1 min-h-12 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 text-base" />
           </label>
           <label className="text-xs font-bold text-slate-300">
-            تحويل
+            {_t("ui.s0908")}
             <input value={splitTransfer} onChange={(event) => setSplitTransfer(event.target.value)} inputMode="decimal" className="mt-1 min-h-12 w-full rounded-xl border border-slate-800 bg-slate-950 px-3 text-base" />
           </label>
           {!splitOk && (
             <p className="text-sm text-amber-300 sm:col-span-3">
-              المتبقي {money(roundMoney(totals.totalAmount - (split.cash + split.card + split.transfer)))}
+              {_t("ui.s0725")} {money(roundMoney(totals.totalAmount - (split.cash + split.card + split.transfer)))}
             </p>
           )}
         </div>
       )}
 
       <div className="rounded-3xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300" aria-live="polite">
-        <p className="flex justify-between"><span>{money(totals.subtotal)}</span><span>المجموع قبل الخصم</span></p>
-        <p className="flex justify-between"><span>{money(totals.discount)}</span><span>الخصم</span></p>
-        <p className="flex justify-between"><span>{money(roundMoney(totals.subtotal - totals.discount))}</span><span>المجموع الخاضع للضريبة</span></p>
-        <p className="flex justify-between"><span>{money(totals.taxAmount)}</span><span>ضريبة القيمة المضافة ({vatPercent}%)</span></p>
+        <p className="flex justify-between"><span>{money(totals.subtotal)}</span><span>{_t("ui.s0728")}</span></p>
+        <p className="flex justify-between"><span>{money(totals.discount)}</span><span>{_t("ui.s0589")}</span></p>
+        <p className="flex justify-between"><span>{money(roundMoney(totals.subtotal - totals.discount))}</span><span>{_t("ui.s0727")}</span></p>
+        <p className="flex justify-between"><span>{money(totals.taxAmount)}</span><span>{_t("ui.s1529")}{vatPercent}%)</span></p>
         <p className="mt-1 flex justify-between text-xl font-black text-white">
           <span>{money(totals.totalAmount)}</span>
-          <span>الإجمالي</span>
+          <span>{_t("ui.s0460")}</span>
         </p>
       </div>
 
@@ -915,7 +917,7 @@ export default function AdminSalesPage() {
         disabled={issuing || cart.length === 0 || !splitOk}
         className="min-h-16 w-full rounded-2xl bg-amber-500 text-lg font-black text-slate-950 disabled:opacity-50"
       >
-        {issuing ? "جارٍ الإصدار…" : "إصدار الفاتورة"}
+        {issuing ? _t("ui.s1191") : _t("ui.s0233")}
       </button>
     </div>
   );

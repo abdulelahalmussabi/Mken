@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Contact, Unplug } from "lucide-react";
 import { CONTACTS_CONSENT_TEXT } from "@/lib/mken/contact-format";
 import { useApp } from "@/context/AppContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 type SyncError = { at: string; customerId: string | null; message: string };
 
@@ -35,6 +36,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function GoogleContactsSettings({ tenant, query }: { tenant: string; query: string }) {
+  const { t: _t } = useLanguage();
   const { showToast } = useApp();
   const searchParams = useSearchParams();
   const toasted = useRef("");
@@ -70,7 +72,7 @@ export default function GoogleContactsSettings({ tenant, query }: { tenant: stri
     const flag = searchParams.get("contacts") || "";
     if (!flag || toasted.current === flag) return;
     toasted.current = flag;
-    if (flag === "success") showToast("تم ربط جهات اتصال جوجل وبدأت مزامنة العملاء");
+    if (flag === "success") showToast(_t("ui.s1079"));
     if (flag === "error") showToast(searchParams.get("error_desc") || "تعذّر ربط جهات الاتصال", "error");
     const next = new URL(window.location.href);
     next.searchParams.delete("contacts");
@@ -103,12 +105,12 @@ export default function GoogleContactsSettings({ tenant, query }: { tenant: stri
         window.location.href = data.url;
         return;
       }
-      if (action === "disconnect") showToast("تم فصل الربط. جهات الاتصال في جوجل لم تُحذف");
-      if (action === "disable") showToast("توقفت المزامنة. الربط ما زال محفوظاً");
-      if (action === "enable" || action === "retry") showToast("بدأت المزامنة في الخلفية");
+      if (action === "disconnect") showToast(_t("ui.s1083"));
+      if (action === "disable") showToast(_t("ui.s1122"));
+      if (action === "enable" || action === "retry") showToast(_t("ui.s0826"));
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setBusy(false);
     }
@@ -120,22 +122,22 @@ export default function GoogleContactsSettings({ tenant, query }: { tenant: stri
   return (
     <section className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-lg space-y-4">
       <h2 className="text-sm font-bold text-slate-200 flex items-center gap-2 justify-end">
-        مزامنة العملاء مع جهات اتصال جوجل
+        {_t("ui.s1858")}
         <Contact className="w-4 h-4 text-amber-400" />
       </h2>
       <p className="text-xs leading-6 text-slate-400">{CONTACTS_CONSENT_TEXT}</p>
       <p className="text-[11px] text-slate-500">
-        هذا الربط منفصل عن Google Business. صلاحية business.manage تبقى كما هي، ونطاق contacts يُطلب وحده.
+        {_t("ui.s2035")}
       </p>
       {!tenant ? (
-        <p className="text-xs text-amber-300">اختر المنشأة أولاً.</p>
+        <p className="text-xs text-amber-300">{_t("ui.s0356")}</p>
       ) : loading && !status ? (
-        <p className="text-xs text-slate-500">جارٍ تحميل حالة المزامنة…</p>
+        <p className="text-xs text-slate-500">{_t("ui.s1200")}</p>
       ) : (
         <>
           {status?.message && <p className="text-xs text-amber-300">{status.message}</p>}
           <label className="flex items-start gap-2 text-xs text-slate-300 justify-end">
-            <span>أوافق على إرسال أسماء عملائي وأرقامهم إلى حسابي في جهات اتصال جوجل</span>
+            <span>{_t("ui.s0165")}</span>
             <input
               type="checkbox"
               checked={consent}
@@ -161,14 +163,14 @@ export default function GoogleContactsSettings({ tenant, query }: { tenant: stri
                 }`}
               />
             </button>
-            <span className="text-xs font-bold text-slate-200">مزامنة العملاء مع جهات اتصال جوجل</span>
+            <span className="text-xs font-bold text-slate-200">{_t("ui.s1858")}</span>
           </div>
           <p className="text-xs text-slate-300">
-            العملاء: {status?.customerCount ?? 0} · المتزامنون مع جوجل: {status?.syncedCount ?? 0}
+            {_t("ui.s0670")} {status?.customerCount ?? 0} {_t("ui.s0066")} {status?.syncedCount ?? 0}
           </p>
           <p className="text-xs text-slate-400">
-            الحالة: {status?.stale ? "المزامنة السابقة توقفت" : STATUS_LABEL[status?.status || "idle"] || status?.status}
-            {status?.connected ? " · الحساب مربوط" : " · غير مربوط"}
+            {_t("ui.s0566")} {status?.stale ? _t("ui.s0745") : STATUS_LABEL[status?.status || "idle"] || status?.status}
+            {status?.connected ? _t("ui.s0065") : _t("ui.s0074")}
             {status?.lastSyncAt ? ` · آخر مزامنة ${new Date(status.lastSyncAt).toLocaleString("ar-SA")}` : ""}
           </p>
           {status?.lastError && <p className="text-xs text-rose-300">{status.lastError}</p>}
@@ -190,7 +192,7 @@ export default function GoogleContactsSettings({ tenant, query }: { tenant: stri
                 onClick={() => void post("connect")}
                 className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold disabled:opacity-50"
               >
-                ربط جهات اتصال جوجل
+                {_t("ui.s1381")}
               </button>
             )}
             {status?.connected && status.enabled && (
@@ -200,7 +202,7 @@ export default function GoogleContactsSettings({ tenant, query }: { tenant: stri
                 onClick={() => void post("retry")}
                 className="px-4 py-2 rounded-xl bg-slate-800 text-slate-100 text-xs font-bold disabled:opacity-50"
               >
-                {syncing ? "تجري المزامنة" : "إعادة المزامنة"}
+                {syncing ? _t("ui.s0893") : _t("ui.s0270")}
               </button>
             )}
             {status?.connected && (
@@ -208,14 +210,14 @@ export default function GoogleContactsSettings({ tenant, query }: { tenant: stri
                 type="button"
                 disabled={busy}
                 onClick={() => {
-                  if (window.confirm("سيُلغى تصريح جوجل وتتوقف المزامنة. جهات الاتصال الموجودة لن تُحذف.")) {
+                  if (window.confirm(_t("ui.s1484"))) {
                     void post("disconnect");
                   }
                 }}
                 className="px-4 py-2 rounded-xl border border-rose-800 text-rose-300 text-xs font-bold inline-flex items-center gap-1 disabled:opacity-50"
               >
                 <Unplug className="w-3.5 h-3.5" />
-                فصل الربط
+                {_t("ui.s1639")}
               </button>
             )}
           </div>

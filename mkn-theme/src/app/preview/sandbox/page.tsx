@@ -7,8 +7,10 @@ import { StorefrontFrame } from "@/components/storefront/StorefrontFrame";
 import SubscriberStorefrontPage from "@/app/subscriber/[slug]/page";
 import { SAUDI_SYNTHETIC_BUSINESS } from "@/lib/preview/saudi-synthetic-data";
 import { ShieldCheck, Lock, KeyRound, Loader2, AlertCircle } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 function SandboxContent() {
+  const { t: _t } = useLanguage();
   const searchParams = useSearchParams();
   const rawTenant = searchParams.get("tenant") || "demo";
   const tenantSlug = rawTenant.trim().toLowerCase();
@@ -94,7 +96,7 @@ function SandboxContent() {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4 text-slate-100">
         <Loader2 className="w-8 h-8 text-amber-500 animate-spin mb-3" />
-        <p className="text-sm font-bold">جاري تحميل المسودة المشفرة الآمنة...</p>
+        <p className="text-sm font-bold">{_t("ui.s1170")}</p>
       </div>
     );
   }
@@ -104,16 +106,16 @@ function SandboxContent() {
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 text-slate-100">
         <form
           onSubmit={handleVerifyPin}
-          className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-right space-y-4 shadow-2xl"
+          className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-start space-y-4 shadow-2xl"
         >
           <div className="w-12 h-12 bg-amber-500/10 border border-amber-500/20 rounded-2xl flex items-center justify-center text-amber-400 mx-auto">
             <Lock className="w-6 h-6" />
           </div>
 
           <div className="text-center space-y-1">
-            <h2 className="text-base font-extrabold text-white">مسودة معاينة مؤمنة</h2>
+            <h2 className="text-base font-extrabold text-white">{_t("ui.s1865")}</h2>
             <p className="text-xs text-slate-400">
-              أدخل رمز المرور السري (PIN) المكوّن من 4 أرقام لمشاهدة المتجر
+              {_t("ui.s0120")}
             </p>
           </div>
 
@@ -142,7 +144,7 @@ function SandboxContent() {
             className="w-full py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2"
           >
             <KeyRound className="w-4 h-4" />
-            <span>عرض المعاينة</span>
+            <span>{_t("ui.s1575")}</span>
           </button>
         </form>
       </div>
@@ -163,11 +165,12 @@ function SandboxContent() {
 }
 
 export default function PreviewSandboxPage() {
+  const { t: _t } = useLanguage();
   return (
     <Suspense
       fallback={
         <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
-          جاري إعداد بيئة المعاينة المعزولة...
+          {_t("ui.s1142")}
         </div>
       }
     >

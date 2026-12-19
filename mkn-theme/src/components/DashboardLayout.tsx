@@ -22,8 +22,10 @@ import {
   UsersRound,
   Loader2,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const { t: _t } = useLanguage();
   const { user, authReady, logout, ownedTenants } = useApp();
   const pathname = usePathname();
   const router = useRouter();
@@ -41,7 +43,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <Navbar />
         <main className="flex-1 flex items-center justify-center gap-2 text-sm text-muted">
           <Loader2 className="w-5 h-5 animate-spin" />
-          جاري التحقق من الجلسة…
+          {_t("ui.s1152")}
         </main>
       </div>
     );
@@ -84,7 +86,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             className="flex items-center gap-2 px-3 py-2 bg-surface-2 text-foreground rounded-xl text-xs font-bold"
           >
             {mobileSidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            قائمة اللوحة
+            {_t("ui.s1656")}
           </button>
 
           <button
@@ -92,7 +94,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-500/20"
           >
             <Plus className="w-4 h-4" />
-            طلب جديد
+            {_t("ui.s1545")}
           </button>
         </div>
 
@@ -111,7 +113,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   {user.full_name.charAt(0)}
                 </div>
                 <div className="flex-1 truncate">
-                  <p className="text-xs text-muted font-medium">حساب العميل</p>
+                  <p className="text-xs text-muted font-medium">{_t("ui.s1259")}</p>
                   <h3 className="font-extrabold text-foreground text-sm truncate">{user.full_name}</h3>
                 </div>
               </div>
@@ -161,7 +163,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 className="w-full flex items-center justify-center gap-2 py-3 bg-surface-2 hover:bg-emerald-600 hover:text-white text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-bold text-xs rounded-2xl transition-all cursor-pointer shadow-sm"
               >
                 <Plus className="w-4 h-4" />
-                تقديم طلب جديد
+                {_t("ui.s1001")}
               </button>
 
               {/* Logout Button */}
@@ -171,7 +173,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   className="w-full flex items-center justify-center gap-2 py-2.5 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 rounded-xl transition-all cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
-                  تسجيل الخروج
+                  {_t("ui.s0918")}
                 </button>
               </div>
             </div>

@@ -8,6 +8,7 @@ import { Loader2, Megaphone, Sparkles, Save, PauseCircle, PlayCircle, Rocket, Li
 import { ADMIN_INPUT, useAdminTenant } from "@/components/AdminPageTabs";
 import { useApp } from "@/context/AppContext";
 import SaasUpgradeNotice from "@/components/SaasUpgradeNotice";
+import { useLanguage } from "@/context/LanguageContext";
 
 type AdPlatformId = "meta_ctwa" | "google_ads" | "snapchat" | "tiktok";
 type AdCreativeVariant = { headline: string; primaryText: string; cta: string; prefilledMessage: string };
@@ -67,6 +68,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function AdsCampaignsPage() {
+  const { t: _t } = useLanguage();
   const { tenant, query, authLoading } = useAdminTenant();
   const searchParams = useSearchParams();
   const { showToast } = useApp();
@@ -113,7 +115,7 @@ export default function AdsCampaignsPage() {
     if (authLoading) return;
     if (!tenant) {
       setLoading(false);
-      setError("اختر المنشأة أولاً");
+      setError(_t("ui.s0354"));
       return;
     }
     setLoading(true);
@@ -160,7 +162,7 @@ export default function AdsCampaignsPage() {
         );
       }
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -173,8 +175,8 @@ export default function AdsCampaignsPage() {
   useEffect(() => {
     const status = searchParams.get("google");
     if (!status) return;
-    if (status === "ok") showToast("رُبط حساب إعلانات جوجل. الإنفاق على وسيلة دفع ذلك الحساب.", "success");
-    if (status === "pick") showToast("اختر حساب إعلانات المنشأة من القائمة. لا تختر حساب مدير.", "success");
+    if (status === "ok") showToast(_t("ui.s1444"), "success");
+    if (status === "pick") showToast(_t("ui.s0362"), "success");
     if (status === "error") showToast(searchParams.get("googleMsg") || "تعذّر ربط حساب جوجل Ads", "error");
   }, [searchParams, showToast]);
 
@@ -203,9 +205,9 @@ export default function AdsCampaignsPage() {
       if (!campaignName.trim()) {
         setCampaignName(`${serviceName.trim() || "حملة"} — ${PLATFORM_LABELS[platform]}`);
       }
-      showToast("تم توليد 3 نصوص إعلانية", "success");
+      showToast(_t("ui.s1047"), "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setGenerating(false);
     }
@@ -213,11 +215,11 @@ export default function AdsCampaignsPage() {
 
   const saveDraft = async () => {
     if (!creative) {
-      showToast("ولّد النصوص أولاً", "error");
+      showToast(_t("ui.s2073"), "error");
       return;
     }
     if (!licenseNumber.trim()) {
-      showToast("أدخل رقم الترخيص أو الاعتماد النظامي السعودي (موثوق / العمل الحر / السجل التجاري)", "error");
+      showToast(_t("ui.s0116"), "error");
       return;
     }
     setSaving(true);
@@ -255,7 +257,7 @@ export default function AdsCampaignsPage() {
       setCreative(null);
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setSaving(false);
     }
@@ -264,7 +266,7 @@ export default function AdsCampaignsPage() {
   const terminate = async (id: string) => {
     if (
       !window.confirm(
-        "هل أنت متأكد من رغبتك في إيقاف الترويج وحذف الحملة؟ سيتم تجميد الحملات في قوقل وميتا فوراً وتسوية الرصيد المتبقي بموجب إشعار دائن ضريبي."
+        _t("ui.s2043")
       )
     ) {
       return;
@@ -289,7 +291,7 @@ export default function AdsCampaignsPage() {
       );
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setTerminatingId(null);
     }
@@ -326,7 +328,7 @@ export default function AdsCampaignsPage() {
       showToast(data.message || "تعذّر الإيقاف", "error");
       return;
     }
-    showToast("تم إيقاف الحملة", "success");
+    showToast(_t("ui.s1018"), "success");
     await load();
   };
 
@@ -341,7 +343,7 @@ export default function AdsCampaignsPage() {
       showToast(data.message || "تعذّر الاستئناف", "error");
       return;
     }
-    showToast("استُؤنفت الحملة", "success");
+    showToast(_t("ui.s0394"), "success");
     await load();
   };
 
@@ -358,10 +360,10 @@ export default function AdsCampaignsPage() {
         showToast(data.message || "تعذّر حفظ ربط ميتا", "error");
         return;
       }
-      showToast("حُفظ حساب الإعلانات لهذه المنشأة", "success");
+      showToast(_t("ui.s1311"), "success");
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setSavingMeta(false);
     }
@@ -378,7 +380,7 @@ export default function AdsCampaignsPage() {
       }
       window.location.href = data.url;
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setConnectingGoogle(false);
     }
@@ -403,10 +405,10 @@ export default function AdsCampaignsPage() {
         showToast(data.message || "تعذّر حفظ حساب جوجل", "error");
         return;
       }
-      showToast("حُفظ حساب إعلانات جوجل لهذه المنشأة. التكاليف على وسيلة دفعه.", "success");
+      showToast(_t("ui.s1310"), "success");
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setSavingGoogle(false);
     }
@@ -425,31 +427,30 @@ export default function AdsCampaignsPage() {
         showToast(data.message || "تعذّر إلغاء الربط", "error");
         return;
       }
-      showToast("أُلغي ربط حساب إعلانات جوجل", "success");
+      showToast(_t("ui.s0178"), "success");
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setSavingGoogle(false);
     }
   };
 
   return (
-    <div className="space-y-6" dir="rtl">
+    <div className="space-y-6">
       {!adsAllowed && (
         <SaasUpgradeNotice
-          title="حملات الإعلانات المحلية"
-          message="توليد الإعلانات والنشر يتطلبان الباقة المتقدمة أو أعلى."
+          title={_t("ui.s1304")}
+          message={_t("ui.s1125")}
         />
       )}
       <section className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-5">
         <div className="flex items-start gap-3">
           <Megaphone className="w-5 h-5 text-amber-400 mt-0.5" />
           <div>
-            <h1 className="text-lg font-extrabold text-white">إطلاق حملة بضغطة</h1>
+            <h1 className="text-lg font-extrabold text-white">{_t("ui.s0259")}</h1>
             <p className="text-xs text-slate-400 mt-1 leading-6">
-              اختر الخدمة والميزانية والنطاق. التوليد يستخدم رانك الخرائط ومؤشر MCS ونصوص الحملات التي جلبت محادثات.
-              ميتا: إطار بصري يُرفع عند النشر. جوجل: إعلان بحث محلي بنطاق القرب من الفرع.
+              {_t("ui.s0348")}
             </p>
             {intelNote ? <p className="text-[11px] text-slate-500 mt-2 leading-5">{intelNote}</p> : null}
           </div>
@@ -457,22 +458,22 @@ export default function AdsCampaignsPage() {
 
         {!(platform === "google_ads" ? googleReady : metaReady) && (
           <div className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-3 py-2 space-y-2 leading-6">
-            <p className="font-bold">لإطلاق الحملات مباشرةً يجب ربط حساب الإعلانات الخاص بمنشأتك:</p>
+            <p className="font-bold">{_t("ui.s1702")}</p>
             {platform === "meta_ctwa" ? (
               <>
                 <p>
-                  1) ربط المنصة: {tokenReady ? "جاهز ومفعّل" : "بانتظار تفعيل الربط من إدارة المنصة."}
+                  {_t("ui.s0025")} {tokenReady ? _t("ui.s1203") : _t("ui.s0821")}
                 </p>
                 <p>
-                  2) حساب منشأتك: أضف معرّف صفحة فيسبوك ومعرّف حساب الإعلانات أدناه واحفظ. يتم احتساب الإنفاق الإعلاني على بطاقة منشأتك مباشرةً.
+                  {_t("ui.s0031")}
                 </p>
                 <p>
-                  3) موقع الفرع:{" "}
+                  {_t("ui.s0036")}{" "}
                   {geoLabel ? (
                     geoLabel
                   ) : (
                     <Link href={`/admin/settings${query}` as Route} className="underline">
-                      افتح الإعدادات واحفظ خط العرض والطول
+                      {_t("ui.s0435")}
                     </Link>
                   )}
                 </p>
@@ -480,21 +481,21 @@ export default function AdsCampaignsPage() {
                   ? blockers.map((item) => <p key={item}>{item}</p>)
                   : null}
                 <p>
-                  Pixel/CAPI للمنشأة اختياري للنشر. {capiReady ? "التتبع جاهز." : "أضف معرّف Pixel ID أدناه لتفعيل تتبع الحجز والدفع."}
+                  {_t("ui.s0049")} {capiReady ? _t("ui.s0520") : _t("ui.s0140")}
                 </p>
               </>
             ) : (
               <>
-                {(googleBlockers.length ? googleBlockers : ["أكمل ربط حساب جوجل Ads لهذه المنشأة."]).map((item) => (
+                {(googleBlockers.length ? googleBlockers : [_t("ui.s0148")]).map((item) => (
                   <p key={item}>{item}</p>
                 ))}
                 <p>
-                  موقع الفرع:{" "}
+                  {_t("ui.s1962")}{" "}
                   {geoLabel ? (
                     geoLabel
                   ) : (
                     <Link href={`/admin/settings${query}` as Route} className="underline">
-                      افتح الإعدادات واحفظ خط العرض والطول
+                      {_t("ui.s0435")}
                     </Link>
                   )}
                 </p>
@@ -508,16 +509,16 @@ export default function AdsCampaignsPage() {
             <>
               <div className="md:col-span-2 space-y-3">
                 <p className="text-xs text-slate-300 leading-6">
-                  كل منشأة تربط حساب إعلانات جوجل الخاص بها. الميزانية والإنفاق تُخصم من وسيلة الدفع في ذلك الحساب، وليست من حساب مكّن.
+                  {_t("ui.s1686")}
                 </p>
                 {googleConnected && googleCustomerId ? (
                   <p className="text-[11px] text-emerald-300">
-                    مربوط: {googleName || "حساب إعلانات"} · {googleCustomerId}
+                    {_t("ui.s1851")} {googleName || _t("ui.s1257")} · {googleCustomerId}
                   </p>
                 ) : googleConnected ? (
-                  <p className="text-[11px] text-amber-200">الحساب مربوط. اختر حساب المنشأة أدناه.</p>
+                  <p className="text-[11px] text-amber-200">{_t("ui.s0574")}</p>
                 ) : (
-                  <p className="text-[11px] text-slate-500">لم يُربط حساب بعد.</p>
+                  <p className="text-[11px] text-slate-500">{_t("ui.s1772")}</p>
                 )}
                 {pendingAccounts.length > 0 ? (
                   <div className="space-y-2">
@@ -529,11 +530,11 @@ export default function AdsCampaignsPage() {
                           type="button"
                           disabled={savingGoogle}
                           onClick={() => saveGoogle(item)}
-                          className="w-full text-right px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 text-xs text-slate-200"
+                          className="w-full text-start px-3 py-2 rounded-xl border border-slate-800 bg-slate-900 text-xs text-slate-200"
                         >
                           {item.name || item.customerId}
                           {item.currency ? ` · ${item.currency}` : ""}
-                          {item.testAccount ? " · تجريبي" : ""}
+                          {item.testAccount ? _t("ui.s0067") : ""}
                         </button>
                       ))}
                   </div>
@@ -546,7 +547,7 @@ export default function AdsCampaignsPage() {
                     className="inline-flex items-center gap-2 px-4 py-2 bg-slate-800 text-slate-100 font-bold text-xs rounded-xl disabled:opacity-50"
                   >
                     {connectingGoogle ? <Loader2 className="w-4 h-4 animate-spin" /> : <Link2 className="w-4 h-4" />}
-                    {googleConnected ? "إعادة ربط حساب جوجل Ads" : "ربط حساب إعلانات جوجل"}
+                    {googleConnected ? _t("ui.s0273") : _t("ui.s1382")}
                   </button>
                   {googleConnected ? (
                     <button
@@ -556,17 +557,17 @@ export default function AdsCampaignsPage() {
                       className="inline-flex items-center gap-2 px-4 py-2 bg-slate-950 border border-slate-800 text-slate-300 font-bold text-xs rounded-xl disabled:opacity-50"
                     >
                       {savingGoogle ? <Loader2 className="w-4 h-4 animate-spin" /> : <Unlink className="w-4 h-4" />}
-                      إلغاء الربط
+                      {_t("ui.s0290")}
                     </button>
                   ) : null}
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  الاستهداف:{" "}
+                  {_t("ui.s0479")}{" "}
                   {geoLabel ? (
                     geoLabel
                   ) : (
                     <Link href={`/admin/settings${query}` as Route} className="underline text-amber-200">
-                      احفظ موقع الفرع في الإعدادات
+                      {_t("ui.s0338")}
                     </Link>
                   )}
                 </p>
@@ -575,7 +576,7 @@ export default function AdsCampaignsPage() {
           ) : (
             <>
           <label className="space-y-1.5">
-            <span className="block text-xs font-bold text-slate-300">حساب إعلانات ميتا لهذه المنشأة</span>
+            <span className="block text-xs font-bold text-slate-300">{_t("ui.s1258")}</span>
             <input
               className={ADMIN_INPUT}
               dir="ltr"
@@ -585,7 +586,7 @@ export default function AdsCampaignsPage() {
             />
           </label>
           <label className="space-y-1.5">
-            <span className="block text-xs font-bold text-slate-300">معرّف صفحة فيسبوك</span>
+            <span className="block text-xs font-bold text-slate-300">{_t("ui.s1896")}</span>
             <input
               className={ADMIN_INPUT}
               dir="ltr"
@@ -595,13 +596,13 @@ export default function AdsCampaignsPage() {
             />
           </label>
           <label className="space-y-1.5 md:col-span-2">
-            <span className="block text-xs font-bold text-slate-300">Pixel ID لهذه المنشأة (اختياري — CAPI)</span>
+            <span className="block text-xs font-bold text-slate-300">{_t("ui.s0047")}</span>
             <input
               className={ADMIN_INPUT}
               dir="ltr"
               value={pixelId}
               onChange={(e) => setPixelId(e.target.value)}
-              placeholder="Pixel ID من Events Manager لحساب منشأتك"
+              placeholder={_t("ui.s0048")}
             />
           </label>
           <div className="md:col-span-2">
@@ -612,15 +613,15 @@ export default function AdsCampaignsPage() {
               className="inline-flex items-center gap-2 px-4 py-2 bg-slate-800 text-slate-100 font-bold text-xs rounded-xl disabled:opacity-50"
             >
               {savingMeta ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              حفظ ربط ميتا للمنشأة
+              {_t("ui.s1295")}
             </button>
             <p className="text-[11px] text-slate-500 mt-2">
-              الاستهداف:{" "}
+              {_t("ui.s0479")}{" "}
               {geoLabel ? (
                 geoLabel
               ) : (
                 <Link href={`/admin/settings${query}` as Route} className="underline text-amber-200">
-                  احفظ موقع الفرع في الإعدادات
+                  {_t("ui.s0338")}
                 </Link>
               )}
             </p>
@@ -631,28 +632,28 @@ export default function AdsCampaignsPage() {
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div className="rounded-2xl bg-slate-950 border border-slate-800 px-3 py-3">
-            <p className="text-[10px] text-slate-500">مسودات</p>
+            <p className="text-[10px] text-slate-500">{_t("ui.s1864")}</p>
             <p className="text-lg font-extrabold text-white">{campaigns.filter((c) => c.status === "DRAFT").length}</p>
           </div>
           <div className="rounded-2xl bg-slate-950 border border-slate-800 px-3 py-3">
-            <p className="text-[10px] text-slate-500">نشطة</p>
+            <p className="text-[10px] text-slate-500">{_t("ui.s1992")}</p>
             <p className="text-lg font-extrabold text-emerald-300">{campaigns.filter((c) => c.status === "ACTIVE").length}</p>
           </div>
           <div className="rounded-2xl bg-slate-950 border border-slate-800 px-3 py-3">
-            <p className="text-[10px] text-slate-500">توليد اليوم</p>
+            <p className="text-[10px] text-slate-500">{_t("ui.s1126")}</p>
             <p className="text-lg font-extrabold text-white">
               {genUsed}/{genLimit}
             </p>
           </div>
           <div className="rounded-2xl bg-slate-950 border border-slate-800 px-3 py-3">
             <p className="text-[10px] text-slate-500">CAPI</p>
-            <p className="text-lg font-extrabold text-white">{capiReady ? "مفعّل" : "غير مربوط"}</p>
+            <p className="text-lg font-extrabold text-white">{capiReady ? _t("ui.s1913") : _t("ui.s1610")}</p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <label className="space-y-1.5">
-            <span className="block text-xs font-bold text-slate-300">المنصة</span>
+            <span className="block text-xs font-bold text-slate-300">{_t("ui.s0774")}</span>
             <select
               className={ADMIN_INPUT}
               value={platform}
@@ -663,7 +664,7 @@ export default function AdsCampaignsPage() {
                 setPlatform(next);
                 setCreative(null);
                 if (!campaignName.trim() || campaignName.includes("—")) {
-                  setCampaignName(`${serviceName.trim() || "حملة"} — ${PLATFORM_LABELS[next]}`);
+                  setCampaignName(`${serviceName.trim() || _t("ui.s1305")} — ${PLATFORM_LABELS[next]}`);
                 }
               }}
             >
@@ -675,16 +676,16 @@ export default function AdsCampaignsPage() {
             </select>
           </label>
           <label className="space-y-1.5">
-            <span className="block text-xs font-bold text-slate-300">الخدمة أو العرض</span>
+            <span className="block text-xs font-bold text-slate-300">{_t("ui.s0584")}</span>
             <input
               className={ADMIN_INPUT}
               value={serviceName}
               onChange={(e) => setServiceName(e.target.value)}
-              placeholder="مثال: شقق مفروشة المدينة المنورة"
+              placeholder={_t("ui.s1821")}
             />
           </label>
           <label className="space-y-1.5">
-            <span className="block text-xs font-bold text-slate-300">الميزانية اليومية (ريال)</span>
+            <span className="block text-xs font-bold text-slate-300">{_t("ui.s0784")}</span>
             <input
               className={ADMIN_INPUT}
               dir="ltr"
@@ -696,41 +697,41 @@ export default function AdsCampaignsPage() {
             />
           </label>
           <label className="space-y-1.5">
-            <span className="block text-xs font-bold text-slate-300">نطاق الاستهداف حول الفرع</span>
+            <span className="block text-xs font-bold text-slate-300">{_t("ui.s2006")}</span>
             <select className={ADMIN_INPUT} value={radiusKm} onChange={(e) => setRadiusKm(Number(e.target.value))}>
               {RADII.map((km) => (
                 <option key={km} value={km}>
-                  دائرة {km} كم
+                  {_t("ui.s1338")} {km} {_t("ui.s1692")}
                 </option>
               ))}
             </select>
           </label>
           <label className="space-y-1.5">
-            <span className="block text-xs font-bold text-slate-300">لهجة النص</span>
+            <span className="block text-xs font-bold text-slate-300">{_t("ui.s1776")}</span>
             <select
               className={ADMIN_INPUT}
               value={dialect}
               onChange={(e) => setDialect(e.target.value === "fusha" ? "fusha" : "gulf")}
             >
-              <option value="gulf">لهجة سعودية بيضاء</option>
-              <option value="fusha">فصحى مهذبة</option>
+              <option value="gulf">{_t("ui.s1777")}</option>
+              <option value="fusha">{_t("ui.s1638")}</option>
             </select>
           </label>
           <label className="space-y-1.5">
-            <span className="block text-xs font-bold text-slate-300">اسم الحملة</span>
+            <span className="block text-xs font-bold text-slate-300">{_t("ui.s0396")}</span>
             <input className={ADMIN_INPUT} value={campaignName} onChange={(e) => setCampaignName(e.target.value)} />
           </label>
           <label className="space-y-1.5">
-            <span className="block text-xs font-bold text-slate-300">مدة الحملة (أيام)</span>
+            <span className="block text-xs font-bold text-slate-300">{_t("ui.s1847")}</span>
             <select
               className={ADMIN_INPUT}
               value={durationDays}
               onChange={(e) => setDurationDays(Number(e.target.value))}
             >
-              <option value={3}>3 أيام</option>
-              <option value={7}>7 أيام (أسبوع)</option>
-              <option value={14}>14 يوماً (أسبوعين)</option>
-              <option value={30}>30 يوماً (شهر)</option>
+              <option value={3}>{_t("ui.s0035")}</option>
+              <option value={7}>{_t("ui.s0043")}</option>
+              <option value={14}>{_t("ui.s0029")}</option>
+              <option value={30}>{_t("ui.s0039")}</option>
             </select>
           </label>
         </div>
@@ -739,11 +740,11 @@ export default function AdsCampaignsPage() {
         <div className="rounded-2xl bg-slate-950 border border-slate-800 p-4 space-y-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span className="text-xs font-bold text-white">الاعتماد النظامي الإلزامي في المملكة العربية السعودية</span>
+            <span className="text-xs font-bold text-white">{_t("ui.s0492")}</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <label className="space-y-1.5">
-              <span className="block text-xs font-bold text-slate-300">نوع الترخيص / الاعتماد</span>
+              <span className="block text-xs font-bold text-slate-300">{_t("ui.s2026")}</span>
               <select
                 className={ADMIN_INPUT}
                 value={licenseType}
@@ -751,18 +752,18 @@ export default function AdsCampaignsPage() {
                   setLicenseType(e.target.value as "MAWTHOOG" | "FREELANCE" | "COMMERCIAL_REG")
                 }
               >
-                <option value="MAWTHOOG">رخصة موثوق للأفراد (هيئة تنظيم الإعلام)</option>
-                <option value="FREELANCE">وثيقة العمل الحر (وزارة الموارد البشرية)</option>
-                <option value="COMMERCIAL_REG">السجل التجاري للمنشأة (وزارة التجارة)</option>
+                <option value="MAWTHOOG">{_t("ui.s1390")}</option>
+                <option value="FREELANCE">{_t("ui.s2056")}</option>
+                <option value="COMMERCIAL_REG">{_t("ui.s0630")}</option>
               </select>
             </label>
             <label className="space-y-1.5">
               <span className="block text-xs font-bold text-slate-300">
                 {licenseType === "MAWTHOOG"
-                  ? "رقم رخصة موثوق (مثال: MW-891230)"
+                  ? _t("ui.s1422")
                   : licenseType === "FREELANCE"
-                    ? "رقم وثيقة العمل الحر (مثال: FL-9128301)"
-                    : "رقم السجل التجاري (10 أرقام)"}
+                    ? _t("ui.s1426")
+                    : _t("ui.s1410")}
               </span>
               <input
                 className={ADMIN_INPUT}
@@ -783,24 +784,24 @@ export default function AdsCampaignsPage() {
           {/* الحاسبة المالية وضريبة ZATCA 15% */}
           <div className="rounded-xl bg-slate-900 border border-slate-800 p-3 flex flex-wrap items-center justify-between gap-4 text-xs">
             <div>
-              <p className="text-slate-400">صافي الميزانية المخصصة:</p>
-              <p className="font-extrabold text-white text-sm">{dailyBudgetSar * durationDays} ر.س</p>
+              <p className="text-slate-400">{_t("ui.s1503")}</p>
+              <p className="font-extrabold text-white text-sm">{dailyBudgetSar * durationDays} {_t("ui.s1359")}</p>
             </div>
             <div>
-              <p className="text-slate-400">ضريبة القيمة المضافة (15%):</p>
+              <p className="text-slate-400">{_t("ui.s1530")}</p>
               <p className="font-extrabold text-amber-300 text-sm">
-                {(dailyBudgetSar * durationDays * 0.15).toFixed(2)} ر.س
+                {(dailyBudgetSar * durationDays * 0.15).toFixed(2)} {_t("ui.s1359")}
               </p>
             </div>
             <div>
-              <p className="text-slate-400">الإجمالي المستحق للترويج:</p>
+              <p className="text-slate-400">{_t("ui.s0462")}</p>
               <p className="font-extrabold text-emerald-300 text-base">
-                {(dailyBudgetSar * durationDays * 1.15).toFixed(2)} ر.س
+                {(dailyBudgetSar * durationDays * 1.15).toFixed(2)} {_t("ui.s1359")}
               </p>
             </div>
             <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1.5 rounded-lg border border-emerald-500/20">
               <FileText className="w-3.5 h-3.5" />
-              <span>المبلغ يشمل ضريبة القيمة المضافة 15%</span>
+              <span>{_t("ui.s0722")}</span>
             </div>
           </div>
         </div>
@@ -813,21 +814,21 @@ export default function AdsCampaignsPage() {
             className="inline-flex items-center gap-2 px-5 py-3 bg-slate-100 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-50"
           >
             {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-            {generating ? "جاري التوليد..." : "ولّد 3 نصوص إعلانية"}
+            {generating ? _t("ui.s1157") : _t("ui.s2072")}
           </button>
           <button
             type="button"
             disabled={saving || !adsAllowed || dailyBudgetSar <= 0}
             onClick={() => {
               if (!creative) {
-                const title = (campaignName || serviceName).trim() || "عرض خاص لفترة محدودة";
+                const title = (campaignName || serviceName).trim() || _t("ui.s1578");
                 setCreative({
                   selectedIndex: 0,
                   variants: [
                     {
                       headline: title.slice(0, 60),
                       primaryText: `${title} — احجز الآن واستفد من العرض.`,
-                      cta: "احجز عبر واتساب",
+                      cta: _t("ui.s0330"),
                       prefilledMessage: `مرحباً، أرغب بالاستفادة من: ${title}`,
                     },
                   ],
@@ -841,9 +842,9 @@ export default function AdsCampaignsPage() {
             className="inline-flex items-center gap-2 px-5 py-3 bg-amber-500 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
-            {saving ? "جاري الحفظ..." : creative ? "حفظ كمسودة" : "إنشاء مسودة يدوياً"}
+            {saving ? _t("ui.s1159") : creative ? _t("ui.s1297") : _t("ui.s0301")}
           </button>
-          <p className="text-[11px] text-slate-500">متبقٍ اليوم {Math.max(0, genLimit - genUsed)} توليداً</p>
+          <p className="text-[11px] text-slate-500">{_t("ui.s1807")} {Math.max(0, genLimit - genUsed)} {_t("ui.s1131")}</p>
         </div>
 
         {creative && (
@@ -852,7 +853,7 @@ export default function AdsCampaignsPage() {
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={creative.imageDataUrl}
-                alt="إطار الإعلان"
+                alt={_t("ui.s0256")}
                 className="w-28 h-28 rounded-2xl object-cover border border-slate-800"
               />
             ) : null}
@@ -862,14 +863,14 @@ export default function AdsCampaignsPage() {
                 key={`${variant.headline}-${index}`}
                 type="button"
                 onClick={() => setCreative({ ...creative, selectedIndex: index })}
-                className={`text-right p-4 rounded-2xl border ${
+                className={`text-start p-4 rounded-2xl border ${
                   creative.selectedIndex === index
                     ? "border-amber-400 bg-amber-500/10"
                     : "border-slate-800 bg-slate-950"
                 }`}
               >
                 {index === creative.selectedIndex ? (
-                  <p className="text-[10px] text-amber-300 mb-1">موصى بها حسب المحادثات</p>
+                  <p className="text-[10px] text-amber-300 mb-1">{_t("ui.s1956")}</p>
                 ) : null}
                 <p className="text-sm font-extrabold text-white">{variant.headline}</p>
                 <p className="text-xs text-slate-400 mt-2 leading-6">{variant.primaryText}</p>
@@ -883,19 +884,19 @@ export default function AdsCampaignsPage() {
         )}
         {creative?.negativeKeywords?.length ? (
           <p className="text-[11px] text-slate-500">
-            كلمات سلبية مقترحة: {creative.negativeKeywords.join(" · ")}
+            {_t("ui.s1687")} {creative.negativeKeywords.join(" · ")}
           </p>
         ) : null}
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-sm font-extrabold text-white">الحملات المحفوظة</h2>
+        <h2 className="text-sm font-extrabold text-white">{_t("ui.s0578")}</h2>
         {loading ? (
           <div className="h-24 rounded-3xl bg-slate-900/60 border border-slate-800 animate-pulse" />
         ) : error ? (
           <p className="text-sm text-rose-300 font-bold">{error}</p>
         ) : campaigns.length === 0 ? (
-          <p className="text-sm text-slate-400">لا توجد حملات بعد. ولّد نصاً ثم احفظ مسودة.</p>
+          <p className="text-sm text-slate-400">{_t("ui.s1715")}</p>
         ) : (
           campaigns.map((campaign) => (
             <article key={campaign.id} className="p-5 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-2">
@@ -905,22 +906,22 @@ export default function AdsCampaignsPage() {
                     <p className="text-sm font-extrabold text-white">{campaign.campaignName}</p>
                     {campaign.isContentLocked && campaign.status === "ACTIVE" && (
                       <span className="text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full font-bold">
-                        🔒 المحتوى مقفل للترويج
+                        {_t("ui.s2122")}
                       </span>
                     )}
                     {campaign.status === "TERMINATED" && (
                       <span className="text-[10px] text-rose-300 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-full font-bold">
-                        ملغاة ومستردة {campaign.refundedHalalas ? `(${(campaign.refundedHalalas / 100).toFixed(0)} ر.س)` : ""}
+                        {_t("ui.s1938")} {campaign.refundedHalalas ? `(${(campaign.refundedHalalas / 100).toFixed(0)} ر.س)` : ""}
                       </span>
                     )}
                   </div>
                   <p className="text-[11px] text-slate-400 mt-1">
                     {PLATFORM_LABELS[campaign.platform]} · {STATUS_LABEL[campaign.status] || campaign.status} ·{" "}
-                    {(campaign.dailyBudgetHalalas / 100).toFixed(0)} ر.س / يوم · {campaign.radiusKm} كم
+                    {(campaign.dailyBudgetHalalas / 100).toFixed(0)} {_t("ui.s1360")} {campaign.radiusKm} {_t("ui.s1692")}
                     {(campaign.status === "ACTIVE" || campaign.status === "PAUSED") && (
                       <>
-                        {" · "}أُنفق {((campaign.spentHalalas || 0) / 100).toFixed(0)} ر.س · ظهور{" "}
-                        {campaign.metrics?.impressions || 0} · نقر {campaign.metrics?.clicks || 0} · محادثة{" "}
+                        {" · "}{_t("ui.s0179")} {((campaign.spentHalalas || 0) / 100).toFixed(0)} {_t("ui.s1361")}{" "}
+                        {campaign.metrics?.impressions || 0} {_t("ui.s0083")} {campaign.metrics?.clicks || 0} {_t("ui.s0080")}{" "}
                         {campaign.metrics?.conversations || 0}
                       </>
                     )}
@@ -936,7 +937,7 @@ export default function AdsCampaignsPage() {
                       className="inline-flex items-center gap-1 text-xs text-amber-300"
                     >
                       <Rocket className="w-4 h-4" />
-                      {campaign.platform === "google_ads" ? "نشر على جوجل" : "نشر على ميتا"}
+                      {campaign.platform === "google_ads" ? _t("ui.s1989") : _t("ui.s1990")}
                     </button>
                   )}
                   {campaign.status === "PAUSED" && LIVE_PLATFORMS.includes(campaign.platform) && adsAllowed && (
@@ -946,7 +947,7 @@ export default function AdsCampaignsPage() {
                       className="inline-flex items-center gap-1 text-xs text-emerald-300"
                     >
                       <PlayCircle className="w-4 h-4" />
-                      استئناف
+                      {_t("ui.s0384")}
                     </button>
                   )}
                   {campaign.status === "ACTIVE" && adsAllowed && (
@@ -956,7 +957,7 @@ export default function AdsCampaignsPage() {
                       className="inline-flex items-center gap-1 text-xs text-slate-300"
                     >
                       <PauseCircle className="w-4 h-4" />
-                      إيقاف مؤقت
+                      {_t("ui.s0307")}
                     </button>
                   )}
                   {campaign.status !== "TERMINATED" && (
@@ -965,14 +966,14 @@ export default function AdsCampaignsPage() {
                       disabled={terminatingId === campaign.id}
                       onClick={() => terminate(campaign.id)}
                       className="inline-flex items-center gap-1 text-xs text-rose-400 hover:text-rose-300 disabled:opacity-50"
-                      title="إيقاف الترويج فوراً وتجميد الحملات في قوقل وميتا واسترداد الرصيد"
+                      title={_t("ui.s0305")}
                     >
                       {terminatingId === campaign.id ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
                         <Trash2 className="w-4 h-4" />
                       )}
-                      <span>إيقاف الترويج وحذف</span>
+                      <span>{_t("ui.s0306")}</span>
                     </button>
                   )}
                 </div>

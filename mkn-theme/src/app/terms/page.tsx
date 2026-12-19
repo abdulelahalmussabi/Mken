@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
 import LegalPageShell from "@/components/legal/LegalPageShell";
 import { termsHtml } from "@/content/legal-html";
+import { marketingPageMeta } from "@/lib/mken/seo";
+import { getServerI18n } from "@/lib/i18n/server";
 
-export const metadata: Metadata = {
-  title: "شروط الخدمة",
-  description:
-    "شروط استخدام منصة مكّن: الحسابات، ربط Google، المدفوعات، والمسؤوليات وفق أنظمة المملكة العربية السعودية.",
-  alternates: { canonical: "/terms" },
-  robots: { index: true, follow: true },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { locale, t } = await getServerI18n();
+  return marketingPageMeta(
+    "/terms",
+    t("public.terms.title"),
+    t("public.terms.legalNotice"),
+    locale
+  );
+}
 
 export default function TermsPage() {
   return <LegalPageShell html={termsHtml} />;

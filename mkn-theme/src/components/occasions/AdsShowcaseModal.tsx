@@ -8,6 +8,7 @@ import { useAdmin } from "@/context/AdminContext";
 import { isolateTenantHref } from "@/lib/mken/tenant-host";
 import { isAdLive, type AppearancePublic } from "@/lib/mken/appearance";
 import { Megaphone, X, Star, Gift, Copy, Check, ArrowLeft, Pencil } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export interface TenantPublicAd {
   id: string;
@@ -104,6 +105,7 @@ export const AdsShowcaseModal: React.FC<{
   onClose: () => void;
   ads: TenantPublicAd[];
 }> = ({ open, onClose, ads }) => {
+  const { t: _t } = useLanguage();
   const { copyCoupon, occasionDetails } = useOccasion();
   const { isAdmin } = useAdmin();
   const [index, setIndex] = useState(0);
@@ -126,7 +128,7 @@ export const AdsShowcaseModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200 text-right font-sans">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200 text-start font-sans">
       <div className="relative w-full max-w-2xl bg-slate-900 border border-amber-500/40 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-800 bg-slate-900/90">
           <div className="flex items-center gap-3">
@@ -135,12 +137,12 @@ export const AdsShowcaseModal: React.FC<{
             </div>
             <div>
               <h2 className="text-lg font-black text-white flex items-center gap-2">
-                <span>العروض والإعلانات الترويجية</span>
+                <span>{_t("ui.s0667")}</span>
                 <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono">
-                  {ads.length} {ads.length === 1 ? "إعلان نشط" : "إعلانات نشطة"}
+                  {ads.length} {ads.length === 1 ? _t("ui.s0280") : _t("ui.s0281")}
                 </span>
               </h2>
-              <p className="text-xs text-slate-400">عروض هذه المنشأة فقط — دون خلط عملاء آخرين</p>
+              <p className="text-xs text-slate-400">{_t("ui.s1583")}</p>
             </div>
           </div>
           <button
@@ -178,7 +180,7 @@ export const AdsShowcaseModal: React.FC<{
           <div className="space-y-2">
             <div className="flex items-center gap-2 text-[11px] font-bold text-amber-300">
               <Star className="w-3.5 h-3.5" />
-              <span>عرض ترويجي حصري ✨</span>
+              <span>{_t("ui.s1577")}</span>
             </div>
             <h3 className="text-xl font-black text-white">{current.title}</h3>
             {current.subtitle ? <p className="text-sm text-slate-300 leading-relaxed">{current.subtitle}</p> : null}
@@ -188,7 +190,7 @@ export const AdsShowcaseModal: React.FC<{
             <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-950 border border-slate-800">
               <div className="flex items-center gap-2 min-w-0">
                 <Gift className="w-4 h-4 text-amber-400 shrink-0" />
-                <span className="text-xs text-slate-400 truncate">كوبون خصم: {current.subtitle || occasionDetails.discountText}</span>
+                <span className="text-xs text-slate-400 truncate">{_t("ui.s1696")} {current.subtitle || occasionDetails.discountText}</span>
               </div>
               <button
                 type="button"
@@ -217,17 +219,17 @@ export const AdsShowcaseModal: React.FC<{
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs font-bold hover:bg-amber-500/25"
             >
               <Pencil className="w-3.5 h-3.5" />
-              تعديل الإعلان
+              {_t("ui.s0940")}
             </Link>
           ) : (
-            <span className="text-[11px] text-slate-500">عروض هذه المنشأة على منصة مكّن</span>
+            <span className="text-[11px] text-slate-500">{_t("ui.s1582")}</span>
           )}
           <button
             type="button"
             onClick={onClose}
             className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold"
           >
-            إغلاق
+            {_t("ui.s0282")}
           </button>
         </div>
       </div>

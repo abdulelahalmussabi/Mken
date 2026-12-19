@@ -23,6 +23,7 @@ import {
   buildWhatsappClickUrl,
   openWhatsappClick,
 } from "@/lib/mken/wa-click";
+import { useLanguage } from "@/context/LanguageContext";
 
 function SectionTitle({ title, intro }: { title: string; intro?: string }) {
   return (
@@ -48,6 +49,7 @@ function ServiceCard({
   bookLabel?: string;
   onBook: () => void;
 }) {
+  const { t: _t } = useLanguage();
   const [imgFailed, setImgFailed] = useState(false);
   const dynamicAccent = accentColor || "#10B981";
   return (
@@ -84,7 +86,7 @@ function ServiceCard({
             {srv.badge}
           </div>
         </div>
-        <div className="p-6 space-y-3 text-right">
+        <div className="p-6 space-y-3 text-start">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-lg font-extrabold text-slate-900 dark:text-white leading-snug group-hover:text-[#059669] dark:group-hover:text-emerald-400 transition-colors">{srv.name}</h3>
             {showPrice ? <span className="text-sm font-black text-emerald-700 dark:text-emerald-400 shrink-0 font-display">{srv.price}</span> : null}
@@ -108,11 +110,11 @@ function ServiceCard({
           style={{ backgroundColor: dynamicAccent }}
         >
           <CalendarCheck className="w-4 h-4" />
-          {bookLabel || "احجز هذه الخدمة الآن"}
+          {bookLabel || _t("ui.s0335")}
         </button>
         {detailsHref ? (
           <Link href={detailsHref as Route} className="w-full py-2 text-center text-xs font-bold text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors">
-            التفاصيل
+            {_t("ui.s0534")}
           </Link>
         ) : null}
       </div>
@@ -121,28 +123,29 @@ function ServiceCard({
 }
 
 function AboutBody() {
+  const { t: _t } = useLanguage();
   const { storeInfo, pages, accentColor } = useStorefront();
   const story = pages.about.story || storeInfo.subtitle || storeInfo.tagline;
   return (
-    <div className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14 text-right">
+    <div className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14 text-start">
       <SectionTitle title={`${resolvePageLabel(pages, "about")} — ${storeInfo.name}`} intro={story} />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {pages.about.vision ? (
           <div className="p-6 rounded-3xl bg-surface/80 border border-line space-y-2">
-            <h3 className="text-lg font-extrabold text-foreground">الرؤية</h3>
+            <h3 className="text-lg font-extrabold text-foreground">{_t("ui.s0602")}</h3>
             <p className="text-sm text-muted leading-relaxed">{pages.about.vision}</p>
           </div>
         ) : null}
         {pages.about.mission ? (
           <div className="p-6 rounded-3xl bg-surface/80 border border-line space-y-2">
-            <h3 className="text-lg font-extrabold text-foreground">الرسالة</h3>
+            <h3 className="text-lg font-extrabold text-foreground">{_t("ui.s0608")}</h3>
             <p className="text-sm text-muted leading-relaxed">{pages.about.mission}</p>
           </div>
         ) : null}
       </div>
       {pages.about.values.length > 0 ? (
         <div className="space-y-6">
-          <h3 className="text-xl font-extrabold text-foreground">قيمنا</h3>
+          <h3 className="text-xl font-extrabold text-foreground">{_t("ui.s1677")}</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {pages.about.values.map((item) => (
               <div key={item.title} className="p-5 rounded-2xl border border-line bg-surface/70">
@@ -157,7 +160,7 @@ function AboutBody() {
         <div className="space-y-6">
           <h3 className="text-xl font-extrabold text-foreground flex items-center gap-2">
             <Users className="w-5 h-5" style={{ color: accentColor }} />
-            فريق العمل
+            {_t("ui.s1636")}
           </h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {pages.about.team.map((person) => (
@@ -179,7 +182,7 @@ function AboutBody() {
         <div className="space-y-6">
           <h3 className="text-xl font-extrabold text-foreground flex items-center gap-2">
             <Award className="w-5 h-5 text-amber-400" />
-            الاعتمادات والجوائز
+            {_t("ui.s0493")}
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {pages.about.credentials.map((item) => (
@@ -212,6 +215,7 @@ function groupedServices(services: StorefrontServiceOption[]): { category: strin
 }
 
 function ServicesBody() {
+  const { t: _t } = useLanguage();
   const { slug, pages, appearance, currentServices, accentColor, openBooking, servicesNavLabel } = useStorefront();
   const heading = appearance?.interfaceCopy?.servicesHeading || resolvePageLabel(pages, "services", servicesNavLabel);
   const intro = appearance?.interfaceCopy?.servicesIntro || "اختر الخدمة المناسبة واطّلع على التفاصيل والفوائد.";
@@ -225,7 +229,7 @@ function ServicesBody() {
       {useGroups
         ? groups.map((group) => (
             <section key={group.category} className="space-y-6">
-              <h3 className="text-xl font-extrabold text-foreground text-right">{group.category}</h3>
+              <h3 className="text-xl font-extrabold text-foreground text-start">{group.category}</h3>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 {group.items.map((srv) => (
                   <ServiceCard
@@ -255,10 +259,10 @@ function ServicesBody() {
             </div>
           )}
       <div className="space-y-6">
-        <h3 className="text-xl font-extrabold text-foreground text-center">آلية العمل</h3>
+        <h3 className="text-xl font-extrabold text-foreground text-center">{_t("ui.s0094")}</h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {steps.map((step, index) => (
-            <div key={`${step.title}-${index}`} className="p-6 rounded-3xl border border-line bg-surface/80 text-right">
+            <div key={`${step.title}-${index}`} className="p-6 rounded-3xl border border-line bg-surface/80 text-start">
               <span className="text-amber-400 font-black text-lg">{index + 1}</span>
               <h4 className="text-sm font-extrabold text-foreground mt-2">{step.title}</h4>
               <p className="text-xs text-muted mt-2 leading-relaxed">{step.text}</p>
@@ -274,6 +278,7 @@ function ServicesBody() {
 }
 
 function WorkBody() {
+  const { t: _t } = useLanguage();
   const { pages, storeInfo, isHotel } = useStorefront();
   const empty = !pages.work.gallery.length && !pages.work.cases.length && !pages.work.testimonials.length;
   return (
@@ -282,12 +287,12 @@ function WorkBody() {
         title={resolvePageLabel(pages, "work")}
         intro={
           isHotel
-            ? "صور حقيقية للوحدات والمرافق."
-            : "نماذج من أعمالنا وخدماتنا وآراء عملائنا الكرام."
+            ? _t("ui.s1519")
+            : _t("ui.s2020")
         }
       />
       {empty ? (
-        <p className="text-center text-sm text-muted">سيتم عرض معرض الأعمال ودراسات الحالة هنا بعد إضافتها من لوحة المحتوى.</p>
+        <p className="text-center text-sm text-muted">{_t("ui.s1479")}</p>
       ) : null}
       {pages.work.gallery.length > 0 ? (
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
@@ -303,11 +308,11 @@ function WorkBody() {
       {pages.work.cases.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {pages.work.cases.map((item) => (
-            <article key={item.title} className="p-6 rounded-3xl border border-line bg-surface/80 text-right space-y-2">
+            <article key={item.title} className="p-6 rounded-3xl border border-line bg-surface/80 text-start space-y-2">
               <h3 className="text-lg font-extrabold text-foreground">{item.title}</h3>
-              {item.challenge ? <p className="text-xs text-muted"><strong className="text-foreground">التحدي: </strong>{item.challenge}</p> : null}
-              {item.solution ? <p className="text-xs text-muted"><strong className="text-foreground">الحل: </strong>{item.solution}</p> : null}
-              {item.result ? <p className="text-xs text-emerald-300"><strong>النتيجة: </strong>{item.result}</p> : null}
+              {item.challenge ? <p className="text-xs text-muted"><strong className="text-foreground">{_t("ui.s0523")} </strong>{item.challenge}</p> : null}
+              {item.solution ? <p className="text-xs text-muted"><strong className="text-foreground">{_t("ui.s0577")} </strong>{item.solution}</p> : null}
+              {item.result ? <p className="text-xs text-emerald-300"><strong>{_t("ui.s0785")} </strong>{item.result}</p> : null}
             </article>
           ))}
         </div>
@@ -315,7 +320,7 @@ function WorkBody() {
       {pages.work.testimonials.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {pages.work.testimonials.map((item) => (
-            <blockquote key={`${item.name}-${item.text.slice(0, 12)}`} className="p-6 rounded-3xl border border-line bg-surface/80 text-right">
+            <blockquote key={`${item.name}-${item.text.slice(0, 12)}`} className="p-6 rounded-3xl border border-line bg-surface/80 text-start">
               <Quote className="w-5 h-5 text-amber-400 mb-2" />
               <p className="text-sm text-foreground leading-relaxed">{item.text}</p>
               <footer className="mt-3 text-xs text-muted flex items-center gap-2">
@@ -336,6 +341,7 @@ function WorkBody() {
 }
 
 function ContactBody() {
+  const { t: _t } = useLanguage();
   const { storeInfo, pages, contactExtras, accentColor, whatsappHref } = useStorefront();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -367,23 +373,23 @@ function ContactBody() {
   const map = pages.contact.mapEnabled ? contactExtras.map : null;
 
   return (
-    <div className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 text-right">
+    <div className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 text-start">
       <SectionTitle title={resolvePageLabel(pages, "contact")} intro="يسعدنا تواصلك عبر النموذج أو واتساب أو بيانات الاتصال المباشرة." />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {pages.contact.formEnabled ? (
           <form onSubmit={send} className="p-6 rounded-3xl bg-surface/80 border border-line space-y-4">
-            <h3 className="text-lg font-extrabold text-foreground">نموذج التواصل</h3>
-            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="الاسم" className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="البريد الإلكتروني" className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
-            <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="رقم الهاتف" className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
-            <textarea required rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="الرسالة" className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
+            <h3 className="text-lg font-extrabold text-foreground">{_t("ui.s2022")}</h3>
+            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder={_t("ui.s0480")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={_t("ui.s0507")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
+            <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={_t("ui.s1415")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
+            <textarea required rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={_t("ui.s0608")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
             <button type="submit" className="w-full py-3 text-slate-950 font-extrabold rounded-xl" style={{ backgroundColor: accentColor }}>
-              إرسال عبر واتساب
+              {_t("ui.s0226")}
             </button>
           </form>
         ) : (
           <div className="p-6 rounded-3xl bg-surface/80 border border-line text-sm text-muted">
-            النموذج غير مفعّل. استخدم أرقام التواصل أو واتساب.
+            {_t("ui.s0794")}
           </div>
         )}
         <div className="space-y-4">
@@ -391,7 +397,7 @@ function ContactBody() {
             <p className="flex items-center gap-2"><MapPin className="w-4 h-4 text-amber-400" />{storeInfo.location}</p>
             {storeInfo.phone ? <p className="flex items-center gap-2"><Phone className="w-4 h-4 text-emerald-400" /><span dir="ltr">{storeInfo.phone}</span></p> : null}
             {whatsappHref ? (
-              <WhatsappCta href={whatsappHref} size="md" label="محادثة فورية عبر واتساب" />
+              <WhatsappCta href={whatsappHref} size="md" label={_t("ui.s1831")} />
             ) : null}
             {contactExtras.emails.map((row) => (
               <p key={row.id} className="flex items-center gap-2">
@@ -402,12 +408,12 @@ function ContactBody() {
             {hours ? (
               <p className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-amber-400" />
-                ساعات العمل: {hours}
+                {_t("ui.s1447")} {hours}
               </p>
             ) : null}
             {contactExtras.social.some((row) => row.id !== "whatsapp" && row.url) ? (
               <div className="pt-2 space-y-2">
-                <p className="text-xs font-bold text-foreground">تابعنا</p>
+                <p className="text-xs font-bold text-foreground">{_t("ui.s0879")}</p>
                 <StorefrontSocialLinks items={contactExtras.social} size="md" />
               </div>
             ) : null}
@@ -415,7 +421,7 @@ function ContactBody() {
           {map ? (
             <div className="space-y-2">
               <iframe
-                title="موقع المنشأة"
+                title={_t("ui.s1963")}
                 className="w-full h-64 rounded-3xl border border-line"
                 src={`https://maps.google.com/maps?q=${map.lat},${map.lng}&z=16&output=embed`}
                 loading="lazy"
@@ -428,7 +434,7 @@ function ContactBody() {
                   className="flex items-center justify-center gap-2 text-sm font-bold text-amber-300 hover:text-amber-200"
                 >
                   <MapPin className="w-4 h-4" />
-                  افتح الموقع على خرائط جوجل
+                  {_t("ui.s0438")}
                 </a>
               ) : null}
             </div>

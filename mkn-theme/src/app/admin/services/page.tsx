@@ -5,8 +5,10 @@ import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import type { ResolvedActivity, ResolvedService } from "@/lib/mken/catalog";
 import { LayoutGrid, RefreshCw, Save, Star, Tag, Check, X, ExternalLink, Globe } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function AdminServicesPage() {
+  const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients } = useAdmin();
   const { showToast } = useApp();
 
@@ -77,7 +79,7 @@ export default function AdminServicesPage() {
         applyCatalog(data);
       }
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -105,7 +107,7 @@ export default function AdminServicesPage() {
       applyCatalog(data);
       showToast(message, "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setSaving(false);
     }
@@ -144,7 +146,7 @@ export default function AdminServicesPage() {
 
   return (
     <>
-      <div className="space-y-8 text-right">
+      <div className="space-y-8 text-start">
         <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <button
@@ -154,24 +156,24 @@ export default function AdminServicesPage() {
               className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              تحديث
+              {_t("ui.s0896")}
             </button>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold">
               <LayoutGrid className="w-3.5 h-3.5" />
-              <span>الخدمات والكتالوج</span>
+              <span>{_t("ui.s0583")}</span>
             </div>
           </div>
 
           <div>
-            <h1 className="text-2xl font-extrabold text-white">أنشطة المنشأة وخدماتها</h1>
+            <h1 className="text-2xl font-extrabold text-white">{_t("ui.s0156")}</h1>
             <p className="text-xs text-slate-400 mt-1">
-              التغييرات تُحفظ في تهيئة المستأجر وتظهر فورًا على الموقع العام.
+              {_t("ui.s0533")}
             </p>
           </div>
 
           {isSuperAdmin && (
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">المنشأة</label>
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
               <select
                 value={selectedTenant}
                 onChange={(e) => setSelectedTenant(e.target.value)}
@@ -215,14 +217,14 @@ export default function AdminServicesPage() {
                     href="/dashboard/requests"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 text-xs font-bold transition-all"
                   >
-                    <span>طلب إضافة أو تعديل نشاط من الإدارة</span>
+                    <span>{_t("ui.s1541")}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 )}
               </div>
               {!isSuperAdmin && (
                 <p className="text-xs text-slate-400 bg-slate-900/60 border border-slate-800 rounded-2xl px-4 py-3 leading-relaxed">
-                  يظهر هنا نشاط منشأتك المعتمد وخدماته فقط لتفادي الفوضى. في حال رغبتك بإضافة نشاط جديد أو تعديل نشاطك الحالي يتم ذلك عبر إدارة المنصة (السوبر أدمن).
+                  {_t("ui.s2092")}
                 </p>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -252,10 +254,10 @@ export default function AdminServicesPage() {
                             }`}
                             title={
                               activity.locked
-                                ? "يتطلب الباقة المتقدمة 🌟"
+                                ? _t("ui.s2075")
                                 : activity.enabled
-                                  ? "تعطيل النشاط"
-                                  : "تمكين النشاط"
+                                  ? _t("ui.s0974")
+                                  : _t("ui.s1099")
                             }
                           >
                             {activity.enabled ? (
@@ -266,26 +268,26 @@ export default function AdminServicesPage() {
                           </button>
                         ) : (
                           <span className="shrink-0 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
-                            معتمد
+                            {_t("ui.s1890")}
                           </span>
                         )}
 
                         <button
                           type="button"
                           onClick={() => setOpenActivity(activity.id)}
-                          className="flex-1 text-right"
+                          className="flex-1 text-start"
                         >
                           <p className="font-bold text-white text-sm flex items-center gap-1.5 justify-end">
                             {activity.locked && (
                               <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
-                                🔒 يتطلب الباقة المتقدمة
+                                {_t("ui.s2123")}
                               </span>
                             )}
                             {title}
                             <span>{activity.overrides.icon || activity.icon}</span>
                           </p>
                           <p className="text-[11px] text-slate-400 mt-1">
-                            {activity.enabledServiceCount} / {activity.serviceCount} خدمة مُمكّنة
+                            {activity.enabledServiceCount} / {activity.serviceCount} {_t("ui.s1320")}
                           </p>
                         </button>
                       </div>
@@ -294,7 +296,7 @@ export default function AdminServicesPage() {
                         <button
                           type="button"
                           onClick={() =>
-                            save({ featuredActivity: activity.id }, "تم تعيين النشاط الرئيسي")
+                            save({ featuredActivity: activity.id }, _t("ui.s1039"))
                           }
                           disabled={saving || activity.featured || activity.locked}
                           className={`mt-3 w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all disabled:opacity-60 ${
@@ -304,7 +306,7 @@ export default function AdminServicesPage() {
                           }`}
                         >
                           <Star className="w-3 h-3" />
-                          {featuredActivity === activity.id ? "النشاط الرئيسي" : "تعيين كنشاط رئيسي"}
+                          {featuredActivity === activity.id ? _t("ui.s0787") : _t("ui.s0979")}
                         </button>
                       )}
                     </div>
@@ -317,13 +319,13 @@ export default function AdminServicesPage() {
             {activeActivity && (
               <section className="space-y-3">
                 <h2 className="text-sm font-bold text-slate-300 flex items-center gap-2 justify-end">
-                  خدمات: {activeActivity.overrides.title || activeActivity.title}
+                  {_t("ui.s1314")} {activeActivity.overrides.title || activeActivity.title}
                   <Tag className="w-4 h-4 text-amber-400" />
                 </h2>
 
                 {!activeActivity.enabled && (
                   <p className="p-4 rounded-2xl bg-amber-950/20 border border-amber-800/40 text-amber-300 text-xs font-bold">
-                    النشاط معطّل حاليًا — الخدمات المُمكّنة تحته لن تظهر على الموقع حتى تُمكّن النشاط.
+                    {_t("ui.s0788")}
                   </p>
                 )}
 
@@ -346,12 +348,12 @@ export default function AdminServicesPage() {
                             ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400"
                             : "bg-slate-800 border-slate-700 text-slate-500"
                         }`}
-                        title={service.enabled ? "تعطيل الخدمة" : "تمكين الخدمة"}
+                        title={service.enabled ? _t("ui.s0973") : _t("ui.s1098")}
                       >
                         {service.enabled ? <Check className="w-4 h-4" /> : <X className="w-4 h-4" />}
                       </button>
 
-                      <div className="flex-1 min-w-[200px] text-right">
+                      <div className="flex-1 min-w-[200px] text-start">
                         <p className="font-bold text-white text-sm flex items-center gap-1.5 justify-end">
                           {service.overrides.title || service.title}
                           <span>{service.overrides.icon || service.icon}</span>
@@ -362,7 +364,7 @@ export default function AdminServicesPage() {
                         {featured === service.id && (
                           <span className="inline-flex items-center gap-1 mt-2 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-bold">
                             <Star className="w-2.5 h-2.5" />
-                            الخدمة المميزة
+                            {_t("ui.s0585")}
                           </span>
                         )}
                       </div>
@@ -373,25 +375,25 @@ export default function AdminServicesPage() {
                           onChange={(e) =>
                             setPrices((prev) => ({ ...prev, [service.id]: e.target.value }))
                           }
-                          placeholder="السعر"
-                          className="w-28 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                          placeholder={_t("ui.s0633")}
+                          className="w-28 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-start focus:outline-none focus:border-amber-500"
                         />
                         <button
                           type="button"
                           onClick={() => savePrice(service.id)}
                           disabled={saving}
                           className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl transition-all disabled:opacity-50"
-                          title="حفظ السعر"
+                          title={_t("ui.s1281")}
                         >
                           <Save className="w-3.5 h-3.5" />
                         </button>
                         {service.enabled && featured !== service.id && (
                           <button
                             type="button"
-                            onClick={() => save({ featured: service.id }, "تم تعيين الخدمة المميزة")}
+                            onClick={() => save({ featured: service.id }, _t("ui.s1038"))}
                             disabled={saving}
                             className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-amber-300 rounded-xl transition-all disabled:opacity-50"
-                            title="تعيين كخدمة مميزة"
+                            title={_t("ui.s0976")}
                           >
                             <Star className="w-3.5 h-3.5" />
                           </button>
@@ -405,11 +407,11 @@ export default function AdminServicesPage() {
                             {Boolean(prices[service.id]?.trim() || service.price?.trim()) ? (
                               <span className="inline-flex items-center gap-1 text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full font-medium">
                                 <Globe className="w-3 h-3" />
-                                صفحة مستقلة مفهرسة
+                                {_t("ui.s1512")}
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full font-medium">
-                                حماية الفهرسة: أضف السعر للظهور في Google
+                                {_t("ui.s1303")}
                               </span>
                             )}
                           </div>
@@ -420,7 +422,7 @@ export default function AdminServicesPage() {
                             rel="noreferrer"
                             className="inline-flex items-center gap-1 text-slate-400 hover:text-amber-400 transition"
                           >
-                            <span>معاينة الصفحة</span>
+                            <span>{_t("ui.s1883")}</span>
                             <ExternalLink className="w-3 h-3" />
                           </a>
                         </div>

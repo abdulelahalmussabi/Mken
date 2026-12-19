@@ -1,13 +1,15 @@
 import Link from "next/link";
 import type { Route } from "next";
+import { getServerI18n } from "@/lib/i18n/server";
 
-export default function SubscriberNotFound() {
+export default async function SubscriberNotFound() {
+  const { t: _t } = await getServerI18n();
   return (
     <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3 text-slate-200 px-6 text-center">
-      <p className="text-lg font-extrabold">هذه الصفحة غير متاحة</p>
-      <p className="text-sm text-slate-400">ربما تكون مغلقة من إعدادات محتوى المنشأة.</p>
+      <p className="text-lg font-extrabold">{_t("ui.s2038")}</p>
+      <p className="text-sm text-slate-400">{_t("ui.s1387")}</p>
       <Link href={"/" as Route} className="text-amber-400 text-sm font-bold">
-        العودة للرئيسية
+        {_t("ui.s0687")}
       </Link>
     </div>
   );

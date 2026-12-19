@@ -10,6 +10,7 @@ import { ADMIN_INPUT, useAdminTenant } from "@/components/AdminPageTabs";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import type { GbpLocation } from "@/lib/mken/gbp";
+import { useLanguage } from "@/context/LanguageContext";
 
 function isQuotaMessage(message: string): boolean {
   return /حصّة 0|Basic API Access|quota|RESOURCE_EXHAUSTED|مزامنة فروع حساب بيزنس غير متاحة/i.test(
@@ -18,6 +19,7 @@ function isQuotaMessage(message: string): boolean {
 }
 
 export default function GbpLocalSeoWorkspace() {
+  const { t: _t } = useLanguage();
   const { tenant, query, isSuperAdmin, authLoading } = useAdminTenant();
   const { session } = useAdmin();
   const { showToast } = useApp();
@@ -130,7 +132,7 @@ export default function GbpLocalSeoWorkspace() {
     const status = params.get("google_connect");
     if (!status) return;
     if (status === "success") {
-      showToast("تم الربط. للسيو المحلي استخدم رابط الخرائط إن لم تظهر الفروع بعد — لا تلغِ الربط.", "success");
+      showToast(_t("ui.s1025"), "success");
       setGbpConnected(true);
       void load();
     } else {
@@ -151,7 +153,7 @@ export default function GbpLocalSeoWorkspace() {
       .trim()
       .toLowerCase();
     if (!slug) {
-      showToast("اختر المنشأة من القائمة أولاً. الربط يتبع ?client= في الرابط فقط.", "error");
+      showToast(_t("ui.s0359"), "error");
       return;
     }
     const label = brandName || slug;
@@ -176,7 +178,7 @@ export default function GbpLocalSeoWorkspace() {
       }
       window.location.href = data.url;
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setGbpBusy(false);
     }
@@ -185,12 +187,12 @@ export default function GbpLocalSeoWorkspace() {
   const disconnectGbp = async () => {
     if (
       !window.confirm(
-        "إلغاء الربط يمسح رموز جوجل ولا يصلح مزامنة الفروع. أبقِ الربط واستخدم رابط الخرائط للسيو المحلي.\n\nهل تريد الإلغاء حقاً؟"
+        _t("ui.s0291")
       )
     ) {
       return;
     }
-    if (!window.confirm("تأكيد نهائي: إلغاء ربط Google Business لهذه المنشأة؟")) return;
+    if (!window.confirm(_t("ui.s0876"))) return;
     setGbpBusy(true);
     try {
       const res = await fetch(`/api/google-business${query}`, {
@@ -206,9 +208,9 @@ export default function GbpLocalSeoWorkspace() {
       setGbpConnected(false);
       setGbpLocations([]);
       setGbpLocationId("");
-      showToast("تم إلغاء ربط حساب جوجل", "success");
+      showToast(_t("ui.s1016"), "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setGbpBusy(false);
     }
@@ -231,7 +233,7 @@ export default function GbpLocalSeoWorkspace() {
         setGbpLocationError(message);
         setQuotaBlocked(Boolean(loc.quotaBlocked) || isQuotaMessage(message));
         if (loc.locations?.length) {
-          showToast("تم جلب الفروع", "success");
+          showToast(_t("ui.s1050"), "success");
           setQuotaBlocked(false);
         } else if (message && !isQuotaMessage(message) && !loc.quotaBlocked) {
           showToast(message, "error");
@@ -247,7 +249,7 @@ export default function GbpLocalSeoWorkspace() {
       }
     } catch {
       setGbpLocationError("تعذّر الاتصال بالخادم");
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setGbpBusy(false);
     }
@@ -255,7 +257,7 @@ export default function GbpLocalSeoWorkspace() {
 
   const saveGbpLocation = async (syncWebsite: boolean) => {
     if (!gbpLocationId) {
-      showToast("اختر فرعاً أولاً", "error");
+      showToast(_t("ui.s0367"), "error");
       return;
     }
     setGbpBusy(true);
@@ -276,7 +278,7 @@ export default function GbpLocalSeoWorkspace() {
       }
       showToast(syncWebsite ? "تم حفظ الفرع ومزامنة رابط الموقع" : "تم حفظ الفرع", "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setGbpBusy(false);
     }
@@ -284,7 +286,7 @@ export default function GbpLocalSeoWorkspace() {
 
   const bindMapsUrl = async () => {
     if (!mapsUrlInput.trim()) {
-      showToast("الصق رابط خرائط جوجل أولاً", "error");
+      showToast(_t("ui.s0652"), "error");
       return;
     }
     setGbpBusy(true);
@@ -306,7 +308,7 @@ export default function GbpLocalSeoWorkspace() {
       }
       showToast(data.message || "تم حفظ رابط الخرائط", "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setGbpBusy(false);
     }
@@ -326,11 +328,11 @@ export default function GbpLocalSeoWorkspace() {
       return;
     }
     if (actionId === "nap") {
-      showToast("توجّه إلى زر «فحص NAP» أو «مزامنة NAP إلى جوجل» أدناه للمزامنة المباشرة", "success");
+      showToast(_t("ui.s1118"), "success");
       return;
     }
     if (actionId === "services") {
-      showToast("اضغط على زر «مزامنة الخدمات إلى جوجل» أدناه لتحديث الأسعار بالريال", "success");
+      showToast(_t("ui.s0425"), "success");
     }
   };
 
@@ -339,7 +341,7 @@ export default function GbpLocalSeoWorkspace() {
   }
 
   if (!tenant) {
-    return <p className="text-sm text-amber-300 font-bold">اختر المنشأة أولاً لفتح التواجد المحلي.</p>;
+    return <p className="text-sm text-amber-300 font-bold">{_t("ui.s0355")}</p>;
   }
 
   return (
@@ -358,11 +360,11 @@ export default function GbpLocalSeoWorkspace() {
 
       <section className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4">
         <h1 className="text-lg font-extrabold text-white flex items-center gap-2 justify-end">
-          التواجد المحلي وخرائط جوجل
+          {_t("ui.s0544")}
           <Link2 className="w-5 h-5 text-amber-400" />
         </h1>
       <p className="text-xs font-bold text-amber-300">
-        الربط الحالي للمنشأة: {brandName} ({tenant})
+        {_t("ui.s0605")} {brandName} ({tenant})
       </p>
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2">
@@ -373,7 +375,7 @@ export default function GbpLocalSeoWorkspace() {
               disabled={gbpBusy}
               className="px-4 py-2 rounded-xl text-xs font-bold border border-rose-900/50 text-rose-300 hover:bg-rose-950/40 disabled:opacity-50"
             >
-              إلغاء الربط
+              {_t("ui.s0290")}
             </button>
           ) : (
             <button
@@ -382,25 +384,25 @@ export default function GbpLocalSeoWorkspace() {
               disabled={gbpBusy || !tenant}
               className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50"
             >
-              {gbpBusy ? "جاري التحضير…" : "ربط حساب جوجل"}
+              {gbpBusy ? _t("ui.s1151") : _t("ui.s1383")}
             </button>
           )}
         </div>
         <p className="text-xs text-slate-400">
           {gbpConnected
             ? mapsBound || quotaBlocked
-              ? "السيو المحلي يعمل عبر رابط الخرائط. مزامنة فروع بيزنس تُدار مركزياً من مكّن."
-              : "اختر الفرع ثم افحص NAP أو ولّد منشوراً. المدينة والساعات تُقرأ من إعدادات المنشأة."
-            : "ابدأ الربط هنا. اكتمال OAuth يعود إلى هذه الصفحة."}
+              ? _t("ui.s0644")
+              : _t("ui.s0351")
+            : _t("ui.s0322")}
         </p>
       </div>
       {gbpConnected ? (
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-300">فرع جوجل</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s1632")}</label>
             {mapsBound || quotaBlocked ? (
               <div className="px-3 py-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-100">
-                {mapsListingName || brandName} — مربوط عبر الخرائط
+                {mapsListingName || brandName} {_t("ui.s2114")}
               </div>
             ) : (
               <select
@@ -410,10 +412,10 @@ export default function GbpLocalSeoWorkspace() {
                 className={ADMIN_INPUT}
               >
                 <option value="">
-                  {gbpLocations.length ? "اختر فرعاً" : "لا توجد فروع — الصق رابط الخرائط"}
+                  {gbpLocations.length ? _t("ui.s0366") : _t("ui.s1727")}
                 </option>
                 {gbpLocationId && !gbpLocations.some((loc) => loc.id === gbpLocationId) ? (
-                  <option value={gbpLocationId}>{mapsListingName || brandName} — الفرع المحفوظ</option>
+                  <option value={gbpLocationId}>{mapsListingName || brandName} {_t("ui.s2110")}</option>
                 ) : null}
                 {gbpLocations.map((loc) => (
                   <option key={loc.id} value={loc.id}>
@@ -429,28 +431,26 @@ export default function GbpLocalSeoWorkspace() {
               disabled={gbpBusy}
               className="px-4 py-2 rounded-xl text-xs font-bold border border-slate-700 text-slate-200 hover:bg-slate-900 disabled:opacity-50"
             >
-              {gbpBusy ? "جاري الجلب…" : "جلب فروع بيزنس"}
+              {gbpBusy ? _t("ui.s1158") : _t("ui.s1218")}
             </button>
             {quotaBlocked || (mapsBound && !gbpLocations.length) ? (
               <p className="text-[11px] leading-relaxed text-slate-300 bg-slate-950/70 border border-slate-800 rounded-xl px-3 py-2">
-                جاري مزامنة الربط السحابي للفرع على مستوى المنصة. ميزات السيو المحلي والمراجعات تعمل فوراً عبر رابط
-                الخرائط — لا تلغِ الربط.
+                {_t("ui.s1188")}
               </p>
             ) : gbpLocationError && !isQuotaMessage(gbpLocationError) ? (
               <p className="text-[11px] text-amber-400 font-bold">{gbpLocationError}</p>
             ) : null}
             {/صلاحية ربط جوجل انتهت|GOOGLE_CLIENT_SECRET|سر عميل جوجل/.test(gbpLocationError) ? (
               <div className="p-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 space-y-2 text-[11px] text-rose-100 leading-relaxed">
-                <p className="font-bold">توكن جوجل لم يعد صالحاً — أعد الربط بحساب مدير الملف، ولا تستخدم إلغاء الربط لإصلاح الحصّة.</p>
+                <p className="font-bold">{_t("ui.s1124")}</p>
               </div>
             ) : null}
             {isSuperAdmin && quotaBlocked ? (
               <details className="text-[11px] text-slate-400">
-                <summary className="cursor-pointer font-bold text-slate-300">تفاصيل المنصة (ليست للتاجر)</summary>
+                <summary className="cursor-pointer font-bold text-slate-300">{_t("ui.s0989")}</summary>
                 <div className="mt-2 p-3 rounded-2xl border border-slate-800 space-y-2 leading-relaxed">
                   <p>
-                    الحصة تُطلب باسم مكّن على المشروع <span dir="ltr">529822765960</span> — Application for Basic API
-                    Access — وليست نموذجاً يملأه التاجر.
+                    {_t("ui.s0575")} <span dir="ltr">529822765960</span> {_t("ui.s2109")}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <a
@@ -459,7 +459,7 @@ export default function GbpLocalSeoWorkspace() {
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-800 text-slate-100 font-bold"
                     >
-                      نموذج الوصول
+                      {_t("ui.s2023")}
                       <ExternalLink className="w-3 h-3" />
                     </a>
                     <a
@@ -468,7 +468,7 @@ export default function GbpLocalSeoWorkspace() {
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-700 font-bold"
                     >
-                      فحص الحصّة
+                      {_t("ui.s1629")}
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   </div>
@@ -478,15 +478,14 @@ export default function GbpLocalSeoWorkspace() {
           </div>
           {gbpLocations.length === 0 ? (
             <div className="p-3 rounded-2xl border border-sky-500/30 bg-sky-500/10 space-y-2">
-              <p className="text-xs font-bold text-sky-100">ربط صفحة الخرائط</p>
+              <p className="text-xs font-bold text-sky-100">{_t("ui.s1384")}</p>
               <p className="text-[11px] text-sky-100/80 leading-relaxed">
-                الصق رابط صفحة المنشأة. بعدها يعمل فحص NAP وجلب المنافسين فوراً عبر Places. الكتابة إلى بيزنس (خدمات /
-                نشر) تنتظر اكتمال حصّة المنصة.
+                {_t("ui.s0654")}
               </p>
               <input
                 value={mapsUrlInput}
                 onChange={(e) => setMapsUrlInput(e.target.value)}
-                placeholder="https://maps.app.goo.gl/… أو place_id"
+                placeholder={_t("ui.s0055")}
                 dir="ltr"
                 className={ADMIN_INPUT}
               />
@@ -496,17 +495,17 @@ export default function GbpLocalSeoWorkspace() {
                 disabled={gbpBusy || !mapsUrlInput.trim()}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white disabled:opacity-50"
               >
-                {gbpBusy ? "جاري الحفظ…" : "حفظ رابط الخرائط"}
+                {gbpBusy ? _t("ui.s1160") : _t("ui.s1294")}
               </button>
               {mapsBound ? (
                 <p className="text-[11px] font-bold text-emerald-300">
-                  تم تثبيت {mapsListingName || brandName} عبر الخرائط — السيو المحلي جاهز.
+                  {_t("ui.s1029")} {mapsListingName || brandName} {_t("ui.s1556")}
                 </p>
               ) : null}
             </div>
           ) : null}
           <p className="text-[11px] text-slate-500" dir="ltr">
-            الموقع: {siteUrl}
+            {_t("ui.s0783")} {siteUrl}
           </p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -515,7 +514,7 @@ export default function GbpLocalSeoWorkspace() {
               disabled={gbpBusy || !gbpLocationId}
               className="px-4 py-2 rounded-xl text-xs font-bold border border-slate-700 text-slate-200 hover:bg-slate-900 disabled:opacity-50"
             >
-              حفظ الفرع
+              {_t("ui.s1284")}
             </button>
             <button
               type="button"
@@ -523,7 +522,7 @@ export default function GbpLocalSeoWorkspace() {
               disabled={gbpBusy || !gbpLocationId}
               className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-50"
             >
-              حفظ ومزامنة رابط الموقع
+              {_t("ui.s1300")}
             </button>
           </div>
           <GbpSeoPanel

@@ -31,6 +31,8 @@ import {
   Check,
 } from "lucide-react";
 import GoogleContactsSettings from "@/components/GoogleContactsSettings";
+import { StorefrontLanguageSettingsCard } from "@/components/admin/StorefrontLanguageSettingsCard";
+import { useLanguage } from "@/context/LanguageContext";
 
 const SAUDI_MAJOR_CITIES = [
   "الرياض",
@@ -54,7 +56,7 @@ const SAUDI_MAJOR_CITIES = [
 ];
 
 const inputClass =
-  "w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500 transition-colors";
+  "w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-start focus:outline-none focus:border-amber-500 transition-colors";
 
 type DomainRow = {
   id: string;
@@ -94,7 +96,7 @@ function Toggle({
     >
       <span
         className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${
-          on ? "right-0.5" : "right-5"
+          on ? "start-0.5" : "start-5"
         }`}
       />
     </button>
@@ -122,6 +124,7 @@ function Section({
 }
 
 export default function AdminSettingsPage() {
+  const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients } = useAdmin();
   const { showToast } = useApp();
   const searchParams = useSearchParams();
@@ -172,7 +175,7 @@ export default function AdminSettingsPage() {
         setDomainMessage(domainData.message || "");
       }
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -206,9 +209,9 @@ export default function AdminSettingsPage() {
         return;
       }
       setSettings(data.settings);
-      if (toast) showToast("تم حفظ إعدادات المنشأة", "success");
+      if (toast) showToast(_t("ui.s1061"), "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setSaving(false);
     }
@@ -261,7 +264,7 @@ export default function AdminSettingsPage() {
 
   const addCustomDomain = async () => {
     if (!domainInput.trim()) {
-      showToast("أدخل النطاق أولاً", "error");
+      showToast(_t("ui.s0113"), "error");
       return;
     }
     setDomainBusy(true);
@@ -285,7 +288,7 @@ export default function AdminSettingsPage() {
       );
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setDomainBusy(false);
     }
@@ -311,7 +314,7 @@ export default function AdminSettingsPage() {
       );
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setDomainBusy(false);
     }
@@ -330,10 +333,10 @@ export default function AdminSettingsPage() {
         showToast(data.message || "تعذّر الحذف", "error");
         return;
       }
-      showToast("أُزيل النطاق", "success");
+      showToast(_t("ui.s0174"), "success");
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setDomainBusy(false);
     }
@@ -344,7 +347,7 @@ export default function AdminSettingsPage() {
 
   return (
     <>
-      <div className="space-y-6 text-right">
+      <div className="space-y-6 text-start">
         <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-2">
@@ -355,7 +358,7 @@ export default function AdminSettingsPage() {
                 className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-                تحديث
+                {_t("ui.s0896")}
               </button>
               <button
                 type="button"
@@ -364,27 +367,27 @@ export default function AdminSettingsPage() {
                 className="flex items-center gap-1.5 px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl transition-all disabled:opacity-50"
               >
                 <Save className="w-3.5 h-3.5" />
-                {saving ? "جارٍ الحفظ…" : "حفظ التغييرات"}
+                {saving ? _t("ui.s1197") : _t("ui.s1275")}
               </button>
             </div>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
               <Building2 className="w-3.5 h-3.5" />
-              <span>إعدادات المنشأة</span>
+              <span>{_t("ui.s0277")}</span>
             </div>
           </div>
 
           <div>
-            <h1 className="text-2xl font-extrabold text-white">الهوية ووسائل التواصل</h1>
+            <h1 className="text-2xl font-extrabold text-white">{_t("ui.s0799")}</h1>
             {settings?.updatedAt && (
               <p className="text-xs text-slate-500 mt-1">
-                آخر تحديث: {new Date(settings.updatedAt).toLocaleString("ar-SA")}
+                {_t("ui.s0089")} {new Date(settings.updatedAt).toLocaleString("ar-SA")}
               </p>
             )}
           </div>
 
           {isSuperAdmin && (
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">المنشأة</label>
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
               <select
                 value={tenant}
                 onChange={(e) => {
@@ -398,7 +401,7 @@ export default function AdminSettingsPage() {
                 }}
                 className="px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-amber-500"
               >
-                <option value="">اختر المنشأة</option>
+                <option value="">{_t("ui.s0353")}</option>
                 {clients.map((c) => (
                   <option key={c.slug} value={c.slug}>
                     {c.name} ({c.slug})
@@ -422,14 +425,14 @@ export default function AdminSettingsPage() {
           </div>
         ) : error || !settings ? (
           <div className="p-6 rounded-3xl bg-rose-950/30 border border-rose-800/50 text-rose-300 text-sm font-bold text-center">
-            {error || "لا توجد إعدادات"}
+            {error || _t("ui.s1708")}
           </div>
         ) : (
           <>
-            <Section title="هوية المنشأة" icon={Building2}>
+            <Section title={_t("ui.s2047")} icon={Building2}>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-300">اسم المنشأة</label>
+                  <label className="block text-xs font-bold text-slate-300">{_t("ui.s0411")}</label>
                   <input
                     value={settings.brand.name}
                     onChange={(e) => patch({ brand: { ...settings.brand, name: e.target.value } })}
@@ -438,7 +441,7 @@ export default function AdminSettingsPage() {
                 </div>
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-300">
-                    الجوال الرئيسي
+                    {_t("ui.s0563")}
                   </label>
                   <div className="relative">
                     <input
@@ -446,14 +449,14 @@ export default function AdminSettingsPage() {
                       onChange={(e) => patch({ phone: e.target.value })}
                       placeholder="966543530333"
                       dir="ltr"
-                      className={`${inputClass} text-left pl-10`}
+                      className={`${inputClass} text-end pe-10`}
                     />
                     <Phone className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                   </div>
                 </div>
                 <div className="space-y-1.5 md:col-span-2">
                   <label className="block text-xs font-bold text-slate-300">
-                    الوصف التعريفي
+                    {_t("ui.s0805")}
                   </label>
                   <input
                     value={settings.brand.tagline}
@@ -471,50 +474,50 @@ export default function AdminSettingsPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-300">اسم السجل التجاري</label>
+                  <label className="block text-xs font-bold text-slate-300">{_t("ui.s0398")}</label>
                   <input
                     value={settings.commercialRegistryName}
                     onChange={(e) => patch({ commercialRegistryName: e.target.value })}
-                    placeholder="الاسم كما في السجل التجاري"
+                    placeholder={_t("ui.s0487")}
                     className={inputClass}
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-300">رقم السجل التجاري</label>
+                  <label className="block text-xs font-bold text-slate-300">{_t("ui.s1409")}</label>
                   <input
                     value={settings.commercialRegistryNumber}
                     onChange={(e) => patch({ commercialRegistryNumber: e.target.value })}
                     placeholder="7043321418"
                     dir="ltr"
-                    className={`${inputClass} text-left`}
+                    className={`${inputClass} text-end`}
                   />
                 </div>
                 <p className="text-[11px] text-slate-500 md:col-span-2 flex items-center gap-1.5 justify-end">
-                  يظهر اسم ورقم السجل التجاري في تذييل الموقع العام.
+                  {_t("ui.s2088")}
                   <FileBadge className="w-3.5 h-3.5" />
                 </p>
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-300">
-                    صورة الواجهة الرئيسية
+                    {_t("ui.s1524")}
                   </label>
                   <input
                     value={settings.heroImage}
                     onChange={(e) => patch({ heroImage: e.target.value })}
                     placeholder="assets/hero.png"
                     dir="ltr"
-                    className={`${inputClass} text-left`}
+                    className={`${inputClass} text-end`}
                   />
                 </div>
               </div>
             </Section>
 
-            <Section title="الدومين الخاص" icon={Globe}>
+            <Section title={_t("ui.s0601")} icon={Globe}>
               <p className="text-xs text-slate-400">
-                اربط نطاقاً تملكه (مثل example.com). أضف سجلات DNS ثم اضغط تحقق. يبقى {tenant}.mken.live يعمل.
+                {_t("ui.s0383")} {tenant}{_t("ui.s0014")}
               </p>
               {!domainEntitled ? (
                 <p className="text-xs text-amber-400 font-bold">
-                  {domainMessage || "فعّل إضافة الدومين الخاص من خيارات الاشتراك أولاً."}
+                  {domainMessage || _t("ui.s1642")}
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-2">
@@ -523,7 +526,7 @@ export default function AdminSettingsPage() {
                     onChange={(e) => setDomainInput(e.target.value)}
                     placeholder="www.example.com"
                     dir="ltr"
-                    className={`${inputClass} text-left flex-1 min-w-[200px]`}
+                    className={`${inputClass} text-end flex-1 min-w-[200px]`}
                     disabled={domainBusy}
                   />
                   <button
@@ -532,7 +535,7 @@ export default function AdminSettingsPage() {
                     disabled={domainBusy}
                     className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-50"
                   >
-                    {domainBusy ? "جارٍ…" : "إضافة النطاق"}
+                    {domainBusy ? _t("ui.s1202") : _t("ui.s0241")}
                   </button>
                 </div>
               )}
@@ -549,7 +552,7 @@ export default function AdminSettingsPage() {
                         </span>
                         <span className="text-[11px] text-slate-400">
                           {DOMAIN_STATUS[row.status] || row.status}
-                          {row.ssl_ready ? " · SSL جاهز" : ""}
+                          {row.ssl_ready ? _t("ui.s0063") : ""}
                         </span>
                       </div>
                       {(row.dns_records || []).map((rec) => (
@@ -565,7 +568,7 @@ export default function AdminSettingsPage() {
                             disabled={domainBusy}
                             className="px-3 py-1.5 rounded-lg text-[11px] font-bold border border-slate-700 text-slate-200 hover:bg-slate-900 disabled:opacity-50"
                           >
-                            تحقق DNS
+                            {_t("ui.s0906")}
                           </button>
                         )}
                         <button
@@ -574,7 +577,7 @@ export default function AdminSettingsPage() {
                           disabled={domainBusy}
                           className="px-3 py-1.5 rounded-lg text-[11px] font-bold border border-rose-900/50 text-rose-300 hover:bg-rose-950/40 disabled:opacity-50"
                         >
-                          إزالة
+                          {_t("ui.s0227")}
                         </button>
                       </div>
                     </div>
@@ -583,22 +586,22 @@ export default function AdminSettingsPage() {
               )}
             </Section>
 
-            <Section title="التواجد المحلي" icon={MapPin}>
+            <Section title={_t("ui.s0543")} icon={MapPin}>
               <p className="text-xs text-slate-400 leading-relaxed">
-                فحص NAP، ربط الخرائط، المنافسون، ومزامنة الخدمات انتقلت إلى قسم الإعلانات حتى تبقى إعدادات المنشأة للهوية والنطاق.
+                {_t("ui.s1626")}
               </p>
               <Link
                 href={`/admin/ads/local-seo${query}` as Route}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white"
               >
-                فتح التواجد المحلي
+                {_t("ui.s1618")}
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
             </Section>
 
-            <Section title="حسابات التواصل" icon={Share2}>
+            <Section title={_t("ui.s1262")} icon={Share2}>
               <p className="text-[11px] text-slate-500 mb-2">
-                اكتب اسم الحساب فيُفعَّل تلقائياً ويظهر في الموقع بعد الحفظ. الحسابات المفعّلة تظهر في الصفحة الرئيسية والتذييل.
+                {_t("ui.s0445")}
               </p>
               <div className="space-y-2">
                 {SOCIAL_PLATFORMS.map((platform) => {
@@ -631,7 +634,7 @@ export default function AdminSettingsPage() {
                         placeholder={platform.placeholder}
                         inputMode={platform.inputMode === "tel" ? "tel" : "text"}
                         dir="ltr"
-                        className="flex-1 min-w-[180px] px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left focus:outline-none focus:border-amber-500"
+                        className="flex-1 min-w-[180px] px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end focus:outline-none focus:border-amber-500"
                       />
                       {url && (
                         <a
@@ -650,7 +653,7 @@ export default function AdminSettingsPage() {
               </div>
             </Section>
 
-            <Section title="عناوين البريد" icon={Mail}>
+            <Section title={_t("ui.s1594")} icon={Mail}>
               <div className="space-y-2">
                 {EMAIL_TYPES.map((type) => {
                   const entry = settings.emails[type.id];
@@ -693,7 +696,7 @@ export default function AdminSettingsPage() {
                         placeholder={type.placeholder}
                         dir="ltr"
                         type="email"
-                        className="flex-1 min-w-[180px] px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left focus:outline-none focus:border-amber-500"
+                        className="flex-1 min-w-[180px] px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end focus:outline-none focus:border-amber-500"
                       />
                       <span className="text-[11px] text-slate-500 hidden lg:block">{type.hint}</span>
                     </div>
@@ -702,9 +705,9 @@ export default function AdminSettingsPage() {
               </div>
             </Section>
 
-            <Section title="مواقع وفروع المنشأة ونطاق التغطية" icon={MapPin}>
+            <Section title={_t("ui.s1952")} icon={MapPin}>
               <p className="text-xs text-slate-400 leading-relaxed mb-3">
-                حدد نمط تواجد منشأتك لتخصيص القائمة المنسدلة في واجهة المتجر وتوليد بيانات Schema.org تلقائياً لدعم SEO المحلي.
+                {_t("ui.s1247")}
               </p>
 
               {/* Mode Selection Tabs */}
@@ -719,17 +722,17 @@ export default function AdminSettingsPage() {
                       },
                     })
                   }
-                  className={`p-3.5 rounded-2xl border text-right transition-all cursor-pointer space-y-1 ${
+                  className={`p-3.5 rounded-2xl border text-start transition-all cursor-pointer space-y-1 ${
                     settings.locationConfig.mode === "single"
                       ? "bg-amber-500/10 border-amber-500 text-amber-300 shadow-sm"
                       : "bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-slate-100">فرع واحد</span>
+                    <span className="text-xs font-extrabold text-slate-100">{_t("ui.s1633")}</span>
                     <Building2 className="w-4 h-4" />
                   </div>
-                  <p className="text-[11px] text-slate-500">موقع فعلي واحد يستقبل العملاء</p>
+                  <p className="text-[11px] text-slate-500">{_t("ui.s1965")}</p>
                 </button>
 
                 <button
@@ -745,14 +748,14 @@ export default function AdminSettingsPage() {
                             : [
                                 {
                                   id: "branch-1",
-                                  name: "الفرع الرئيسي",
-                                  city: settings.locationConfig.primaryLocation.city || "الرياض",
+                                  name: _t("ui.s0695"),
+                                  city: settings.locationConfig.primaryLocation.city || _t("ui.s0619"),
                                   district: settings.locationConfig.primaryLocation.district || "",
                                   address: settings.locationConfig.primaryLocation.address || "",
                                   phone: settings.phone,
                                   whatsapp: settings.social.whatsapp?.value || "",
                                   googleMapsUrl: settings.locationConfig.primaryLocation.googleMapsUrl || "",
-                                  workingHours: "09:00 ص - 10:00 م",
+                                  workingHours: _t("ui.s0024"),
                                   isOpen: true,
                                   isMain: true,
                                 },
@@ -760,17 +763,17 @@ export default function AdminSettingsPage() {
                       },
                     })
                   }
-                  className={`p-3.5 rounded-2xl border text-right transition-all cursor-pointer space-y-1 ${
+                  className={`p-3.5 rounded-2xl border text-start transition-all cursor-pointer space-y-1 ${
                     settings.locationConfig.mode === "multiple"
                       ? "bg-amber-500/10 border-amber-500 text-amber-300 shadow-sm"
                       : "bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-slate-100">فروع متعددة</span>
+                    <span className="text-xs font-extrabold text-slate-100">{_t("ui.s1635")}</span>
                     <Building2 className="w-4 h-4" />
                   </div>
-                  <p className="text-[11px] text-slate-500">عدة فروع في مدن أو أحياء مختلفة</p>
+                  <p className="text-[11px] text-slate-500">{_t("ui.s1560")}</p>
                 </button>
 
                 <button
@@ -783,31 +786,31 @@ export default function AdminSettingsPage() {
                         coverageRegions:
                           settings.locationConfig.coverageRegions.length > 0
                             ? settings.locationConfig.coverageRegions
-                            : [settings.locationConfig.primaryLocation.city || "الرياض", "جدة", "مكة المكرمة", "الدمام"],
+                            : [settings.locationConfig.primaryLocation.city || _t("ui.s0619"), _t("ui.s1204"), _t("ui.s1918"), _t("ui.s0599")],
                       },
                     })
                   }
-                  className={`p-3.5 rounded-2xl border text-right transition-all cursor-pointer space-y-1 ${
+                  className={`p-3.5 rounded-2xl border text-start transition-all cursor-pointer space-y-1 ${
                     settings.locationConfig.mode === "coverage"
                       ? "bg-amber-500/10 border-amber-500 text-amber-300 shadow-sm"
                       : "bg-slate-950/40 border-slate-800 text-slate-400 hover:border-slate-700"
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-slate-100">تغطية مناطق متعددة</span>
+                    <span className="text-xs font-extrabold text-slate-100">{_t("ui.s0980")}</span>
                     <Truck className="w-4 h-4" />
                   </div>
-                  <p className="text-[11px] text-slate-500">توصيل/مقاولات/خدمات بدون فروع</p>
+                  <p className="text-[11px] text-slate-500">{_t("ui.s1121")}</p>
                 </button>
               </div>
 
               {/* Mode A Details */}
               {settings.locationConfig.mode === "single" && (
                 <div className="p-4 rounded-2xl bg-slate-950/50 border border-slate-800 space-y-4 mb-4">
-                  <h4 className="text-xs font-bold text-slate-300">بيانات الفرع الفعلي والوصول:</h4>
+                  <h4 className="text-xs font-bold text-slate-300">{_t("ui.s0860")}</h4>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-bold text-slate-400">اسم الفرع / المركز</label>
+                      <label className="block text-[11px] font-bold text-slate-400">{_t("ui.s0404")}</label>
                       <input
                         value={settings.locationConfig.primaryLocation.name || ""}
                         onChange={(e) =>
@@ -821,12 +824,12 @@ export default function AdminSettingsPage() {
                             },
                           })
                         }
-                        placeholder="الفرع الرئيسي"
+                        placeholder={_t("ui.s0695")}
                         className={inputClass}
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-bold text-slate-400">المدينة</label>
+                      <label className="block text-[11px] font-bold text-slate-400">{_t("ui.s0739")}</label>
                       <input
                         value={settings.locationConfig.primaryLocation.city}
                         onChange={(e) =>
@@ -840,12 +843,12 @@ export default function AdminSettingsPage() {
                             },
                           })
                         }
-                        placeholder="المدينة المنورة"
+                        placeholder={_t("ui.s0741")}
                         className={inputClass}
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-bold text-slate-400">الحي / المنطقة</label>
+                      <label className="block text-[11px] font-bold text-slate-400">{_t("ui.s0580")}</label>
                       <input
                         value={settings.locationConfig.primaryLocation.district || ""}
                         onChange={(e) =>
@@ -859,12 +862,12 @@ export default function AdminSettingsPage() {
                             },
                           })
                         }
-                        placeholder="حي الجماوات"
+                        placeholder={_t("ui.s1307")}
                         className={inputClass}
                       />
                     </div>
                     <div className="space-y-1 md:col-span-2">
-                      <label className="block text-[11px] font-bold text-slate-400">العنوان التفصيلي</label>
+                      <label className="block text-[11px] font-bold text-slate-400">{_t("ui.s0674")}</label>
                       <input
                         value={settings.locationConfig.primaryLocation.address || ""}
                         onChange={(e) =>
@@ -878,12 +881,12 @@ export default function AdminSettingsPage() {
                             },
                           })
                         }
-                        placeholder="شارع شداد بن عارض، حي الجماوات، المدينة المنورة"
+                        placeholder={_t("ui.s1486")}
                         className={inputClass}
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-bold text-slate-400">ساعات العمل</label>
+                      <label className="block text-[11px] font-bold text-slate-400">{_t("ui.s1446")}</label>
                       <input
                         value={settings.locationConfig.primaryLocation.workingHours || ""}
                         onChange={(e) =>
@@ -897,12 +900,12 @@ export default function AdminSettingsPage() {
                             },
                           })
                         }
-                        placeholder="يومياً: 09:00 ص - 11:00 م"
+                        placeholder={_t("ui.s2098")}
                         className={inputClass}
                       />
                     </div>
                     <div className="space-y-1 md:col-span-3">
-                      <label className="block text-[11px] font-bold text-slate-400">رابط خرائط Google (Maps URL)</label>
+                      <label className="block text-[11px] font-bold text-slate-400">{_t("ui.s1374")}</label>
                       <input
                         value={settings.locationConfig.primaryLocation.googleMapsUrl || ""}
                         onChange={(e) =>
@@ -918,7 +921,7 @@ export default function AdminSettingsPage() {
                         }
                         dir="ltr"
                         placeholder="https://maps.google.com/?q=..."
-                        className={`${inputClass} text-left`}
+                        className={`${inputClass} text-end`}
                       />
                     </div>
                   </div>
@@ -930,7 +933,7 @@ export default function AdminSettingsPage() {
                 <div className="space-y-4 mb-4">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-bold text-slate-300">
-                      قائمة الفروع ({settings.locationConfig.branches.length}):
+                      {_t("ui.s1655")}{settings.locationConfig.branches.length}):
                     </h4>
                     <button
                       type="button"
@@ -939,13 +942,13 @@ export default function AdminSettingsPage() {
                         const newBranch = {
                           id: newId,
                           name: `فرع جديد ${settings.locationConfig.branches.length + 1}`,
-                          city: "الرياض",
+                          city: _t("ui.s0619"),
                           district: "",
                           address: "",
                           phone: settings.phone,
                           whatsapp: settings.social.whatsapp?.value || "",
                           googleMapsUrl: "",
-                          workingHours: "09:00 ص - 10:00 م",
+                          workingHours: _t("ui.s0024"),
                           isOpen: true,
                           isMain: false,
                         };
@@ -959,7 +962,7 @@ export default function AdminSettingsPage() {
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold hover:bg-amber-500/30 transition-colors cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>إضافة فرع جديد</span>
+                      <span>{_t("ui.s0250")}</span>
                     </button>
                   </div>
 
@@ -975,7 +978,7 @@ export default function AdminSettingsPage() {
                             <span className="text-xs font-bold text-slate-200">{b.name}</span>
                             {b.isMain && (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                                الفرع الرئيسي
+                                {_t("ui.s0695")}
                               </span>
                             )}
                           </div>
@@ -997,7 +1000,7 @@ export default function AdminSettingsPage() {
                                 }}
                                 className="text-[11px] text-slate-400 hover:text-amber-300 underline"
                               >
-                                تعيين كرئيسي
+                                {_t("ui.s0977")}
                               </button>
                             )}
                             <button
@@ -1012,7 +1015,7 @@ export default function AdminSettingsPage() {
                                 });
                               }}
                               className="p-1 rounded-lg hover:bg-rose-500/20 text-slate-500 hover:text-rose-400 transition-colors"
-                              title="حذف الفرع"
+                              title={_t("ui.s1255")}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1027,7 +1030,7 @@ export default function AdminSettingsPage() {
                               updated[idx] = { ...b, name: e.target.value };
                               patch({ locationConfig: { ...settings.locationConfig, branches: updated } });
                             }}
-                            placeholder="اسم الفرع"
+                            placeholder={_t("ui.s0403")}
                             className={inputClass}
                           />
                           <input
@@ -1037,7 +1040,7 @@ export default function AdminSettingsPage() {
                               updated[idx] = { ...b, city: e.target.value };
                               patch({ locationConfig: { ...settings.locationConfig, branches: updated } });
                             }}
-                            placeholder="المدينة (مثال: جدة)"
+                            placeholder={_t("ui.s0740")}
                             className={inputClass}
                           />
                           <input
@@ -1047,7 +1050,7 @@ export default function AdminSettingsPage() {
                               updated[idx] = { ...b, district: e.target.value };
                               patch({ locationConfig: { ...settings.locationConfig, branches: updated } });
                             }}
-                            placeholder="الحي / الشارع"
+                            placeholder={_t("ui.s0579")}
                             className={inputClass}
                           />
                           <input
@@ -1057,7 +1060,7 @@ export default function AdminSettingsPage() {
                               updated[idx] = { ...b, workingHours: e.target.value };
                               patch({ locationConfig: { ...settings.locationConfig, branches: updated } });
                             }}
-                            placeholder="ساعات العمل"
+                            placeholder={_t("ui.s1446")}
                             className={inputClass}
                           />
                           <input
@@ -1067,9 +1070,9 @@ export default function AdminSettingsPage() {
                               updated[idx] = { ...b, phone: e.target.value };
                               patch({ locationConfig: { ...settings.locationConfig, branches: updated } });
                             }}
-                            placeholder="هاتف الفرع"
+                            placeholder={_t("ui.s2032")}
                             dir="ltr"
-                            className={`${inputClass} text-left`}
+                            className={`${inputClass} text-end`}
                           />
                           <input
                             value={b.whatsapp || ""}
@@ -1078,9 +1081,9 @@ export default function AdminSettingsPage() {
                               updated[idx] = { ...b, whatsapp: e.target.value };
                               patch({ locationConfig: { ...settings.locationConfig, branches: updated } });
                             }}
-                            placeholder="واتساب الفرع"
+                            placeholder={_t("ui.s2052")}
                             dir="ltr"
-                            className={`${inputClass} text-left`}
+                            className={`${inputClass} text-end`}
                           />
                           <input
                             value={b.googleMapsUrl || ""}
@@ -1089,9 +1092,9 @@ export default function AdminSettingsPage() {
                               updated[idx] = { ...b, googleMapsUrl: e.target.value };
                               patch({ locationConfig: { ...settings.locationConfig, branches: updated } });
                             }}
-                            placeholder="رابط خرائط Google"
+                            placeholder={_t("ui.s1373")}
                             dir="ltr"
-                            className={`${inputClass} text-left sm:col-span-2`}
+                            className={`${inputClass} text-end sm:col-span-2`}
                           />
                         </div>
                       </div>
@@ -1104,7 +1107,7 @@ export default function AdminSettingsPage() {
               {settings.locationConfig.mode === "coverage" && (
                 <div className="p-4 rounded-2xl bg-slate-950/50 border border-slate-800 space-y-4 mb-4">
                   <h4 className="text-xs font-bold text-slate-300">
-                    المدن والمناطق المغطاة ({settings.locationConfig.coverageRegions.length}):
+                    {_t("ui.s0738")}{settings.locationConfig.coverageRegions.length}):
                   </h4>
                   <div className="flex flex-wrap gap-2">
                     {SAUDI_MAJOR_CITIES.map((city) => {
@@ -1138,7 +1141,7 @@ export default function AdminSettingsPage() {
                   </div>
 
                   <div className="space-y-1.5 pt-2">
-                    <label className="block text-xs font-bold text-slate-300">ملاحظة التغطية والتوصيل للعملاء</label>
+                    <label className="block text-xs font-bold text-slate-300">{_t("ui.s1931")}</label>
                     <input
                       value={settings.locationConfig.coverageNote || ""}
                       onChange={(e) =>
@@ -1149,7 +1152,7 @@ export default function AdminSettingsPage() {
                           },
                         })
                       }
-                      placeholder="نصل إليك في موقعك أو مشروعك مع التوريد والتركيب الفوري"
+                      placeholder={_t("ui.s2005")}
                       className={inputClass}
                     />
                   </div>
@@ -1158,10 +1161,10 @@ export default function AdminSettingsPage() {
 
               {/* Geographic Coordinates for Ads & Geo-Grid */}
               <div className="pt-4 border-t border-slate-800/80">
-                <p className="text-xs font-bold text-slate-300 mb-2">إحداثيات المركز الجغرافي (لحملات واتساب ميتا و Geo-Grid):</p>
+                <p className="text-xs font-bold text-slate-300 mb-2">{_t("ui.s0192")}</p>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-bold text-slate-400">خط العرض (Latitude)</label>
+                    <label className="block text-[11px] font-bold text-slate-400">{_t("ui.s1332")}</label>
                     <input
                       type="number"
                       step="0.000001"
@@ -1178,11 +1181,11 @@ export default function AdminSettingsPage() {
                         })
                       }
                       dir="ltr"
-                      className={`${inputClass} text-left`}
+                      className={`${inputClass} text-end`}
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-bold text-slate-400">خط الطول (Longitude)</label>
+                    <label className="block text-[11px] font-bold text-slate-400">{_t("ui.s1331")}</label>
                     <input
                       type="number"
                       step="0.000001"
@@ -1199,11 +1202,11 @@ export default function AdminSettingsPage() {
                         })
                       }
                       dir="ltr"
-                      className={`${inputClass} text-left`}
+                      className={`${inputClass} text-end`}
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="block text-[11px] font-bold text-slate-400">نطاق التغطية الدائري (كم)</label>
+                    <label className="block text-[11px] font-bold text-slate-400">{_t("ui.s2008")}</label>
                     <input
                       type="number"
                       min={1}
@@ -1223,6 +1226,17 @@ export default function AdminSettingsPage() {
                 </div>
               </div>
             </Section>
+
+            <StorefrontLanguageSettingsCard
+              tenantSlug={tenant}
+              primaryBrandName={settings.brand.name}
+              primaryTagline={settings.brand.tagline}
+              initialI18n={settings.i18n}
+              initialTranslations={settings.translations}
+              onSaved={({ i18n, translations }) =>
+                setSettings((prev) => (prev ? { ...prev, i18n, translations } : prev))
+              }
+            />
           </>
         )}
       </div>

@@ -14,6 +14,7 @@ import {
   generateZatcaMockQrTlv,
 } from "@/lib/preview/saudi-synthetic-data";
 import { ShieldCheck, CreditCard, QrCode, X, AlertTriangle } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export interface SandboxReconcilerProps {
   onStateUpdate?: (patches: JsonPatchOperation[]) => void;
@@ -24,6 +25,7 @@ export function SandboxReconciler({
   onStateUpdate,
   onFullStateReplace,
 }: SandboxReconcilerProps) {
+  const { t: _t } = useLanguage();
   const [port, setPort] = useState<MessagePort | null>(null);
   const [activeTokens, setActiveTokens] = useState<Record<string, string>>({});
   const [showComplianceModal, setShowComplianceModal] = useState(false);
@@ -125,7 +127,7 @@ export function SandboxReconciler({
       {/* Saudi Ministry of Commerce & PDPL Mandatory Watermark Bar */}
       <aside
         role="region"
-        aria-label="إشعار المعاينة التجريبية"
+        aria-label={_t("ui.s0232")}
         className="fixed top-0 inset-x-0 z-[99999] bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600 text-slate-950 font-bold px-3 py-1.5 text-xs shadow-md border-b border-amber-400 flex items-center justify-between select-none"
       >
         <div className="flex items-center gap-2 overflow-hidden text-ellipsis whitespace-nowrap">
@@ -138,7 +140,7 @@ export function SandboxReconciler({
             onClick={() => setShowComplianceModal(true)}
             className="px-2 py-0.5 rounded bg-slate-950/20 hover:bg-slate-950/30 text-[11px] text-slate-950 font-bold transition"
           >
-            فحص الامتثال
+            {_t("ui.s1627")}
           </button>
           <span className="hidden sm:inline-block text-[10px] bg-slate-900 text-amber-300 px-1.5 py-0.5 rounded">
             PDPL & ZATCA Safe
@@ -152,7 +154,7 @@ export function SandboxReconciler({
       {/* Saudi Compliance & SAMA Sandbox Modal */}
       {showComplianceModal ? (
         <div className="fixed inset-0 z-[100000] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-lg w-full text-right text-slate-100 space-y-4 shadow-2xl relative">
+          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-lg w-full text-start text-slate-100 space-y-4 shadow-2xl relative">
             <button
               onClick={() => setShowComplianceModal(false)}
               className="absolute top-4 left-4 p-1 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300"
@@ -162,32 +164,32 @@ export function SandboxReconciler({
 
             <div className="flex items-center gap-2 text-amber-400">
               <ShieldCheck className="w-5 h-5" />
-              <h3 className="font-extrabold text-base">بيئة الامتثال والأنظمة السعودية (Sandbox)</h3>
+              <h3 className="font-extrabold text-base">{_t("ui.s0856")}</h3>
             </div>
 
             <p className="text-xs text-slate-300 leading-relaxed">
-              هذه المعاينة تعمل وفق ضوابط الهيئة الوطنية للأمن السيبراني (NCA) ونظام حماية البيانات الشخصية (PDPL). لا تحتوي الصفحة على أي سجلات عملاء حقيقية، وجميع الحركات البنكية معزولة.
+              {_t("ui.s2039")}
             </p>
 
             <div className="p-3 bg-slate-950/60 rounded-xl border border-slate-800 space-y-2 text-xs">
               <div className="flex justify-between">
-                <span className="text-slate-400">السجل التجاري النموذجي:</span>
+                <span className="text-slate-400">{_t("ui.s0629")}</span>
                 <span className="font-mono text-amber-300">{SAUDI_SYNTHETIC_BUSINESS.crNumber}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">الرقم الضريبي النموذجي:</span>
+                <span className="text-slate-400">{_t("ui.s0614")}</span>
                 <span className="font-mono text-amber-300">{SAUDI_SYNTHETIC_BUSINESS.vatNumber}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-400">العنوان الوطني المعتمد:</span>
-                <span className="text-slate-200">الرياض - حي الملقا</span>
+                <span className="text-slate-400">{_t("ui.s0676")}</span>
+                <span className="text-slate-200">{_t("ui.s0620")}</span>
               </div>
             </div>
 
             <div className="space-y-1">
               <h4 className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                 <CreditCard className="w-3.5 h-3.5 text-amber-400" />
-                بطاقات الاختبار المعتمدة لبوابة SAMA التجريبية:
+                {_t("ui.s0837")}
               </h4>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {SAMA_SANDBOX_CARDS.map((card) => (
@@ -202,7 +204,7 @@ export function SandboxReconciler({
 
             <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center gap-2 text-amber-300 text-xs">
               <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>يتم حجب أي محاولة لإرسال بطاقات حقيقية تلقائياً.</span>
+              <span>{_t("ui.s2076")}</span>
             </div>
           </div>
         </div>

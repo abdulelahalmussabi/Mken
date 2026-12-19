@@ -29,6 +29,7 @@ import {
   Send,
   Copy,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 type Filter = "all" | "inbound" | "outbound" | "failed";
 
@@ -64,6 +65,7 @@ async function readApiJson(res: Response): Promise<{ ok: boolean; message?: stri
 }
 
 export default function AdminMessagesPage() {
+  const { t: _t } = useLanguage();
   const { saas } = useAdmin();
   const { tenant, query, isSuperAdmin, clients, authLoading } = useAdminTenant();
   const router = useRouter();
@@ -162,9 +164,9 @@ export default function AdminMessagesPage() {
       }
 
       setLogs((prev) => prev.filter((l) => l.id !== id));
-      showToast("تم حذف السجل", "success");
+      showToast(_t("ui.s1055"), "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setBusyId(null);
     }
@@ -172,7 +174,7 @@ export default function AdminMessagesPage() {
 
   const saveWhatsapp = async (): Promise<boolean> => {
     if (!waConfig) {
-      showToast("لا توجد إعدادات للحفظ. اختر المنشأة أولاً", "error");
+      showToast(_t("ui.s1709"), "error");
       return false;
     }
     setSavingWa(true);
@@ -196,7 +198,7 @@ export default function AdminMessagesPage() {
       setEditingToken(false);
       setGatewayTokenInput("");
       setEditingGatewayToken(false);
-      showToast("تم حفظ إعدادات واتساب", "success");
+      showToast(_t("ui.s1062"), "success");
       const webhook = parsed.data.webhook as { ok?: boolean; message?: string } | undefined;
       if (webhook?.message) {
         showToast(webhook.message, webhook.ok ? "success" : "error");
@@ -226,7 +228,7 @@ export default function AdminMessagesPage() {
         await load();
         return;
       }
-      showToast("أُرسلت الرسالة التجريبية", "success");
+      showToast(_t("ui.s0173"), "success");
       setTestPhone("");
       await load();
     } catch (err) {
@@ -237,7 +239,7 @@ export default function AdminMessagesPage() {
   };
 
   const sendCampaign = async () => {
-    if (!window.confirm("إطلاق الحملة الآن؟ ستُرسل رسائل جماعية للعملاء المستهدفين (حتى 40 رقماً فريداً).")) {
+    if (!window.confirm(_t("ui.s0258"))) {
       return;
     }
     setSendingCampaign(true);
@@ -290,7 +292,7 @@ export default function AdminMessagesPage() {
         await load();
         return;
       }
-      showToast("تم إرسال الرد", "success");
+      showToast(_t("ui.s1005"), "success");
       setReplyBody("");
       await load();
     } catch (err) {
@@ -336,9 +338,9 @@ export default function AdminMessagesPage() {
   return (
     <>
       {!isSuperAdmin && !saas.hasWhatsApp ? (
-        <SaasUpgradeNotice title="واتساب غير متاح" message={SAAS_FEATURE_MESSAGES.whatsapp} />
+        <SaasUpgradeNotice title={_t("ui.s2054")} message={SAAS_FEATURE_MESSAGES.whatsapp} />
       ) : (
-      <div className="space-y-6 text-right">
+      <div className="space-y-6 text-start">
         <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <button
@@ -348,20 +350,19 @@ export default function AdminMessagesPage() {
               className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              تحديث
+              {_t("ui.s0896")}
             </button>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
               <MessageCircle className="w-3.5 h-3.5" />
-              <span>الرسائل والواتساب</span>
+              <span>{_t("ui.s0607")}</span>
             </div>
           </div>
 
           {stats && stats.outbound > 0 && stats.inbound === 0 && (
             <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-100 text-sm leading-relaxed space-y-3">
-              <p className="font-bold">الإرسال يعمل، والرد الآلي لا يصل لأن ميتا لا ترسل الوارد إلى مكّن.</p>
+              <p className="font-bold">{_t("ui.s0468")}</p>
               <p className="text-amber-200/90 text-xs">
-                من جوالك أرسل رسالة جديدة إلى رقم واتساب المنشأة (ليس الرد داخل إشعار فقط). إذا بقي تبويب «واردة» فارغاً
-                فالويب هوك غير مربوط.
+                {_t("ui.s1945")}
               </p>
               {waConfig?.provider === "whatsapp_business" && (
                 <button
@@ -370,17 +371,17 @@ export default function AdminMessagesPage() {
                   disabled={linkingInbound}
                   className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl disabled:opacity-50"
                 >
-                  {linkingInbound ? "جاري الربط…" : "ربط وارد ميتا الآن"}
+                  {linkingInbound ? _t("ui.s1161") : _t("ui.s1386")}
                 </button>
               )}
             </div>
           )}
 
-          <h1 className="text-2xl font-extrabold text-white">سجل رسائل واتساب</h1>
+          <h1 className="text-2xl font-extrabold text-white">{_t("ui.s1456")}</h1>
 
           {isSuperAdmin && (
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">المنشأة</label>
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
               <select
                 value={tenant}
                 onChange={(e) => {
@@ -390,7 +391,7 @@ export default function AdminMessagesPage() {
                 }}
                 className="px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-amber-500"
               >
-                <option value="">اختر المنشأة</option>
+                <option value="">{_t("ui.s0353")}</option>
                 {clients.map((c) => (
                   <option key={c.slug} value={c.slug}>
                     {c.name} ({c.slug})
@@ -405,8 +406,8 @@ export default function AdminMessagesPage() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="ابحث برقم الجوال أو نص الرسالة"
-                className="w-full px-4 py-2.5 pr-10 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                placeholder={_t("ui.s0315")}
+                className="w-full px-4 py-2.5 ps-10 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-start focus:outline-none focus:border-amber-500"
               />
               <Search className="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2" />
             </div>
@@ -439,13 +440,13 @@ export default function AdminMessagesPage() {
                 className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl disabled:opacity-50"
               >
                 <Save className="w-3.5 h-3.5" />
-                حفظ الإعدادات
+                {_t("ui.s1269")}
               </button>
-              <h2 className="text-sm font-extrabold text-white">إعداد بوابة واتساب</h2>
+              <h2 className="text-sm font-extrabold text-white">{_t("ui.s0274")}</h2>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <label className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200">
-                تفعيل الإرسال
+                {_t("ui.s0994")}
                 <input
                   type="checkbox"
                   checked={waConfig.enabled}
@@ -453,7 +454,7 @@ export default function AdminMessagesPage() {
                 />
               </label>
               <label className="space-y-1.5">
-                <span className="block text-xs font-bold text-slate-300">المزود</span>
+                <span className="block text-xs font-bold text-slate-300">{_t("ui.s0747")}</span>
                 <select
                   value={waConfig.provider}
                   onChange={(e) =>
@@ -461,31 +462,31 @@ export default function AdminMessagesPage() {
                   }
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100"
                 >
-                  <option value="none">غير محدد</option>
+                  <option value="none">{_t("ui.s1607")}</option>
                   <option value="whatsapp_business">WhatsApp Cloud API</option>
                   <option value="ultramsg">UltraMsg</option>
                   <option value="twilio">Twilio</option>
-                  <option value="custom">n8n / Webhook مخصص</option>
+                  <option value="custom">{_t("ui.s0056")}</option>
                 </select>
               </label>
               <div className="md:col-span-2 space-y-1.5">
-                <span className="block text-xs font-bold text-slate-300">Webhook الوارد (Meta / Twilio → مكّن)</span>
+                <span className="block text-xs font-bold text-slate-300">{_t("ui.s0050")}</span>
                 <div className="flex items-center gap-2">
                   <code
                     dir="ltr"
-                    className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-[11px] text-slate-300 text-left break-all"
+                    className="flex-1 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-[11px] text-slate-300 text-end break-all"
                   >
-                    {webhookUrl || "اختر المنشأة لعرض الرابط"}
+                    {webhookUrl || _t("ui.s0357")}
                   </code>
                   <button
                     type="button"
                     onClick={() => {
                       if (!webhookUrl) return;
                       void navigator.clipboard.writeText(webhookUrl);
-                      showToast("تم نسخ رابط الوارد", "success");
+                      showToast(_t("ui.s1090"), "success");
                     }}
                     className="p-2 rounded-xl border border-slate-700 text-slate-300 hover:text-white"
-                    title="نسخ"
+                    title={_t("ui.s1979")}
                   >
                     <Copy className="w-3.5 h-3.5" />
                   </button>
@@ -494,17 +495,17 @@ export default function AdminMessagesPage() {
               {waConfig.provider === "custom" && (
                 <>
                   <label className="space-y-1.5 md:col-span-2">
-                    <span className="block text-xs font-bold text-slate-300">رابط Webhook الصادر (n8n)</span>
+                    <span className="block text-xs font-bold text-slate-300">{_t("ui.s1364")}</span>
                     <input
                       value={waConfig.url}
                       onChange={(e) => setWaConfig({ ...waConfig, url: e.target.value })}
                       placeholder={waConfig.n8nWebhookExample}
                       dir="ltr"
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end"
                     />
                   </label>
                   <label className="space-y-1.5">
-                    <span className="block text-xs font-bold text-slate-300">بوابة الإرسال الفعلية لـ n8n</span>
+                    <span className="block text-xs font-bold text-slate-300">{_t("ui.s0849")}</span>
                     <select
                       value={waConfig.gateway.provider}
                       onChange={(e) =>
@@ -518,7 +519,7 @@ export default function AdminMessagesPage() {
                       }
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100"
                     >
-                      <option value="">اختر البوابة</option>
+                      <option value="">{_t("ui.s0341")}</option>
                       <option value="ultramsg">UltraMsg</option>
                       <option value="twilio">Twilio</option>
                     </select>
@@ -535,7 +536,7 @@ export default function AdminMessagesPage() {
                           })
                         }
                         dir="ltr"
-                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                        className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end"
                       />
                     </label>
                   )}
@@ -552,7 +553,7 @@ export default function AdminMessagesPage() {
                             })
                           }
                           dir="ltr"
-                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end"
                         />
                       </label>
                       <label className="space-y-1.5">
@@ -566,14 +567,14 @@ export default function AdminMessagesPage() {
                             })
                           }
                           dir="ltr"
-                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end"
                         />
                       </label>
                     </>
                   )}
                   {waConfig.gateway.provider ? (
                     <div className="space-y-1.5">
-                      <span className="block text-xs font-bold text-slate-300">توكن البوابة</span>
+                      <span className="block text-xs font-bold text-slate-300">{_t("ui.s1123")}</span>
                       <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl">
                         <button
                           type="button"
@@ -587,7 +588,7 @@ export default function AdminMessagesPage() {
                           }}
                           className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-700 text-slate-200 hover:bg-slate-800"
                         >
-                          {editingGatewayToken ? "إلغاء" : waConfig.gateway.tokenSet ? "تغيير التوكن" : "إضافة التوكن"}
+                          {editingGatewayToken ? _t("ui.s0288") : waConfig.gateway.tokenSet ? _t("ui.s0981") : _t("ui.s0239")}
                         </button>
                         <span
                           className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
@@ -596,7 +597,7 @@ export default function AdminMessagesPage() {
                               : "bg-slate-800 text-slate-400 border border-slate-700"
                           }`}
                         >
-                          {waConfig.gateway.tokenSet ? "مربوط" : "غير مربوط"}
+                          {waConfig.gateway.tokenSet ? _t("ui.s1850") : _t("ui.s1610")}
                         </span>
                       </div>
                       {editingGatewayToken && (
@@ -605,17 +606,15 @@ export default function AdminMessagesPage() {
                           autoComplete="new-password"
                           value={gatewayTokenInput}
                           onChange={(e) => setGatewayTokenInput(e.target.value)}
-                          placeholder="الصق توكن البوابة الجديد ثم اضغط حفظ"
+                          placeholder={_t("ui.s0651")}
                           dir="ltr"
-                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                          className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end"
                         />
                       )}
                     </div>
                   ) : null}
                   <p className="md:col-span-2 text-[11px] text-slate-500">
-                    استورد <code>data/n8n-whatsapp-dispatch-workflow.json</code> في n8n، عيّن
-                    SUPABASE_URL و SUPABASE_SERVICE_ROLE_KEY، ثم الصق رابط الـ webhook أعلاه. التذكيرات المجدولة
-                    تعمل يومياً عبر <code>/api/cron/whatsapp</code> على مشروع mkn.
+                    {_t("ui.s0391")} <code>data/n8n-whatsapp-dispatch-workflow.json</code> {_t("ui.s1648")} <code>/api/cron/whatsapp</code> {_t("ui.s1584")}
                   </p>
                 </>
               )}
@@ -626,7 +625,7 @@ export default function AdminMessagesPage() {
                     value={waConfig.instanceId}
                     onChange={(e) => setWaConfig({ ...waConfig, instanceId: e.target.value })}
                     dir="ltr"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end"
                   />
                 </label>
               )}
@@ -636,13 +635,12 @@ export default function AdminMessagesPage() {
                   <input
                     value={waConfig.phoneNumberId}
                     onChange={(e) => setWaConfig({ ...waConfig, phoneNumberId: e.target.value })}
-                    placeholder="مثال: 1164287383444283"
+                    placeholder={_t("ui.s1814")}
                     dir="ltr"
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end"
                   />
                   <span className="block text-[11px] text-slate-500 leading-relaxed">
-                    من شاشة WhatsApp → API Setup فقط — ليس WhatsApp Business account ID. التوكن يجب أن يُولَّد من
-                    نفس هذه الشاشة ثم يُلصق أدناه ويُحفظ.
+                    {_t("ui.s1946")}
                   </span>
                 </label>
               )}
@@ -654,7 +652,7 @@ export default function AdminMessagesPage() {
                       value={waConfig.accountSid}
                       onChange={(e) => setWaConfig({ ...waConfig, accountSid: e.target.value })}
                       dir="ltr"
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end"
                     />
                   </label>
                   <label className="space-y-1.5">
@@ -664,14 +662,14 @@ export default function AdminMessagesPage() {
                       onChange={(e) => setWaConfig({ ...waConfig, fromNumber: e.target.value })}
                       dir="ltr"
                       placeholder="+1415..."
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end"
                     />
                   </label>
                 </>
               )}
               {waConfig.provider !== "none" && (
                 <div className="space-y-1.5">
-                  <span className="block text-xs font-bold text-slate-300">حالة التوكن</span>
+                  <span className="block text-xs font-bold text-slate-300">{_t("ui.s1230")}</span>
                   <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl">
                     <button
                       type="button"
@@ -685,7 +683,7 @@ export default function AdminMessagesPage() {
                       }}
                       className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-slate-700 text-slate-200 hover:bg-slate-800"
                     >
-                      {editingToken ? "إلغاء" : waConfig.tokenSet ? "تغيير التوكن" : "إضافة التوكن"}
+                      {editingToken ? _t("ui.s0288") : waConfig.tokenSet ? _t("ui.s0981") : _t("ui.s0239")}
                     </button>
                     <span
                       className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
@@ -694,7 +692,7 @@ export default function AdminMessagesPage() {
                           : "bg-slate-800 text-slate-400 border border-slate-700"
                       }`}
                     >
-                      {waConfig.tokenSet ? "مربوط" : "غير مربوط"}
+                      {waConfig.tokenSet ? _t("ui.s1850") : _t("ui.s1610")}
                     </span>
                   </div>
                   {editingToken && (
@@ -703,15 +701,15 @@ export default function AdminMessagesPage() {
                       autoComplete="new-password"
                       value={tokenInput}
                       onChange={(e) => setTokenInput(e.target.value)}
-                      placeholder="الصق التوكن الجديد ثم اضغط حفظ الإعدادات"
+                      placeholder={_t("ui.s0650")}
                       dir="ltr"
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end"
                     />
                   )}
                 </div>
               )}
               <label className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200">
-                تأكيد الحجز
+                {_t("ui.s0868")}
                 <input
                   type="checkbox"
                   checked={waConfig.sendConfirmation}
@@ -719,7 +717,7 @@ export default function AdminMessagesPage() {
                 />
               </label>
               <label className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200">
-                تذكير الموعد
+                {_t("ui.s0912")}
                 <input
                   type="checkbox"
                   checked={waConfig.sendReminder}
@@ -727,14 +725,14 @@ export default function AdminMessagesPage() {
                 />
               </label>
             </div>
-            <p className="text-[11px] text-slate-500">الإرسال التجريبي يحفظ إعدادات هذه المنشأة أولاً ثم يرسل.</p>
+            <p className="text-[11px] text-slate-500">{_t("ui.s0467")}</p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-slate-800">
               <input
                 value={testPhone}
                 onChange={(e) => setTestPhone(e.target.value)}
                 placeholder="05xxxxxxxx"
                 dir="ltr"
-                className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end"
               />
               <input
                 value={testBody}
@@ -748,29 +746,28 @@ export default function AdminMessagesPage() {
                 className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" />
-                إرسال تجريبي
+                {_t("ui.s0220")}
               </button>
             </div>
             <div className="space-y-3 pt-3 border-t border-slate-800">
-              <h3 className="text-xs font-extrabold text-white">حملة تسويقية</h3>
+              <h3 className="text-xs font-extrabold text-white">{_t("ui.s1306")}</h3>
               <p className="text-[11px] text-slate-500">
-                يُرسل لكل رقم فريد من الحجوزات و/أو الطلبات. الحد الأقصى 40 مستلماً في كل إطلاق.
-                المتغيرات: {"{customerName}"} و {"{brandName}"}
+                {_t("ui.s2103")} {"{customerName}"} {_t("ui.s2049")} {"{brandName}"}
               </p>
               <select
                 value={campaignTarget}
                 onChange={(e) => setCampaignTarget(e.target.value as typeof campaignTarget)}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100"
               >
-                <option value="all">كل العملاء (حجوزات وطلبات)</option>
-                <option value="booking">عملاء الحجوزات فقط</option>
-                <option value="order">عملاء الطلبات فقط</option>
+                <option value="all">{_t("ui.s1684")}</option>
+                <option value="booking">{_t("ui.s1585")}</option>
+                <option value="order">{_t("ui.s1586")}</option>
               </select>
               <textarea
                 value={campaignBody}
                 onChange={(e) => setCampaignBody(e.target.value)}
                 rows={4}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-right"
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-start"
               />
               <button
                 type="button"
@@ -778,7 +775,7 @@ export default function AdminMessagesPage() {
                 disabled={sendingCampaign || !waConfig.enabled}
                 className="w-full flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-sky-700 hover:bg-sky-600 text-white disabled:opacity-50"
               >
-                {sendingCampaign ? "جاري الإرسال…" : "إطلاق الحملة"}
+                {sendingCampaign ? _t("ui.s1147") : _t("ui.s0257")}
               </button>
             </div>
           </div>
@@ -786,9 +783,9 @@ export default function AdminMessagesPage() {
 
         {waConfig?.enabled ? (
           <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-lg space-y-3">
-            <h2 className="text-sm font-extrabold text-white">رد مباشر (CRM)</h2>
+            <h2 className="text-sm font-extrabold text-white">{_t("ui.s1393")}</h2>
             <p className="text-[11px] text-slate-500">
-              اختر رقماً من سجل وارد أو اكتبه هنا، ثم أرسل رداً يُحفظ كـ crm_reply.
+              {_t("ui.s0363")}
             </p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <input
@@ -796,12 +793,12 @@ export default function AdminMessagesPage() {
                 onChange={(e) => setReplyPhone(e.target.value)}
                 placeholder="05xxxxxxxx"
                 dir="ltr"
-                className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-end"
               />
               <input
                 value={replyBody}
                 onChange={(e) => setReplyBody(e.target.value)}
-                placeholder="نص الرد للعميل"
+                placeholder={_t("ui.s1996")}
                 className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100"
               />
               <button
@@ -811,7 +808,7 @@ export default function AdminMessagesPage() {
                 className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-sky-700 hover:bg-sky-600 text-white disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" />
-                {sendingReply ? "جاري الإرسال…" : "إرسال الرد"}
+                {sendingReply ? _t("ui.s1147") : _t("ui.s0217")}
               </button>
             </div>
           </div>
@@ -822,7 +819,7 @@ export default function AdminMessagesPage() {
             {cards.map((card) => (
               <div
                 key={card.label}
-                className="p-4 rounded-3xl bg-slate-900/60 border border-slate-800 text-right"
+                className="p-4 rounded-3xl bg-slate-900/60 border border-slate-800 text-start"
               >
                 <p className="text-2xl font-black text-white">{card.value}</p>
                 <p className="text-[11px] font-bold text-slate-400 mt-1">{card.label}</p>
@@ -848,7 +845,7 @@ export default function AdminMessagesPage() {
           <div className="p-12 rounded-3xl bg-slate-900/60 border border-slate-800 text-center space-y-2">
             <MessageCircle className="w-10 h-10 text-slate-600 mx-auto" />
             <p className="text-slate-400 text-sm font-bold">
-              {logs.length === 0 ? "لا توجد رسائل بعد" : "لا توجد نتائج مطابقة"}
+              {logs.length === 0 ? _t("ui.s1718") : _t("ui.s1742")}
             </p>
           </div>
         ) : (
@@ -872,7 +869,7 @@ export default function AdminMessagesPage() {
                     onClick={() => remove(log.id)}
                     disabled={busyId === log.id}
                     className="p-2 text-slate-500 hover:text-rose-400 transition-colors disabled:opacity-50"
-                    title="حذف السجل"
+                    title={_t("ui.s1253")}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -885,7 +882,7 @@ export default function AdminMessagesPage() {
                       }}
                       className="px-2 py-1 rounded-lg text-[11px] font-bold border border-slate-700 text-slate-300 hover:text-white"
                     >
-                      رد
+                      {_t("ui.s1391")}
                     </button>
                   ) : null}
 
@@ -896,7 +893,7 @@ export default function AdminMessagesPage() {
                         {PROVIDER_LABELS[log.provider] || log.provider || "—"}
                       </span>
                       <span className="text-[11px] font-bold text-slate-300">
-                        {EVENT_LABELS[log.eventType] || log.eventType || "أخرى"}
+                        {EVENT_LABELS[log.eventType] || log.eventType || _t("ui.s0104")}
                       </span>
                       <span className="font-mono text-xs text-slate-200" dir="ltr">
                         {log.phone || "—"}
@@ -923,7 +920,7 @@ export default function AdminMessagesPage() {
 
                     {log.retryCount > 0 && (
                       <p className="text-[11px] text-amber-300">
-                        محاولات إعادة الإرسال: {log.retryCount}
+                        {_t("ui.s1834")} {log.retryCount}
                       </p>
                     )}
                   </div>

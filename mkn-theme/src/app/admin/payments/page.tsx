@@ -21,6 +21,7 @@ import {
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { resolveAdminClient } from "@/lib/mken/admin-client";
+import { useLanguage } from "@/context/LanguageContext";
 
 type PublicPaymentsConfig = {
   tenantSlug: string;
@@ -55,6 +56,7 @@ function formatArabicDate(iso: string | null | undefined): string {
 }
 
 function PaymentsPageInner() {
+  const { t: _t } = useLanguage();
   const { isSuperAdmin, clients } = useAdmin();
   const { showToast } = useApp();
   const router = useRouter();
@@ -115,7 +117,7 @@ function PaymentsPageInner() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!publishableKey.trim() && !secretKey.trim() && !webhookSecret.trim()) {
-      showToast("أدخل مفتاحاً واحداً على الأقل قبل الحفظ", "error");
+      showToast(_t("ui.s0125"), "error");
       return;
     }
 
@@ -148,7 +150,7 @@ function PaymentsPageInner() {
       setWebhookSecret("");
       showToast(data.message || "تم حفظ مفاتيح ميسر مشفّرة بنجاح", "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم أثناء الحفظ", "error");
+      showToast(_t("ui.s0949"), "error");
     } finally {
       setSaving(false);
     }
@@ -209,7 +211,7 @@ function PaymentsPageInner() {
       setWebhookSecret("");
       showToast(data.message || "تم مسح مفاتيح المنشأة", "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setClearing(false);
     }
@@ -219,9 +221,9 @@ function PaymentsPageInner() {
     if (!config?.webhookUrl) return;
     try {
       await navigator.clipboard.writeText(config.webhookUrl);
-      showToast("تم نسخ رابط الـ Webhook بنجاح", "success");
+      showToast(_t("ui.s1089"), "success");
     } catch {
-      showToast("تعذّر النسخ التلقائي — انسخ الرابط يدوياً", "error");
+      showToast(_t("ui.s0954"), "error");
     }
   };
 
@@ -229,7 +231,7 @@ function PaymentsPageInner() {
     return (
       <div className="flex items-center justify-center py-20 text-slate-400 gap-2 text-sm">
         <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
-        <span>جاري تحميل إعدادات بوابة الدفع...</span>
+        <span>{_t("ui.s1168")}</span>
       </div>
     );
   }
@@ -238,7 +240,7 @@ function PaymentsPageInner() {
     return (
       <div className="p-6 rounded-3xl bg-rose-950/40 border border-rose-800/60 text-rose-200 text-sm flex items-center gap-3">
         <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
-        <span>{pageError || "تعذّر تحميل إعدادات بوابة الدفع"}</span>
+        <span>{pageError || _t("ui.s0957")}</span>
       </div>
     );
   }
@@ -247,32 +249,32 @@ function PaymentsPageInner() {
     config.hasPublishableKey || config.hasSecretKey || config.hasWebhookSecret;
 
   return (
-    <div className="space-y-6 text-right" dir="rtl">
+    <div className="space-y-6 text-start">
       {/* Header */}
       <div className="p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
             <CreditCard className="w-3.5 h-3.5" />
-            <span>بوابة الدفع الإلكتروني — ميسر (Moyasar)</span>
+            <span>{_t("ui.s0850")}</span>
             {config.mode === "test" && (
               <span className="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 text-[10px]">
-                بيئة تجريبية
+                {_t("ui.s0857")}
               </span>
             )}
             {config.mode === "live" && (
               <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px]">
-                بيئة فعلية
+                {_t("ui.s0858")}
               </span>
             )}
           </div>
-          <h1 className="text-2xl font-extrabold text-white">مفاتيح ميسر الخاصة بالمنشأة</h1>
+          <h1 className="text-2xl font-extrabold text-white">{_t("ui.s1905")}</h1>
           <p className="text-xs text-slate-400">
-            المنشأة:{" "}
+            {_t("ui.s0773")}{" "}
             <span className="text-slate-200 font-bold" dir="ltr">
               {config.tenantSlug}
             </span>
             {" · "}
-            آخر تحديث: <span className="text-slate-300">{formatArabicDate(config.updatedAt)}</span>
+            {_t("ui.s0089")} <span className="text-slate-300">{formatArabicDate(config.updatedAt)}</span>
           </p>
         </div>
 
@@ -303,12 +305,12 @@ function PaymentsPageInner() {
             {config.configured ? (
               <>
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>مفعّلة بمفاتيح المنشأة</span>
+                <span>{_t("ui.s1915")}</span>
               </>
             ) : (
               <>
                 <ShieldCheck className="w-4 h-4 shrink-0" />
-                <span>تستخدم مفتاح المنصة الافتراضي</span>
+                <span>{_t("ui.s0917")}</span>
               </>
             )}
           </div>
@@ -320,13 +322,13 @@ function PaymentsPageInner() {
         <div className="p-4 rounded-2xl bg-rose-950/50 border border-rose-700/60 text-rose-200 text-xs flex items-start gap-3">
           <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
           <div>
-            <p className="font-bold">مفتاح التشفير TOKEN_ENCRYPTION_KEY غير مهيّأ على الخادم</p>
+            <p className="font-bold">{_t("ui.s1908")}</p>
             <p className="text-rose-300/80 mt-1">
-              لا يمكن حفظ مفاتيح جديدة قبل إضافة المتغير البيئي{" "}
+              {_t("ui.s1754")}{" "}
               <code className="px-1.5 py-0.5 rounded bg-rose-900/60" dir="ltr">
                 TOKEN_ENCRYPTION_KEY
               </code>{" "}
-              في إعدادات الخادم.
+              {_t("ui.s1649")}
             </p>
           </div>
         </div>
@@ -336,15 +338,15 @@ function PaymentsPageInner() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
           {
-            label: "المفتاح المنشور (Publishable Key)",
+            label: _t("ui.s0762"),
             saved: config.hasPublishableKey,
           },
           {
-            label: "المفتاح السري (Secret Key)",
+            label: _t("ui.s0761"),
             saved: config.hasSecretKey,
           },
           {
-            label: "سر الـ Webhook (Webhook Secret)",
+            label: _t("ui.s1464"),
             saved: config.hasWebhookSecret,
           },
         ].map((item) => (
@@ -363,7 +365,7 @@ function PaymentsPageInner() {
                   : "bg-slate-800 text-slate-400 border border-slate-700"
               }`}
             >
-              {item.saved ? "محفوظ ومشفّر" : "غير محفوظ"}
+              {item.saved ? _t("ui.s1841") : _t("ui.s1608")}
             </span>
           </div>
         ))}
@@ -378,15 +380,15 @@ function PaymentsPageInner() {
           <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
           <div className="space-y-1.5">
             <p>
-              تُحفظ جميع المفاتيح مشفّرة باستخدام خوارزمية{" "}
-              <span className="font-bold text-slate-100">AES-256-GCM</span> عبر مفتاح{" "}
+              {_t("ui.s1134")}{" "}
+              <span className="font-bold text-slate-100">AES-256-GCM</span> {_t("ui.s1558")}{" "}
               <code className="px-1 py-0.5 rounded bg-slate-800 text-emerald-300" dir="ltr">
                 TOKEN_ENCRYPTION_KEY
               </code>{" "}
-              ولا تُعاد إلى المتصفح أبداً بعد الحفظ. اترك أي حقل فارغاً للإبقاء على قيمته المحفوظة دون تغيير.
+              {_t("ui.s2071")}
             </p>
             <p className="text-amber-300/90 font-semibold">
-              مهم: يجب إدخال كلٍّ من المفتاح السري (Secret Key) وسر الـ Webhook (Webhook Secret) معاً لتفعيل المدفوعات والتحقق من إشعارات ميسر بشكل صحيح.
+              {_t("ui.s1949")}
             </p>
           </div>
         </div>
@@ -395,7 +397,7 @@ function PaymentsPageInner() {
           <div className="p-4 rounded-2xl bg-amber-950/50 border border-amber-600/50 text-amber-200 text-xs flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
             <p>
-              الإعداد غير مكتمل: يلزم حفظ كلٍّ من <strong>المفتاح السري (Secret Key)</strong> و<strong>سر الـ Webhook (Webhook Secret)</strong> معاً؛ حفظ أحدهما دون الآخر سيؤدي إلى رفض إشعارات الدفع.
+              {_t("ui.s0469")} <strong>{_t("ui.s0761")}</strong> {_t("ui.s2049")}<strong>{_t("ui.s1464")}</strong> {_t("ui.s1889")}
             </p>
           </div>
         )}
@@ -403,7 +405,7 @@ function PaymentsPageInner() {
         {/* Publishable Key */}
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-slate-200">
-            المفتاح المنشور (Publishable Key)
+            {_t("ui.s0762")}
           </label>
           <div className="relative">
             <input
@@ -412,18 +414,18 @@ function PaymentsPageInner() {
               onChange={(e) => setPublishableKey(e.target.value)}
               placeholder={
                 config.hasPublishableKey
-                  ? "محفوظ ومشفّر — أدخل قيمة جديدة للاستبدال (pk_live_... أو pk_test_...)"
-                  : "pk_live_... أو pk_test_..."
+                  ? _t("ui.s1843")
+                  : _t("ui.s0057")
               }
               autoComplete="off"
               dir="ltr"
-              className="w-full px-4 py-3 pl-11 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+              className="w-full px-4 py-3 pe-11 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
             />
             <button
               type="button"
               onClick={() => setShowPublishable((v) => !v)}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
-              aria-label={showPublishable ? "إخفاء المفتاح المنشور" : "إظهار المفتاح المنشور"}
+              aria-label={showPublishable ? _t("ui.s0196") : _t("ui.s0262")}
             >
               {showPublishable ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
@@ -433,7 +435,7 @@ function PaymentsPageInner() {
         {/* Secret Key */}
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-slate-200">
-            المفتاح السري (Secret Key) <span className="text-amber-400 font-normal">(مطلوب)</span>
+            {_t("ui.s0761")} <span className="text-amber-400 font-normal">{_t("ui.s0002")}</span>
           </label>
           <div className="relative">
             <input
@@ -442,18 +444,18 @@ function PaymentsPageInner() {
               onChange={(e) => setSecretKey(e.target.value)}
               placeholder={
                 config.hasSecretKey
-                  ? "محفوظ ومشفّر — أدخل قيمة جديدة للاستبدال (sk_live_... أو sk_test_...)"
-                  : "sk_live_... أو sk_test_..."
+                  ? _t("ui.s1844")
+                  : _t("ui.s0058")
               }
               autoComplete="off"
               dir="ltr"
-              className="w-full px-4 py-3 pl-11 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+              className="w-full px-4 py-3 pe-11 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
             />
             <button
               type="button"
               onClick={() => setShowSecret((v) => !v)}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
-              aria-label={showSecret ? "إخفاء المفتاح السري" : "إظهار المفتاح السري"}
+              aria-label={showSecret ? _t("ui.s0195") : _t("ui.s0261")}
             >
               {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
@@ -463,7 +465,7 @@ function PaymentsPageInner() {
         {/* Webhook Secret */}
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-slate-200">
-            سر الـ Webhook (Webhook Secret Token) <span className="text-amber-400 font-normal">(مطلوب)</span>
+            {_t("ui.s1463")} <span className="text-amber-400 font-normal">{_t("ui.s0002")}</span>
           </label>
           <div className="relative">
             <input
@@ -472,18 +474,18 @@ function PaymentsPageInner() {
               onChange={(e) => setWebhookSecret(e.target.value)}
               placeholder={
                 config.hasWebhookSecret
-                  ? "محفوظ ومشفّر — أدخل قيمة جديدة للاستبدال"
-                  : "أدخل سر الـ Webhook المُعد في لوحة ميسر"
+                  ? _t("ui.s1842")
+                  : _t("ui.s0121")
               }
               autoComplete="off"
               dir="ltr"
-              className="w-full px-4 py-3 pl-11 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+              className="w-full px-4 py-3 pe-11 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
             />
             <button
               type="button"
               onClick={() => setShowWebhook((v) => !v)}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
-              aria-label={showWebhook ? "إخفاء سر الـ Webhook" : "إظهار سر الـ Webhook"}
+              aria-label={showWebhook ? _t("ui.s0198") : _t("ui.s0264")}
             >
               {showWebhook ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
@@ -516,7 +518,7 @@ function PaymentsPageInner() {
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold transition-colors"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            <span>حفظ المفاتيح مشفّرة</span>
+            <span>{_t("ui.s1289")}</span>
           </button>
 
           <button
@@ -526,7 +528,7 @@ function PaymentsPageInner() {
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 disabled:opacity-50 text-sky-200 text-xs font-bold transition-colors"
           >
             {testing ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlugZap className="w-4 h-4" />}
-            <span>اختبار الاتصال</span>
+            <span>{_t("ui.s0339")}</span>
           </button>
 
           {hasAnyTenantKey && (
@@ -534,10 +536,10 @@ function PaymentsPageInner() {
               type="button"
               onClick={handleClearKeys}
               disabled={clearing}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-950/40 hover:bg-rose-900/50 border border-rose-800/50 disabled:opacity-50 text-rose-300 text-xs font-bold transition-colors mr-auto"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-950/40 hover:bg-rose-900/50 border border-rose-800/50 disabled:opacity-50 text-rose-300 text-xs font-bold transition-colors ms-auto"
             >
               {clearing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-              <span>مسح مفاتيح المنشأة</span>
+              <span>{_t("ui.s1863")}</span>
             </button>
           )}
         </div>
@@ -547,11 +549,10 @@ function PaymentsPageInner() {
       <div className="p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-4">
         <div className="flex items-center gap-2 text-white font-bold text-sm">
           <Link2 className="w-4 h-4 text-emerald-400" />
-          <span>رابط الـ Webhook الخاص بالمنشأة</span>
+          <span>{_t("ui.s1371")}</span>
         </div>
         <p className="text-xs text-slate-400 leading-relaxed">
-          انسخ الرابط التالي وأضفه في لوحة تحكم ميسر (Settings → Webhooks) مع نفس سر الـ Webhook الذي حفظته أعلاه.
-          عند وصول أي إشعار دفع على هذا الرابط، يتحقق النظام من التوقيع باستخدام سر منشأتك تلقائياً، ويرجع لمفتاح المنصة فقط في حال لم تكن للمنشأة مفاتيح خاصة.
+          {_t("ui.s0814")}
         </p>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
           <code
@@ -566,7 +567,7 @@ function PaymentsPageInner() {
             className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold transition-colors shrink-0"
           >
             <Copy className="w-4 h-4" />
-            <span>نسخ الرابط</span>
+            <span>{_t("ui.s1981")}</span>
           </button>
         </div>
       </div>
@@ -575,12 +576,13 @@ function PaymentsPageInner() {
 }
 
 export default function AdminPaymentsPage() {
+  const { t: _t } = useLanguage();
   return (
     <Suspense
       fallback={
         <div className="flex items-center justify-center py-20 text-slate-400 gap-2 text-sm">
           <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
-          <span>جاري تحميل صفحة بوابة الدفع...</span>
+          <span>{_t("ui.s1176")}</span>
         </div>
       }
     >

@@ -5,8 +5,10 @@ import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
 import { CalendarDays, Loader2, ShieldCheck } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 function TenantDirectReferralBookingContent() {
+  const { t: _t } = useLanguage();
   const params = useParams<{ tenant: string }>();
   const searchParams = useSearchParams();
 
@@ -23,20 +25,20 @@ function TenantDirectReferralBookingContent() {
   const customerCalHref = `/book/${encodeURIComponent(tenant)}/calendar` as Route;
 
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8 flex items-center justify-center">
+    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8 flex items-center justify-center">
       <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900/80 p-6 space-y-6">
         <div className="space-y-2">
           <div className="inline-flex items-center gap-2 text-xs text-emerald-400">
             <ShieldCheck className="w-4 h-4" />
-            <span>حجز مباشر مع المنشأة بدون عمولة منصات</span>
+            <span>{_t("ui.s1238")}</span>
           </div>
-          <h1 className="text-2xl font-bold text-white">الحجز المباشر</h1>
+          <h1 className="text-2xl font-bold text-white">{_t("ui.s0567")}</h1>
           <p className="text-sm text-slate-400">
-            احجز مباشرة عبر نظام مكّن المرتبط بتقويم المنشأة، بدون عمولة وسطاء خارجيين.
+            {_t("ui.s0331")}
           </p>
           {safeRef ? (
             <p className="text-xs text-sky-300 bg-sky-500/10 border border-sky-500/30 rounded-lg px-3 py-2">
-              رمز الإحالة المباشر المسجّل للجلسة: <span className="font-mono">{safeRef}</span>
+              {_t("ui.s1429")} <span className="font-mono">{safeRef}</span>
             </p>
           ) : null}
         </div>
@@ -47,14 +49,14 @@ function TenantDirectReferralBookingContent() {
             className="w-full rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold py-3 px-4 flex items-center justify-center gap-2 transition"
           >
             <CalendarDays className="w-4 h-4" />
-            <span>اختيار الموعد والحجز المباشر</span>
+            <span>{_t("ui.s0374")}</span>
           </Link>
 
           <Link
             href={customerCalHref}
             className="w-full rounded-xl border border-slate-700 hover:border-slate-500 text-slate-200 font-medium py-2.5 px-4 flex items-center justify-center gap-2 transition text-sm"
           >
-            <span>عرض أو تعديل مواعيدي السابقة</span>
+            <span>{_t("ui.s1571")}</span>
           </Link>
         </div>
       </div>

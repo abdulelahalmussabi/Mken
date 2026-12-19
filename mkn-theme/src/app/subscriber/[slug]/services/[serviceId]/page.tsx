@@ -17,6 +17,7 @@ import {
 import { loadPublicStorefront } from "@/lib/mken/catalog";
 import { noIndexRobots, siteOrigin } from "@/lib/mken/seo";
 import { tenantWebsiteUrl } from "@/lib/mken/custom-domain";
+import { getServerI18n } from "@/lib/i18n/server";
 
 type Props = {
   params: Promise<{ slug: string; serviceId: string }>;
@@ -100,6 +101,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function SmartServiceDetailPage({ params }: Props) {
+  const { t: _t } = await getServerI18n();
   const { slug, serviceId } = await params;
   const storefront = await loadPublicStorefront(slug);
   if (!storefront) notFound();
@@ -199,7 +201,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceJsonLd) }}
       />
 
-      <div className="min-h-screen bg-slate-950 text-slate-100 font-sans" dir="rtl">
+      <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">
         {/* شريط مسار التتبع الهرمي (Breadcrumbs) */}
         <div className="border-b border-slate-800/80 bg-slate-900/50 backdrop-blur-md sticky top-0 z-30">
           <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between text-xs text-slate-400">
@@ -209,7 +211,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
               </Link>
               <ChevronRight className="w-3.5 h-3.5 rotate-180 text-slate-600" />
               <Link href={`${canonicalBase}/services` as Route} className="hover:text-amber-400 transition">
-                الخدمات
+                {_t("ui.s0581")}
               </Link>
               <ChevronRight className="w-3.5 h-3.5 rotate-180 text-slate-600" />
               <span className="text-slate-200 font-semibold truncate max-w-[200px] sm:max-w-none">
@@ -219,7 +221,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
 
             {!isHighQuality ? (
               <span className="text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">
-                صفحة خاصة (حماية الفهرسة مفعلة)
+                {_t("ui.s1511")}
               </span>
             ) : null}
           </div>
@@ -240,7 +242,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
               ) : (
                 <div className="text-center p-6 text-slate-600">
                   <Tag className="w-12 h-12 mx-auto mb-2 opacity-40" />
-                  <p className="text-xs">صورة الخدمة المعتمدة</p>
+                  <p className="text-xs">{_t("ui.s1522")}</p>
                 </div>
               )}
               {service.badge ? (
@@ -275,13 +277,13 @@ export default async function SmartServiceDetailPage({ params }: Props) {
               {/* صندوق السعر المعتمد */}
               <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800/80 flex items-center justify-between">
                 <div>
-                  <span className="text-xs text-slate-400 block">السعر المعتمد:</span>
+                  <span className="text-xs text-slate-400 block">{_t("ui.s0637")}</span>
                   <span className="text-2xl font-black text-amber-400">
-                    {service.price || "حسب الطلب"}
+                    {service.price || _t("ui.s1263")}
                   </span>
                 </div>
-                <div className="text-left text-[11px] text-slate-500">
-                  <span>شامل ضريبة القيمة المضافة</span>
+                <div className="text-end text-[11px] text-slate-500">
+                  <span>{_t("ui.s1488")}</span>
                 </div>
               </div>
 
@@ -289,7 +291,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
               {service.description ? (
                 <div className="space-y-2 text-sm text-slate-300 leading-relaxed">
                   <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                    نبذة عن الخدمة
+                    {_t("ui.s1973")}
                   </h2>
                   <p>{service.description}</p>
                 </div>
@@ -303,7 +305,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
                   style={{ backgroundColor: accentColor }}
                 >
                   <CalendarCheck className="w-4 h-4" />
-                  احجز هذه الخدمة الآن
+                  {_t("ui.s0335")}
                 </a>
 
                 {waInquiryUrl ? (
@@ -314,7 +316,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
                     className="py-3.5 px-6 rounded-2xl bg-emerald-600/90 hover:bg-emerald-600 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition"
                   >
                     <MessageCircle className="w-4 h-4" />
-                    استفسار عبر واتساب
+                    {_t("ui.s0389")}
                   </a>
                 ) : null}
               </div>
@@ -326,7 +328,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
             <section className="bg-slate-900/60 border border-slate-800 rounded-3xl p-6 md:p-8 space-y-4">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                ماذا تشمل هذه الخدمة؟
+                {_t("ui.s1795")}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                 {service.features.map((feat, idx) => (
@@ -345,7 +347,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
           {/* معلومات المنشأة وموقع الخدمة */}
           <section className="bg-slate-900/40 border border-slate-800 rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
-              <span className="text-xs text-slate-400">مقدم الخدمة المعتمد:</span>
+              <span className="text-xs text-slate-400">{_t("ui.s1917")}</span>
               <h4 className="text-base font-bold text-white">{client.name}</h4>
               {client.location ? (
                 <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-1">
@@ -360,7 +362,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
                 href={`${canonicalBase}/services` as Route}
                 className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition"
               >
-                عرض كافة الخدمات
+                {_t("ui.s1580")}
               </Link>
             </div>
           </section>
@@ -369,9 +371,9 @@ export default async function SmartServiceDetailPage({ params }: Props) {
           <footer className="text-center pt-6 border-t border-slate-800/60 space-y-2 text-[11px] text-slate-500">
             <p className="flex items-center justify-center gap-1 text-slate-400">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-              المحتوى مُنشأ بمساعدة تقنية — الأسعار والتفاصيل قابلة للتحديث بحسب المتجر الرسمي.
+              {_t("ui.s0731")}
             </p>
-            <p>© {new Date().getFullYear()} {client.name} — مدعوم عبر منصة مكّن الرقمية</p>
+            <p>© {new Date().getFullYear()} {client.name} {_t("ui.s2113")}</p>
           </footer>
         </main>
       </div>
