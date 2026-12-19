@@ -1,5 +1,6 @@
 import { getServiceRoleDb, fetchTenantRow } from "@/lib/mken/tenant";
 import { sendOutboundWhatsapp, normalizeWaPhone } from "@/lib/mken/whatsapp";
+import { normalizeTenantI18n, type Locale } from "@/lib/i18n";
 
 const DELAY_MS = 30 * 60 * 1000;
 const MAX_PER_RUN = 20;
@@ -36,19 +37,36 @@ function googleReviewUrl(placeId: string): string {
   return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
 }
 
-function surveyBody(businessName: string): string {
+function surveyBody(businessName: string, locale: Locale = "ar"): string {
+  if (locale === "en") {
+    return `How was your experience today at ${businessName}?\nReply with a number from 1 to 5 (5 = excellent).`;
+  }
   return `كيف كانت تجربتك معنا اليوم في ${businessName}؟\nأرسل رقم من 1 إلى 5 (5 = ممتاز).`;
 }
 
-function thanksGoogleBody(name: string, url: string): string {
+function thanksGoogleBody(name: string, url: string, locale: Locale = "ar"): string {
+  if (locale === "en") {
+    return `Thank you${name ? ` ${name}` : ""}! We would appreciate your review on Google Maps here:\n${url}`;
+  }
   return `شكراً لك${name ? ` ${name}` : ""}. يسعدنا تقييمك على خرائط جوجل من هنا:\n${url}`;
 }
 
-function internalFollowupBody(url?: string): string {
+function internalFollowupBody(url?: string, locale: Locale = "ar"): string {
+  if (locale === "en") {
+    if (url) {
+      return `We're sorry your experience didn't meet expectations. Your feedback matters and management will follow up right away.\nYou are also welcome to share your honest review on Google Maps:\n${url}`;
+    }
+    return "We're sorry your experience didn't meet expectations. Reply with your feedback here and management will follow up right away.";
+  }
   if (url) {
     return `نأسف جداً إن التجربة لم تكن بالمستوى المطلوب. ملاحظتك تهمنا وسيعالجها المدير فوراً.\nكما نرحب بمشاركة تقييمك الشفاف على خرائط جوجل من هنا:\n${url}`;
   }
   return "نأسف جداً إن التجربة لم تكن بالمستوى المطلوب. اكتب ملاحظتك هنا وسيعالجها المدير فوراً.";
+}
+
+export async function tenantDefaultLocale(slug: string): Promise<Locale> {
+  const row = await fetchTenantRow(slug);
+  return normalizeTenantI18n(row?.config_data?.i18n).defaultLocale;
 }
 
 async function placeIdForTenant(slug: string): Promise<string> {
