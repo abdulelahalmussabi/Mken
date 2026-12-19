@@ -48,13 +48,22 @@ function loadTs(rel, stubs = {}, cache = new Map()) {
       if (!found) throw new Error('missing module ' + id);
       return loadTs(found, stubs, cache);
     }
-    if (id.startsWith('.')) {
+    if (id.startsWith('./') || id.startsWith('../') || id === '.') {
       const resolved = path.resolve(path.dirname(fullPath), id);
-      const candidates = [resolved + '.ts', resolved + '.tsx', resolved + '.js', resolved + '.json', resolved];
-      const found = candidates.find((candidate) => fs.existsSync(candidate));
-      if (!found) return require(id);
-      if (found.endsWith('.json') || found.endsWith('.js') || found.endsWith('.cjs')) return require(found);
-      return loadTs(path.relative(ROOT, found), stubs, cache);
+      const candidates = [
+        resolved + '.ts',
+        resolved + '.tsx',
+        resolved + '.js',
+        resolved + '.cjs',
+        resolved + '.json',
+        resolved,
+      ];
+      const found = candidates.find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
+      if (found && (found.endsWith('.ts') || found.endsWith('.tsx'))) {
+        return loadTs(path.relative(ROOT, found), stubs, cache);
+      }
+      if (found) return require(found);
+      return require(id);
     }
     return require(id);
   };

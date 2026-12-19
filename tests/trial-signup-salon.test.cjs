@@ -132,7 +132,7 @@ async function run() {
   assert.ok(!socialSrc.includes('activityId'));
 
   const emailAuth = read('mkn-theme/src/lib/auth/email-auth.ts');
-  const weak = emailAuth.match(/WEAK_PASSWORD_MESSAGE =\n  "([^"]+)"/);
+  const weak = emailAuth.match(/WEAK_PASSWORD_MESSAGE =\r?\n  "([^"]+)"/);
   assert.ok(weak, 'weak password message must stay in email-auth');
   const schema = loadTsModule('mkn-theme/src/lib/auth/register-schema.ts');
   assert.strictEqual(schema.SIGNUP_PASSWORD_MESSAGE, weak[1]);

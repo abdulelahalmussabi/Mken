@@ -137,7 +137,7 @@ export default function LocalCompetitorsPage() {
             </p>
             <p className="text-[11px] text-slate-500">
               {audit.auditedAt ? new Date(audit.auditedAt).toLocaleString("ar-SA") : ""}
-              {audit.source === "google_places" ? " · خرائط جوجل" : audit.source ? " · تقدير تقريبي" : ""}
+              {audit.source === "google_places" ? " · المصدر: Google Places API" : ""}
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-right">
