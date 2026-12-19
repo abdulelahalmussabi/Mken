@@ -833,6 +833,7 @@ export type WhatsappOutboundEvent =
   | "marketing_campaign"
   | "confirmation"
   | "order_confirmation"
+  | "delivery_update"
   | "chatbot_reply";
 
 export async function sendOutboundWhatsapp(
