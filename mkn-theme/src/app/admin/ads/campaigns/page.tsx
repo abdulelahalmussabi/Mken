@@ -439,7 +439,7 @@ export default function AdsCampaignsPage() {
       {!adsAllowed && (
         <SaasUpgradeNotice
           title="حملات الإعلانات المحلية"
-          message="توليد الإعلانات والنشر يتطلبان الباقة المتقدمة أو أعلى."
+          message="توليد الإعلانات والنشر يتطلبان باقة ألترا أو أعلى."
         />
       )}
       <section className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-5">

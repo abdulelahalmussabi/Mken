@@ -14,24 +14,28 @@ async function featuresForSlug(slug: string): Promise<SaasFeatures> {
   const row = await fetchTenantRow(slug);
   let status = row?.subscription_status ?? null;
   let end = row?.subscription_end ?? null;
+  let tier: string | null = null;
   const db = getServiceRoleDb();
   if (db) {
     const extra = await db
       .from(TENANT_TABLE)
-      .select("subscription_status, subscription_end")
+      .select("subscription_status, subscription_end, subscription_tier")
       .eq("tenant_slug", slug)
       .maybeSingle();
     if (!extra.error && extra.data) {
       const data = extra.data as {
         subscription_status?: string | null;
         subscription_end?: string | null;
+        subscription_tier?: string | null;
       };
       status = data.subscription_status ?? status;
       end = data.subscription_end ?? end;
+      tier = data.subscription_tier ?? null;
     }
   }
   return saasFeaturesFromConfig(row?.config_data, {
     slug,
+    subscriptionTier: tier,
     subscriptionStatus: status,
     subscriptionEnd: end,
   });

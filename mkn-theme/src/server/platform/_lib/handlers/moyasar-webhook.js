@@ -378,14 +378,26 @@ module.exports = async function handler(req, res) {
         return res.status(200).json({ success: true, message: 'Already processed', type: 'saas_billing', tenant: slug });
       }
 
-      // Price verification for SaaS renewal:
-      const getSaaSPrice = (m) => {
-        if (m === 1) return 99;
-        if (m === 3) return 249;
-        if (m === 6) return 449;
-        return 799; // 12 months default
+      // Price verification for SaaS renewal (mirrors src/lib/mken/plans.ts):
+      const PLAN_PRICES = {
+        saver: { monthly: 89, annual: 799 },
+        pro: { monthly: 169, annual: 1599 },
+        ultra: { monthly: 219, annual: 1999 },
+        ultimate: { monthly: 259, annual: 2399 }
       };
-      const expectedSaaSPrice = getSaaSPrice(renewMonths);
+      const LEGACY_MAP = {
+        lite: 'saver', basic: 'saver', starter: 'saver',
+        growth: 'pro', trial: 'pro', free: 'pro',
+        business: 'ultra',
+        custom: 'ultimate', unlimited: 'ultimate', enterprise: 'ultimate'
+      };
+      const rawPlan = String((metadata && (metadata.plan_id || metadata.plan)) || 'saver').trim().toLowerCase();
+      const canonicalPlan = PLAN_PRICES[rawPlan] ? rawPlan : (LEGACY_MAP[rawPlan] || 'saver');
+      const cycleRaw = String((metadata && (metadata.billing_cycle || metadata.billingCycle)) || '').trim().toLowerCase();
+      const isAnnual = cycleRaw ? (cycleRaw === 'annual' || cycleRaw === 'yearly' || cycleRaw === '12') : (renewMonths >= 12);
+      const includeDomain = Boolean(metadata && (metadata.include_custom_domain === true || metadata.include_custom_domain === 'true'));
+      const domainFee = includeDomain && !(canonicalPlan === 'ultimate' && isAnnual) ? 550 : 0;
+      const expectedSaaSPrice = (isAnnual ? PLAN_PRICES[canonicalPlan].annual : PLAN_PRICES[canonicalPlan].monthly) + domainFee;
       if (Math.abs(paymentAmount - expectedSaaSPrice) > 0.01) {
         console.error(`Price discrepancy for SaaS billing for tenant ${slug}: paid ${paymentAmount}, expected ${expectedSaaSPrice}`);
         return res.status(400).json({ error: 'Payment amount mismatch for SaaS subscription' });
