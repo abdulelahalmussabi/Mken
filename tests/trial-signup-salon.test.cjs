@@ -120,7 +120,7 @@ async function run() {
   assert.ok(dashboardSrc.includes('ActivityCombobox') && dashboardSrc.includes('includeOther'));
   assert.ok(authSrc.includes('ActivityCombobox') && authSrc.includes('includeOther'));
   assert.ok(comboSrc.includes('role="combobox"'));
-  assert.ok(comboSrc.includes('dir="rtl"'));
+  assert.ok(comboSrc.includes('dir="rtl"') || comboSrc.includes('dir={dir}'));
   assert.ok(comboSrc.includes('filterSignupActivities'));
 
   assert.ok(authSrc.includes('activityId'));

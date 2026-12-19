@@ -449,13 +449,14 @@ function migrationFile() {
   assert.ok(sql.includes('service_role'));
   assert.ok(!/CREATE POLICY/i.test(sql));
   assert.ok(sql.includes('REVOKE ALL ON TABLE public.queue_pin_resets FROM PUBLIC'));
-  const login = fs.readFileSync(path.join(__dirname, '../mkn-theme/src/app/staff/login/page.tsx'), 'utf8');
-  const queueLogin = fs.readFileSync(path.join(__dirname, '../mkn-theme/src/app/queue/staff/login/page.tsx'), 'utf8');
+  const { resolveUiSource } = require('./_i18n-source.cjs');
+  const login = resolveUiSource(fs.readFileSync(path.join(__dirname, '../mkn-theme/src/app/staff/login/page.tsx'), 'utf8'));
+  const queueLogin = resolveUiSource(fs.readFileSync(path.join(__dirname, '../mkn-theme/src/app/queue/staff/login/page.tsx'), 'utf8'));
   assert.ok(!login.includes('نسيت الرقم السري؟'));
   assert.ok(!login.includes('/queue/staff/login'));
   assert.ok(queueLogin.includes('نسيت الرقم السري؟'));
   assert.ok(queueLogin.includes('staff-logout'));
-  assert.ok(queueLogin.includes('dir="rtl"'));
+  assert.ok(queueLogin.includes('dir="rtl"') || queueLogin.includes('dir={dir}'));
 }
 
 async function httpFlow() {

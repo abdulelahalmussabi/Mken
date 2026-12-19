@@ -803,9 +803,12 @@ async function runTests() {
   );
   assert.ok(authJs.includes('delete clean.moyasar;'), 'auth.js must strip clean.moyasar');
 
-  const paymentsUiSrc = fs.readFileSync(
-    path.join(ROOT, 'mkn-theme/src/app/admin/payments/page.tsx'),
-    'utf8'
+  const { resolveUiSource } = require('./_i18n-source.cjs');
+  const paymentsUiSrc = resolveUiSource(
+    fs.readFileSync(
+      path.join(ROOT, 'mkn-theme/src/app/admin/payments/page.tsx'),
+      'utf8'
+    )
   );
   assert.ok(
     paymentsUiSrc.includes('المفتاح السري (Secret Key)') &&

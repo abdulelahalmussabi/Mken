@@ -306,7 +306,8 @@ function run() {
   assert.ok(almahrusa.includes('storedHeroStyle === "card"'));
   assert.ok(almahrusa.includes('storedHeroStyle === "fullbleed"'));
 
-  const admin = read('mkn-theme/src/app/admin/interface/pages/page.tsx');
+  const { resolveUiSource } = require('./_i18n-source.cjs');
+  const admin = resolveUiSource(read('mkn-theme/src/app/admin/interface/pages/page.tsx'));
   assert.ok(admin.includes('heroStyle'));
   assert.ok(admin.includes('بطاقة جانبية (الافتراضي)'));
   assert.ok(admin.includes('خلفية كاملة بفيديو/صورة'));

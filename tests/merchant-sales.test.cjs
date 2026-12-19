@@ -307,14 +307,20 @@ function run() {
   assert.ok(read('mkn-theme/src/app/api/invoices/route.ts').includes('read: true'));
   assert.ok(read('mkn-theme/src/app/admin/sales/page.tsx').includes('INVOICE_RENEW_MESSAGE'));
   assert.ok(!read('mkn-theme/src/app/admin/sales/page.tsx').includes('router.replace'));
-  assert.ok(read('mkn-theme/src/components/AdminLayout.tsx').includes('البيع والفواتير'));
+  const adminLayoutSrc = read('mkn-theme/src/components/AdminLayout.tsx');
+  const adminArDict = read('mkn-theme/src/lib/i18n/dictionaries/ar/admin.ts');
+  assert.ok(
+    adminLayoutSrc.includes('البيع والفواتير') ||
+      (adminLayoutSrc.includes('admin.nav.sales') && adminArDict.includes('البيع والفواتير'))
+  );
   assert.ok(read('mkn-theme/src/components/AdminLayout.tsx').includes('فاتورة جديدة'));
   assert.ok(read('mkn-theme/public/manifest.webmanifest').includes('/admin/sales'));
   assert.ok(read('mkn-theme/src/app/admin/sales/page.tsx').includes('posDraftKey'));
   assert.ok(!read('mkn-theme/src/app/admin/sales/page.tsx').includes('المرحلة'));
   assert.ok(!read('mkn-theme/src/app/admin/invoices/page.tsx').includes('هيئة الزكاة'));
-  assert.ok(read('mkn-theme/src/app/dashboard/page.tsx').includes('أنشئ متجرك وابدأ التجربة المجانية 14 يوم'));
-  assert.ok(read('mkn-theme/src/app/admin/inventory/page.tsx').includes('رمز الصنف (SKU)'));
+  const { resolveUiSource } = require('./_i18n-source.cjs');
+  assert.ok(resolveUiSource(read('mkn-theme/src/app/dashboard/page.tsx')).includes('أنشئ متجرك وابدأ التجربة المجانية 14 يوم'));
+  assert.ok(resolveUiSource(read('mkn-theme/src/app/admin/inventory/page.tsx')).includes('رمز الصنف (SKU)'));
   assert.ok(read('mkn-theme/src/proxy.ts').includes('"/admin/sales"'));
 
   console.log('merchant-sales: ok');

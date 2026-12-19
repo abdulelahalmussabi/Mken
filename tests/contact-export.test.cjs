@@ -234,7 +234,8 @@ function run() {
   assert.ok(appointments.includes('upsertCustomerFromBooking'));
   assert.ok(appointments.includes('preserveExistingName: true'));
 
-  const settings = read('mkn-theme/src/components/GoogleContactsSettings.tsx');
+  const { resolveUiSource } = require('./_i18n-source.cjs');
+  const settings = resolveUiSource(read('mkn-theme/src/components/GoogleContactsSettings.tsx'));
   assert.ok(settings.includes('customerCount'));
   assert.ok(settings.includes('syncedCount'));
   assert.ok(settings.includes('إعادة المزامنة'));

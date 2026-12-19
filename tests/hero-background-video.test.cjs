@@ -563,9 +563,12 @@ async function run() {
   console.log('✅ 7. Admin validation (same-origin "/" & https://) and 500-char clipping passed');
 
   // 8. Admin UI & Storefront wiring checks
-  const adminSrc = fs.readFileSync(
-    path.join(ROOT, 'mkn-theme/src/app/admin/interface/pages/page.tsx'),
-    'utf8'
+  const { resolveUiSource } = require('./_i18n-source.cjs');
+  const adminSrc = resolveUiSource(
+    fs.readFileSync(
+      path.join(ROOT, 'mkn-theme/src/app/admin/interface/pages/page.tsx'),
+      'utf8'
+    )
   );
   assert.ok(adminSrc.includes('صورة غلاف الفيديو'), 'Admin form must include poster field label');
   assert.ok(adminSrc.includes('فيديو الجوال'), 'Admin form must include mobile video field label');

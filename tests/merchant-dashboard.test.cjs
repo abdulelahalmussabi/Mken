@@ -266,11 +266,12 @@ function run() {
   assert.equal(landing.adminReturnPath('client', true, ''), '/admin/sales');
 
   const layout = read('mkn-theme/src/components/AdminLayout.tsx');
-  const salesLink = layout.indexOf('البيع والفواتير');
-  const todayLink = layout.indexOf('name: "اليوم"');
+  const salesLink = Math.max(layout.indexOf('البيع والفواتير'), layout.indexOf('admin.nav.sales'));
+  const todayLink = Math.max(layout.indexOf('name: "اليوم"'), layout.indexOf('admin.nav.today'));
   assert.ok(salesLink > -1 && todayLink > salesLink);
   assert.ok(layout.includes('"/admin/home"'));
-  const home = read('mkn-theme/src/app/admin/home/page.tsx');
+  const { resolveUiSource } = require('./_i18n-source.cjs');
+  const home = resolveUiSource(read('mkn-theme/src/app/admin/home/page.tsx'));
   assert.ok(home.includes('فاتورة جديدة'));
   assert.ok(home.includes('أجندة اليوم'));
   assert.ok(!home.includes('المرحلة 2'));

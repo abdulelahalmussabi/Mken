@@ -43,9 +43,25 @@ function loadTs(rel, stubs = {}, cache = new Map()) {
 
   const localRequire = (id) => {
     if (Object.prototype.hasOwnProperty.call(stubs, id)) return stubs[id];
-    if (id.startsWith('@/')) {
-      const base = path.join('mkn-theme/src', id.slice(2));
-      const candidates = [base, base + '.ts', base + '.tsx', base + '.js', base + '.json'];
+    if (id === 'next/headers') {
+      return {
+        headers: async () => new Headers(),
+        cookies: async () => ({ get: () => undefined }),
+      };
+    }
+    if (id.startsWith('@/') || id.startsWith('./') || id.startsWith('../')) {
+      const base = id.startsWith('@/')
+        ? path.join('mkn-theme/src', id.slice(2))
+        : path.relative(ROOT, path.resolve(path.dirname(fullPath), id));
+      const candidates = [
+        base,
+        base + '.ts',
+        base + '.tsx',
+        base + '.js',
+        base + '.json',
+        path.join(base, 'index.ts'),
+        path.join(base, 'index.tsx'),
+      ];
       const found = candidates.find((candidate) => {
         const p = path.join(ROOT, candidate);
         return fs.existsSync(p) && fs.statSync(p).isFile();
