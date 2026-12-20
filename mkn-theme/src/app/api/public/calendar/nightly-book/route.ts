@@ -54,6 +54,11 @@ export async function POST(request: Request) {
     );
   }
 
+  const idempotencyKey =
+    request.headers.get("idempotency-key") ||
+    request.headers.get("x-idempotency-key") ||
+    (typeof body.idempotencyKey === "string" ? body.idempotencyKey : null);
+
   const res = await createDirectNightlyBooking({
     tenantId,
     resourceKey,
@@ -67,6 +72,7 @@ export async function POST(request: Request) {
     marketingOptIn,
     notes,
     requestedMinStay: body.minStay ?? body.min_stay,
+    idempotencyKey,
   });
 
   if (!res.ok) {
@@ -82,5 +88,6 @@ export async function POST(request: Request) {
     source: res.source,
     referralCode: res.referralCode,
     confirmation: res.confirmation,
+    idempotentReplay: Boolean(res.idempotentReplay),
   });
 }

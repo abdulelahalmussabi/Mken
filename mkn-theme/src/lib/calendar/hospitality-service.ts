@@ -5,7 +5,14 @@ import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
 import { fetchTenantRow, getServiceRoleDb, isPlatformSlug } from "@/lib/mken/tenant";
 import { decryptTenantSecret, encryptTenantSecret } from "@/lib/mken/tenant-secrets";
 import { sellerFromConfig } from "@/lib/mken/sale-math";
-import { buildExistingCustomerPublicPatch, normalizeCustomerEmail } from "./engine";
+import {
+  buildExistingCustomerPublicPatch,
+  isDateBlockedBySpecialHours,
+  isMissingCalendarSchemaError,
+  normalizeCustomerEmail,
+  normalizeIdempotencyKey,
+} from "./engine";
+import type { CalendarSpecialHours, SpecialHoursKind, TimeShift } from "./types";
 import {
   buildNightlyBookingConfirmation,
   buildUnitIcalFeed,
@@ -591,11 +598,21 @@ export async function syncExternalIcalFeed(
       external_reservation_id: ev.uid,
       external_uid: ev.uid,
     });
-    if (!insErr) added++;
+    if (!insErr) {
+      added++;
+    } else if (insErr.code === "23P01" || String(insErr.message || "").includes("cal_nightly_bookings_no_overlap")) {
+      plan.conflicts.push({
+        externalUid: ev.uid,
+        checkinDate: ev.checkinDate,
+        checkoutDate: ev.checkoutDate,
+        conflictingBookingId: "concurrent_booking",
+        reason: "overlaps_direct_booking",
+      });
+    }
   }
 
   for (const upd of plan.toUpdate) {
-    await db
+    const { error: updErr } = await db
       .from("cal_nightly_bookings")
       .update({
         checkin_date: upd.event.checkinDate,
@@ -604,6 +621,15 @@ export async function syncExternalIcalFeed(
       })
       .eq("id", upd.id)
       .eq("tenant_id", tenantId);
+    if (updErr && (updErr.code === "23P01" || String(updErr.message || "").includes("cal_nightly_bookings_no_overlap"))) {
+      plan.conflicts.push({
+        externalUid: upd.event.uid,
+        checkinDate: upd.event.checkinDate,
+        checkoutDate: upd.event.checkoutDate,
+        conflictingBookingId: "concurrent_booking",
+        reason: "overlaps_direct_booking",
+      });
+    }
   }
 
   let removed = 0;
@@ -657,6 +683,26 @@ export async function syncExternalIcalFeed(
     conflictsCount: plan.conflicts.length,
     syncedAt,
   };
+}
+
+export async function deactivateExternalIcalFeed(
+  tenantId: string,
+  feedId: string
+): Promise<{ ok: boolean; error?: string; status?: number }> {
+  const { db, error } = requireDb();
+  if (!db) return { ok: false, error: error || "DB unavailable", status: 500 };
+
+  const { data, error: updErr } = await db
+    .from("cal_ical_import_feeds")
+    .update({ is_active: false, updated_at: new Date().toISOString() })
+    .eq("id", feedId)
+    .eq("tenant_id", tenantId)
+    .select("id")
+    .maybeSingle();
+
+  if (updErr) return { ok: false, error: updErr.message, status: 500 };
+  if (!data) return { ok: false, error: "رابط التغذية غير موجود", status: 404 };
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -745,7 +791,7 @@ export async function queryPublicUnitAvailability(params: {
     return { ok: false, status: 400 };
   }
 
-  const [invRes, bookRes, feedRes] = await Promise.all([
+  const [invRes, bookRes, feedRes, specialRes, resRow] = await Promise.all([
     db
       .from("cal_nightly_inventory")
       .select(
@@ -771,6 +817,19 @@ export async function queryPublicUnitAvailability(params: {
       .eq("is_active", true)
       .order("last_sync_at", { ascending: false })
       .limit(1),
+    db
+      .from("cal_special_hours")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .eq("is_closed", true)
+      .lte("date_from", checkout)
+      .gte("date_to", checkin),
+    db
+      .from("cal_resources")
+      .select("branch_id")
+      .eq("tenant_id", tenantId)
+      .eq("id", unit.resourceId)
+      .maybeSingle(),
   ]);
 
   const inventoryDays: NightlyInventoryDay[] = (invRes.data || []).map(
@@ -802,6 +861,30 @@ export async function queryPublicUnitAvailability(params: {
   const lastSyncAt =
     (feedRes.data?.[0] as { last_sync_at?: string | null } | undefined)?.last_sync_at || null;
 
+  const specialHours: CalendarSpecialHours[] = ((specialRes.data || []) as Array<Record<string, unknown>>).map(
+    (r) => ({
+      id: String(r.id),
+      tenantId: String(r.tenant_id),
+      branchId: (r.branch_id as string) || null,
+      staffId: (r.staff_id as string) || null,
+      resourceId: (r.resource_id as string) || null,
+      dateFrom: String(r.date_from || ""),
+      dateTo: String(r.date_to || ""),
+      isClosed: Boolean(r.is_closed),
+      shifts: Array.isArray(r.shifts) ? (r.shifts as TimeShift[]) : [],
+      label: (r.label as string) || null,
+      kind: (r.kind as SpecialHoursKind) || "closed",
+    })
+  );
+  const unitBranchId = ((resRow.data as { branch_id?: string | null } | null)?.branch_id) || null;
+  const candidateStayDates = enumerateStayDates(checkin, checkout);
+  const closedDates = candidateStayDates.filter((d) =>
+    isDateBlockedBySpecialHours(d, specialHours, {
+      branchId: unitBranchId,
+      resourceId: unit.resourceId,
+    })
+  );
+
   const evalRes = evaluateNightlyAvailability({
     unit,
     checkin,
@@ -810,6 +893,7 @@ export async function queryPublicUnitAvailability(params: {
     inventoryDays,
     activeBookings,
     lastSyncAt,
+    closedDates,
   });
 
   if (evalRes.reason === "invalid_dates" || evalRes.reason === "range_exceeds_max") {
@@ -1076,17 +1160,39 @@ export async function createDirectNightlyBooking(params: {
   marketingOptIn?: boolean;
   notes?: string | null;
   requestedMinStay?: unknown;
+  idempotencyKey?: string | null;
 }): Promise<{
   ok: boolean;
   bookingId?: string;
   source?: "direct" | "referral";
   referralCode?: string | null;
   confirmation?: BilingualNightlyConfirmation;
+  idempotentReplay?: boolean;
   error?: string;
   status?: number;
 }> {
   const { db, error } = requireDb();
   if (!db) return { ok: false, error: error || "DB unavailable", status: 503 };
+
+  const idempotencyKey = normalizeIdempotencyKey(params.idempotencyKey);
+  if (idempotencyKey) {
+    const existingRes = await db
+      .from("cal_nightly_bookings")
+      .select("id, resource_id, checkin_date, checkout_date, source, referral_code")
+      .eq("tenant_id", params.tenantId)
+      .eq("idempotency_key", idempotencyKey)
+      .maybeSingle();
+    if (!existingRes.error && existingRes.data) {
+      const ex = existingRes.data as Record<string, unknown>;
+      return {
+        ok: true,
+        bookingId: String(ex.id),
+        source: ex.source === "referral" ? "referral" : "direct",
+        referralCode: (ex.referral_code as string) || null,
+        idempotentReplay: true,
+      };
+    }
+  }
 
   const unit = await findTenantUnit(params.tenantId, params.resourceKey);
   if (!unit || !unit.isActive) return { ok: false, error: "الوحدة غير موجودة", status: 404 };
@@ -1214,25 +1320,60 @@ export async function createDirectNightlyBooking(params: {
     customerId = createdCust ? String((createdCust as Record<string, unknown>).id) : null;
   }
 
-  const { data: bookingRow, error: insErr } = await db
+  const baseBookingPayload: Record<string, unknown> = {
+    tenant_id: params.tenantId,
+    resource_id: unit.resourceId,
+    customer_id: customerId,
+    customer_email: email,
+    checkin_date: params.checkin,
+    checkout_date: params.checkout,
+    guests: params.guests,
+    status: "booked",
+    source,
+    referral_code: attributedCode,
+    notes: params.notes ? String(params.notes).trim().slice(0, 500) : null,
+    marketing_opt_in: marketingOptIn,
+    pdpl_consent_at: marketingOptIn ? nowIso : null,
+  };
+  if (idempotencyKey) {
+    baseBookingPayload.idempotency_key = idempotencyKey;
+  }
+
+  let { data: bookingRow, error: insErr } = await db
     .from("cal_nightly_bookings")
-    .insert({
-      tenant_id: params.tenantId,
-      resource_id: unit.resourceId,
-      customer_id: customerId,
-      customer_email: email,
-      checkin_date: params.checkin,
-      checkout_date: params.checkout,
-      guests: params.guests,
-      status: "booked",
-      source,
-      referral_code: attributedCode,
-      notes: params.notes ? String(params.notes).trim().slice(0, 500) : null,
-      marketing_opt_in: marketingOptIn,
-      pdpl_consent_at: marketingOptIn ? nowIso : null,
-    })
+    .insert(baseBookingPayload)
     .select("id")
     .single();
+
+  if (insErr && idempotencyKey && isMissingCalendarSchemaError(insErr)) {
+    delete baseBookingPayload.idempotency_key;
+    const retry = await db
+      .from("cal_nightly_bookings")
+      .insert(baseBookingPayload)
+      .select("id")
+      .single();
+    bookingRow = retry.data;
+    insErr = retry.error;
+  }
+
+  if (insErr && idempotencyKey && insErr.code === "23505") {
+    const replay = await db
+      .from("cal_nightly_bookings")
+      .select("id, source, referral_code")
+      .eq("tenant_id", params.tenantId)
+      .eq("idempotency_key", idempotencyKey)
+      .maybeSingle();
+    if (replay.data) {
+      const ex = replay.data as Record<string, unknown>;
+      return {
+        ok: true,
+        bookingId: String(ex.id),
+        source: ex.source === "referral" ? "referral" : "direct",
+        referralCode: (ex.referral_code as string) || null,
+        idempotentReplay: true,
+      };
+    }
+  }
 
   if (insErr || !bookingRow) {
     const msg = insErr?.message || "";

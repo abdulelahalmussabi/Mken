@@ -7,6 +7,7 @@ import type {
   AvailableSlot,
   CalendarAppointment,
   CalendarAppointmentStatus,
+  CalendarBookingMetrics,
   CalendarCustomer,
   CalendarResource,
   CalendarService,
@@ -31,11 +32,12 @@ import {
   AlertTriangle,
   Wallet,
   Sparkles,
+  Link2,
 } from "lucide-react";
 
 type ViewMode = "day" | "week" | "month";
 type GroupMode = "staff" | "resource";
-type ActiveTab = "calendar" | "crm" | "setup" | "operations";
+type ActiveTab = "calendar" | "crm" | "setup" | "operations" | "ical";
 
 const STATUS_META: Record<CalendarAppointmentStatus, { label: string; badge: string }> = {
   booked: { label: "محجوز", badge: "bg-amber-500/15 border-amber-500/40 text-amber-200" },
@@ -120,6 +122,14 @@ export default function AdminUnifiedCalendarPage() {
   }>({ shifts: [], commissions: [], reconciliations: [], waitlist: [] });
 
   const [loading, setLoading] = useState(true);
+  const [metrics, setMetrics] = useState<CalendarBookingMetrics | null>(null);
+  const [icalFeeds, setIcalFeeds] = useState<Array<Record<string, unknown>>>([]);
+  const [icalSyncLogs, setIcalSyncLogs] = useState<Array<Record<string, unknown>>>([]);
+  const [icalUnitId, setIcalUnitId] = useState("");
+  const [icalFeedUrl, setIcalFeedUrl] = useState("");
+  const [icalChannel, setIcalChannel] = useState("gathern");
+  const [icalBusy, setIcalBusy] = useState(false);
+  const [generatedFeedPath, setGeneratedFeedPath] = useState("");
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [selectedAppt, setSelectedAppt] = useState<CalendarAppointment | null>(null);
 
@@ -129,6 +139,7 @@ export default function AdminUnifiedCalendarPage() {
   const [quickStaffId, setQuickStaffId] = useState("any");
   const [quickDate, setQuickDate] = useState(focusDate);
   const [quickSlots, setQuickSlots] = useState<AvailableSlot[]>([]);
+  const [quickLoadedKey, setQuickLoadedKey] = useState("");
   const [quickSlotStart, setQuickSlotStart] = useState("");
   const [quickCustomerName, setQuickCustomerName] = useState("");
   const [quickCustomerEmail, setQuickCustomerEmail] = useState("");
@@ -142,11 +153,11 @@ export default function AdminUnifiedCalendarPage() {
 
   // Setup quick-add forms
   const [newStaffName, setNewStaffName] = useState("");
-  const [newStaffCommission, setNewStaffCommission] = useState("10");
+  const [newStaffCommission, setNewStaffCommission] = useState("0");
   const [newServiceName, setNewServiceName] = useState("");
   const [newServiceDuration, setNewServiceDuration] = useState("45");
   const [newServiceBuffer, setNewServiceBuffer] = useState("15");
-  const [newServicePrice, setNewServicePrice] = useState("150");
+  const [newServicePrice, setNewServicePrice] = useState("");
   const [newServiceDeposit, setNewServiceDeposit] = useState("0");
   const [newResourceName, setNewResourceName] = useState("");
   const [newResourceType, setNewResourceType] = useState("chair");
@@ -198,7 +209,7 @@ export default function AdminUnifiedCalendarPage() {
     if (!tenant) return;
     setLoading(true);
     try {
-      const [setupRes, apptsRes, custRes, opsRes] = await Promise.all([
+      const [setupRes, apptsRes, custRes, opsRes, metricsRes, icalRes] = await Promise.all([
         fetch(withTenant("/api/calendar/setup")),
         fetch(
           withTenant(
@@ -207,13 +218,17 @@ export default function AdminUnifiedCalendarPage() {
         ),
         fetch(withTenant("/api/calendar/customers")),
         fetch(withTenant("/api/calendar/operations")),
+        fetch(withTenant("/api/calendar/metrics?days=30")),
+        fetch(withTenant("/api/calendar/ical")),
       ]);
 
-      const [setupJson, apptsJson, custJson, opsJson] = await Promise.all([
+      const [setupJson, apptsJson, custJson, opsJson, metricsJson, icalJson] = await Promise.all([
         setupRes.json(),
         apptsRes.json(),
         custRes.json(),
         opsRes.json(),
+        metricsRes.json().catch(() => ({ success: false })),
+        icalRes.json().catch(() => ({ success: false })),
       ]);
 
       if (setupJson.success) {
@@ -244,6 +259,13 @@ export default function AdminUnifiedCalendarPage() {
           waitlist: opsJson.waitlist || [],
         });
       }
+      if (metricsJson.success && metricsJson.metrics) {
+        setMetrics(metricsJson.metrics as CalendarBookingMetrics);
+      }
+      if (icalJson.success) {
+        setIcalFeeds(icalJson.feeds || []);
+        setIcalSyncLogs(icalJson.syncLogs || []);
+      }
     } catch {
       showToast("تعذّر تحميل بيانات التقويم", "error");
     } finally {
@@ -261,9 +283,15 @@ export default function AdminUnifiedCalendarPage() {
     };
   }, [loadAll]);
 
+  const activeQuickSlotsKey =
+    quickOpen && quickServiceId && quickDate && tenant
+      ? `${tenant}|${quickServiceId}|${quickStaffId}|${quickDate}`
+      : "";
+  const quickSlotsLoading = Boolean(activeQuickSlotsKey) && quickLoadedKey !== activeQuickSlotsKey;
+
   // Load real available slots inside Quick Booking modal (uses the exact same availability API as customer page)
   useEffect(() => {
-    if (!quickOpen || !quickServiceId || !quickDate || !tenant) return;
+    if (!activeQuickSlotsKey) return;
     let cancelled = false;
     fetch(
       withTenant(
@@ -279,11 +307,52 @@ export default function AdminUnifiedCalendarPage() {
       })
       .catch(() => {
         if (!cancelled) setQuickSlots([]);
+      })
+      .finally(() => {
+        if (!cancelled) setQuickLoadedKey(activeQuickSlotsKey);
       });
     return () => {
       cancelled = true;
     };
-  }, [quickOpen, quickServiceId, quickStaffId, quickDate, tenant, withTenant]);
+  }, [activeQuickSlotsKey, quickServiceId, quickStaffId, quickDate, withTenant]);
+
+  const displayHours = useMemo(() => {
+    const set = new Set<number>(HOURS);
+    for (const a of appointments) {
+      const h = getRiyadhHour(a.startAt);
+      if (h >= 0 && h <= 23) set.add(h);
+    }
+    return Array.from(set).sort((a, b) => a - b);
+  }, [appointments]);
+
+  const weekDays = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => addDays(focusDate, i)),
+    [focusDate]
+  );
+
+  const handleIcalAction = async (payload: Record<string, unknown>, successMsg: string) => {
+    setIcalBusy(true);
+    try {
+      const res = await fetch(withTenant("/api/calendar/ical"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.message || "تعذّر تنفيذ عملية iCal", "error");
+        return;
+      }
+      if (data.feedPath) setGeneratedFeedPath(String(data.feedPath));
+      showToast(successMsg, "success");
+      setIcalFeedUrl("");
+      void loadAll();
+    } catch {
+      showToast("تعذّر الاتصال بالخادم", "error");
+    } finally {
+      setIcalBusy(false);
+    }
+  };
 
   const handleQuickBook = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -526,6 +595,76 @@ export default function AdminUnifiedCalendarPage() {
         </div>
       ) : null}
 
+      {/* System-Calculated Merchant Booking Metrics (Source + Period + Last Sync) */}
+      {metrics && (
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+            <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
+              <div className="text-slate-400">إجمالي المواعيد</div>
+              <div className="text-lg font-bold text-white mt-0.5">{metrics.totals.appointments}</div>
+            </div>
+            <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
+              <div className="text-slate-400">مؤكدة / مكتملة</div>
+              <div className="text-lg font-bold text-emerald-300 mt-0.5">
+                {metrics.totals.confirmed} / {metrics.totals.completed}
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
+              <div className="text-slate-400">عدم الحضور</div>
+              <div className="text-lg font-bold text-amber-300 mt-0.5">
+                {metrics.totals.noShow} ({metrics.rates.noShowRatePercent}%)
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
+              <div className="text-slate-400">الإلغاءات</div>
+              <div className="text-lg font-bold text-rose-300 mt-0.5">
+                {metrics.totals.cancelled} ({metrics.rates.cancellationRatePercent}%)
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
+              <div className="text-slate-400">حجوزات ليلية</div>
+              <div className="text-lg font-bold text-sky-300 mt-0.5">{metrics.totals.nightlyBookings}</div>
+            </div>
+            <div className="rounded-xl bg-slate-950 border border-slate-800 p-3">
+              <div className="text-slate-400">تعارضات iCal</div>
+              <div className={`text-lg font-bold mt-0.5 ${metrics.totals.icalConflicts > 0 ? "text-rose-400" : "text-slate-200"}`}>
+                {metrics.totals.icalConflicts}
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+            <span>
+              المصدر: <span className="font-mono text-slate-300">{metrics.source}</span> • الفترة: آخر {metrics.period.days} يوماً
+            </span>
+            <span>
+              آخر مزامنة iCal:{" "}
+              {metrics.lastSyncAt
+                ? new Date(metrics.lastSyncAt).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh" })
+                : "لا توجد مزامنة بعد"}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Conflict Warnings Banner */}
+      {metrics && metrics.totals.icalConflicts > 0 && (
+        <div className="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-200">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>
+              تنبيه تضارب: تم رصد {metrics.totals.icalConflicts} تعارض(ات) أثناء مزامنة تقويم iCal الخارجي دون المساس بحجوزات مكّن المباشرة.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("ical")}
+            className="px-3 py-1 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-100 hover:bg-rose-500/30"
+          >
+            مراجعة سجل التعارضات
+          </button>
+        </div>
+      )}
+
       {/* Main Navigation Tabs */}
       <div className="flex flex-wrap gap-2">
         {(
@@ -534,6 +673,7 @@ export default function AdminUnifiedCalendarPage() {
             { id: "crm", label: `العملاء (${customers.length})`, icon: Contact },
             { id: "setup", label: "الموظفون والخدمات والغرف", icon: Settings },
             { id: "operations", label: "المناوبات والعمولات والانتظار", icon: Wallet },
+            { id: "ical", label: `مزامنة iCal (${icalFeeds.length})`, icon: Link2 },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -564,7 +704,9 @@ export default function AdminUnifiedCalendarPage() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setFocusDate(addDays(focusDate, viewMode === "week" ? -7 : -1))}
+                onClick={() =>
+                  setFocusDate(addDays(focusDate, viewMode === "month" ? -30 : viewMode === "week" ? -7 : -1))
+                }
                 className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700"
               >
                 <ChevronRight className="w-4 h-4" />
@@ -577,7 +719,9 @@ export default function AdminUnifiedCalendarPage() {
               />
               <button
                 type="button"
-                onClick={() => setFocusDate(addDays(focusDate, viewMode === "week" ? 7 : 1))}
+                onClick={() =>
+                  setFocusDate(addDays(focusDate, viewMode === "month" ? 30 : viewMode === "week" ? 7 : 1))
+                }
                 className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -635,7 +779,9 @@ export default function AdminUnifiedCalendarPage() {
           {/* Day Grid with Drag-and-Drop */}
           {viewMode === "day" ? (
             <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60">
-              {columns.length === 0 ? (
+              {loading ? (
+                <div className="p-10 text-center text-slate-400 text-sm">جاري تحميل جدول المواعيد...</div>
+              ) : columns.length === 0 ? (
                 <div className="p-10 text-center text-slate-400 text-sm">
                   أضف {groupMode === "staff" ? "موظفين" : "غرف أو كراسي أو غسالات"} من تبويب «الموظفون والخدمات والغرف» لبدء استخدام التقويم.
                 </div>
@@ -659,7 +805,7 @@ export default function AdminUnifiedCalendarPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {HOURS.map((hour) => (
+                    {displayHours.map((hour) => (
                       <tr key={hour} className="border-b border-slate-800/70">
                         <td className="p-2 text-xs text-slate-400 align-top font-mono">
                           {String(hour).padStart(2, "0")}:00
@@ -706,10 +852,64 @@ export default function AdminUnifiedCalendarPage() {
                 </table>
               )}
             </div>
+          ) : viewMode === "week" ? (
+            /* 7-Day Week Grid View */
+            <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60 p-3">
+              {loading ? (
+                <div className="p-10 text-center text-slate-400 text-sm">جاري تحميل جدول الأسبوع...</div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-7 gap-2 min-w-[820px]">
+                  {weekDays.map((dayIso) => {
+                    const dayAppts = appointments.filter(
+                      (a) => toIsoDate(new Date(a.startAt)) === dayIso
+                    );
+                    return (
+                      <div
+                        key={dayIso}
+                        className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 space-y-2 min-h-[220px]"
+                      >
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                          <span className="text-xs font-semibold text-slate-200">{dayIso}</span>
+                          <span className="text-[11px] text-slate-400">{dayAppts.length}</span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {dayAppts.length === 0 ? (
+                            <div className="text-[11px] text-slate-500 py-2">لا مواعيد</div>
+                          ) : (
+                            dayAppts.map((appt) => (
+                              <button
+                                key={appt.id}
+                                type="button"
+                                onClick={() => setSelectedAppt(appt)}
+                                className={`w-full text-right rounded-lg border p-2 text-[11px] transition hover:opacity-90 ${STATUS_META[appt.status].badge}`}
+                              >
+                                <div className="font-semibold truncate">{appt.customerName || "عميل"}</div>
+                                <div className="opacity-85 truncate">
+                                  {formatTimeShort(appt.startAt)} • {appt.serviceName || "خدمة"}
+                                </div>
+                                {(appt.staffName || appt.resourceName) && (
+                                  <div className="opacity-75 truncate text-[10px]">
+                                    {groupMode === "staff"
+                                      ? appt.staffName || appt.resourceName
+                                      : appt.resourceName || appt.staffName}
+                                  </div>
+                                )}
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           ) : (
-            /* Week / Month List View */
+            /* Month List View */
             <div className="rounded-2xl border border-slate-800 bg-slate-900/60 divide-y divide-slate-800">
-              {appointments.length === 0 ? (
+              {loading ? (
+                <div className="p-10 text-center text-slate-400 text-sm">جاري تحميل المواعيد...</div>
+              ) : appointments.length === 0 ? (
                 <div className="p-10 text-center text-slate-400 text-sm">
                   لا توجد مواعيد في هذه الفترة.
                 </div>
@@ -754,7 +954,9 @@ export default function AdminUnifiedCalendarPage() {
             سجل عملاء التقويم (التاريخ، الملاحظات، عداد عدم الحضور)
           </div>
           <div className="divide-y divide-slate-800">
-            {customers.length === 0 ? (
+            {loading ? (
+              <div className="p-8 text-center text-slate-400 text-sm">جاري تحميل العملاء...</div>
+            ) : customers.length === 0 ? (
               <div className="p-8 text-center text-slate-400 text-sm">لا يوجد عملاء بعد.</div>
             ) : (
               customers.map((c) => (
@@ -1305,6 +1507,178 @@ export default function AdminUnifiedCalendarPage() {
         </div>
       )}
 
+      {/* TAB 5: ICAL EXPORT / IMPORT & CONFLICT LOGS */}
+      {activeTab === "ical" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
+              <h3 className="font-semibold text-sm">تصدير تقويم iCal (RFC 5545 — بدون بيانات شخصية)</h3>
+              <select
+                value={icalUnitId}
+                onChange={(e) => setIcalUnitId(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+              >
+                <option value="">اختر الوحدة الليلية</option>
+                {nightlyUnits.map((u) => (
+                  <option key={u.id} value={u.resourceId}>
+                    {u.name} ({u.publicSlug})
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={icalBusy || !icalUnitId}
+                onClick={() =>
+                  handleIcalAction(
+                    { action: "rotate_feed_token", resourceId: icalUnitId },
+                    "تم إنشاء/تدوير رابط تغذية iCal بنجاح"
+                  )
+                }
+                className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-semibold text-xs"
+              >
+                إنشاء / تدوير رابط التصدير (.ics)
+              </button>
+              {generatedFeedPath && (
+                <div className="rounded-xl bg-slate-950 border border-emerald-500/30 p-2.5 text-[11px] font-mono text-emerald-300 break-all">
+                  {generatedFeedPath}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
+              <h3 className="font-semibold text-sm">استيراد تقويم iCal خارجي (منع التضارب التلقائي)</h3>
+              <select
+                value={icalUnitId}
+                onChange={(e) => setIcalUnitId(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+              >
+                <option value="">اختر الوحدة الليلية</option>
+                {nightlyUnits.map((u) => (
+                  <option key={u.id} value={u.resourceId}>
+                    {u.name} ({u.publicSlug})
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  value={icalChannel}
+                  onChange={(e) => setIcalChannel(e.target.value)}
+                  placeholder="القناة (مثلاً gathern)"
+                  className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs"
+                />
+                <input
+                  value={icalFeedUrl}
+                  onChange={(e) => setIcalFeedUrl(e.target.value)}
+                  placeholder="https://.../calendar.ics"
+                  className="sm:col-span-2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={icalBusy || !icalUnitId || !icalFeedUrl}
+                onClick={() =>
+                  handleIcalAction(
+                    {
+                      action: "register_import_feed",
+                      resourceId: icalUnitId,
+                      feedUrl: icalFeedUrl,
+                      externalChannel: icalChannel || "external_ical",
+                    },
+                    "تم تسجيل رابط الاستيراد الخارجي مشفّراً"
+                  )
+                }
+                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-semibold text-xs"
+              >
+                تسجيل رابط الاستيراد
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
+            <h3 className="font-semibold text-sm">روابط الاستيراد المسجّلة ({icalFeeds.length})</h3>
+            {icalFeeds.length === 0 ? (
+              <div className="text-xs text-slate-400">لا توجد روابط iCal مسجّلة بعد.</div>
+            ) : (
+              <div className="divide-y divide-slate-800">
+                {icalFeeds.map((f) => {
+                  const id = String(f.id || "");
+                  const active = f.is_active !== false;
+                  return (
+                    <div key={id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div>
+                        <div className="font-semibold text-slate-200">
+                          {String(f.label || f.external_channel || "external_ical")}{" "}
+                          <span className={active ? "text-emerald-400" : "text-slate-500"}>
+                            ({active ? "نشط" : "متوقف"})
+                          </span>
+                        </div>
+                        <div className="text-slate-400 mt-0.5">
+                          آخر مزامنة: {f.last_sync_at ? new Date(String(f.last_sync_at)).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh" }) : "لم تتم بعد"} •
+                          الحالة: {String(f.last_sync_status || "—")} • تعارضات: {Number(f.last_conflicts_count || 0)}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={icalBusy || !active}
+                          onClick={() => handleIcalAction({ action: "sync_feed", feedId: id }, "تمت مزامنة التغذية")}
+                          className="px-3 py-1 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-200 disabled:opacity-50"
+                        >
+                          مزامنة الآن
+                        </button>
+                        {active && (
+                          <button
+                            type="button"
+                            disabled={icalBusy}
+                            onClick={() => handleIcalAction({ action: "deactivate_feed", feedId: id }, "تم إيقاف التغذية")}
+                            className="px-3 py-1 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-200 disabled:opacity-50"
+                          >
+                            إيقاف
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-2">
+            <h3 className="font-semibold text-sm">سجل المزامنة والتعارضات ({icalSyncLogs.length})</h3>
+            {icalSyncLogs.length === 0 ? (
+              <div className="text-xs text-slate-400">لا توجد سجلات مزامنة بعد.</div>
+            ) : (
+              <div className="divide-y divide-slate-800 text-xs">
+                {icalSyncLogs.slice(0, 20).map((log) => (
+                  <div key={String(log.id)} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-mono text-slate-300">
+                        {log.synced_at ? new Date(String(log.synced_at)).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh" }) : "—"}
+                      </span>{" "}
+                      • أحداث: {Number(log.events_seen || 0)} • أُضيف: {Number(log.events_added || 0)} • أُزيل: {Number(log.events_removed || 0)}
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full border ${
+                        Number(log.conflicts_count || 0) > 0
+                          ? "bg-rose-500/15 border-rose-500/40 text-rose-200"
+                          : String(log.status) === "error"
+                            ? "bg-amber-500/15 border-amber-500/40 text-amber-200"
+                            : "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
+                      }`}
+                    >
+                      {Number(log.conflicts_count || 0) > 0
+                        ? `تعارض (${Number(log.conflicts_count)})`
+                        : String(log.status || "ok")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* QUICK 3-CLICK BOOKING MODAL */}
       {quickOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
@@ -1358,7 +1732,11 @@ export default function AdminUnifiedCalendarPage() {
               <div>
                 <div className="text-xs text-slate-400 mb-1.5">2. اختر الوقت المتاح فعلياً:</div>
                 <div className="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto">
-                  {quickSlots.length === 0 ? (
+                  {quickSlotsLoading ? (
+                    <div className="col-span-3 text-xs text-slate-400 py-2">
+                      جاري فحص الأوقات المتاحة...
+                    </div>
+                  ) : quickSlots.length === 0 ? (
                     <div className="col-span-3 text-xs text-amber-300 py-2">
                       لا توجد أوقات متاحة لهذا اليوم.
                     </div>

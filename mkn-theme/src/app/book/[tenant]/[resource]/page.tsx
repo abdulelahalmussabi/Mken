@@ -453,6 +453,11 @@ function UnitDirectBookingContent() {
               <span>العودة لصفحة فحص التوافر</span>
             </Link>
           </div>
+        ) : loadingUnit ? (
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 flex items-center justify-center gap-2 text-sm text-slate-300">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            <span>جاري التحقق من التوافر وتفاصيل الوحدة...</span>
+          </div>
         ) : (
           <form
             onSubmit={handleSubmit}

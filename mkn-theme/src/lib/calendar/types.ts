@@ -15,6 +15,7 @@ export interface TimeShift {
 export interface DaySchedule {
   closed?: boolean;
   shifts?: TimeShift[];
+  breaks?: TimeShift[];
 }
 
 export type WeeklyWorkingHours = Partial<Record<CalendarDayKey, DaySchedule>>;
@@ -96,7 +97,7 @@ export interface NightlyBookingConfirmationSummary {
   policies: NightlyHospitalityPolicies;
 }
 
-export type SpecialHoursKind = "closed" | "ramadan" | "holiday" | "special";
+export type SpecialHoursKind = "closed" | "ramadan" | "holiday" | "seasonal" | "special";
 
 export type CalendarPaymentKind = "deposit" | "full" | "balance" | "refund";
 export type CalendarPaymentMethod =
@@ -203,6 +204,7 @@ export interface CalendarSpecialHours {
   dateTo: string;   // YYYY-MM-DD
   isClosed: boolean;
   shifts: TimeShift[];
+  breaks?: TimeShift[];
   label?: string | null;
   kind: SpecialHoursKind;
 }
@@ -245,6 +247,7 @@ export interface CalendarAppointment {
   recurringRuleId?: string | null;
   priceSnapshot: number;
   depositAmount: number;
+  idempotencyKey?: string | null;
   createdAt?: string | null;
   updatedAt?: string | null;
   // Optional hydrated fields for UI convenience
@@ -333,4 +336,32 @@ export interface CalendarInvoice {
   sellerName?: string | null;
   vatNumber?: string | null;
   issuedAt?: string | null;
+}
+
+export interface CalendarBookingMetrics {
+  tenantId: string;
+  source: string;
+  period: {
+    days: number;
+    from: string;
+    to: string;
+  };
+  lastSyncAt: string | null;
+  calculatedAt: string;
+  totals: {
+    appointments: number;
+    booked: number;
+    confirmed: number;
+    completed: number;
+    cancelled: number;
+    noShow: number;
+    nightlyBookings: number;
+    activeHolds: number;
+    icalConflicts: number;
+  };
+  rates: {
+    noShowRatePercent: number;
+    cancellationRatePercent: number;
+    completionRatePercent: number;
+  };
 }
