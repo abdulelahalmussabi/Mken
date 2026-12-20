@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useLanguage } from "@/context/LanguageContext";
+import type { TranslationKey } from "@/lib/i18n";
 
 export type SocialPlatform =
   | "twitter"
@@ -464,7 +465,9 @@ export function NeonSocialButton({
   size?: "sm" | "md" | "lg" | "xl";
   title?: string;
 }) {
+  const { t } = useLanguage();
   const cfg = PLATFORM_CONFIG[platform] || PLATFORM_CONFIG.twitter;
+  const resolvedLabel = title || t(`system.social.${platform}` as TranslationKey);
   const isUrlValid = Boolean(url && url.trim().length > 0);
 
   // Parse phone / whatsapp URLs if raw digits are provided
@@ -500,7 +503,8 @@ export function NeonSocialButton({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      title={title || cfg.nameAr}
+      title={resolvedLabel}
+      aria-label={resolvedLabel}
       className={`relative group inline-flex items-center justify-center rounded-2xl bg-[#070b14]/90 border transition-all duration-300 transform hover:-translate-y-1 hover:scale-110 shadow-lg ${dimensionStyles}`}
       style={{
         borderColor: cfg.borderGlow,
@@ -520,7 +524,7 @@ export function NeonSocialButton({
 
       {/* Tooltip */}
       <span className="absolute -bottom-8 opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none text-[10px] font-bold text-white bg-slate-950/95 px-2.5 py-1 rounded-md border border-slate-700 whitespace-nowrap z-30 shadow-xl">
-        {title || cfg.nameAr}
+        {resolvedLabel}
       </span>
     </a>
   );
@@ -538,7 +542,7 @@ export function WhatsappMark({ size = 20, className = "" }: { size?: number; cla
 
 export function WhatsappCta({
   href,
-  label = "واتساب",
+  label,
   size = "md",
   floating = false,
   compactOnMobile = false,
@@ -552,6 +556,7 @@ export function WhatsappCta({
   className?: string;
 }) {
   const { t: _t } = useLanguage();
+  const resolvedLabel = label !== undefined ? label : _t("storefront.cta.whatsapp");
   const glyph = floating ? 32 : { sm: 18, md: 22, lg: 24 }[size];
   const pad = {
     sm: "px-3 py-2 text-xs rounded-xl gap-1.5",
@@ -566,7 +571,7 @@ export function WhatsappCta({
         target="_blank"
         rel="noopener noreferrer"
         title={_t("ui.s1114")}
-        aria-label={label}
+        aria-label={resolvedLabel}
         className={`fixed bottom-5 left-5 z-50 w-14 h-14 rounded-2xl inline-flex items-center justify-center border shadow-2xl transition hover:-translate-y-0.5 hover:scale-105 ${className}`}
         style={{ borderColor: WA.borderGlow, backgroundColor: "rgba(6, 32, 20, 0.94)" }}
       >
@@ -581,7 +586,7 @@ export function WhatsappCta({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={label}
+      aria-label={resolvedLabel}
       className={`inline-flex items-center justify-center font-bold border shadow-md transition hover:-translate-y-0.5 ${pad} ${className}`}
       style={{
         borderColor: WA.borderGlow,
@@ -590,7 +595,7 @@ export function WhatsappCta({
       }}
     >
       <WhatsappMark size={glyph} />
-      {label ? <span className={compactOnMobile ? "hidden sm:inline" : undefined}>{label}</span> : null}
+      {resolvedLabel ? <span className={compactOnMobile ? "hidden sm:inline" : undefined}>{resolvedLabel}</span> : null}
     </a>
   );
 }

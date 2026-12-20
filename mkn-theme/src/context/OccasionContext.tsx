@@ -3,6 +3,8 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { slugFromCustomHostname } from "@/lib/mken/tenant-host";
+import { t, type Locale, type TranslationKey } from "@/lib/i18n";
+import { useLanguage } from "@/context/LanguageContext";
 
 export type OccasionId =
   | "none"
@@ -211,6 +213,58 @@ export const SAUDI_OCCASIONS: Record<OccasionId, OccasionDetails> = {
   },
 };
 
+const OCCASION_STICKERS_EN: Record<OccasionId, string[]> = {
+  none: ["Welcome", "Thank you for contacting us", "Order received", "Best wishes"],
+  ramadan: ["Ramadan Mubarak 🌙", "May your fast be accepted ✨", "Ramadan Kareem 🏮", "Crescent & Mosque 🕌"],
+  eid_fitr: ["Eid Mubarak 🍬", "Eid Sweets 🍭", "Joy of Eid 🎉", "Happy Eid 💖"],
+  eid_adha: ["Hajj Mabroor 🕋", "Eid Al-Adha Mubarak 🐑", "Blessed Udhiyah 🐐", "Happy Eid 🐪"],
+  national_day: ["Pride in Our Nature 🇸🇦", "National Day 🎆", "Green & White 💚", "National Pride ✨"],
+  founding_day: ["The Day We Began 🦅", "Arabian Horse 🐎", "Palm & Banner 🌴", "Founding Day 🚩"],
+  flag_day: ["Banner of Unity 🇸🇦", "Flag Day 📜", "Green of Growth 💚", "White of Peace 🤍"],
+  back_to_school: ["Writing a Story ✏️", "Back with Backpack 🎒", "Notebook & Pen 📝", "Great School Year 📖"],
+  white_friday: ["White Friday 🛒", "Deals & Discounts 🏷️", "Easy Payment 💳", "Limited Time Offer ❗"],
+};
+
+const OCCASION_SYMBOLS_EN: Record<OccasionId, string[]> = {
+  none: [],
+  ramadan: ["Crescent Moon", "Stars", "Ramadan Lantern"],
+  eid_fitr: ["Maamoul", "Eid Cookies", "Kunafa", "Baklava", "Arabic Coffee"],
+  eid_adha: ["Kaaba", "Udhiyah Symbol"],
+  national_day: ["Dallah & Coffee Cups", "Saudi Map", "Coffee Beans & Cardamom", "Traditional Weaving", "Solidarity Symbol"],
+  founding_day: ["Saudi Flag", "Palm / Dates", "Falcon", "Arabian Horse", "Souq"],
+  flag_day: ["Green", "White", "Sword", "Saudi Flag"],
+  back_to_school: ["Backpack", "Pen", "Book", "School Bus"],
+  white_friday: ["Shopping Bag", "Discount Tag %", "Price Card", "Shopping Cart"],
+};
+
+export function getLocalizedOccasion(id: OccasionId, locale: Locale): OccasionDetails {
+  const base = SAUDI_OCCASIONS[id] || SAUDI_OCCASIONS.none;
+  if (locale === "ar") return base;
+  const sloganKey = (
+    id === "none" ? "system.occasion.none.slogan" : `system.occasion.${id}.fullSlogan`
+  ) as TranslationKey;
+  return {
+    ...base,
+    name: t(locale, `system.occasion.${id}.fullName` as TranslationKey),
+    shortName: t(locale, `system.occasion.${id}.shortName` as TranslationKey),
+    slogan: t(locale, sloganKey),
+    discountText: t(locale, `system.occasion.${id}.discountText` as TranslationKey),
+    greetingTemplate: (name: string) =>
+      t(locale, `system.occasion.${id}.greeting` as TranslationKey, { name }),
+    countdownText: t(locale, `system.occasion.${id}.countdownText` as TranslationKey),
+    description: t(locale, `system.occasion.${id}.description` as TranslationKey),
+    historicNote: t(locale, `system.occasion.${id}.historicNote` as TranslationKey),
+    stickers: OCCASION_STICKERS_EN[id] ?? base.stickers,
+    officialSymbols: OCCASION_SYMBOLS_EN[id] ?? base.officialSymbols,
+  };
+}
+
+export function getLocalizedOccasions(locale: Locale): OccasionDetails[] {
+  return (Object.keys(SAUDI_OCCASIONS) as OccasionId[]).map((id) =>
+    getLocalizedOccasion(id, locale)
+  );
+}
+
 /** Placeholder copy for tenant promo fields — visitor-facing, never platform SEO. */
 export const VISITOR_PROMO_HINT = {
   title: "عرض الأسبوع — خصم على أول زيارة",
@@ -222,12 +276,17 @@ function isPlatformMarketingCopy(value: string): boolean {
   const text = value.trim();
   if (!text) return true;
   const none = SAUDI_OCCASIONS.none;
+  const noneEn = getLocalizedOccasion("none", "en");
   if (
     text === none.slogan ||
     text === none.discountText ||
     text === none.couponCode ||
     text === none.shortName ||
-    text === none.name
+    text === none.name ||
+    text === noneEn.slogan ||
+    text === noneEn.discountText ||
+    text === noneEn.shortName ||
+    text === noneEn.name
   ) {
     return true;
   }
@@ -251,7 +310,9 @@ export function visitorMarketingKicker(opts: {
   isHotel?: boolean;
   isCommerce?: boolean;
   isSalon?: boolean;
+  locale?: Locale;
 }): string {
+  const loc: Locale = opts.locale ?? "ar";
   const promo = tenantSafeCopy(opts.promoTitle || "");
   const greeting = tenantSafeCopy(opts.slogan);
   const isOccasion = opts.activeOccasion !== "none";
@@ -262,10 +323,10 @@ export function visitorMarketingKicker(opts: {
   if (isOccasion && (greeting || opts.slogan.trim())) {
     return `${opts.shortName} — ${greeting || opts.slogan.trim()}`;
   }
-  if (opts.isCommerce) return "اطلب أونلاين — توصيل لبابك";
-  if (opts.isHotel) return "احجز إقامتك — تأكيد فوري";
-  if (opts.isSalon) return "احجز موعدك اليوم — بدون انتظار";
-  return "اطلب خدمتك اليوم — رد سريع عبر واتساب";
+  if (opts.isCommerce) return t(loc, "storefront.kicker.commerce");
+  if (opts.isHotel) return t(loc, "storefront.kicker.hotel");
+  if (opts.isSalon) return t(loc, "storefront.kicker.salon");
+  return t(loc, "storefront.kicker.default");
 }
 
 interface OccasionContextType {
@@ -322,6 +383,7 @@ const OccasionContext = createContext<OccasionContextType | undefined>(undefined
 export const OccasionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { locale } = useLanguage();
 
   const [previewId, setPreviewId] = useState<OccasionId | null>(null);
   const [showModal, setShowModal] = useState<boolean>(false);
@@ -518,7 +580,7 @@ export const OccasionProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const closeModal = () => setShowModal(false);
 
   const occasionDetails = useMemo(() => {
-    const base = SAUDI_OCCASIONS[activeOccasion] || SAUDI_OCCASIONS.none;
+    const base = getLocalizedOccasion(activeOccasion, locale);
     const themed = brandTheme
       ? {
           ...base,
@@ -542,7 +604,7 @@ export const OccasionProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       discountText: tenantSafeCopy(adCopy.text),
       couponCode: tenantSafeCopy(adCopy.coupon),
     };
-  }, [activeOccasion, adCopy, brandTheme, currentSlug]);
+  }, [activeOccasion, adCopy, brandTheme, currentSlug, locale]);
 
   return (
     <OccasionContext.Provider

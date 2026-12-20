@@ -4,8 +4,15 @@ import React, { useState, useEffect, useRef } from "react";
 import { motion, animate, useInView, useReducedMotion } from "framer-motion";
 import { Reveal } from "@/components/storefront/Reveal";
 import { REVEAL_STAGGER } from "@/lib/mken/storefront-reveal";
+import { useLanguage } from "@/context/LanguageContext";
+import type { Locale } from "@/lib/i18n";
 
 const ONEPLUS_EASE = [0.16, 1, 0.3, 1] as const;
+
+export function localizeMetricUnit(text: string, locale: Locale): string {
+  if (locale !== "en" || !text) return text;
+  return text.replace(/(^|[\s+\d])كم(?=$|[\s/+.,])/g, "$1km");
+}
 
 export interface ParsedMetric {
   isNumeric: boolean;
@@ -89,6 +96,7 @@ export function AnimatedStatValue({
   className = "",
   onComplete,
 }: AnimatedStatValueProps) {
+  const { locale } = useLanguage();
   const ref = useRef<HTMLSpanElement>(null);
   const reduce = useReducedMotion();
   const inView = useInView(ref, { once: true, amount: "some", margin: "0px 0px -12% 0px" });
@@ -120,7 +128,7 @@ export function AnimatedStatValue({
 
   // If text-only (e.g. "المدينة المنورة")
   if (!parsed.isNumeric) {
-    return <span className={`inline-block ${className}`}>{parsed.textValue}</span>;
+    return <span className={`inline-block ${className}`}>{localizeMetricUnit(parsed.textValue, locale)}</span>;
   }
 
   // Pure Number or Number with Prefix/Suffix
@@ -132,6 +140,8 @@ export function AnimatedStatValue({
     : parsed.decimals > 0
       ? parsed.targetNumber.toFixed(parsed.decimals)
       : parsed.targetNumber;
+  const localizedPrefix = localizeMetricUnit(parsed.prefix, locale);
+  const localizedSuffix = localizeMetricUnit(parsed.suffix, locale);
 
   return (
     <span
@@ -139,9 +149,9 @@ export function AnimatedStatValue({
       className={`tabular-nums inline-flex items-center justify-center font-display ${className}`}
       suppressHydrationWarning
     >
-      {parsed.prefix ? <span className="ms-0.5">{parsed.prefix}</span> : null}
+      {localizedPrefix ? <span className="ms-0.5">{localizedPrefix}</span> : null}
       <span>{formattedNumber}</span>
-      {parsed.suffix ? <span className="me-0.5">{parsed.suffix}</span> : null}
+      {localizedSuffix ? <span className="me-0.5">{localizedSuffix}</span> : null}
     </span>
   );
 }

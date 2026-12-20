@@ -66,7 +66,7 @@ export default function MessagesHubPage() {
               className="inline-flex items-center gap-1 text-xs font-bold text-orange-500 hover:underline"
             >
               {_t("ui.s0495")}
-              <ChevronLeft className="w-3.5 h-3.5" />
+              <ChevronLeft className="w-3.5 h-3.5 ltr:rotate-180" />
             </Link>
           </div>
         ) : (
@@ -126,7 +126,7 @@ export default function MessagesHubPage() {
                       className="text-xs text-orange-600 dark:text-orange-400 hover:underline font-bold flex items-center gap-1"
                     >
                       {_t("ui.s1508")}
-                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <ChevronLeft className="w-3.5 h-3.5 ltr:rotate-180" />
                     </Link>
                   </div>
 

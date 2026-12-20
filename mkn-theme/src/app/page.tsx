@@ -25,41 +25,47 @@ export const metadata: Metadata = {
   title: { absolute: SITE_DEFAULT_TITLE },
 };
 
-const SERVICES = [
+const SERVICE_CARDS = [
   {
-    title: "تحسين وتأكيد خرائط Google",
-    text: "تصدر حزمة الخرائط الثلاثية (Local Pack) واجعل نشاطك التجاري في مقدمة ما يراه الزبون القريب.",
-    badge: "الأكثر طلباً",
+    id: "maps",
+    titleKey: "public.home.services.maps.title" as const,
+    textKey: "public.home.services.maps.text" as const,
+    badgeKey: "public.home.services.maps.badge" as const,
     icon: MapPin,
   },
   {
-    title: "تهيئة الكلمات المفتاحية المحلية",
-    text: "استهداف العبارات والجمل الأكثر بحثاً من قبل سكان منطقتك ومدينتك.",
-    badge: "تغطية كاملة",
+    id: "keywords",
+    titleKey: "public.home.services.keywords.title" as const,
+    textKey: "public.home.services.keywords.text" as const,
+    badgeKey: "public.home.services.keywords.badge" as const,
     icon: Search,
   },
   {
-    title: "إدارة السمعة والتقييمات الإيجابية",
-    text: "بناء ثقة العملاء وزيادة التقييمات الحقيقية بطرق نظامية وفعالة.",
-    badge: "ثقة ونمو",
+    id: "reputation",
+    titleKey: "public.home.services.reputation.title" as const,
+    textKey: "public.home.services.reputation.text" as const,
+    badgeKey: "public.home.services.reputation.badge" as const,
     icon: Star,
   },
 ];
 
-const REASONS = [
+const REASON_CARDS = [
   {
-    title: "متوافق مع السياسات المحلية والسعودية",
-    text: "نتبع ممارسات تحسين الظهور بدون تقييمات وهمية.",
+    id: "compliance",
+    titleKey: "public.home.reasons.compliance.title" as const,
+    textKey: "public.home.reasons.compliance.text" as const,
     icon: CheckCircle2,
   },
   {
-    title: "دعم حزمة المناسبات الدينية والوطنية",
-    text: "يمكن تفعيل واجهات اليوم الوطني ويوم التأسيس ورمضان والأعياد.",
+    id: "occasions",
+    titleKey: "public.home.reasons.occasions.title" as const,
+    textKey: "public.home.reasons.occasions.text" as const,
     icon: Sparkles,
   },
   {
-    title: "متابعة لكل طلب من لوحة التحكم",
-    text: "بعد إنشاء الحساب تظهر الطلبات والرسائل في لوحة التاجر.",
+    id: "dashboard",
+    titleKey: "public.home.reasons.dashboard.title" as const,
+    textKey: "public.home.reasons.dashboard.text" as const,
     icon: MessageSquare,
   },
 ];
@@ -91,7 +97,7 @@ export default async function HomePage() {
                     className="inline-flex items-center justify-center gap-2 px-7 py-4 font-extrabold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-2xl"
                   >
                     {_t("ui.s0321")}
-                    <ArrowLeft className="w-5 h-5" aria-hidden />
+                    <ArrowLeft className="w-5 h-5 ltr:rotate-180" aria-hidden />
                   </Link>
                   <Link
                     href={"/preview" as Route}
@@ -143,20 +149,20 @@ export default async function HomePage() {
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {SERVICES.map((service) => {
+              {SERVICE_CARDS.map((service) => {
                 const Icon = service.icon;
                 return (
-                  <article key={service.title} className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+                  <article key={service.id} className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
                     <div className="flex items-center justify-between">
                       <div className="w-12 h-12 rounded-2xl bg-emerald-700 text-white flex items-center justify-center">
                         <Icon className="w-6 h-6" aria-hidden />
                       </div>
                       <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200">
-                        {service.badge}
+                        {_t(service.badgeKey)}
                       </span>
                     </div>
-                    <h3 className="text-xl font-bold text-[#09090B]">{service.title}</h3>
-                    <p className="text-slate-700 text-sm leading-relaxed">{service.text}</p>
+                    <h3 className="text-xl font-bold text-[#09090B]">{_t(service.titleKey)}</h3>
+                    <p className="text-slate-700 text-sm leading-relaxed">{_t(service.textKey)}</p>
                   </article>
                 );
               })}
@@ -175,14 +181,14 @@ export default async function HomePage() {
                   {_t("ui.s1948")}
                 </p>
                 <div className="space-y-4">
-                  {REASONS.map((reason) => {
+                  {REASON_CARDS.map((reason) => {
                     const Icon = reason.icon;
                     return (
-                      <article key={reason.title} className="flex items-start gap-4 p-4 rounded-2xl border border-white/10 bg-white/5">
+                      <article key={reason.id} className="flex items-start gap-4 p-4 rounded-2xl border border-white/10 bg-white/5">
                         <Icon className="w-5 h-5 text-emerald-300 shrink-0 mt-0.5" aria-hidden />
                         <div>
-                          <h3 className="font-bold text-sm text-white">{reason.title}</h3>
-                          <p className="text-xs text-zinc-200 mt-1">{reason.text}</p>
+                          <h3 className="font-bold text-sm text-white">{_t(reason.titleKey)}</h3>
+                          <p className="text-xs text-zinc-200 mt-1">{_t(reason.textKey)}</p>
                         </div>
                       </article>
                     );

@@ -7,17 +7,18 @@ import { isAdminPathname } from "@/lib/mken/admin-path";
 import { AdsShowcaseModal, useTenantPublicAds } from "@/components/occasions/AdsShowcaseModal";
 import { Copy, Check, Megaphone } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import type { TranslationKey } from "@/lib/i18n";
 
-/** Compact badge label shown in the top occasion strip (matches original UI). */
-const BANNER_BADGE: Partial<Record<OccasionId, string>> = {
-  national_day: "96 SA",
-  founding_day: "1727",
-  flag_day: "11 MAR",
-  ramadan: "رمضان",
-  eid_fitr: "عيد الفطر",
-  eid_adha: "عيد الأضحى",
-  back_to_school: "نكتب قصة",
-  white_friday: "WHITE",
+/** Compact badge label key shown in the top occasion strip. */
+const BANNER_BADGE_KEY: Partial<Record<OccasionId, TranslationKey>> = {
+  national_day: "system.occasion.badge.national_day",
+  founding_day: "system.occasion.badge.founding_day",
+  flag_day: "system.occasion.badge.flag_day",
+  ramadan: "system.occasion.badge.ramadan",
+  eid_fitr: "system.occasion.badge.eid_fitr",
+  eid_adha: "system.occasion.badge.eid_adha",
+  back_to_school: "system.occasion.badge.back_to_school",
+  white_friday: "system.occasion.badge.white_friday",
 };
 
 const BANNER_SURFACE: Partial<
@@ -82,7 +83,8 @@ export const OccasionBanner: React.FC = () => {
   if (!isMounted || activeOccasion === "none" || isAdminPathname(pathname)) return null;
 
   const surface = BANNER_SURFACE[activeOccasion] || DEFAULT_SURFACE;
-  const badgeLabel = BANNER_BADGE[activeOccasion] || occasionDetails.shortName;
+  const badgeKey = BANNER_BADGE_KEY[activeOccasion];
+  const badgeLabel = badgeKey ? _t(badgeKey) : occasionDetails.shortName;
   const stripTitle = `${occasionDetails.shortName} — ${occasionDetails.slogan}`;
 
   const handleCopy = () => {

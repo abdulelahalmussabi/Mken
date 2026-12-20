@@ -6,6 +6,7 @@ import { useApp } from "@/context/AppContext";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   DELIVERY_STATUS_LABELS_AR,
+  DELIVERY_STATUS_LABELS_EN,
   type DeliveryTaskRecord,
   type StuckTaskAlert,
 } from "@/lib/mken/ronaq-delivery-types";
@@ -50,7 +51,7 @@ export default function AdminDeliveryOpsPage() {
       const res = await fetch(`/api/admin/delivery/ops${qs}`, { cache: "no-store" });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        showToast(data.message || "تعذّر تحميل عمليات التوصيل", "error");
+        showToast(data.message || t("admin.delivery.ops.loadFailed"), "error");
         return;
       }
       setTasks(data.tasks || []);
@@ -90,10 +91,10 @@ export default function AdminDeliveryOpsPage() {
     });
     const data = await res.json();
     if (!res.ok || !data.success) {
-      showToast(data.message || "فشل تنفيذ الإجراء", "error");
+      showToast(data.message || t("admin.delivery.ops.actionFailed"), "error");
       return;
     }
-    showToast(data.message || "تم تنفيذ الإجراء وتوثيقه", "success");
+    showToast(data.message || t("admin.delivery.ops.actionDone"), "success");
     setReasonByTask((prev) => ({ ...prev, [task.id]: "" }));
     await load();
   };
@@ -206,7 +207,9 @@ export default function AdminDeliveryOpsPage() {
                     </span>
                     <span className="font-mono text-amber-300">#{task.orderId}</span>
                     <span className="text-emerald-300 font-bold">
-                      {DELIVERY_STATUS_LABELS_AR[task.status]}
+                      {locale === "en"
+                        ? DELIVERY_STATUS_LABELS_EN[task.status]
+                        : DELIVERY_STATUS_LABELS_AR[task.status]}
                     </span>
                   </div>
                   <span className="text-slate-400">

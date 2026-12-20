@@ -33,7 +33,9 @@ import { useLanguage } from "@/context/LanguageContext";
 import {
   getTenantTranslationEntry,
   resolveMerchantText,
+  type Locale,
   type TenantTranslations,
+  type TranslationKey,
 } from "@/lib/i18n";
 import { BrandCutout } from "@/components/PlatformMark";
 import { useColorScheme } from "@/context/ColorSchemeContext";
@@ -105,25 +107,31 @@ export function StorefrontSocialLinks({
   const glyph = size === "md" ? 28 : 22;
   return (
     <nav className="flex flex-wrap items-center gap-2" aria-label={_t("ui.s1262")}>
-      {rows.map((row) => (
-        <a
-          key={row.id}
-          href={row.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={row.name}
-          className={`inline-flex items-center justify-center rounded-2xl bg-surface-2 border border-line hover:border-amber-500/50 hover:bg-surface transition ${box}`}
-        >
-          {isSocialPlatform(row.id) ? (
-            <NeonSocialGlyph platform={row.id} size={glyph} />
-          ) : (
-            <span className="text-base" aria-hidden>
-              {row.icon || row.name}
-            </span>
-          )}
-          <span className="sr-only">{row.name}</span>
-        </a>
-      ))}
+      {rows.map((row) => {
+        const label = isSocialPlatform(row.id)
+          ? _t(`system.social.${row.id}` as TranslationKey)
+          : row.name;
+        return (
+          <a
+            key={row.id}
+            href={row.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={label}
+            aria-label={label}
+            className={`inline-flex items-center justify-center rounded-2xl bg-surface-2 border border-line hover:border-amber-500/50 hover:bg-surface transition ${box}`}
+          >
+            {isSocialPlatform(row.id) ? (
+              <NeonSocialGlyph platform={row.id} size={glyph} />
+            ) : (
+              <span className="text-base" aria-hidden>
+                {row.icon || label}
+              </span>
+            )}
+            <span className="sr-only">{label}</span>
+          </a>
+        );
+      })}
     </nav>
   );
 }
@@ -186,18 +194,42 @@ export function useStorefront(): StorefrontContextValue {
   return ctx;
 }
 
-function catalogServiceToOption(service: StorefrontCatalogService): StorefrontServiceOption {
+function catalogServiceToOption(
+  service: StorefrontCatalogService,
+  priceFallback: string
+): StorefrontServiceOption {
   return {
     id: service.id,
     name: service.name,
     badge: service.badge,
-    price: service.price || "السعر عند الطلب",
+    price: service.price || priceFallback,
     features: service.features,
     image: service.image,
     description: service.description || "",
     popular: service.popular,
     category: service.category || "",
   };
+}
+
+export function localizeKnownStorefrontCta(
+  rawLabel: string | undefined,
+  opts: { isCommerce: boolean; isHotel: boolean; locale: Locale; t: (key: TranslationKey) => string }
+): string {
+  const trimmed = (rawLabel || "").trim();
+  if (!trimmed) {
+    return opts.isCommerce
+      ? opts.t("storefront.cta.orderNow")
+      : opts.isHotel
+        ? opts.t("storefront.cta.bookStay")
+        : opts.t("storefront.cta.bookNow");
+  }
+  if (opts.locale === "en") {
+    if (trimmed === "احجز موعدك") return opts.t("storefront.cta.bookNow");
+    if (trimmed === "احجز إقامتك") return opts.t("storefront.cta.bookStay");
+    if (trimmed === "اطلب الآن") return opts.t("storefront.cta.orderNow");
+    if (trimmed === "احجز هذه الخدمة الآن") return opts.t("storefront.cta.bookServiceNow");
+  }
+  return trimmed;
 }
 
 export function StorefrontFrame({
@@ -742,21 +774,24 @@ export function StorefrontFrame({
   const isHotel = kind === "hotel";
   const isCommerce = kind === "commerce";
   const accentColor = appearance?.customTheme?.accentColor || occasionDetails.accentColor;
-  const currentServices = (catalog?.services || []).map(catalogServiceToOption);
+  const priceFallback = t("storefront.services.priceOnRequest");
+  const currentServices = (catalog?.services || []).map((svc) => catalogServiceToOption(svc, priceFallback));
   const servicesNavLabel = isSalon
-    ? "خدمات الصالون"
+    ? t("storefront.nav.salonServices")
     : isHotel
-      ? "خيارات الإقامة"
+      ? t("storefront.nav.hotelOptions")
       : isCommerce
-        ? "المنتجات"
-        : "خدماتنا";
+        ? t("storefront.nav.products")
+        : t("storefront.nav.ourServices");
 
   const storeInfo = storeClient
     ? {
         name: publicStoreName(slug, storeClient.name),
-        tagline: storeClient.tagline || (isCommerce ? "اطلب وتوصيل" : "احجز دون انتظار"),
+        tagline:
+          storeClient.tagline ||
+          (isCommerce ? t("storefront.tagline.commerce") : t("storefront.tagline.default")),
         subtitle: storeClient.subtitle || "",
-        location: storeClient.location || "المملكة العربية السعودية",
+        location: storeClient.location || t("storefront.location.defaultCountry"),
         phone: storeClient.phone || "",
         whatsapp: storeClient.whatsapp || "",
         rating: storeClient.rating || "",
@@ -766,7 +801,7 @@ export function StorefrontFrame({
           appearance?.ads?.primary?.image || storeClient.heroImage || catalog?.services[0]?.image || ""
         ),
         logo: storeClient.logo || "",
-        demoNotice: storeClient.demoNotice || `صفحة ${storeClient.name} على منصة مكّن`,
+        demoNotice: storeClient.demoNotice || t("storefront.demoNotice", { name: storeClient.name }),
         discountEnabled: storeClient.discountEnabled,
         commercialRegistryName: storeClient.commercialRegistryName || "",
         commercialRegistryNumber: storeClient.commercialRegistryNumber || "",
@@ -932,11 +967,11 @@ export function StorefrontFrame({
     setBookingOpen(false);
     const href = buildWhatsappClickUrl(storeInfo.whatsapp, buildBookingWhatsappText(fields));
     if (href) {
-      showToast(`تم حفظ حجزك في تقويم ${storeInfo.name} — أكمل الإرسال من واتساب`, "success");
+      showToast(t("storefront.booking.savedWa", { name: storeInfo.name }), "success");
       openWhatsappClick(href);
       return;
     }
-    showToast(`تم حفظ حجزك في تقويم ${storeInfo.name}. سنتواصل معك قريباً`, "success");
+    showToast(t("storefront.booking.savedSoon", { name: storeInfo.name }), "success");
   };
 
   if (loadState === "loading" || !storeInfo || !value) {
@@ -957,9 +992,20 @@ export function StorefrontFrame({
     );
   }
 
+  const localizedNavLabel = (id: StorefrontPageId): string => {
+    if (locale === "en") {
+      if (id === "home") return t("storefront.nav.home");
+      if (id === "about") return t("storefront.nav.about");
+      if (id === "services") return servicesNavLabel;
+      if (id === "work") return t("storefront.nav.work");
+      if (id === "contact") return t("storefront.nav.contactUs");
+    }
+    return resolvePageLabel(pages, id, id === "services" ? servicesNavLabel : undefined);
+  };
+
   const navItems = STOREFRONT_PAGE_IDS.filter((id) => pages.enabled[id]).map((id) => ({
     id,
-    label: resolvePageLabel(pages, id, id === "services" ? servicesNavLabel : undefined),
+    label: localizedNavLabel(id),
     href: href(id),
   }));
 
@@ -971,7 +1017,12 @@ export function StorefrontFrame({
     return pathname === target || pathname.endsWith(`/${STOREFRONT_PAGE_META[page].path}`);
   };
 
-  const primaryCta = pages.home.ctaLabel || (isCommerce ? "اطلب الآن" : isHotel ? "احجز إقامتك" : "احجز موعدك");
+  const primaryCta = localizeKnownStorefrontCta(pages.home.ctaLabel, {
+    isCommerce,
+    isHotel,
+    locale,
+    t,
+  });
   const bookHref = `/book?tenant=${slug}`;
   const dynamicAccent = accentColor || "#10B981";
 
@@ -1060,17 +1111,7 @@ export function StorefrontFrame({
                   href={item.href as Route}
                   className={desktopNavLinkClass(headerOverlay, isActive(item.id))}
                 >
-                  {locale === "en" && item.id === "home"
-                    ? t("storefront.nav.home")
-                    : locale === "en" && item.id === "about"
-                      ? t("storefront.nav.about")
-                      : locale === "en" && item.id === "services"
-                        ? t("storefront.nav.services")
-                        : locale === "en" && item.id === "work"
-                          ? t("storefront.nav.work")
-                          : locale === "en" && item.id === "contact"
-                            ? t("storefront.nav.contact")
-                            : item.label}
+                  {item.label}
                 </Link>
               ))}
               <Link

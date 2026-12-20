@@ -52,7 +52,7 @@ export function FullBleedHero({
   scrimClassName,
 }: FullBleedHeroProps) {
   const { t: _t } = useLanguage();
-  const place = location.split(/[-–,]/)[0]?.trim() || "مواقعنا وفروعنا";
+  const place = location.split(/[-–,]/)[0]?.trim() || _t("storefront.location.ourLocations");
 
   return (
     <section

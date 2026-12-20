@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CalendarRange, Moon, Palette, Plus, Save, Sun, Trash2 } from "lucide-react";
-import { SAUDI_OCCASIONS } from "@/context/OccasionContext";
+import { getLocalizedOccasions } from "@/context/OccasionContext";
 import { ADMIN_INPUT, useAppearanceEditor } from "@/components/AdminPageTabs";
 import type { CustomTheme, ThemeScheduleItem } from "@/lib/mken/appearance";
 import { useLanguage } from "@/context/LanguageContext";
@@ -18,7 +18,7 @@ function newCustomTheme(): CustomTheme {
 }
 
 export default function ThemeCustomPage() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const { appearance, loading, saving, error, save } = useAppearanceEditor();
   const [draftName, setDraftName] = useState("");
   const [draftAccent, setDraftAccent] = useState("#f97316");
@@ -31,7 +31,7 @@ export default function ThemeCustomPage() {
 
   const customThemes = appearance?.customThemes || [];
   const schedule = appearance?.schedule || [];
-  const occasionOptions = Object.values(SAUDI_OCCASIONS);
+  const occasionOptions = getLocalizedOccasions(locale);
 
   const resetDraft = () => {
     setEditId(null);
@@ -63,7 +63,10 @@ export default function ThemeCustomPage() {
     const themes = editId
       ? customThemes.map((theme) => (theme.id === editId ? next : theme))
       : [...customThemes, next];
-    const ok = await persistThemes(themes, editId ? "تم تحديث الثيم المخصص" : "تم إنشاء الثيم المخصص");
+    const ok = await persistThemes(
+      themes,
+      editId ? _t("admin.theme.customUpdated") : _t("admin.theme.customCreated")
+    );
     if (ok) resetDraft();
   };
 
@@ -209,7 +212,7 @@ export default function ThemeCustomPage() {
                     <button
                       type="button"
                       disabled={saving}
-                      onClick={() => save({ mode: "manual", forceId: theme.id }, `تم تفعيل ${theme.name}`)}
+                      onClick={() => save({ mode: "manual", forceId: theme.id }, _t("admin.theme.customActivated", { name: theme.name }))}
                       className="px-3 py-1.5 text-[11px] font-bold rounded-lg bg-slate-800 text-slate-200"
                     >
                       {_t("ui.s0999")}

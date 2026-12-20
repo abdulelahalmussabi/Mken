@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
-import { SAUDI_OCCASIONS, VISITOR_PROMO_HINT } from "@/context/OccasionContext";
+import { SAUDI_OCCASIONS, VISITOR_PROMO_HINT, getLocalizedOccasion, type OccasionId } from "@/context/OccasionContext";
 import {
   ExternalLink,
   ShieldCheck,
@@ -25,14 +25,17 @@ import { BrandLogoUploader } from "@/components/BrandLogoUploader";
 import { useLanguage } from "@/context/LanguageContext";
 
 export default function ClientAdminPage() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const { session, clients, getClientTheme, updateClient, isSuperAdmin, saas } = useAdmin();
   const { showToast } = useApp();
 
   // Get the client for this admin
   const myClient = clients.find((c) => c.slug === session?.clientSlug);
   const currentTheme = getClientTheme(session?.clientSlug || "") || "none";
-  const currentOcc = currentTheme in SAUDI_OCCASIONS ? SAUDI_OCCASIONS[currentTheme as keyof typeof SAUDI_OCCASIONS] : SAUDI_OCCASIONS.none;
+  const currentOcc = getLocalizedOccasion(
+    currentTheme in SAUDI_OCCASIONS ? (currentTheme as OccasionId) : "none",
+    locale
+  );
 
   // Editable Form State
   const [phone, setPhone] = useState(myClient?.phone || "");

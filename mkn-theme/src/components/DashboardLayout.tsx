@@ -50,27 +50,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   const sidebarLinks: { name: string; href: string; icon: typeof LayoutDashboard }[] = [
-    { name: "نظرة عامة", href: "/dashboard", icon: LayoutDashboard },
-    { name: "طلبات الأنشطة التجارية", href: "/dashboard/requests", icon: Store },
+    { name: _t("dashboard.nav.overview"), href: "/dashboard", icon: LayoutDashboard },
+    { name: _t("dashboard.nav.businessRequests"), href: "/dashboard/requests", icon: Store },
     ...ownedTenants.flatMap((tenant) => [
       {
-        name: `موقع ${tenant.name}`,
+        name: _t("dashboard.nav.tenantSite", { name: tenant.name }),
         href: `/subscriber/${tenant.slug}`,
         icon: Store,
       },
       {
-        name: `حجز ${tenant.name}`,
+        name: _t("dashboard.nav.tenantBooking", { name: tenant.name }),
         href: `/book?tenant=${tenant.slug}`,
         icon: Palette,
       },
       {
-        name: `طابور ${tenant.name}`,
+        name: _t("dashboard.nav.tenantQueue", { name: tenant.name }),
         href: `/queue.html?tenant=${encodeURIComponent(tenant.slug)}`,
         icon: UsersRound,
       },
     ]),
-    { name: "مركز الرسائل", href: "/dashboard/messages", icon: MessageSquare },
-    { name: "الملف الشخصي", href: "/dashboard/profile", icon: User },
+    { name: _t("dashboard.nav.messagesHub"), href: "/dashboard/messages", icon: MessageSquare },
+    { name: _t("dashboard.nav.profile"), href: "/dashboard/profile", icon: User },
   ];
 
   return (
@@ -134,7 +134,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         <Icon className="w-4 h-4" />
                         <span>{item.name}</span>
                       </div>
-                      <ChevronLeft className="w-3.5 h-3.5 opacity-60" />
+                      <ChevronLeft className="w-3.5 h-3.5 opacity-60 ltr:rotate-180" />
                     </>
                   );
                   if (item.href.includes("queue.html")) {

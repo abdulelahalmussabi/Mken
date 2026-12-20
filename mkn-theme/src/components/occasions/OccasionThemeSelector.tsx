@@ -2,21 +2,22 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { useOccasion, SAUDI_OCCASIONS, OccasionId } from "@/context/OccasionContext";
+import { useOccasion, getLocalizedOccasion, getLocalizedOccasions, OccasionId } from "@/context/OccasionContext";
 import { useAdmin } from "@/context/AdminContext";
 import { Sparkles, Palette, ChevronDown, Check, Info } from "lucide-react";
 import { isAdminPathname } from "@/lib/mken/admin-path";
 import { useLanguage } from "@/context/LanguageContext";
+import type { TranslationKey } from "@/lib/i18n";
 
-const GROUP_LABEL: Record<string, string> = {
-  national: "وطني رسمي",
-  religious: "ديني",
-  commercial: "موسم تجاري",
-  base: "أساسي",
+const GROUP_LABEL_KEY: Record<string, TranslationKey> = {
+  national: "system.occasion.group.national",
+  religious: "system.occasion.group.religious",
+  commercial: "system.occasion.group.commercial",
+  base: "system.occasion.group.base",
 };
 
 export const OccasionThemeSelector: React.FC = () => {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const { activeOccasion, setOccasion, openModal, isMounted, currentSlug } = useOccasion();
   const { isAdmin, session, setClientTheme, setGlobalTheme } = useAdmin();
   const pathname = usePathname();
@@ -48,7 +49,8 @@ export const OccasionThemeSelector: React.FC = () => {
     if (session?.role === "super") setGlobalTheme(id);
   };
 
-  const occasionsList = Object.values(SAUDI_OCCASIONS);
+  const occasionsList = getLocalizedOccasions(locale);
+  const activeDetails = getLocalizedOccasion(activeOccasion, locale);
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -58,16 +60,16 @@ export const OccasionThemeSelector: React.FC = () => {
         className="flex items-center gap-2 bg-slate-800/80 hover:bg-slate-700/90 border border-slate-700 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium text-slate-200 hover:text-white transition-all shadow-md active:scale-95"
         title={_t("ui.s0375")}
       >
-        <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ backgroundColor: SAUDI_OCCASIONS[activeOccasion]?.accentColor || "#10B981" }} />
+        <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ backgroundColor: activeDetails.accentColor || "#10B981" }} />
         <Palette className="w-4 h-4 text-emerald-400" />
         <span className="hidden sm:inline font-bold">{_t("ui.s1137")}</span>
-        <span className="text-slate-400 text-xs hidden md:inline">({SAUDI_OCCASIONS[activeOccasion]?.shortName})</span>
+        <span className="text-slate-400 text-xs hidden md:inline">({activeDetails.shortName})</span>
         <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
       </button>
 
       {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute left-0 mt-2 w-72 sm:w-80 bg-[#09090B]/95 border border-white/10 rounded-2xl shadow-2xl backdrop-blur-xl p-2 z-50 animate-in fade-in zoom-in-95 duration-200">
+        <div className="absolute end-0 mt-2 w-72 sm:w-80 bg-[#09090B]/95 border border-white/10 rounded-2xl shadow-2xl backdrop-blur-xl p-2 z-50 animate-in fade-in zoom-in-95 duration-200">
           <div className="flex items-center justify-between px-3 py-2 border-b border-white/8 mb-1">
             <div className="flex items-center gap-1.5 text-slate-200 font-bold text-xs">
               <Sparkles className="w-4 h-4 text-emerald-400" />
@@ -110,7 +112,7 @@ export const OccasionThemeSelector: React.FC = () => {
                       <div className="font-bold text-slate-100">{occ.name}</div>
                       <div className="text-[11px] text-slate-400 font-normal line-clamp-1">{occ.slogan}</div>
                       {occ.group !== "base" && (
-                        <div className="text-[10px] text-emerald-400/80 mt-0.5">{GROUP_LABEL[occ.group]}</div>
+                        <div className="text-[10px] text-emerald-400/80 mt-0.5">{_t(GROUP_LABEL_KEY[occ.group])}</div>
                       )}
                     </div>
                   </div>

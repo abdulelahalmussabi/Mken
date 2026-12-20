@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -8,18 +8,25 @@ import { AlertCircle, Loader2, Send } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { useLanguage } from "@/context/LanguageContext";
 
-const contactSchema = z.object({
-  name: z.string().min(3, { message: "الاسم يجب أن يتكون من 3 حروف على الأقل" }),
-  email: z.string().email({ message: "يرجى إدخال بريد إلكتروني صحيح" }),
-  message: z.string().min(10, { message: "الرسالة يجب أن تتكون من 10 حروف على الأقل" }),
-});
-
-type ContactFormValues = z.infer<typeof contactSchema>;
+type ContactFormValues = {
+  name: string;
+  email: string;
+  message: string;
+};
 
 export function HomeContactForm() {
   const { t: _t } = useLanguage();
   const { addContactMessage } = useApp();
   const [submitting, setSubmitting] = useState(false);
+  const contactSchema = useMemo(
+    () =>
+      z.object({
+        name: z.string().min(3, { message: _t("public.contact.validation.nameMin") }),
+        email: z.string().email({ message: _t("public.contact.validation.emailInvalid") }),
+        message: z.string().min(10, { message: _t("public.contact.validation.messageMin") }),
+      }),
+    [_t]
+  );
   const {
     register,
     handleSubmit,

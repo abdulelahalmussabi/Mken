@@ -23,6 +23,7 @@ import {
   Package,
   KeyRound,
   ChevronLeft,
+  ArrowLeft,
   Shield,
   ShieldCheck,
   Menu,
@@ -285,7 +286,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 </div>
                 <div className="flex-1 truncate">
                   <p className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
-                    {isSuperAdmin ? "Super Admin" : `Client Admin`}
+                    {isSuperAdmin ? t("admin.superAdmin") : t("admin.merchantAdmin")}
                   </p>
                   <p className="text-xs font-bold text-slate-200 truncate">{session.email}</p>
                 </div>
@@ -318,7 +319,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                               <Icon className="w-4 h-4" />
                               <span>{item.name}</span>
                             </div>
-                            <ChevronLeft className="w-3.5 h-3.5 opacity-50" />
+                            <ChevronLeft className="w-3.5 h-3.5 opacity-50 ltr:rotate-180" />
                           </a>
                         );
                       }
@@ -333,7 +334,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                             <Icon className="w-4 h-4" />
                             <span>{item.name}</span>
                           </div>
-                          <ChevronLeft className="w-3.5 h-3.5 opacity-50" />
+                          <ChevronLeft className="w-3.5 h-3.5 opacity-50 ltr:rotate-180" />
                         </Link>
                       );
                     })}
@@ -347,7 +348,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   href="/"
                   className="flex items-center justify-center gap-2 py-2.5 text-xs font-bold text-slate-400 hover:text-white hover:bg-slate-800/60 rounded-xl transition-all"
                 >
-                  ← العودة للموقع
+                  <ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180" aria-hidden />
+                  <span>{t("admin.backToSite")}</span>
                 </Link>
               </div>
             </div>
@@ -374,13 +376,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     <div className="space-y-0.5">
                       <p className="font-extrabold">
                         {subscriptionNotice.phase === "grace"
-                          ? `اشتراكك في فترة السماح — متبقي ${subscriptionNotice.graceDaysLeft ?? 1} أيام قبل إيقاف الخدمة`
-                          : `تبقّى ${subscriptionNotice.daysLeft ?? 1} أيام على موعد انتهاء الاشتراك`}
+                          ? t("admin.subscription.graceHeading", { days: subscriptionNotice.graceDaysLeft ?? 1 })
+                          : t("admin.subscription.preExpiryHeading", { days: subscriptionNotice.daysLeft ?? 1 })}
                       </p>
                       <p className="text-[11px] opacity-85">
                         {subscriptionNotice.phase === "grace"
-                          ? "موقعك ولوحتك لا يزالان يعملان بالكامل خلال مهلة الـ 7 أيام. يرجى سداد الفاتورة أو تحديث البطاقة قبل انتهاء المهلة."
-                          : "تأكد من تفعيل التجديد التلقائي أو سداد التجديد مبكراً لاستمرار الخدمة دون انقطاع."}
+                          ? t("admin.subscription.graceDesc")
+                          : t("admin.subscription.preExpiryDesc")}
                       </p>
                     </div>
                   </div>
@@ -392,7 +394,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                         : "bg-amber-500 hover:bg-amber-400 text-slate-950"
                     }`}
                   >
-                    إدارة الاشتراك والسداد
+                    {t("admin.subscription.manageBtn")}
                   </Link>
                 </div>
               )}
@@ -401,17 +403,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </div>
 
+      {/* Floating CTA: فاتورة جديدة / New invoice */}
       {showNewInvoice && (
         <Link
           href={newInvoiceHref}
           className="fixed bottom-24 left-4 z-40 inline-flex min-h-14 items-center justify-center rounded-full bg-amber-500 px-5 text-sm font-black text-slate-950 shadow-xl shadow-amber-500/30 lg:bottom-6"
         >
-          {invoicesLocked ? "تجديد الاشتراك" : "فاتورة جديدة"}
+          {invoicesLocked ? t("admin.renewSubscription") : t("admin.newInvoice")}
         </Link>
       )}
 
       <nav
-        aria-label="تنقل البيع"
+        aria-label={t("admin.mobileSalesNav")}
         className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-800 bg-slate-950/95 backdrop-blur lg:hidden"
       >
         {mobileLinks.map((item) => {
