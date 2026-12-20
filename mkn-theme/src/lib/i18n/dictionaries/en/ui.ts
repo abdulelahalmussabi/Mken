@@ -2119,7 +2119,7 @@ export const uiEn: Record<UiKey, string> = {
   "ui.s2116": "• Check-out:",
   "ui.s2117": "• Check-out:",
   "ui.s2118": "← Back to Website",
-  "ui.s2119": "← Applied to all Makkan pages unless the client has a custom theme",
+  "ui.s2119": "→ Applied to all Makkan pages unless the client has a custom theme",
   "ui.s2120": "⚡ We reach you wherever you are through our certified field teams, fully equipped for immediate execution.",
   "ui.s2121": "✓ Verified Business via Makkan",
   "ui.s2122": "🔒 Content Locked for Promotion",
