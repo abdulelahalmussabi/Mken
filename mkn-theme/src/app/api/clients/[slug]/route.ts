@@ -103,6 +103,8 @@ export async function GET(
         appearance: payload.appearance,
         pages: payload.pages,
         contactExtras,
+        i18n: payload.i18n,
+        translations: payload.translations,
         source: payload.source,
       },
       { headers: CORS }

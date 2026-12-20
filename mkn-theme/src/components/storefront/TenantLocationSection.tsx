@@ -31,6 +31,7 @@ import {
   type LocationMapCoordinates,
 } from "@/lib/mken/location-resolver";
 import { useLanguage } from "@/context/LanguageContext";
+import type { TranslationKey } from "@/lib/i18n";
 
 export {
   extractCoordinatesFromMapsUrl,
@@ -44,29 +45,29 @@ export {
 };
 
 interface SaudiRegionGroup {
-  name: string;
+  nameKey: TranslationKey;
   cities: string[];
 }
 
 const SAUDI_REGIONS: SaudiRegionGroup[] = [
   {
-    name: "المنطقة الغربية",
+    nameKey: "storefront.location.regionWest",
     cities: ["المدينة المنورة", "مكة المكرمة", "جدة", "الطائف", "ينبع", "رابغ"],
   },
   {
-    name: "المنطقة الوسطى",
+    nameKey: "storefront.location.regionCentral",
     cities: ["الرياض", "الخرج", "القصيم", "بريدة", "عنيزة", "الدرعية", "المجمعة"],
   },
   {
-    name: "المنطقة الشرقية",
+    nameKey: "storefront.location.regionEast",
     cities: ["الدمام", "الخبر", "الظهران", "الجبيل", "الأحساء", "الهفوف", "القطيف", "حفر الباطن"],
   },
   {
-    name: "المنطقة الجنوبية",
+    nameKey: "storefront.location.regionSouth",
     cities: ["أبها", "خميس مشيط", "جازان", "نجران", "صبيا", "بيشة", "الباحة"],
   },
   {
-    name: "المنطقة الشمالية",
+    nameKey: "storefront.location.regionNorth",
     cities: ["تبوك", "حائل", "عرعر", "سكاكا", "الجوف", "القريات"],
   },
 ];
@@ -189,39 +190,39 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
     SAUDI_REGIONS.forEach((region) => {
       const matching = region.cities.filter((c) => coveredSet.has(c));
       if (matching.length > 0) {
-        result.push({ name: region.name, cities: matching });
+        result.push({ name: _t(region.nameKey), cities: matching });
         matching.forEach((c) => assignedCities.add(c));
       }
     });
 
     const leftover = (config.coverageRegions || []).filter((c) => !assignedCities.has(c));
     if (leftover.length > 0) {
-      result.push({ name: "مناطق التغطية والخدمة الإضافية", cities: leftover });
+      result.push({ name: _t("storefront.location.regionAdditional"), cities: leftover });
     }
 
     if (result.length === 0 && config.coverageRegions?.length) {
-      result.push({ name: "مناطق الخدمة المعتمدة", cities: config.coverageRegions });
+      result.push({ name: _t("storefront.location.regionCertified"), cities: config.coverageRegions });
     }
 
     return result;
-  }, [isCoverage, config.coverageRegions]);
+  }, [isCoverage, config.coverageRegions, _t]);
 
   // Dynamic headings and subtitles
   const sectionHeading = useMemo(() => {
-    if (isCoverage) return "مناطق التغطية والخدمة";
-    if (isMultipleBranches) return "فروعنا في خدمتك";
-    return "تواجدنا بالقرب منك";
-  }, [isCoverage, isMultipleBranches]);
+    if (isCoverage) return _t("storefront.location.headingCoverage");
+    if (isMultipleBranches) return _t("storefront.location.headingBranches");
+    return _t("storefront.location.headingSingle");
+  }, [isCoverage, isMultipleBranches, _t]);
 
   const sectionSubtitle = useMemo(() => {
     if (isCoverage) {
-      return "نصلك أينما كنت عبر شبكة فرقنا الميدانية المعتمدة مع التزام كامل بسرعة الاستجابة وجودة التنفيذ.";
+      return _t("storefront.location.subtitleCoverage");
     }
     if (isMultipleBranches) {
-      return "اختر الفرع الأقرب إليك واستكشف أوقات العمل وتفاصيل الوصول المباشر عبر الخريطة.";
+      return _t("storefront.location.subtitleBranches");
     }
-    return "نسعد باستقبالكم في موقعنا وتوفير تجربة متميزة تلبي تطلعاتكم طوال أوقات العمل.";
-  }, [isCoverage, isMultipleBranches]);
+    return _t("storefront.location.subtitleSingle");
+  }, [isCoverage, isMultipleBranches, _t]);
 
   // Resolved active map location metadata
   const activeMapLocation = useMemo(() => {
@@ -232,8 +233,8 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
       const cleanDistrict = (activeBranch.district || "").replace(/^حي\s+/, "").trim();
       const city = activeBranch.city || "";
       const displayLocation = cleanDistrict && city
-        ? `${cleanDistrict}، ${city}`
-        : cleanDistrict || city || activeBranch.address || "المملكة العربية السعودية";
+        ? `${cleanDistrict}, ${city}`
+        : cleanDistrict || city || activeBranch.address || _t("storefront.location.defaultCountry");
 
       return {
         name: branchTitle,
@@ -241,7 +242,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
         businessName,
         city,
         district: cleanDistrict,
-        address: activeBranch.address || `${displayLocation}، المملكة العربية السعودية`,
+        address: activeBranch.address || `${displayLocation}, ${_t("storefront.location.defaultCountry")}`,
         displayLocation,
         googleMapsUrl: activeBranch.googleMapsUrl,
         latitude: activeBranch.latitude,
@@ -258,9 +259,9 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
         businessName,
         city: selectedCoverageCity,
         district: "",
-        address: `تغطية ميدانية مباشرة في ${selectedCoverageCity} وكافة الأحياء المجاورة`,
+        address: _t("storefront.location.coverageAddress", { city: selectedCoverageCity }),
         displayLocation: selectedCoverageCity,
-        googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedCoverageCity + " المملكة العربية السعودية")}`,
+        googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedCoverageCity + " Saudi Arabia")}`,
         latitude: undefined,
         longitude: undefined,
         placeId: undefined,
@@ -275,8 +276,8 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
     const cleanDistrict = rawDistrict.replace(/^حي\s+/, "").trim();
     const city = prim.city || contactMap?.city || "المدينة المنورة";
     const displayLocation = cleanDistrict && city
-      ? `${cleanDistrict}، ${city}`
-      : cleanDistrict || city || prim.address || storeInfo.location || "المملكة العربية السعودية";
+      ? `${cleanDistrict}, ${city}`
+      : cleanDistrict || city || prim.address || storeInfo.location || _t("storefront.location.defaultCountry");
 
     const latitude = prim.latitude ?? (typeof contactMap?.lat === "number" ? contactMap.lat : undefined);
     const longitude = prim.longitude ?? (typeof contactMap?.lng === "number" ? contactMap.lng : undefined);
@@ -288,7 +289,11 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
       businessName,
       city,
       district: cleanDistrict,
-      address: prim.address || (cleanDistrict && city ? `حي ${cleanDistrict}، ${city}` : storeInfo.location || `${city}، المملكة العربية السعودية`),
+      address:
+        prim.address ||
+        (cleanDistrict && city
+          ? `${_t("storefront.location.districtPrefix", { district: cleanDistrict })}, ${city}`
+          : storeInfo.location || `${city}, ${_t("storefront.location.defaultCountry")}`),
       displayLocation,
       googleMapsUrl,
       latitude,
@@ -524,7 +529,10 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                           <p className="text-xs text-slate-600 dark:text-zinc-400 flex items-center gap-1.5">
                             <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                             <span>
-                              {branch.city} {branch.district ? `• حي ${branch.district.replace(/^حي\s+/, "")}` : ""}
+                              {branch.city}{" "}
+                              {branch.district
+                                ? `• ${_t("storefront.location.districtPrefix", { district: branch.district.replace(/^حي\s+/, "") })}`
+                                : ""}
                             </span>
                           </p>
                           <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1">
@@ -667,7 +675,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
           <div className="absolute inset-0 w-full h-full bg-slate-100 dark:bg-zinc-900">
             <iframe
               key={mapEmbedSrc}
-              title={`خريطة موقع ${activeMapLocation.name}`}
+              title={_t("storefront.location.mapTitle", { name: activeMapLocation.name })}
               src={mapEmbedSrc}
               className="w-full h-full border-0 filter contrast-[1.05] opacity-90 hover:opacity-100 transition-opacity"
               loading="lazy"

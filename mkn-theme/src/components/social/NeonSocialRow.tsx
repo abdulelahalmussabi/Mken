@@ -4,6 +4,8 @@ import React from "react";
 import NeonSocialButton, { type SocialPlatform } from "./NeonSocialIcons";
 import type { SocialLinks } from "@/types/database";
 import { Sparkles } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
+import type { TranslationKey } from "@/lib/i18n";
 
 interface NeonSocialRowProps {
   socialLinks?: SocialLinks;
@@ -16,21 +18,21 @@ interface NeonSocialRowProps {
   className?: string;
 }
 
-const PLATFORM_TITLES: { key: keyof SocialLinks; platform: SocialPlatform; title: string }[] = [
-  { key: "instagram", platform: "instagram", title: "حساب إنستغرام" },
-  { key: "tiktok", platform: "tiktok", title: "حساب تيك توك" },
-  { key: "snapchat", platform: "snapchat", title: "حساب سناب شات" },
-  { key: "twitter", platform: "twitter", title: "حساب إكس (تويتر)" },
-  { key: "x", platform: "twitter", title: "حساب إكس (تويتر)" },
-  { key: "whatsapp", platform: "whatsapp", title: "محادثة واتساب مباشرة" },
-  { key: "youtube", platform: "youtube", title: "قناة يوتيوب الرسمية" },
-  { key: "facebook", platform: "facebook", title: "صفحة فيسبوك" },
-  { key: "linkedin", platform: "linkedin", title: "صفحة لينكد إن" },
-  { key: "telegram", platform: "telegram", title: "قناة تيليجرام" },
-  { key: "pinterest", platform: "pinterest", title: "حساب بينتريست" },
-  { key: "website", platform: "website", title: "الموقع الإلكتروني" },
-  { key: "phone", platform: "phone", title: "اتصال هاتفي" },
-  { key: "map", platform: "maps", title: "خرائط جوجل" },
+const PLATFORM_TITLES: { key: keyof SocialLinks; platform: SocialPlatform; titleKey: TranslationKey }[] = [
+  { key: "instagram", platform: "instagram", titleKey: "system.social.title.instagram" },
+  { key: "tiktok", platform: "tiktok", titleKey: "system.social.title.tiktok" },
+  { key: "snapchat", platform: "snapchat", titleKey: "system.social.title.snapchat" },
+  { key: "twitter", platform: "twitter", titleKey: "system.social.title.twitter" },
+  { key: "x", platform: "twitter", titleKey: "system.social.title.twitter" },
+  { key: "whatsapp", platform: "whatsapp", titleKey: "system.social.title.whatsapp" },
+  { key: "youtube", platform: "youtube", titleKey: "system.social.title.youtube" },
+  { key: "facebook", platform: "facebook", titleKey: "system.social.title.facebook" },
+  { key: "linkedin", platform: "linkedin", titleKey: "system.social.title.linkedin" },
+  { key: "telegram", platform: "telegram", titleKey: "system.social.title.telegram" },
+  { key: "pinterest", platform: "pinterest", titleKey: "system.social.title.pinterest" },
+  { key: "website", platform: "website", titleKey: "system.social.title.website" },
+  { key: "phone", platform: "phone", titleKey: "system.social.title.phone" },
+  { key: "map", platform: "maps", titleKey: "system.social.title.maps" },
 ];
 
 export default function NeonSocialRow({
@@ -43,6 +45,7 @@ export default function NeonSocialRow({
   excludeWhatsapp = true,
   className = "",
 }: NeonSocialRowProps) {
+  const { t } = useLanguage();
   if (!socialLinks) return null;
 
   const seen = new Set<SocialPlatform>();
@@ -53,7 +56,7 @@ export default function NeonSocialRow({
     const url = socialLinks[item.key];
     if (!url || seen.has(item.platform)) continue;
     seen.add(item.platform);
-    activeItems.push({ platform: item.platform, url, title: item.title });
+    activeItems.push({ platform: item.platform, url, title: t(item.titleKey) });
   }
 
   if (activeItems.length === 0) return null;

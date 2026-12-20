@@ -6,6 +6,7 @@ import { useApp } from "@/context/AppContext";
 import type { LicenseRow } from "@/lib/mken/licenses";
 import { KeyRound, RefreshCw, Copy, ExternalLink } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatDate } from "@/lib/i18n";
 
 const emptyForm = {
   customerName: "",
@@ -21,7 +22,7 @@ const emptyForm = {
 };
 
 export default function AdminLicensesPage() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const { isSuperAdmin } = useAdmin();
   const { showToast } = useApp();
   const [licenses, setLicenses] = useState<LicenseRow[]>([]);
@@ -41,7 +42,7 @@ export default function AdminLicensesPage() {
       const data = await res.json();
       if (!res.ok || !data.success) {
         setLicenses([]);
-        showToast(data.message || "تعذّر تحميل التراخيص", "error");
+        showToast(data.message || _t("admin.licenses.loadFailed"), "error");
       } else {
         setLicenses(data.licenses || []);
       }
@@ -95,7 +96,7 @@ export default function AdminLicensesPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        showToast(data.message || "تعذّر الإصدار", "error");
+        showToast(data.message || _t("admin.licenses.issueFailed"), "error");
         return;
       }
       const key = data.license?.license_key;
@@ -105,7 +106,7 @@ export default function AdminLicensesPage() {
         } catch {
           /* ignore */
         }
-        showToast(`تم إصدار الترخيص: ${key}`, "success");
+        showToast(_t("admin.licenses.issued", { key }), "success");
       }
       setForm(emptyForm);
       await load();
@@ -125,7 +126,7 @@ export default function AdminLicensesPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        showToast(data.message || "تعذّر التحديث", "error");
+        showToast(data.message || _t("admin.licenses.updateFailed"), "error");
         return;
       }
       showToast(_t("ui.s1021"), "success");
@@ -175,8 +176,19 @@ export default function AdminLicensesPage() {
         </div>
         <h1 className="text-2xl font-extrabold text-white">{_t("ui.s0201")}</h1>
         <p className="text-xs text-slate-500">
-          {_t("ui.s0235")}{" "}
-          <code>POST /api/license/activate</code> {_t("ui.s2049")}<code>verify</code> {_t("ui.s2049")}<code>deactivate</code>.
+          {locale === "en" ? (
+            <>
+              {_t("admin.licenses.apiIntro")}{" "}
+              <code>POST /api/license/activate</code>, <code>verify</code> {_t("admin.licenses.apiAnd")}{" "}
+              <code>deactivate</code>.
+            </>
+          ) : (
+            <>
+              {_t("admin.licenses.apiIntro")}{" "}
+              <code>POST /api/license/activate</code> {_t("admin.licenses.apiAnd")}<code>verify</code>{" "}
+              {_t("admin.licenses.apiAnd")}<code>deactivate</code>.
+            </>
+          )}
         </p>
       </div>
 
@@ -340,9 +352,9 @@ export default function AdminLicensesPage() {
                       {row.device_count} / {row.max_devices}
                     </td>
                     <td className="p-2">
-                      {row.expires_at ? new Date(row.expires_at).toLocaleDateString("ar-SA") : "—"}
+                      {row.expires_at ? formatDate(row.expires_at, locale) : "—"}
                     </td>
-                    <td className="p-2 space-x-1 space-x-reverse">
+                    <td className="p-2 flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => navigator.clipboard.writeText(row.license_key)}

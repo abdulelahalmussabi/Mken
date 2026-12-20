@@ -41,7 +41,7 @@ export default function DashboardOverviewPage() {
       const chosenActivity =
         selectedActivityId || (typeof metaActivity === "string" ? metaActivity.trim() : "");
       if (!chosenActivity) {
-        setTrialError("يرجى اختيار نوع النشاط التجاري أولاً لتهيئة متجرك بدقة.");
+        setTrialError(_t("dashboard.overview.chooseActivityError"));
         setStartingTrial(false);
         return;
       }
@@ -54,13 +54,13 @@ export default function DashboardOverviewPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setTrialError(data.message || "تعذّر إنشاء المتجر");
+        setTrialError(data.message || _t("dashboard.overview.createStoreFailed"));
         setStartingTrial(false);
         return;
       }
       window.location.assign(data.redirect || "/admin/sales");
     } catch {
-      setTrialError("تعذّر الاتصال بالخادم");
+      setTrialError(_t("error.network"));
       setStartingTrial(false);
     }
   };
@@ -114,7 +114,7 @@ export default function DashboardOverviewPage() {
           <div className="flex items-center justify-between">
             <div className="inline-flex items-center gap-2 text-xs font-bold px-3 py-1 rounded-full bg-slate-900/80 text-amber-300 border border-amber-500/30">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>{activeOccasion === "none" ? _t("ui.s2009") : `ثيم ${occasionDetails.shortName}`}</span>
+              <span>{activeOccasion === "none" ? _t("ui.s2009") : _t("dashboard.overview.themeBadge", { name: occasionDetails.shortName })}</span>
             </div>
 
             <button
@@ -232,7 +232,7 @@ export default function DashboardOverviewPage() {
               className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1"
             >
               {_t("ui.s1572")}{totalOrders})
-              <ChevronLeft className="w-3.5 h-3.5" />
+              <ChevronLeft className="w-3.5 h-3.5 ltr:rotate-180" />
             </Link>
           </div>
 
@@ -270,7 +270,7 @@ export default function DashboardOverviewPage() {
                     className="flex items-center gap-1 px-3.5 py-1.5 bg-surface hover:bg-surface-2 text-foreground font-bold text-xs rounded-xl border border-line transition-all shrink-0"
                   >
                     <span>{_t("ui.s0729")}</span>
-                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <ChevronLeft className="w-3.5 h-3.5 ltr:rotate-180" />
                   </Link>
                 </div>
               ))}

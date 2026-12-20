@@ -6,7 +6,11 @@ import type { Route } from "next";
 import { useOccasion, visitorMarketingKicker, tenantSafeCopy } from "@/context/OccasionContext";
 import { OccasionSymbolsStrip } from "@/components/occasions/OccasionSymbolsStrip";
 import { isolateTenantHref } from "@/lib/mken/tenant-host";
-import { useStorefront, type StorefrontServiceOption } from "@/components/storefront/StorefrontFrame";
+import {
+  localizeKnownStorefrontCta,
+  useStorefront,
+  type StorefrontServiceOption,
+} from "@/components/storefront/StorefrontFrame";
 import { ServiceCard } from "@/components/storefront/StorefrontSitePage";
 import { WhatsappCta } from "@/components/social/NeonSocialIcons";
 import { isAdLive, liveAds, type SecondaryAd } from "@/lib/mken/appearance";
@@ -27,12 +31,15 @@ const TenantStatsStrip = dynamic(
   () => import("@/components/storefront/AnimatedStatValue").then((mod) => mod.TenantStatsStrip)
 );
 
-function adToServiceOption(ad: SecondaryAd): StorefrontServiceOption {
+function adToServiceOption(
+  ad: SecondaryAd,
+  fallbacks: { badge: string; price: string }
+): StorefrontServiceOption {
   return {
     id: ad.id,
     name: ad.title,
-    badge: ad.badge || "حجز",
-    price: ad.price || "السعر عند الطلب",
+    badge: ad.badge || fallbacks.badge,
+    price: ad.price || fallbacks.price,
     features: ad.features || [],
     image: ad.image,
     description: ad.text,
@@ -40,7 +47,7 @@ function adToServiceOption(ad: SecondaryAd): StorefrontServiceOption {
 }
 
 export default function SubscriberStorefrontPage() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const { copyCoupon, occasionDetails, activeOccasion } = useOccasion();
   const {
     slug,
@@ -69,26 +76,47 @@ export default function SubscriberStorefrontPage() {
     : selectedCategory === "all"
       ? currentServices
       : currentServices.filter((srv) => srv.id === selectedCategory);
+  const rawServicesHeading = appearance?.interfaceCopy?.servicesHeading?.trim() || "";
   const servicesHeading =
-    appearance?.interfaceCopy?.servicesHeading ||
-    (isCommerce ? "المنتجات والخدمات التجارية" : isHotel ? "خيارات الإقامة والخدمات" : "الخدمات المتوفرة");
+    rawServicesHeading &&
+    !(
+      locale === "en" &&
+      (rawServicesHeading === "الخدمات المتوفرة" ||
+        rawServicesHeading === "المنتجات والخدمات التجارية" ||
+        rawServicesHeading === "خيارات الإقامة والخدمات")
+    )
+      ? rawServicesHeading
+      : isCommerce
+        ? _t("storefront.services.headingCommerce")
+        : isHotel
+          ? _t("storefront.services.headingHotel")
+          : _t("storefront.services.headingDefault");
   const servicesIntro =
     appearance?.interfaceCopy?.servicesIntro ||
     (isCommerce
-      ? "اختر المنتج وتصفّح الأسعار واطلب بسهولة."
+      ? _t("storefront.services.introCommerce")
       : isHotel
-        ? "اختر خيار الإقامة المناسب واطّلع على التفاصيل."
-        : "اختر الخدمة المطلوبة وتصفح أسعارها واحجز مباشرة.");
-  const primaryCta = pages.home.ctaLabel || (isCommerce ? "اطلب الآن" : isHotel ? "احجز إقامتك" : "احجز موعدك");
+        ? _t("storefront.services.introHotel")
+        : _t("storefront.services.introDefault"));
+  const primaryCta = localizeKnownStorefrontCta(pages.home.ctaLabel, {
+    isCommerce,
+    isHotel,
+    locale,
+    t: _t,
+  });
   const secondaryAds = liveAds(appearance?.ads?.secondary || []);
+  const adFallbacks = {
+    badge: _t("storefront.services.badgeBooking"),
+    price: _t("storefront.services.priceOnRequest"),
+  };
   const verifiedRating = hasVerifiedRating(storeInfo.rating, storeInfo.reviewsCount);
   const stats =
     pages.home.stats.length > 0
       ? pages.home.stats
       : verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null
         ? [
-            { label: "التقييم", value: verifiedRating.ratingNum.toFixed(1) },
-            { label: "آراء العملاء", value: String(verifiedRating.countNum) },
+            { label: _t("storefront.stats.rating"), value: verifiedRating.ratingNum.toFixed(1) },
+            { label: _t("storefront.stats.reviews"), value: String(verifiedRating.countNum) },
           ]
         : [];
   const ctaHref = pages.home.ctaHref ? isolateTenantHref(pages.home.ctaHref, slug) : "";
@@ -110,6 +138,7 @@ export default function SubscriberStorefrontPage() {
     isHotel,
     isCommerce,
     isSalon,
+    locale,
   });
   const fullBleed =
     pages.home.heroStyle === "fullbleed" &&
@@ -388,11 +417,15 @@ export default function SubscriberStorefrontPage() {
               {secondaryAds.map((ad, index) => (
                 <Reveal key={ad.id} delay={index * REVEAL_STAGGER} className="h-full">
                   <ServiceCard
-                    srv={adToServiceOption(ad)}
+                    srv={adToServiceOption(ad, adFallbacks)}
                     accentColor={accentColor}
                     showPrice={pages.services.showPrices}
-                    bookLabel={ad.ctaLabel || _t("ui.s0335")}
-                    onBook={() => openBooking(adToServiceOption(ad))}
+                    bookLabel={
+                      ad.ctaLabel && !(locale === "en" && ad.ctaLabel.trim() === "احجز هذه الخدمة الآن")
+                        ? ad.ctaLabel
+                        : _t("ui.s0335")
+                    }
+                    onBook={() => openBooking(adToServiceOption(ad, adFallbacks))}
                   />
                 </Reveal>
               ))}

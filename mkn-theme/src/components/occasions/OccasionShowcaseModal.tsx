@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { useOccasion, SAUDI_OCCASIONS, OccasionId, OccasionDetails } from "@/context/OccasionContext";
+import { useOccasion, getLocalizedOccasion, getLocalizedOccasions, OccasionId, OccasionDetails } from "@/context/OccasionContext";
 import { useAdmin } from "@/context/AdminContext";
 import { isAdminPathname } from "@/lib/mken/admin-path";
 import { X, Sparkles, Check, Copy, Layers, Layout, Palette, Calendar, Gift, History, Lightbulb } from "lucide-react";
@@ -10,7 +10,7 @@ import { motion } from "framer-motion";
 import { useLanguage } from "@/context/LanguageContext";
 
 export const OccasionShowcaseModal: React.FC = () => {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const { showModal, closeModal, activeOccasion, setOccasion, copyCoupon, currentSlug } = useOccasion();
   const { isAdmin, session, setClientTheme, setGlobalTheme } = useAdmin();
   const pathname = usePathname();
@@ -36,7 +36,8 @@ export const OccasionShowcaseModal: React.FC = () => {
     if (session?.role === "super") setGlobalTheme(id);
   };
 
-  const currentDetails = SAUDI_OCCASIONS[selectedTab];
+  const currentDetails = getLocalizedOccasion(selectedTab, locale);
+  const localizedOccasions = getLocalizedOccasions(locale);
 
   const handleCopy = (code: string) => {
     copyCoupon(code);
@@ -77,7 +78,7 @@ export const OccasionShowcaseModal: React.FC = () => {
 
         {/* Occasion Tabs */}
         <div className="flex items-center gap-2 overflow-x-auto p-3 bg-slate-950/60 border-b border-slate-800 no-scrollbar">
-          {Object.values(SAUDI_OCCASIONS).map((occ: OccasionDetails) => {
+          {localizedOccasions.map((occ: OccasionDetails) => {
             const isActive = selectedTab === occ.id;
             return (
               <button

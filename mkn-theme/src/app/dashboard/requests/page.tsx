@@ -20,9 +20,10 @@ import {
   Layers,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatDate } from "@/lib/i18n";
 
 export default function RequestsPage() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const { user, authReady, portalLoading, orders } = useApp();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -122,7 +123,7 @@ export default function RequestsPage() {
           </div>
 
           <div className="relative w-full sm:w-64">
-            <Search className="w-4 h-4 text-slate-400 absolute top-3.5 right-3.5" />
+            <Search className="w-4 h-4 text-slate-400 absolute top-3.5 start-3.5" />
             <input
               type="text"
               placeholder={_t("ui.s0504")}
@@ -182,7 +183,7 @@ export default function RequestsPage() {
 
                 <div className="pt-4 border-t border-line flex items-center justify-between">
                   <span className="text-[11px] text-muted">
-                    {new Date(order.created_at).toLocaleDateString("ar-SA")}
+                    {formatDate(order.created_at, locale)}
                   </span>
 
                   <Link
@@ -191,7 +192,7 @@ export default function RequestsPage() {
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
                     <span>{_t("ui.s0535")}</span>
-                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <ChevronLeft className="w-3.5 h-3.5 ltr:rotate-180" />
                   </Link>
                 </div>
               </div>

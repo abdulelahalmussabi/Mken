@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
 import { useApp } from "@/context/AppContext";
 import { changeMerchantPassword, updateMerchantProfile } from "@/lib/auth/email-auth";
@@ -21,31 +21,16 @@ import {
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
-// Profile Schema
-const profileSchema = z.object({
-  full_name: z.string().min(3, { message: "الاسم الكامل يجب أن يتكون من 3 حروف على الأقل" }),
-  business_name: z
-    .string()
-    .refine((value) => value.trim().length === 0 || value.trim().length >= 2, {
-      message: "اسم النشاط التجاري يجب أن يتكون من حرفين على الأقل",
-    }),
-  phone: z.string().min(9, { message: "يرجى إدخال رقم جوال صحيح (مثال: 0551234567)" }),
-});
-
-// Password Schema
-const passwordSchema = z
-  .object({
-    current_password: z.string().min(6, { message: "كلمة المرور الحالية تتكون من 6 خانات على الأقل" }),
-    new_password: z.string().min(6, { message: "كلمة المرور الجديدة يجب أن تكون 6 خانات على الأقل" }),
-    confirm_password: z.string().min(6, { message: "تأكيد كلمة المرور مطلوب" }),
-  })
-  .refine((data) => data.new_password === data.confirm_password, {
-    message: "كلمة المرور الجديدة وتأكيدها غير متطابقين",
-    path: ["confirm_password"],
-  });
-
-type ProfileFormValues = z.infer<typeof profileSchema>;
-type PasswordFormValues = z.infer<typeof passwordSchema>;
+type ProfileFormValues = {
+  full_name: string;
+  business_name: string;
+  phone: string;
+};
+type PasswordFormValues = {
+  current_password: string;
+  new_password: string;
+  confirm_password: string;
+};
 
 export default function ProfilePage() {
   const { t: _t } = useLanguage();
@@ -53,6 +38,35 @@ export default function ProfilePage() {
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const profileSchema = useMemo(
+    () =>
+      z.object({
+        full_name: z.string().min(3, { message: _t("dashboard.profile.nameMin") }),
+        business_name: z
+          .string()
+          .refine((value) => value.trim().length === 0 || value.trim().length >= 2, {
+            message: _t("dashboard.profile.businessNameMin"),
+          }),
+        phone: z.string().min(9, { message: _t("dashboard.profile.phoneMin") }),
+      }),
+    [_t]
+  );
+
+  const passwordSchema = useMemo(
+    () =>
+      z
+        .object({
+          current_password: z.string().min(6, { message: _t("dashboard.profile.currentPasswordMin") }),
+          new_password: z.string().min(6, { message: _t("dashboard.profile.newPasswordMin") }),
+          confirm_password: z.string().min(6, { message: _t("dashboard.profile.confirmPasswordReq") }),
+        })
+        .refine((data) => data.new_password === data.confirm_password, {
+          message: _t("dashboard.profile.passwordsMismatch"),
+          path: ["confirm_password"],
+        }),
+    [_t]
+  );
 
   const {
     register: registerProfile,
@@ -104,7 +118,7 @@ export default function ProfilePage() {
       return;
     }
     setUser(profileFromAuthUser(result.user));
-    setProfileSuccess("تم تحديث البيانات الشخصية بنجاح!");
+    setProfileSuccess(_t("dashboard.profile.updatedSuccess"));
     showToast(_t("ui.s1034"), "success");
   };
 
@@ -112,7 +126,7 @@ export default function ProfilePage() {
     setPasswordSuccess(null);
     setPasswordError(null);
     if (!user.email || user.provider === "google" || user.provider === "apple") {
-      const message = "هذا الحساب مرتبط بجوجل أو آبل. غيّر كلمة المرور من مزود الدخول.";
+      const message = _t("dashboard.profile.oauthPasswordHint");
       setPasswordError(message);
       showToast(message, "info");
       return;
@@ -124,7 +138,7 @@ export default function ProfilePage() {
       return;
     }
     resetPassword();
-    setPasswordSuccess("تم تغيير كلمة المرور بنجاح!");
+    setPasswordSuccess(_t("dashboard.profile.passwordChangedSuccess"));
     showToast(_t("ui.s1040"), "success");
   };
 

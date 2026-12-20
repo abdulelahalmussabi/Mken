@@ -8,9 +8,8 @@ import NeonSocialRow from "@/components/social/NeonSocialRow";
 import { PlatformMark } from "@/components/PlatformMark";
 
 export default function Footer() {
-  const { t: _t } = useLanguage();
+  const { t } = useLanguage();
   const { activeOccasion, occasionDetails, openModal } = useOccasion();
-  const { locale, t } = useLanguage();
 
   return (
     <footer className="bg-[#09090B] border-t border-white/10 pt-16 pb-12 text-zinc-300 text-sm relative overflow-hidden">
@@ -38,7 +37,7 @@ export default function Footer() {
                     className="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-lg text-white shadow-md transition-colors"
                     style={{ backgroundColor: activeOccasion === "none" ? "var(--primary-accent)" : occasionDetails.accentColor }}
                   >
-                    {_t("ui.s1792")}
+                    {t("ui.s1792")}
                   </div>
                 }
               />
@@ -55,7 +54,7 @@ export default function Footer() {
 
           {/* Quick Links */}
           <div className="space-y-4">
-            <h2 className="text-zinc-50 font-bold text-base">{locale === "en" ? "Quick Links" : _t("ui.s1439")}</h2>
+            <h2 className="text-zinc-50 font-bold text-base">{t("public.footer.quickLinks")}</h2>
             <ul className="space-y-2.5">
               <li>
                 <Link href="/" className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors">
@@ -73,7 +72,7 @@ export default function Footer() {
                   className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>{locale === "en" ? "Explore Saudi Occasions Pack" : _t("ui.s1352")}</span>
+                  <span>{t("public.footer.exploreOccasions")}</span>
                 </button>
               </li>
               <li>
@@ -101,23 +100,23 @@ export default function Footer() {
 
           {/* Services Scope */}
           <div className="space-y-4">
-            <h2 className="text-zinc-50 font-bold text-base">{locale === "en" ? "Occasion Services" : _t("ui.s1316")}</h2>
+            <h2 className="text-zinc-50 font-bold text-base">{t("public.footer.occasionServices")}</h2>
             <ul className="space-y-2.5 text-xs leading-relaxed text-zinc-300">
               <li className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: activeOccasion === "none" ? "var(--primary-accent)" : occasionDetails.accentColor }}></span>
-                {locale === "en" ? "Optimize & verify your Google Maps listing" : _t("ui.s0905")}
+                {t("public.footer.serviceMaps")}
               </li>
               <li className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: activeOccasion === "none" ? "var(--primary-accent)" : occasionDetails.accentColor }}></span>
-                {locale === "en" ? `Seasonal campaigns (${occasionDetails.shortName})` : `حملات العروض الموسمية (${occasionDetails.shortName})`}
+                {t("public.footer.serviceSeasonal", { theme: occasionDetails.shortName })}
               </li>
               <li className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: activeOccasion === "none" ? "var(--primary-accent)" : occasionDetails.accentColor }}></span>
-                {locale === "en" ? "Review management & higher map visits" : _t("ui.s0203")}
+                {t("public.footer.serviceReviews")}
               </li>
               <li className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: activeOccasion === "none" ? "var(--primary-accent)" : occasionDetails.accentColor }}></span>
-                {locale === "en" ? "Promo code:" : _t("ui.s1329")} <code className="font-mono text-emerald-400 font-bold ms-1">{occasionDetails.couponCode}</code>
+                {t("public.footer.promoCode")} <code className="font-mono text-emerald-400 font-bold ms-1">{occasionDetails.couponCode}</code>
               </li>
             </ul>
           </div>
@@ -128,7 +127,7 @@ export default function Footer() {
             <div className="space-y-3 text-xs text-zinc-200">
               <div className="flex items-center gap-2.5">
                 <MapPin className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden />
-                <span>{locale === "en" ? "Kingdom of Saudi Arabia" : _t("ui.s0764")}</span>
+                <span>{t("public.footer.country")}</span>
               </div>
               <a href="tel:+966543530333" className="flex items-center gap-2.5 hover:text-emerald-300">
                 <Phone className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden />
@@ -149,7 +148,7 @@ export default function Footer() {
         {/* Neon Social Media Strip */}
         <div className="py-6 border-t border-line flex flex-col items-center justify-center gap-3">
           <p className="text-xs font-bold text-zinc-200">
-            {locale === "en" ? "Follow Makkan on official social channels" : _t("ui.s0878")}
+            {t("public.footer.followSocial")}
           </p>
           <NeonSocialRow
             socialLinks={{
@@ -179,9 +178,9 @@ export default function Footer() {
               {t("nav.terms")}
             </a>
             <span>•</span>
-            <span>{locale === "en" ? "Active theme:" : _t("ui.s1138")} <strong className="text-emerald-600 dark:text-emerald-400">{occasionDetails.shortName}</strong></span>
+            <span>{t("public.footer.activeTheme")} <strong className="text-emerald-600 dark:text-emerald-400">{occasionDetails.shortName}</strong></span>
             <span>•</span>
-            <span>{locale === "en" ? "Saudi Arabia 🇸🇦" : _t("ui.s0639")}</span>
+            <span>{t("public.footer.countryFlag")}</span>
           </div>
         </div>
       </div>

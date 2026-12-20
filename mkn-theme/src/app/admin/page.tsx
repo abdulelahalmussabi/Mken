@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
-import { SAUDI_OCCASIONS } from "@/context/OccasionContext";
+import { getLocalizedOccasion, getLocalizedOccasions, type OccasionDetails } from "@/context/OccasionContext";
 import type { ClientRecord } from "@/types/database";
 import { BrandLogoUploader } from "@/components/BrandLogoUploader";
 import { clientAdminHome } from "@/lib/mken/saas";
@@ -27,20 +27,23 @@ import {
   Gift,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import type { TranslationKey } from "@/lib/i18n";
 
-const TYPE_LABELS: Record<string, string> = {
-  hotel: "🏢 فندق / شقق",
-  salon: "💈 صالون / حلاقة",
-  restaurant: "🍽️ مطعم",
-  cafe: "☕ مقهى",
-  other: "🏪 أخرى",
+const TYPE_LABEL_KEYS: Record<string, TranslationKey> = {
+  hotel: "admin.clientType.hotel",
+  salon: "admin.clientType.salon",
+  restaurant: "admin.clientType.restaurant",
+  cafe: "admin.clientType.cafe",
+  commerce: "admin.clientType.commerce",
+  other: "admin.clientType.other",
 };
-
-const occasionsList = Object.values(SAUDI_OCCASIONS);
 
 type ThemePick = { id: string; name: string; shortName: string; accentColor: string };
 
-function themePicksForClient(client?: Pick<ClientRecord, "customThemes"> | null): ThemePick[] {
+function themePicksForClient(
+  occasionsList: OccasionDetails[],
+  client?: Pick<ClientRecord, "customThemes"> | null
+): ThemePick[] {
   const custom = (client?.customThemes || []).map((theme) => ({
     id: theme.id,
     name: theme.name,
@@ -57,7 +60,12 @@ function themePicksForClient(client?: Pick<ClientRecord, "customThemes"> | null)
 }
 
 export default function AdminDashboardPage() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
+  const occasionsList = getLocalizedOccasions(locale);
+  const typeLabel = (type: string) => {
+    const key = TYPE_LABEL_KEYS[type];
+    return key ? _t(key) : type;
+  };
   const {
     session,
     authLoading,
@@ -91,6 +99,24 @@ export default function AdminDashboardPage() {
     if (session?.role === "client") router.replace(clientAdminHome(saas.hasInvoices));
   }, [authLoading, session, saas.hasInvoices, router]);
 
+  useEffect(() => {
+    if (authLoading || session?.role === "client" || typeof window === "undefined") return;
+    const scrollToHash = () => {
+      const hash = window.location.hash.replace(/^#/, "");
+      if (!hash) return;
+      const el = document.getElementById(hash);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    };
+    const timer = window.setTimeout(scrollToHash, 50);
+    window.addEventListener("hashchange", scrollToHash);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("hashchange", scrollToHash);
+    };
+  }, [authLoading, session]);
+
   if (session?.role === "client") return null;
 
   const handleAddClient = async () => {
@@ -121,7 +147,7 @@ export default function AdminDashboardPage() {
     });
 
     if (!result.success) {
-      showToast(result.message || "تعذّر إضافة المنشأة", "error");
+      showToast(result.message || _t("admin.clients.addFailed"), "error");
       return;
     }
 
@@ -152,7 +178,7 @@ export default function AdminDashboardPage() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
             {[
               { label: _t("ui.s0668"), value: clients.length, icon: Users, color: "text-blue-400" },
-              { label: _t("ui.s0553"), value: SAUDI_OCCASIONS[globalTheme]?.shortName || "—", icon: Globe, color: "text-amber-400" },
+              { label: _t("ui.s0553"), value: getLocalizedOccasion(globalTheme, locale).shortName || "—", icon: Globe, color: "text-amber-400" },
               { label: _t("ui.s0669"), value: clients.filter((c) => c.active).length, icon: CheckCircle2, color: "text-emerald-400" },
               { label: _t("ui.s0765"), value: occasionsList.length, icon: Sparkles, color: "text-purple-400" },
             ].map((stat) => (
@@ -202,7 +228,7 @@ export default function AdminDashboardPage() {
                     onClick={async () => {
                       const result = await setGlobalTheme(occ.id);
                       if (result.success) {
-                        showToast(`تم اعتماد ثيم المنصة: ${occ.shortName}`, "success");
+                        showToast(_t("admin.theme.platformApplied", { name: occ.shortName }), "success");
                       } else {
                         showToast(result.message || _t("ui.s0966"), "error");
                       }
@@ -237,8 +263,9 @@ export default function AdminDashboardPage() {
           </section>
         )}
 
-        {/* ── Section 2: Client Themes ──────────────────────────────────── */}
-        <section id="clients" className="space-y-5">
+        {/* ── Section 2: Client Themes & Management ─────────────────────── */}
+        <section id="clients" className="space-y-5 scroll-mt-24">
+          <div id="manage" className="scroll-mt-24" />
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <Users className="w-5 h-5 text-blue-400" />
@@ -301,8 +328,8 @@ export default function AdminDashboardPage() {
                     onChange={(e) => setNewClient((prev) => ({ ...prev, type: e.target.value as ClientRecord["type"] }))}
                     className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
                   >
-                    {Object.entries(TYPE_LABELS).map(([val, label]) => (
-                      <option key={val} value={val}>{label}</option>
+                    {Object.entries(TYPE_LABEL_KEYS).map(([val, key]) => (
+                      <option key={val} value={val}>{_t(key)}</option>
                     ))}
                   </select>
                 </div>
@@ -315,7 +342,7 @@ export default function AdminDashboardPage() {
                     onChange={(e) => setNewClient((prev) => ({ ...prev, theme: e.target.value }))}
                     className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
                   >
-                    {themePicksForClient().map((opt) => (
+                    {themePicksForClient(occasionsList).map((opt) => (
                       <option key={opt.id} value={opt.id}>{opt.name}</option>
                     ))}
                   </select>
@@ -348,7 +375,7 @@ export default function AdminDashboardPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
                   {clients.map((client) => {
-                    const picks = themePicksForClient(client);
+                    const picks = themePicksForClient(occasionsList, client);
                     const clientTheme = getClientTheme(client.slug) || "none";
                     const current = picks.find((opt) => opt.id === clientTheme) || picks.find((opt) => opt.id === "none");
                     const isEditing = editingSlug === client.slug;
@@ -365,7 +392,7 @@ export default function AdminDashboardPage() {
 
                         {/* Type */}
                         <td className="px-5 py-4">
-                          <span className="text-xs text-slate-300">{TYPE_LABELS[client.type] || client.type}</span>
+                          <span className="text-xs text-slate-300">{typeLabel(client.type)}</span>
                         </td>
 
                         {/* Admin Email */}

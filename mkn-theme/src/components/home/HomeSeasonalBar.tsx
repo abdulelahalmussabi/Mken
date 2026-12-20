@@ -5,11 +5,11 @@ import { Check, Copy, Gift, Sparkles } from "lucide-react";
 import { useOccasion, type OccasionId } from "@/context/OccasionContext";
 import { useLanguage } from "@/context/LanguageContext";
 
-const seasonalTabs: { id: OccasionId; name: string; icon: string }[] = [
-  { id: "none", name: "القياسي", icon: "✨" },
-  { id: "founding_day", name: "يوم التأسيس", icon: "🐎" },
-  { id: "national_day", name: "اليوم الوطني", icon: "🇸🇦" },
-  { id: "ramadan", name: "رمضان والأعياد", icon: "🌙" },
+const seasonalTabs = [
+  { id: "none" as OccasionId, labelKey: "system.occasion.tab.none" as const, icon: "✨" },
+  { id: "founding_day" as OccasionId, labelKey: "system.occasion.tab.founding_day" as const, icon: "🐎" },
+  { id: "national_day" as OccasionId, labelKey: "system.occasion.tab.national_day" as const, icon: "🇸🇦" },
+  { id: "ramadan" as OccasionId, labelKey: "system.occasion.tab.ramadan" as const, icon: "🌙" },
 ];
 
 export function HomeSeasonalBar() {
@@ -35,7 +35,7 @@ export function HomeSeasonalBar() {
               }`}
             >
               <span className="me-1">{tab.icon}</span>
-              {tab.name}
+              {_t(tab.labelKey)}
             </button>
           );
         })}

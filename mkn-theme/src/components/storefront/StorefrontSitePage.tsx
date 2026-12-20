@@ -123,12 +123,13 @@ function ServiceCard({
 }
 
 function AboutBody() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const { storeInfo, pages, accentColor } = useStorefront();
   const story = pages.about.story || storeInfo.subtitle || storeInfo.tagline;
+  const pageTitle = locale === "en" ? _t("storefront.nav.about") : resolvePageLabel(pages, "about");
   return (
     <div className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14 text-start">
-      <SectionTitle title={`${resolvePageLabel(pages, "about")} — ${storeInfo.name}`} intro={story} />
+      <SectionTitle title={`${pageTitle} — ${storeInfo.name}`} intro={story} />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {pages.about.vision ? (
           <div className="p-6 rounded-3xl bg-surface/80 border border-line space-y-2">
@@ -198,11 +199,14 @@ function AboutBody() {
   );
 }
 
-function groupedServices(services: StorefrontServiceOption[]): { category: string; items: StorefrontServiceOption[] }[] {
+function groupedServices(
+  services: StorefrontServiceOption[],
+  otherCategoryLabel: string
+): { category: string; items: StorefrontServiceOption[] }[] {
   const groups: { category: string; items: StorefrontServiceOption[] }[] = [];
   const index = new Map<string, number>();
   for (const srv of services) {
-    const category = srv.category?.trim() || "خدمات أخرى";
+    const category = srv.category?.trim() || otherCategoryLabel;
     const existing = index.get(category);
     if (existing === undefined) {
       index.set(category, groups.length);
@@ -215,14 +219,29 @@ function groupedServices(services: StorefrontServiceOption[]): { category: strin
 }
 
 function ServicesBody() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const { slug, pages, appearance, currentServices, accentColor, openBooking, servicesNavLabel } = useStorefront();
-  const heading = appearance?.interfaceCopy?.servicesHeading || resolvePageLabel(pages, "services", servicesNavLabel);
-  const intro = appearance?.interfaceCopy?.servicesIntro || "اختر الخدمة المناسبة واطّلع على التفاصيل والفوائد.";
-  const steps = pages.services.processSteps.length ? pages.services.processSteps : defaultProcessSteps();
-  const groups = groupedServices(currentServices);
+  const rawHeading = appearance?.interfaceCopy?.servicesHeading?.trim() || "";
+  const heading =
+    rawHeading && !(locale === "en" && rawHeading === "الخدمات المتوفرة")
+      ? rawHeading
+      : locale === "en"
+        ? servicesNavLabel
+        : resolvePageLabel(pages, "services", servicesNavLabel);
+  const intro = appearance?.interfaceCopy?.servicesIntro || _t("storefront.services.introPage");
+  const steps = pages.services.processSteps.length
+    ? pages.services.processSteps
+    : locale === "en"
+      ? [
+          { title: _t("storefront.steps.1.title"), text: _t("storefront.steps.1.text") },
+          { title: _t("storefront.steps.2.title"), text: _t("storefront.steps.2.text") },
+          { title: _t("storefront.steps.3.title"), text: _t("storefront.steps.3.text") },
+        ]
+      : defaultProcessSteps();
+  const otherCategoryLabel = _t("storefront.services.otherCategory");
+  const groups = groupedServices(currentServices, otherCategoryLabel);
   const useGroups =
-    groups.length > 1 || Boolean(groups[0] && groups[0].category !== "خدمات أخرى");
+    groups.length > 1 || Boolean(groups[0] && groups[0].category !== otherCategoryLabel);
   return (
     <div className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
       <SectionTitle title={heading} intro={intro} />
@@ -278,13 +297,13 @@ function ServicesBody() {
 }
 
 function WorkBody() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const { pages, storeInfo, isHotel } = useStorefront();
   const empty = !pages.work.gallery.length && !pages.work.cases.length && !pages.work.testimonials.length;
   return (
     <div className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
       <SectionTitle
-        title={resolvePageLabel(pages, "work")}
+        title={locale === "en" ? _t("storefront.nav.work") : resolvePageLabel(pages, "work")}
         intro={
           isHotel
             ? _t("ui.s1519")
@@ -341,7 +360,7 @@ function WorkBody() {
 }
 
 function ContactBody() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const { storeInfo, pages, contactExtras, accentColor, whatsappHref } = useStorefront();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -351,7 +370,7 @@ function ContactBody() {
   const hours =
     pages.contact.hoursNote ||
     (contactExtras.hoursStart && contactExtras.hoursEnd
-      ? `من ${contactExtras.hoursStart} إلى ${contactExtras.hoursEnd}`
+      ? _t("storefront.contact.hoursRange", { start: contactExtras.hoursStart, end: contactExtras.hoursEnd })
       : "");
 
   const send = (e: React.FormEvent) => {
@@ -374,7 +393,10 @@ function ContactBody() {
 
   return (
     <div className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 text-start">
-      <SectionTitle title={resolvePageLabel(pages, "contact")} intro="يسعدنا تواصلك عبر النموذج أو واتساب أو بيانات الاتصال المباشرة." />
+      <SectionTitle
+        title={locale === "en" ? _t("storefront.nav.contactUs") : resolvePageLabel(pages, "contact")}
+        intro={_t("storefront.contact.intro")}
+      />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {pages.contact.formEnabled ? (
           <form onSubmit={send} className="p-6 rounded-3xl bg-surface/80 border border-line space-y-4">

@@ -58,6 +58,19 @@ export const DELIVERY_STATUS_LABELS_AR: Record<DeliveryStatus, string> = {
   cancelled: "تم إلغاء التوصيل",
 };
 
+export const DELIVERY_STATUS_LABELS_EN: Record<DeliveryStatus, string> = {
+  created: "Delivery task created",
+  awaiting_rider: "Awaiting courier assignment",
+  rider_assigned: "Courier assigned",
+  en_route_pickup: "Courier en route to pickup",
+  picked_up: "Picked up from store",
+  en_route_dropoff: "Courier on the way",
+  delivered: "Delivered",
+  failed_delivery: "Delivery failed",
+  returned: "Returned to store",
+  cancelled: "Delivery cancelled",
+};
+
 export const DISPATCH_STATES = [
   "queued",
   "dispatched",

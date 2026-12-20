@@ -1,14 +1,13 @@
 "use client";
 
 import { Check, Gift, Info, Palette } from "lucide-react";
-import { SAUDI_OCCASIONS } from "@/context/OccasionContext";
+import { getLocalizedOccasions } from "@/context/OccasionContext";
 import { useAppearanceEditor } from "@/components/AdminPageTabs";
 import { useLanguage } from "@/context/LanguageContext";
 
-const occasionsList = Object.values(SAUDI_OCCASIONS);
-
 export default function ThemeLibraryPage() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
+  const occasionsList = getLocalizedOccasions(locale);
   const { appearance, loading, saving, error, save } = useAppearanceEditor();
   const activeId = appearance?.resolvedTheme || "none";
   const customThemes = appearance?.customThemes || [];
@@ -77,7 +76,7 @@ export default function ThemeLibraryPage() {
                 key={theme.id}
                 type="button"
                 disabled={saving}
-                onClick={() => save({ mode: "manual", forceId: theme.id }, `تم تفعيل ${theme.name}`)}
+                onClick={() => save({ mode: "manual", forceId: theme.id }, _t("admin.theme.customActivated", { name: theme.name }))}
                 className={`p-5 rounded-3xl border text-start transition-all relative disabled:opacity-60 ${
                   isActive
                     ? "bg-slate-900 border-amber-500 shadow-xl ring-2 ring-amber-500/30"
@@ -114,7 +113,7 @@ export default function ThemeLibraryPage() {
                 key={occ.id}
                 type="button"
                 disabled={saving}
-                onClick={() => save({ mode: "manual", forceId: occ.id }, `تم تفعيل ثيم ${occ.shortName}`)}
+                onClick={() => save({ mode: "manual", forceId: occ.id }, _t("admin.theme.activated", { name: occ.shortName }))}
                 className={`p-5 rounded-3xl border text-start transition-all relative disabled:opacity-60 ${
                   isActive
                     ? "bg-slate-900 border-amber-500 shadow-xl ring-2 ring-amber-500/30"
