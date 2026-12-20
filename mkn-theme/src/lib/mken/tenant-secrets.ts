@@ -87,3 +87,35 @@ export function decryptTenantSecret(value: string): string {
   const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
   return decrypted.toString("utf8");
 }
+
+/**
+ * Re-encrypts an existing secret with a fresh random IV, or encrypts a new plaintext
+ * token during rotation. Always requires the encryption key to be configured.
+ */
+export function rotateTenantSecret(currentEncryptedOrPlain: string, nextPlaintext?: string): string {
+  const plaintext =
+    typeof nextPlaintext === "string" && nextPlaintext.trim()
+      ? nextPlaintext.trim()
+      : decryptTenantSecret(currentEncryptedOrPlain);
+  if (!plaintext) return "";
+
+  const key = deriveKey();
+  const iv = randomBytes(IV_LENGTH);
+  const cipher = createCipheriv(CIPHER_ALGO, key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  return `${PREFIX}${iv.toString("hex")}:${authTag.toString("hex")}:${encrypted.toString("hex")}`;
+}
+
+/**
+ * Scrubs secret-like values (Meta EAA tokens, Bearer headers, encrypted blobs,
+ * query-string access_token/token params) before logging or storing errors.
+ */
+export function redactSecrets(input: unknown): string {
+  const text = typeof input === "string" ? input : input instanceof Error ? input.message : String(input ?? "");
+  return text
+    .replace(/enc:v1:[0-9a-f]+:[0-9a-f]+:[0-9a-f]+/gi, "[REDACTED_SECRET]")
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, "Bearer [REDACTED]")
+    .replace(/\bEAA[A-Za-z0-9_-]{12,}\b/g, "[REDACTED_META_TOKEN]")
+    .replace(/([?&](?:access_token|token|secret|api_key|key)=)[^&\s]+/gi, "$1[REDACTED]");
+}

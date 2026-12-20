@@ -572,7 +572,7 @@ export async function issuePaidLiteLicense(input: {
       "افتح التطبيق ← الإعدادات ← الترخيص، وألصق المفتاح للتفعيل وربطه بجهازك.",
       "شكراً لثقتك بمكن!",
     ].join("\n");
-    await sendOutboundWhatsapp("default", phone, msg, "confirmation", {
+    await sendOutboundWhatsapp("default", phone, msg, "license_confirmation", {
       credentialsSlug: "default",
       maxBody: 4000,
     });

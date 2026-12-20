@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { gatedTenantScope } from "@/lib/mken/saas-guard";
-import { fetchWhatsappLogs, sendCampaignWhatsapp, sendOutboundWhatsapp, sendTestWhatsapp, summarize } from "@/lib/mken/whatsapp";
+import { getServiceRoleDb } from "@/lib/mken/tenant";
+import {
+  fetchWhatsappLogs,
+  sendCampaignWhatsapp,
+  sendOutboundWhatsapp,
+  sendTestWhatsapp,
+  summarize,
+} from "@/lib/mken/whatsapp";
+import { recordWhatsappAdminAudit } from "@/lib/mken/whatsapp-isolation";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -13,6 +21,8 @@ export async function GET(request: Request) {
       { status: scope.status || 400 }
     );
   }
+
+  await recordWhatsappAdminAudit(getServiceRoleDb(), scope.session, scope.slug, "read", "whatsapp_logs");
 
   const limit = Number(new URL(request.url).searchParams.get("limit")) || 300;
   const { logs, error } = await fetchWhatsappLogs(scope.slug, limit);
@@ -39,7 +49,16 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    if (body.action === "campaign") {
+    const action = typeof body.action === "string" ? body.action : "test";
+    await recordWhatsappAdminAudit(
+      getServiceRoleDb(),
+      scope.session,
+      scope.slug,
+      action,
+      "whatsapp_logs"
+    );
+
+    if (action === "campaign") {
       const result = await sendCampaignWhatsapp(
         scope.slug,
         String(body.target || "all"),
@@ -51,17 +70,35 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, ...result });
     }
 
-    if (body.action === "crm-reply") {
+    if (action === "crm-reply") {
+      const templateName = typeof body.templateName === "string" ? body.templateName.trim() : "";
       const result = await sendOutboundWhatsapp(
         scope.slug,
         String(body.phone || ""),
         String(body.body || ""),
-        "crm_reply"
+        "crm_reply",
+        {
+          customerEmail: typeof body.customerEmail === "string" ? body.customerEmail : undefined,
+          template: templateName
+            ? {
+                name: templateName,
+                languageCode: typeof body.languageCode === "string" ? body.languageCode : undefined,
+              }
+            : undefined,
+        }
       );
       if (result.error) {
-        return NextResponse.json({ success: false, message: result.error }, { status: 400 });
+        return NextResponse.json(
+          {
+            success: false,
+            queued: Boolean(result.queued),
+            emailFallbackSent: Boolean(result.emailFallbackSent),
+            message: result.error,
+          },
+          { status: result.queued ? 202 : 400 }
+        );
       }
-      return NextResponse.json({ success: true });
+      return NextResponse.json({ success: true, metaMessageId: result.metaMessageId });
     }
 
     const { error } = await sendTestWhatsapp(scope.slug, body.phone || "", body.body || "");

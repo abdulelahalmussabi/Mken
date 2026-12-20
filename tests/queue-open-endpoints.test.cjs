@@ -255,7 +255,7 @@ async function main() {
   const tenantCfg = { phoneNumberId: 'tenant-phone', token: 'tenant-token', provider: 'whatsapp_business' };
   const envCfg = { phoneNumberId: 'env-phone', token: 'env-token', provider: 'whatsapp_business' };
   assert.strictEqual(notifyHandler.pickWhatsAppConfig(tenantCfg, envCfg), tenantCfg);
-  assert.strictEqual(notifyHandler.pickWhatsAppConfig(null, envCfg), envCfg);
+  assert.strictEqual(notifyHandler.pickWhatsAppConfig(null, envCfg), null);
   assert.strictEqual(notifyHandler.pickWhatsAppConfig(null, null), null);
 
   const skipped = await kitchen.markOrderReady('tkt-1', 'A-001', phoneA, '');

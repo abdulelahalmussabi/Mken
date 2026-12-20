@@ -12,17 +12,42 @@ import {
   encryptTenantSecret,
   hasTenantSecretsKey,
   isEncryptedTenantSecret,
+  redactSecrets,
+  rotateTenantSecret,
 } from "@/lib/mken/tenant-secrets";
 import {
+  assertMerchantChannelIsolation,
+  assertMetaAssetsUnique,
+  checkApprovedTemplate,
+  checkServiceWindow,
+  DNC_BYPASS_EVENTS,
+  enqueueWhatsappOutbox,
+  evaluateConnectionState,
+  IN_SESSION_EVENTS,
+  isEmbeddedSignupAvailable,
+  isMetaAuthExpiredError,
+  PLATFORM_B2B_ONLY_EVENTS,
+  recordWhatsappUsageEvent,
+  sendEmailFallbackIfConfigured,
+  touchWhatsappContactActivity,
+  upsertWhatsappChannelMeta,
+} from "@/lib/mken/whatsapp-isolation";
+import {
+  CONNECTION_STATE_LABELS,
+  COST_PAYER_LABELS,
   EVENT_LABELS,
   GATEWAY_PROVIDERS,
   PROVIDER_LABELS,
+  WHATSAPP_CONNECTION_STATES,
+  WHATSAPP_COST_PAYERS,
   WHATSAPP_PROVIDERS,
   WHATSAPP_STATUSES,
   inboundWebhookUrl,
   n8nWebhookExample,
   type GatewayProvider,
   type WhatsappApiPublic,
+  type WhatsappConnectionState,
+  type WhatsappCostPayer,
   type WhatsappGatewayPublic,
   type WhatsappLog,
   type WhatsappProvider,
@@ -35,15 +60,21 @@ import {
 } from "@/server/platform/_lib/cst-time-guard";
 
 export {
+  CONNECTION_STATE_LABELS,
+  COST_PAYER_LABELS,
   EVENT_LABELS,
   GATEWAY_PROVIDERS,
   PROVIDER_LABELS,
+  WHATSAPP_CONNECTION_STATES,
+  WHATSAPP_COST_PAYERS,
   WHATSAPP_PROVIDERS,
   WHATSAPP_STATUSES,
   inboundWebhookUrl,
   n8nWebhookExample,
   type GatewayProvider,
   type WhatsappApiPublic,
+  type WhatsappConnectionState,
+  type WhatsappCostPayer,
   type WhatsappGatewayPublic,
   type WhatsappLog,
   type WhatsappProvider,
@@ -63,6 +94,10 @@ interface LogRow {
   appointment_id?: string | null;
   created_at?: string | null;
   retry_count?: number | null;
+  meta_message_id?: string | null;
+  delivery_status?: string | null;
+  pricing_category?: string | null;
+  template_name?: string | null;
 }
 
 function toLog(row: LogRow): WhatsappLog {
@@ -76,12 +111,16 @@ function toLog(row: LogRow): WhatsappLog {
     body: row.body || "",
     provider: row.provider || "",
     status,
-    errorMessage: row.error_message || "",
+    errorMessage: redactSecrets(row.error_message || ""),
     eventType,
     appointmentId: row.appointment_id || null,
     createdAt: row.created_at || null,
     retryCount: Number(row.retry_count) || 0,
     inbound: eventType === "inbound" || status === "received",
+    metaMessageId: row.meta_message_id || null,
+    deliveryStatus: row.delivery_status || null,
+    pricingCategory: row.pricing_category || null,
+    templateName: row.template_name || null,
   };
 }
 
@@ -93,6 +132,7 @@ export function summarize(logs: WhatsappLog[]): WhatsappStats {
     outbound: outbound.length,
     success: outbound.filter((l) => l.status === "success").length,
     failed: outbound.filter((l) => l.status === "failed").length,
+    queued: outbound.filter((l) => l.status === "queued").length,
   };
 }
 
@@ -148,6 +188,10 @@ interface WhatsappApiStored {
   url: string;
   instanceId: string;
   phoneNumberId: string;
+  wabaId: string;
+  displayPhoneNumber: string;
+  metaPageId: string;
+  instagramAccountId: string;
   accountSid: string;
   fromNumber: string;
   templateName: string;
@@ -155,8 +199,38 @@ interface WhatsappApiStored {
   sendConfirmation: boolean;
   sendReminder: boolean;
   token?: string;
+  webhookSecret?: string;
+  connectionState: WhatsappConnectionState;
+  tokenExpiresAt: string | null;
+  tokenRotatedAt: string | null;
+  grantedScopes: string[];
+  qualityRating: string | null;
+  messagingLimitTier: string | null;
+  verifiedName: string | null;
+  lastHealthCheckAt: string | null;
+  lastErrorCode: string | null;
+  lastErrorMessage: string | null;
+  costPayer: WhatsappCostPayer;
+  emailFallbackEnabled: boolean;
+  alertEmail: string;
   gateway: WhatsappGatewayStored;
   templates: { confirmation: string; reminder: string };
+}
+
+function asConnectionState(value: unknown): WhatsappConnectionState {
+  return (WHATSAPP_CONNECTION_STATES as readonly string[]).includes(String(value))
+    ? (value as WhatsappConnectionState)
+    : "not_connected";
+}
+
+function asCostPayer(value: unknown): WhatsappCostPayer {
+  return (WHATSAPP_COST_PAYERS as readonly string[]).includes(String(value))
+    ? (value as WhatsappCostPayer)
+    : "merchant_direct_meta";
+}
+
+function strArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.map((v) => String(v || "").trim()).filter(Boolean) : [];
 }
 
 function asProvider(value: unknown): WhatsappProvider {
@@ -215,12 +289,17 @@ function readStoredRaw(raw: unknown): WhatsappApiStored {
     unknown
   >;
   const gatewayProvider = asGatewayProvider(gatewayRaw.provider);
-  return {
+  const phoneNumberId = str(wa.phoneNumberId) || (provider === "whatsapp_business" ? str(wa.instanceId) : "");
+  const storedRaw: WhatsappApiStored = {
     enabled: flag(wa.enabled),
     provider,
     url: str(wa.url),
     instanceId: str(wa.instanceId),
-    phoneNumberId: str(wa.phoneNumberId) || (provider === "whatsapp_business" ? str(wa.instanceId) : ""),
+    phoneNumberId,
+    wabaId: str(wa.wabaId),
+    displayPhoneNumber: str(wa.displayPhoneNumber),
+    metaPageId: str(wa.metaPageId),
+    instagramAccountId: str(wa.instagramAccountId),
     accountSid: str(wa.accountSid),
     fromNumber: str(wa.fromNumber),
     templateName: str(wa.templateName),
@@ -228,6 +307,20 @@ function readStoredRaw(raw: unknown): WhatsappApiStored {
     sendConfirmation: flag(wa.sendConfirmation, true),
     sendReminder: flag(wa.sendReminder, true),
     token: str(wa.token),
+    webhookSecret: str(wa.webhookSecret),
+    connectionState: wa.connectionState ? asConnectionState(wa.connectionState) : "not_connected",
+    tokenExpiresAt: str(wa.tokenExpiresAt) || null,
+    tokenRotatedAt: str(wa.tokenRotatedAt) || null,
+    grantedScopes: strArray(wa.grantedScopes),
+    qualityRating: str(wa.qualityRating) || null,
+    messagingLimitTier: str(wa.messagingLimitTier) || null,
+    verifiedName: str(wa.verifiedName) || null,
+    lastHealthCheckAt: str(wa.lastHealthCheckAt) || null,
+    lastErrorCode: str(wa.lastErrorCode) || null,
+    lastErrorMessage: str(wa.lastErrorMessage) ? redactSecrets(str(wa.lastErrorMessage)) : null,
+    costPayer: asCostPayer(wa.costPayer),
+    emailFallbackEnabled: flag(wa.emailFallbackEnabled, false),
+    alertEmail: str(wa.alertEmail),
     gateway: {
       provider: gatewayProvider,
       instanceId: str(gatewayRaw.instanceId),
@@ -240,6 +333,21 @@ function readStoredRaw(raw: unknown): WhatsappApiStored {
       reminder: str(templates.reminder),
     },
   };
+  const evaluated = evaluateConnectionState({
+    enabled: storedRaw.enabled,
+    provider: storedRaw.provider,
+    phoneNumberId: storedRaw.phoneNumberId,
+    instanceId: storedRaw.instanceId,
+    url: storedRaw.url,
+    accountSid: storedRaw.accountSid,
+    fromNumber: storedRaw.fromNumber,
+    hasToken: Boolean(storedRaw.token),
+    connectionState: wa.connectionState ? storedRaw.connectionState : undefined,
+    tokenExpiresAt: storedRaw.tokenExpiresAt,
+    lastErrorCode: storedRaw.lastErrorCode,
+  });
+  storedRaw.connectionState = evaluated.state;
+  return storedRaw;
 }
 
 /** Server-only read that decrypts stored AES-GCM tokens (with legacy plaintext fallback). */
@@ -248,6 +356,7 @@ function readStored(raw: unknown): WhatsappApiStored {
   return {
     ...stored,
     token: stored.token ? decryptTenantSecret(stored.token) : "",
+    webhookSecret: stored.webhookSecret ? decryptTenantSecret(stored.webhookSecret) : "",
     gateway: {
       ...stored.gateway,
       token: stored.gateway.token ? decryptTenantSecret(stored.gateway.token) : "",
@@ -255,12 +364,34 @@ function readStored(raw: unknown): WhatsappApiStored {
   };
 }
 
-export function toPublicWhatsappApi(stored: WhatsappApiStored, slug: string): WhatsappApiPublic {
-  const { token, gateway, ...rest } = stored;
+export function toPublicWhatsappApi(
+  stored: WhatsappApiStored,
+  slug: string,
+  queuedCount = 0
+): WhatsappApiPublic {
+  const { token, webhookSecret, gateway, ...rest } = stored;
   const { token: gatewayToken, ...gatewayRest } = gateway;
+  const evaluated = evaluateConnectionState({
+    enabled: stored.enabled,
+    provider: stored.provider,
+    phoneNumberId: stored.phoneNumberId,
+    instanceId: stored.instanceId,
+    url: stored.url,
+    accountSid: stored.accountSid,
+    fromNumber: stored.fromNumber,
+    hasToken: Boolean(token),
+    connectionState: stored.connectionState,
+    tokenExpiresAt: stored.tokenExpiresAt,
+    lastErrorCode: stored.lastErrorCode,
+  });
   return {
     ...rest,
+    connectionState: evaluated.state,
+    lastErrorMessage: stored.lastErrorMessage ? redactSecrets(stored.lastErrorMessage) : null,
     tokenSet: Boolean(token),
+    webhookSecretSet: Boolean(webhookSecret),
+    embeddedSignupAvailable: isEmbeddedSignupAvailable(),
+    queuedCount,
     gateway: { ...gatewayRest, tokenSet: Boolean(gatewayToken) },
     inboundWebhookUrl: inboundWebhookUrl(slug),
     n8nWebhookExample: n8nWebhookExample(slug),
@@ -345,17 +476,35 @@ function explainWhatsappCloudError(status: number, raw: string): string {
   return message || `WhatsApp Cloud HTTP ${status}`;
 }
 
+async function countQueuedOutbox(tenantSlug: string): Promise<number> {
+  const db = getServiceRoleDb() || getTenantDb();
+  if (!db) return 0;
+  try {
+    const { count, error } = await db
+      .from("mken_whatsapp_outbox")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_slug", canonicalTenantSlug(tenantSlug))
+      .eq("status", "queued");
+    if (error) return 0;
+    return Number(count) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 export async function fetchWhatsappApi(
   tenantSlug: string
 ): Promise<{ config?: WhatsappApiPublic; error?: string }> {
-  const row = await fetchTenantRow(tenantSlug);
+  const slug = canonicalTenantSlug(tenantSlug);
+  const row = await fetchTenantRow(slug);
   if (!row) return { error: "المنشأة غير موجودة" };
-  return { config: toPublicWhatsappApi(readStoredRaw(tenantWhatsappRaw(row.config_data)), tenantSlug) };
+  const queuedCount = await countQueuedOutbox(slug);
+  return { config: toPublicWhatsappApi(readStoredRaw(tenantWhatsappRaw(row.config_data)), slug, queuedCount) };
 }
 
 export async function saveWhatsappApi(
   tenantSlug: string,
-  patch: Partial<WhatsappApiPublic> & { token?: string; gatewayToken?: string }
+  patch: Partial<WhatsappApiPublic> & { token?: string; gatewayToken?: string; webhookSecret?: string }
 ): Promise<{ config?: WhatsappApiPublic; error?: string; webhook?: { ok: boolean; message: string } }> {
   const slug = canonicalTenantSlug(tenantSlug);
   const row = await fetchTenantRow(slug);
@@ -364,13 +513,26 @@ export async function saveWhatsappApi(
   const current = readStoredRaw(tenantWhatsappRaw(row.config_data));
   let storedToken = current.token || "";
   let storedGatewayToken = current.gateway.token || "";
+  let storedWebhookSecret = current.webhookSecret || "";
   let plainTokenForWebhook = "";
+  let tokenRotatedAt = current.tokenRotatedAt;
+
+  // Fail closed when writing any secret without an encryption key configured.
+  const writingSecret = Boolean(
+    patch.token?.trim() || patch.gatewayToken?.trim() || patch.webhookSecret?.trim()
+  );
+  if (writingSecret && !hasTenantSecretsKey()) {
+    return {
+      error: "TOKEN_ENCRYPTION_KEY (أو TENANT_SECRETS_KEY) غير مهيّأ على الخادم — لا يمكن حفظ التوكن بدون تشفير.",
+    };
+  }
 
   try {
     if (patch.token?.trim()) {
       const sanitized = sanitizeGraphToken(patch.token);
       storedToken = encryptTenantSecret(sanitized);
       plainTokenForWebhook = sanitized;
+      tokenRotatedAt = new Date().toISOString();
     } else if (storedToken) {
       if (!isEncryptedTenantSecret(storedToken) && hasTenantSecretsKey()) {
         plainTokenForWebhook = storedToken;
@@ -387,20 +549,77 @@ export async function saveWhatsappApi(
     } else if (storedGatewayToken && !isEncryptedTenantSecret(storedGatewayToken) && hasTenantSecretsKey()) {
       storedGatewayToken = encryptTenantSecret(storedGatewayToken);
     }
+
+    if (patch.webhookSecret?.trim()) {
+      storedWebhookSecret = encryptTenantSecret(patch.webhookSecret.trim());
+    } else if (storedWebhookSecret && !isEncryptedTenantSecret(storedWebhookSecret) && hasTenantSecretsKey()) {
+      storedWebhookSecret = encryptTenantSecret(storedWebhookSecret);
+    }
   } catch (err) {
     return {
-      error: err instanceof Error ? err.message : "تعذّر تشفير التوكن — تحقق من إعداد TOKEN_ENCRYPTION_KEY",
+      error: redactSecrets(
+        err instanceof Error ? err.message : "تعذّر تشفير التوكن — تحقق من إعداد TOKEN_ENCRYPTION_KEY"
+      ),
     };
   }
 
+  const nextProvider = patch.provider ? asProvider(patch.provider) : current.provider;
+  const nextInstanceId = patch.instanceId !== undefined ? patch.instanceId.trim() : current.instanceId;
+  let nextPhoneNumberId =
+    patch.phoneNumberId !== undefined ? patch.phoneNumberId.trim() : current.phoneNumberId;
+  if (nextProvider === "whatsapp_business" && !nextPhoneNumberId && nextInstanceId) {
+    nextPhoneNumberId = nextInstanceId;
+  }
+  const nextWabaId = patch.wabaId !== undefined ? patch.wabaId.trim() : current.wabaId;
+
+  // Enforce unique merchant ownership of phoneNumberId & wabaId across all tenants.
+  const serviceDb = getServiceRoleDb();
+  if (serviceDb && (nextPhoneNumberId || nextWabaId)) {
+    const unique = await assertMetaAssetsUnique(serviceDb, slug, {
+      phoneNumberId: nextPhoneNumberId,
+      wabaId: nextWabaId,
+    });
+    if (!unique.ok) {
+      return { error: unique.error };
+    }
+  }
+
+  const nextEnabled = patch.enabled ?? current.enabled;
+  const nextTokenExpiresAt =
+    patch.tokenExpiresAt !== undefined ? patch.tokenExpiresAt : current.tokenExpiresAt;
+  const clearedError = Boolean(patch.token?.trim());
+
+  const evaluated = evaluateConnectionState({
+    enabled: nextEnabled,
+    provider: nextProvider,
+    phoneNumberId: nextPhoneNumberId,
+    instanceId: nextInstanceId,
+    url: patch.url !== undefined ? patch.url.trim() : current.url,
+    accountSid: patch.accountSid !== undefined ? patch.accountSid.trim() : current.accountSid,
+    fromNumber: patch.fromNumber !== undefined ? patch.fromNumber.trim() : current.fromNumber,
+    hasToken: Boolean(storedToken),
+    connectionState: patch.connectionState
+      ? asConnectionState(patch.connectionState)
+      : clearedError
+        ? undefined
+        : current.connectionState,
+    tokenExpiresAt: nextTokenExpiresAt,
+    lastErrorCode: clearedError ? null : current.lastErrorCode,
+  });
+
   const next: WhatsappApiStored = {
     ...current,
-    enabled: patch.enabled ?? current.enabled,
-    provider: patch.provider ? asProvider(patch.provider) : current.provider,
+    enabled: nextEnabled,
+    provider: nextProvider,
     url: patch.url !== undefined ? patch.url.trim() : current.url,
-    instanceId: patch.instanceId !== undefined ? patch.instanceId.trim() : current.instanceId,
-    phoneNumberId:
-      patch.phoneNumberId !== undefined ? patch.phoneNumberId.trim() : current.phoneNumberId,
+    instanceId: nextInstanceId,
+    phoneNumberId: nextPhoneNumberId,
+    wabaId: nextWabaId,
+    displayPhoneNumber:
+      patch.displayPhoneNumber !== undefined ? patch.displayPhoneNumber.trim() : current.displayPhoneNumber,
+    metaPageId: patch.metaPageId !== undefined ? patch.metaPageId.trim() : current.metaPageId,
+    instagramAccountId:
+      patch.instagramAccountId !== undefined ? patch.instagramAccountId.trim() : current.instagramAccountId,
     accountSid: patch.accountSid !== undefined ? patch.accountSid.trim() : current.accountSid,
     fromNumber: patch.fromNumber !== undefined ? patch.fromNumber.trim() : current.fromNumber,
     templateName: patch.templateName !== undefined ? patch.templateName.trim() : current.templateName,
@@ -408,6 +627,20 @@ export async function saveWhatsappApi(
     sendConfirmation: patch.sendConfirmation ?? current.sendConfirmation,
     sendReminder: patch.sendReminder ?? current.sendReminder,
     token: storedToken,
+    webhookSecret: storedWebhookSecret,
+    connectionState: evaluated.state,
+    tokenExpiresAt: nextTokenExpiresAt,
+    tokenRotatedAt,
+    grantedScopes: current.grantedScopes,
+    qualityRating: current.qualityRating,
+    messagingLimitTier: current.messagingLimitTier,
+    verifiedName: current.verifiedName,
+    lastHealthCheckAt: current.lastHealthCheckAt,
+    lastErrorCode: clearedError ? null : current.lastErrorCode,
+    lastErrorMessage: clearedError ? null : current.lastErrorMessage,
+    costPayer: patch.costPayer ? asCostPayer(patch.costPayer) : current.costPayer,
+    emailFallbackEnabled: patch.emailFallbackEnabled ?? current.emailFallbackEnabled,
+    alertEmail: patch.alertEmail !== undefined ? patch.alertEmail.trim() : current.alertEmail,
     gateway: {
       provider:
         patch.gateway?.provider !== undefined
@@ -437,9 +670,6 @@ export async function saveWhatsappApi(
     },
   };
 
-  if (next.provider === "whatsapp_business" && !next.phoneNumberId && next.instanceId) {
-    next.phoneNumberId = next.instanceId;
-  }
   if (next.gateway.provider === "twilio" && !next.gateway.accountSid && next.gateway.instanceId) {
     next.gateway.accountSid = next.gateway.instanceId;
   }
@@ -461,7 +691,31 @@ export async function saveWhatsappApi(
     webhook = await subscribeCloudApiWebhook(plainTokenForWebhook, next.phoneNumberId);
   }
 
-  return { config: toPublicWhatsappApi(next, slug), webhook };
+  await upsertWhatsappChannelMeta(serviceDb, {
+    tenantSlug: slug,
+    provider: next.provider,
+    wabaId: next.wabaId,
+    phoneNumberId: next.phoneNumberId,
+    displayPhoneNumber: next.displayPhoneNumber,
+    metaPageId: next.metaPageId,
+    instagramAccountId: next.instagramAccountId,
+    connectionState: next.connectionState,
+    tokenExpiresAt: next.tokenExpiresAt,
+    tokenRotatedAt: next.tokenRotatedAt,
+    grantedScopes: next.grantedScopes,
+    qualityRating: next.qualityRating,
+    messagingLimitTier: next.messagingLimitTier,
+    verifiedName: next.verifiedName,
+    lastHealthCheckAt: next.lastHealthCheckAt,
+    lastErrorCode: next.lastErrorCode,
+    lastErrorMessage: next.lastErrorMessage,
+    costPayer: next.costPayer,
+    emailFallbackEnabled: next.emailFallbackEnabled,
+    alertEmail: next.alertEmail,
+  });
+
+  const queuedCount = await countQueuedOutbox(slug);
+  return { config: toPublicWhatsappApi(next, slug, queuedCount), webhook };
 }
 
 const META_INBOUND_CALLBACK = "https://www.mken.live/api/whatsapp-webhook";
@@ -668,21 +922,33 @@ async function insertWhatsappLog(
     eventType: string;
     appointmentId?: string | null;
     retryCount?: number;
+    metaMessageId?: string | null;
+    templateName?: string | null;
   }
 ): Promise<void> {
   const db = getServiceRoleDb() || getTenantDb();
   if (!db) return;
-  await db.from("mken_whatsapp_logs").insert({
-    tenant_slug: tenantSlug,
+  const payload: Record<string, unknown> = {
+    tenant_slug: canonicalTenantSlug(tenantSlug),
     phone: entry.phone,
     body: entry.body,
     provider: entry.provider,
     status: entry.status,
-    error_message: entry.errorMessage || null,
+    error_message: entry.errorMessage ? redactSecrets(entry.errorMessage) : null,
     event_type: entry.eventType,
     appointment_id: entry.appointmentId || null,
     retry_count: entry.retryCount || 0,
-  });
+  };
+  if (entry.metaMessageId) payload.meta_message_id = entry.metaMessageId;
+  if (entry.templateName) payload.template_name = entry.templateName;
+
+  const { error } = await db.from("mken_whatsapp_logs").insert(payload);
+  // Fail safely if additive columns (meta_message_id / template_name) are not yet migrated in production.
+  if (error && (entry.metaMessageId || entry.templateName)) {
+    delete payload.meta_message_id;
+    delete payload.template_name;
+    await db.from("mken_whatsapp_logs").insert(payload);
+  }
 }
 
 export type WhatsappTemplatePayload = {
@@ -709,6 +975,16 @@ async function postWhatsappBusinessMessage(
   return { ok: res.ok, status: res.status, raw };
 }
 
+class WhatsappDispatchError extends Error {
+  status: number;
+  isAuthExpired: boolean;
+  constructor(message: string, status = 500, isAuthExpired = false) {
+    super(redactSecrets(message));
+    this.status = status;
+    this.isAuthExpired = isAuthExpired;
+  }
+}
+
 async function dispatchWhatsapp(
   stored: WhatsappApiStored,
   phone: string,
@@ -716,9 +992,9 @@ async function dispatchWhatsapp(
   tenantSlug: string,
   eventType = "test",
   template?: WhatsappTemplatePayload
-): Promise<void> {
+): Promise<{ metaMessageId?: string }> {
   if (stored.provider === "custom") {
-    if (!stored.url) throw new Error("ناقص رابط Webhook لـ n8n");
+    if (!stored.url) throw new WhatsappDispatchError("ناقص رابط Webhook لـ n8n", 400);
     const res = await fetch(stored.url, {
       method: "POST",
       headers: {
@@ -732,26 +1008,28 @@ async function dispatchWhatsapp(
         tenant: tenantSlug,
       }),
     });
-    if (!res.ok) throw new Error(`Webhook HTTP ${res.status}`);
-    return;
+    if (!res.ok) throw new WhatsappDispatchError(`Webhook HTTP ${res.status}`, res.status, res.status === 401);
+    return {};
   }
   if (stored.provider === "ultramsg") {
-    if (!stored.instanceId || !stored.token) throw new Error("ناقص instanceId أو التوكن");
+    if (!stored.instanceId || !stored.token) throw new WhatsappDispatchError("ناقص instanceId أو التوكن", 400);
     const params = new URLSearchParams({ token: stored.token, to: phone, body });
     const res = await fetch(`https://api.ultramsg.com/${stored.instanceId}/messages/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: params.toString(),
     });
-    if (!res.ok) throw new Error(`UltraMsg HTTP ${res.status}`);
-    return;
+    if (!res.ok) throw new WhatsappDispatchError(`UltraMsg HTTP ${res.status}`, res.status, res.status === 401);
+    return {};
   }
 
   if (stored.provider === "whatsapp_business") {
     const phoneNumberId = stored.phoneNumberId || stored.instanceId;
-    if (!phoneNumberId || !stored.token) throw new Error("ناقص رقم الواتساب أو التوكن");
+    if (!phoneNumberId || !stored.token) throw new WhatsappDispatchError("ناقص رقم الواتساب أو التوكن", 400);
 
-    let attempt = template?.name
+    // Strictly respect template vs text: NEVER silently fall back from a failed template
+    // to free-form text (which violates Meta's 24-hour customer service window policy).
+    const attempt = template?.name
       ? await postWhatsappBusinessMessage(phoneNumberId, stored.token, {
           messaging_product: "whatsapp",
           to: phone,
@@ -769,33 +1047,43 @@ async function dispatchWhatsapp(
               : [],
           },
         })
-      : null;
-
-    if (!attempt || (!attempt.ok && /132001|132012|template/i.test(attempt.raw))) {
-      attempt = await postWhatsappBusinessMessage(phoneNumberId, stored.token, {
-        messaging_product: "whatsapp",
-        to: phone,
-        type: "text",
-        text: { body },
-      });
-    }
+      : await postWhatsappBusinessMessage(phoneNumberId, stored.token, {
+          messaging_product: "whatsapp",
+          to: phone,
+          type: "text",
+          text: { body },
+        });
 
     if (!attempt.ok) {
-      throw new Error(explainWhatsappCloudError(attempt.status, attempt.raw));
+      throw new WhatsappDispatchError(
+        explainWhatsappCloudError(attempt.status, attempt.raw),
+        attempt.status,
+        isMetaAuthExpiredError(attempt.status, attempt.raw)
+      );
     }
     try {
-      const data = JSON.parse(attempt.raw) as { error?: unknown };
-      if (data.error) throw new Error(explainWhatsappCloudError(attempt.status, attempt.raw));
+      const data = JSON.parse(attempt.raw) as {
+        error?: unknown;
+        messages?: Array<{ id?: string }>;
+      };
+      if (data.error) {
+        throw new WhatsappDispatchError(
+          explainWhatsappCloudError(attempt.status, attempt.raw),
+          attempt.status,
+          isMetaAuthExpiredError(attempt.status, attempt.raw)
+        );
+      }
+      const metaMessageId = data.messages?.[0]?.id ? String(data.messages[0].id) : undefined;
+      return { metaMessageId };
     } catch (err) {
-      if (err instanceof SyntaxError) return;
+      if (err instanceof SyntaxError) return {};
       throw err;
     }
-    return;
   }
 
   if (stored.provider === "twilio") {
     if (!stored.accountSid || !stored.token || !stored.fromNumber) {
-      throw new Error("ناقص بيانات Twilio");
+      throw new WhatsappDispatchError("ناقص بيانات Twilio", 400);
     }
     const from = stored.fromNumber.replace(/^\+?/, "+");
     const params = new URLSearchParams({
@@ -814,11 +1102,11 @@ async function dispatchWhatsapp(
         body: params.toString(),
       }
     );
-    if (!res.ok) throw new Error(`Twilio HTTP ${res.status}`);
-    return;
+    if (!res.ok) throw new WhatsappDispatchError(`Twilio HTTP ${res.status}`, res.status, res.status === 401);
+    return {};
   }
 
-  throw new Error("اختر مزود واتساب أولاً");
+  throw new WhatsappDispatchError("اختر مزود واتساب أولاً", 400);
 }
 
 export type WhatsappOutboundEvent =
@@ -830,11 +1118,58 @@ export type WhatsappOutboundEvent =
   | "subscription_reminder"
   | "subscription_expired"
   | "trial_reminder"
+  | "license_confirmation"
+  | "platform_b2b"
+  | "queue_notification"
   | "marketing_campaign"
   | "confirmation"
   | "order_confirmation"
   | "delivery_update"
-  | "chatbot_reply";
+  | "chatbot_reply"
+  | "opt_out_ack"
+  | "opt_in_ack";
+
+async function markChannelTokenExpired(
+  slug: string,
+  row: { config_data?: MkenConfig | null },
+  errorMessage: string
+): Promise<void> {
+  const current = readStoredRaw(tenantWhatsappRaw(row.config_data));
+  const next: WhatsappApiStored = {
+    ...current,
+    connectionState: "disconnected",
+    lastErrorCode: "190",
+    lastErrorMessage: redactSecrets(errorMessage),
+  };
+  const config = {
+    ...(row.config_data || {}),
+    whatsappApi: next,
+    updatedAt: new Date().toISOString(),
+  } as MkenConfig;
+  await writeTenantConfig(slug, config);
+  await upsertWhatsappChannelMeta(getServiceRoleDb(), {
+    tenantSlug: slug,
+    provider: next.provider,
+    wabaId: next.wabaId,
+    phoneNumberId: next.phoneNumberId,
+    displayPhoneNumber: next.displayPhoneNumber,
+    metaPageId: next.metaPageId,
+    instagramAccountId: next.instagramAccountId,
+    connectionState: "disconnected",
+    tokenExpiresAt: next.tokenExpiresAt,
+    tokenRotatedAt: next.tokenRotatedAt,
+    grantedScopes: next.grantedScopes,
+    qualityRating: next.qualityRating,
+    messagingLimitTier: next.messagingLimitTier,
+    verifiedName: next.verifiedName,
+    lastHealthCheckAt: next.lastHealthCheckAt,
+    lastErrorCode: "190",
+    lastErrorMessage: redactSecrets(errorMessage),
+    costPayer: next.costPayer,
+    emailFallbackEnabled: next.emailFallbackEnabled,
+    alertEmail: next.alertEmail,
+  });
+}
 
 export async function sendOutboundWhatsapp(
   tenantSlug: string,
@@ -846,48 +1181,228 @@ export async function sendOutboundWhatsapp(
     maxBody?: number;
     credentialsSlug?: string;
     template?: WhatsappTemplatePayload;
+    customerEmail?: string | null;
+    skipServiceWindowCheck?: boolean;
   }
-): Promise<{ error?: string }> {
-  const credentialsSlug = opts?.credentialsSlug || tenantSlug;
+): Promise<{ error?: string; queued?: boolean; emailFallbackSent?: boolean; metaMessageId?: string }> {
+  // 1. Strict merchant channel isolation: never send merchant customer traffic via platform "default" or another tenant.
+  const isolation = assertMerchantChannelIsolation({
+    tenantSlug,
+    credentialsSlug: opts?.credentialsSlug,
+    eventType,
+  });
+  if (!isolation.ok) {
+    return { error: isolation.error };
+  }
+
+  const slug = canonicalTenantSlug(tenantSlug);
+  const credentialsSlug = isolation.resolvedCredentialsSlug;
   const row = await fetchTenantRow(credentialsSlug);
   if (!row) return { error: "المنشأة غير موجودة" };
-
-  const waRaw = tenantWhatsappRaw(row.config_data);
-  if (!whatsappApiIsReady(waRaw)) {
-    return { error: whatsappNotReadyMessage(waRaw) };
-  }
-  let stored: WhatsappApiStored;
-  try {
-    stored = readStored(waRaw);
-  } catch (err) {
-    return { error: err instanceof Error ? err.message : "تعذّر فك تشفير التوكن" };
-  }
 
   const phone = normalizeWaPhone(phoneRaw);
   const body = bodyRaw.trim();
   const maxBody = opts?.maxBody ?? 1000;
   if (!phone) return { error: "رقم الجوال غير صالح" };
+  if (!body) return { error: "نص الرسالة فارغ" };
+  if (body.length > maxBody) return { error: `النص أطول من ${maxBody} حرف` };
+
+  const waRaw = tenantWhatsappRaw(row.config_data);
+  const storedRaw = readStoredRaw(waRaw);
+  const db = getServiceRoleDb() || getTenantDb();
+
+  // 2. Centralized per-merchant DNC / opt-out enforcement
+  if (
+    db &&
+    !DNC_BYPASS_EVENTS.has(eventType) &&
+    !PLATFORM_B2B_ONLY_EVENTS.has(eventType) &&
+    eventType !== "test"
+  ) {
+    const optedOut = await fetchOptedOutPhones(db, slug);
+    if (optedOut.has(phone)) {
+      return { error: "العميل أوقف رسائل واتساب لهذه المنشأة (DNC)" };
+    }
+  }
+
+  // 3. Connection state check — if disconnected or token-expired, queue + optional email fallback, NEVER fallback to platform number.
+  const stateEval = evaluateConnectionState({
+    enabled: storedRaw.enabled,
+    provider: storedRaw.provider,
+    phoneNumberId: storedRaw.phoneNumberId,
+    instanceId: storedRaw.instanceId,
+    url: storedRaw.url,
+    accountSid: storedRaw.accountSid,
+    fromNumber: storedRaw.fromNumber,
+    hasToken: Boolean(storedRaw.token),
+    connectionState: storedRaw.connectionState,
+    tokenExpiresAt: storedRaw.tokenExpiresAt,
+    lastErrorCode: storedRaw.lastErrorCode,
+  });
+
+  if (!stateEval.canSend) {
+    const reason = stateEval.queueReason || "disconnected";
+    if (eventType !== "test" && !PLATFORM_B2B_ONLY_EVENTS.has(eventType)) {
+      const emailRes = await sendEmailFallbackIfConfigured({
+        enabled: storedRaw.emailFallbackEnabled,
+        toEmail: opts?.customerEmail,
+        subject: `إشعار من ${row.config_data?.brand?.name || row.business_name || slug}`,
+        body,
+        merchantAlertEmail: storedRaw.alertEmail,
+        merchantAlertSubject: `تنبيه مكّن: قناة واتساب (${slug}) غير متصلة`,
+        merchantAlertBody:
+          stateEval.alertMessage ||
+          "تم وضع رسالة صادرة في الطابور لأن قناة واتساب للمنشأة مفصولة أو التوكن منتهٍ.",
+      });
+      const queued = await enqueueWhatsappOutbox(db, {
+        tenantSlug: slug,
+        phone,
+        customerEmail: opts?.customerEmail,
+        eventType,
+        body,
+        templateName: opts?.template?.name,
+        templateLanguage: opts?.template?.languageCode,
+        templateParams: opts?.template?.bodyParams,
+        appointmentId: opts?.appointmentId,
+        queueReason: reason,
+        errorMessage: stateEval.alertMessage || whatsappNotReadyMessage(waRaw),
+        status: emailRes.customerEmailSent ? "email_fallback_sent" : "queued",
+      });
+      await insertWhatsappLog(slug, {
+        phone,
+        body,
+        provider: storedRaw.provider,
+        status: "queued",
+        errorMessage: stateEval.alertMessage || whatsappNotReadyMessage(waRaw),
+        eventType,
+        appointmentId: opts?.appointmentId,
+        templateName: opts?.template?.name,
+      });
+      return {
+        queued: queued.queued || true,
+        emailFallbackSent: emailRes.customerEmailSent,
+        error: stateEval.alertMessage || whatsappNotReadyMessage(waRaw),
+      };
+    }
+    return { error: stateEval.alertMessage || whatsappNotReadyMessage(waRaw) };
+  }
+
+  let stored: WhatsappApiStored;
+  try {
+    stored = readStored(waRaw);
+  } catch (err) {
+    return { error: redactSecrets(err instanceof Error ? err.message : "تعذّر فك تشفير التوكن") };
+  }
+
   if (stored.provider === "whatsapp_business") {
     const phoneIssue = whatsappPhoneIssue(phoneRaw);
     if (phoneIssue) return { error: phoneIssue };
   }
-  if (!body) return { error: "نص الرسالة فارغ" };
-  if (body.length > maxBody) return { error: `النص أطول من ${maxBody} حرف` };
+
+  // 4. 24-hour customer service window enforcement for Meta Cloud API
+  if (
+    db &&
+    stored.provider === "whatsapp_business" &&
+    !opts?.skipServiceWindowCheck &&
+    !IN_SESSION_EVENTS.has(eventType) &&
+    !PLATFORM_B2B_ONLY_EVENTS.has(eventType) &&
+    eventType !== "test"
+  ) {
+    const win = await checkServiceWindow(db, slug, phone);
+    if (!win.withinWindow) {
+      if (!opts?.template?.name) {
+        return {
+          error:
+            "خارج نافذة خدمة العملاء (24 ساعة): يُشترط إرسال قالب معتمد من ميتا لهذا التاجر.",
+        };
+      }
+      const tplCheck = await checkApprovedTemplate(
+        db,
+        slug,
+        opts.template.name,
+        opts.template.languageCode || stored.languageCode
+      );
+      if (!tplCheck.approved) {
+        return {
+          error: `القالب (${opts.template.name}) غير معتمد من ميتا لهذه المنشأة (الحالة: ${tplCheck.status || "غير موجود"}).`,
+        };
+      }
+    }
+  }
 
   try {
-    await dispatchWhatsapp(stored, phone, body, tenantSlug, eventType, opts?.template);
-    await insertWhatsappLog(tenantSlug, {
+    const dispatched = await dispatchWhatsapp(stored, phone, body, slug, eventType, opts?.template);
+    await insertWhatsappLog(slug, {
       phone,
       body,
       provider: stored.provider,
       status: "success",
       eventType,
       appointmentId: opts?.appointmentId,
+      metaMessageId: dispatched.metaMessageId,
+      templateName: opts?.template?.name,
     });
-    return {};
+    await recordWhatsappUsageEvent(db, {
+      tenantSlug: slug,
+      metaMessageId: dispatched.metaMessageId,
+      phone,
+      direction: "outbound",
+      eventType,
+      pricingCategory: opts?.template?.name ? "utility" : "service",
+      source: "outbound_dispatch",
+      status: "sent",
+    });
+    await touchWhatsappContactActivity(db, {
+      tenantSlug: slug,
+      phone,
+      direction: "outbound",
+    });
+    return { metaMessageId: dispatched.metaMessageId };
   } catch (err) {
-    const message = err instanceof Error ? err.message : "فشل الإرسال";
-    await insertWhatsappLog(tenantSlug, {
+    const message = redactSecrets(err instanceof Error ? err.message : "فشل الإرسال");
+    const isExpired =
+      err instanceof WhatsappDispatchError
+        ? err.isAuthExpired
+        : isMetaAuthExpiredError(0, message);
+
+    if (isExpired && !PLATFORM_B2B_ONLY_EVENTS.has(eventType)) {
+      await markChannelTokenExpired(credentialsSlug, row, message);
+      const emailRes = await sendEmailFallbackIfConfigured({
+        enabled: stored.emailFallbackEnabled,
+        toEmail: opts?.customerEmail,
+        subject: `إشعار من ${row.config_data?.brand?.name || row.business_name || slug}`,
+        body,
+        merchantAlertEmail: stored.alertEmail,
+        merchantAlertSubject: `تنبيه عاجل: انتهاء صلاحية توكن واتساب (${slug})`,
+        merchantAlertBody: `${message}\nتم وضع الرسالة في الطابور ولن تُرسل من رقم منصة مكّن.`,
+      });
+      await enqueueWhatsappOutbox(db, {
+        tenantSlug: slug,
+        phone,
+        customerEmail: opts?.customerEmail,
+        eventType,
+        body,
+        templateName: opts?.template?.name,
+        templateLanguage: opts?.template?.languageCode,
+        templateParams: opts?.template?.bodyParams,
+        appointmentId: opts?.appointmentId,
+        queueReason: "token_expired",
+        errorMessage: message,
+        status: emailRes.customerEmailSent ? "email_fallback_sent" : "queued",
+      });
+      await insertWhatsappLog(slug, {
+        phone,
+        body,
+        provider: stored.provider,
+        status: "queued",
+        errorMessage: message,
+        eventType,
+        appointmentId: opts?.appointmentId,
+        templateName: opts?.template?.name,
+      });
+      return { queued: true, emailFallbackSent: emailRes.customerEmailSent, error: message };
+    }
+
+    await insertWhatsappLog(slug, {
       phone,
       body,
       provider: stored.provider,
@@ -895,6 +1410,7 @@ export async function sendOutboundWhatsapp(
       errorMessage: message,
       eventType,
       appointmentId: opts?.appointmentId,
+      templateName: opts?.template?.name,
     });
     return { error: message };
   }
@@ -907,10 +1423,12 @@ export async function retryFailedWhatsappLog(log: {
   body?: string | null;
   retry_count?: number | null;
 }): Promise<{ error?: string }> {
-  const db = getTenantDb();
+  const db = getServiceRoleDb() || getTenantDb();
   if (!db) return { error: "قاعدة البيانات غير مهيأة على الخادم" };
 
-  const tenantSlug = log.tenant_slug || "default";
+  const tenantSlug = canonicalTenantSlug(log.tenant_slug || "");
+  if (!tenantSlug) return { error: "معرّف المنشأة مفقود في السجل" };
+
   const row = await fetchTenantRow(tenantSlug);
   const waRaw = tenantWhatsappRaw(row?.config_data);
   if (!whatsappApiIsReady(waRaw)) {
@@ -920,12 +1438,18 @@ export async function retryFailedWhatsappLog(log: {
   try {
     stored = readStored(waRaw);
   } catch (err) {
-    return { error: err instanceof Error ? err.message : "تعذّر فك تشفير التوكن" };
+    return { error: redactSecrets(err instanceof Error ? err.message : "تعذّر فك تشفير التوكن") };
   }
 
   const phone = normalizeWaPhone(log.phone || "");
   const body = (log.body || "").trim();
   if (!phone || !body) return { error: "سجل غير صالح لإعادة المحاولة" };
+
+  // Respect per-merchant DNC on retry
+  const optedOut = await fetchOptedOutPhones(db, tenantSlug);
+  if (optedOut.has(phone)) {
+    return { error: "العميل أوقف رسائل واتساب لهذه المنشأة (DNC)" };
+  }
 
   const nextRetry = (Number(log.retry_count) || 0) + 1;
   try {
@@ -933,16 +1457,368 @@ export async function retryFailedWhatsappLog(log: {
     await db
       .from("mken_whatsapp_logs")
       .update({ status: "success", error_message: null, retry_count: nextRetry })
-      .eq("id", log.id);
+      .eq("id", log.id)
+      .eq("tenant_slug", tenantSlug);
     return {};
   } catch (err) {
-    const message = err instanceof Error ? err.message : "فشل الإرسال";
+    const message = redactSecrets(err instanceof Error ? err.message : "فشل الإرسال");
     await db
       .from("mken_whatsapp_logs")
       .update({ error_message: message, retry_count: nextRetry })
-      .eq("id", log.id);
+      .eq("id", log.id)
+      .eq("tenant_slug", tenantSlug);
     return { error: message };
   }
+}
+
+export async function checkMerchantWhatsappHealth(tenantSlug: string): Promise<{
+  ok: boolean;
+  config?: WhatsappApiPublic;
+  message: string;
+}> {
+  const slug = canonicalTenantSlug(tenantSlug);
+  const row = await fetchTenantRow(slug);
+  if (!row) return { ok: false, message: "المنشأة غير موجودة" };
+
+  const rawWa = tenantWhatsappRaw(row.config_data);
+  const storedRaw = readStoredRaw(rawWa);
+  if (storedRaw.provider !== "whatsapp_business") {
+    const queuedCount = await countQueuedOutbox(slug);
+    return {
+      ok: storedRaw.enabled && storedRaw.provider !== "none",
+      config: toPublicWhatsappApi(storedRaw, slug, queuedCount),
+      message: "فحص صحة ميتا متاح لقناة WhatsApp Cloud API.",
+    };
+  }
+
+  let stored: WhatsappApiStored;
+  try {
+    stored = readStored(rawWa);
+  } catch (err) {
+    return { ok: false, message: redactSecrets(err instanceof Error ? err.message : "تعذّر فك التشفير") };
+  }
+  if (!stored.phoneNumberId || !stored.token) {
+    return { ok: false, message: "Phone Number ID والتوكن مطلوبان لفحص صحة القناة" };
+  }
+
+  const phoneRes = await graphRequest(
+    `/${encodeURIComponent(stored.phoneNumberId)}?fields=quality_rating,messaging_limit_tier,verified_name,display_phone_number&access_token=${encodeURIComponent(stored.token)}`
+  );
+  const debugRes = await graphRequest(
+    `/debug_token?input_token=${encodeURIComponent(stored.token)}&access_token=${encodeURIComponent(stored.token)}`
+  );
+
+  const nowIso = new Date().toISOString();
+  const debugData = (debugRes.data?.data || {}) as {
+    expires_at?: number;
+    scopes?: string[];
+    is_valid?: boolean;
+  };
+  const tokenExpiresAt =
+    typeof debugData.expires_at === "number" && debugData.expires_at > 0
+      ? new Date(debugData.expires_at * 1000).toISOString()
+      : storedRaw.tokenExpiresAt;
+  const grantedScopes = Array.isArray(debugData.scopes)
+    ? debugData.scopes.map(String)
+    : storedRaw.grantedScopes;
+
+  const isAuthFailed =
+    !phoneRes.ok &&
+    (debugData.is_valid === false || isMetaAuthExpiredError(401, JSON.stringify(phoneRes.data)));
+
+  const qualityRating =
+    typeof phoneRes.data.quality_rating === "string"
+      ? phoneRes.data.quality_rating
+      : storedRaw.qualityRating;
+  const messagingLimitTier =
+    typeof phoneRes.data.messaging_limit_tier === "string"
+      ? phoneRes.data.messaging_limit_tier
+      : storedRaw.messagingLimitTier;
+  const verifiedName =
+    typeof phoneRes.data.verified_name === "string"
+      ? phoneRes.data.verified_name
+      : storedRaw.verifiedName;
+  const displayPhoneNumber =
+    typeof phoneRes.data.display_phone_number === "string"
+      ? phoneRes.data.display_phone_number
+      : storedRaw.displayPhoneNumber;
+
+  const errMsg = phoneRes.ok ? null : redactSecrets(graphErrorMessage(phoneRes.data) || "فشل فحص قناة ميتا");
+  const evaluated = evaluateConnectionState({
+    enabled: storedRaw.enabled,
+    provider: storedRaw.provider,
+    phoneNumberId: storedRaw.phoneNumberId,
+    instanceId: storedRaw.instanceId,
+    hasToken: Boolean(storedRaw.token),
+    connectionState: isAuthFailed ? "disconnected" : phoneRes.ok ? "connected" : storedRaw.connectionState,
+    tokenExpiresAt,
+    lastErrorCode: isAuthFailed ? "190" : null,
+  });
+
+  const next: WhatsappApiStored = {
+    ...storedRaw,
+    displayPhoneNumber,
+    qualityRating,
+    messagingLimitTier,
+    verifiedName,
+    tokenExpiresAt,
+    grantedScopes,
+    connectionState: evaluated.state,
+    lastHealthCheckAt: nowIso,
+    lastErrorCode: isAuthFailed ? "190" : phoneRes.ok ? null : storedRaw.lastErrorCode,
+    lastErrorMessage: errMsg,
+  };
+
+  await writeTenantConfig(slug, {
+    ...(row.config_data || {}),
+    whatsappApi: next,
+    updatedAt: nowIso,
+  } as MkenConfig);
+  await upsertWhatsappChannelMeta(getServiceRoleDb(), {
+    tenantSlug: slug,
+    provider: next.provider,
+    wabaId: next.wabaId,
+    phoneNumberId: next.phoneNumberId,
+    displayPhoneNumber: next.displayPhoneNumber,
+    metaPageId: next.metaPageId,
+    instagramAccountId: next.instagramAccountId,
+    connectionState: next.connectionState,
+    tokenExpiresAt: next.tokenExpiresAt,
+    tokenRotatedAt: next.tokenRotatedAt,
+    grantedScopes: next.grantedScopes,
+    qualityRating: next.qualityRating,
+    messagingLimitTier: next.messagingLimitTier,
+    verifiedName: next.verifiedName,
+    lastHealthCheckAt: nowIso,
+    lastErrorCode: next.lastErrorCode,
+    lastErrorMessage: next.lastErrorMessage,
+    costPayer: next.costPayer,
+    emailFallbackEnabled: next.emailFallbackEnabled,
+    alertEmail: next.alertEmail,
+  });
+
+  const queuedCount = await countQueuedOutbox(slug);
+  return {
+    ok: phoneRes.ok,
+    config: toPublicWhatsappApi(next, slug, queuedCount),
+    message: phoneRes.ok
+      ? "تم فحص قناة ميتا بنجاح وتحديث حالة الجودة والتوكن."
+      : errMsg || "تعذّر التحقق من قناة ميتا.",
+  };
+}
+
+export async function rotateMerchantWhatsappToken(
+  tenantSlug: string,
+  newToken?: string,
+  tokenExpiresAt?: string | null
+): Promise<{ config?: WhatsappApiPublic; error?: string }> {
+  const slug = canonicalTenantSlug(tenantSlug);
+  const row = await fetchTenantRow(slug);
+  if (!row) return { error: "المنشأة غير موجودة" };
+  if (!hasTenantSecretsKey()) {
+    return { error: "TOKEN_ENCRYPTION_KEY غير مهيّأ على الخادم — لا يمكن تدوير التوكن." };
+  }
+
+  const current = readStoredRaw(tenantWhatsappRaw(row.config_data));
+  const sanitized = newToken?.trim() ? sanitizeGraphToken(newToken) : undefined;
+  const rotated = rotateTenantSecret(current.token || "", sanitized);
+  if (!rotated) return { error: "لا يوجد توكن لتدويره" };
+
+  return saveWhatsappApi(slug, {
+    token: sanitized ? sanitized : decryptTenantSecret(rotated),
+    enabled: true,
+    connectionState: "connected",
+    tokenExpiresAt: tokenExpiresAt !== undefined ? tokenExpiresAt : current.tokenExpiresAt,
+  });
+}
+
+export async function disconnectMerchantWhatsapp(
+  tenantSlug: string
+): Promise<{ config?: WhatsappApiPublic; error?: string }> {
+  const slug = canonicalTenantSlug(tenantSlug);
+  const row = await fetchTenantRow(slug);
+  if (!row) return { error: "المنشأة غير موجودة" };
+  const current = readStoredRaw(tenantWhatsappRaw(row.config_data));
+  const next: WhatsappApiStored = {
+    ...current,
+    enabled: false,
+    token: "",
+    connectionState: "disconnected",
+    lastErrorCode: null,
+    lastErrorMessage: "تم فصل القناة بواسطة التاجر",
+  };
+  const written = await writeTenantConfig(slug, {
+    ...(row.config_data || {}),
+    whatsappApi: next,
+    updatedAt: new Date().toISOString(),
+  } as MkenConfig);
+  if (written.error) return { error: written.error };
+  await upsertWhatsappChannelMeta(getServiceRoleDb(), {
+    tenantSlug: slug,
+    provider: next.provider,
+    wabaId: next.wabaId,
+    phoneNumberId: next.phoneNumberId,
+    displayPhoneNumber: next.displayPhoneNumber,
+    metaPageId: next.metaPageId,
+    instagramAccountId: next.instagramAccountId,
+    connectionState: "disconnected",
+    lastErrorMessage: next.lastErrorMessage,
+    costPayer: next.costPayer,
+    emailFallbackEnabled: next.emailFallbackEnabled,
+    alertEmail: next.alertEmail,
+  });
+  const queuedCount = await countQueuedOutbox(slug);
+  return { config: toPublicWhatsappApi(next, slug, queuedCount) };
+}
+
+export async function exchangeEmbeddedSignupCode(
+  tenantSlug: string,
+  input: { code: string; wabaId?: string; phoneNumberId?: string }
+): Promise<{ config?: WhatsappApiPublic; error?: string }> {
+  if (!isEmbeddedSignupAvailable()) {
+    return {
+      error:
+        "التسجيل المدمج (Meta Embedded Signup) يتطلب تهيئة NEXT_PUBLIC_META_APP_ID و META_EMBEDDED_SIGNUP_CONFIG_ID و WHATSAPP_APP_SECRET بعد إتمام Meta Business Verification و App Review. استخدم الربط اليدوي كبديل حالياً.",
+    };
+  }
+  const appId = process.env.NEXT_PUBLIC_META_APP_ID!.trim();
+  const appSecret = process.env.WHATSAPP_APP_SECRET!.trim();
+  const code = input.code.trim();
+  if (!code) return { error: "رمز التفويض (code) من ميتا مفقود" };
+
+  const exchanged = await graphRequest(
+    `/oauth/access_token?client_id=${encodeURIComponent(appId)}&client_secret=${encodeURIComponent(appSecret)}&code=${encodeURIComponent(code)}`
+  );
+  const accessToken = typeof exchanged.data.access_token === "string" ? exchanged.data.access_token : "";
+  if (!exchanged.ok || !accessToken) {
+    return {
+      error: redactSecrets(graphErrorMessage(exchanged.data) || "تعذّر تبديل رمز Embedded Signup بتوكن ميتا"),
+    };
+  }
+
+  return saveWhatsappApi(tenantSlug, {
+    enabled: true,
+    provider: "whatsapp_business",
+    wabaId: input.wabaId?.trim() || undefined,
+    phoneNumberId: input.phoneNumberId?.trim() || undefined,
+    token: accessToken,
+    connectionState: "connected",
+  });
+}
+
+export async function drainTenantWhatsappOutbox(
+  tenantSlug?: string
+): Promise<{ processed: number; sent: number; failed: number; skippedOptOut: number }> {
+  const db = getServiceRoleDb() || getTenantDb();
+  if (!db) return { processed: 0, sent: 0, failed: 0, skippedOptOut: 0 };
+
+  let query = db
+    .from("mken_whatsapp_outbox")
+    .select("*")
+    .eq("status", "queued")
+    .lt("retry_count", 3)
+    .order("created_at", { ascending: true })
+    .limit(50);
+
+  if (tenantSlug) {
+    query = query.eq("tenant_slug", canonicalTenantSlug(tenantSlug));
+  }
+
+  const { data, error } = await query;
+  if (error || !Array.isArray(data) || data.length === 0) {
+    return { processed: 0, sent: 0, failed: 0, skippedOptOut: 0 };
+  }
+
+  let processed = 0;
+  let sent = 0;
+  let failed = 0;
+  let skippedOptOut = 0;
+
+  for (const raw of data) {
+    const item = raw as {
+      id: string;
+      tenant_slug: string;
+      phone: string;
+      event_type: WhatsappOutboundEvent;
+      body: string;
+      template_name?: string | null;
+      template_language?: string | null;
+      template_params?: string[] | null;
+      appointment_id?: string | null;
+      retry_count?: number;
+    };
+    const slug = canonicalTenantSlug(item.tenant_slug);
+    const row = await fetchTenantRow(slug);
+    const storedRaw = readStoredRaw(tenantWhatsappRaw(row?.config_data));
+    const state = evaluateConnectionState({
+      enabled: storedRaw.enabled,
+      provider: storedRaw.provider,
+      phoneNumberId: storedRaw.phoneNumberId,
+      instanceId: storedRaw.instanceId,
+      url: storedRaw.url,
+      accountSid: storedRaw.accountSid,
+      fromNumber: storedRaw.fromNumber,
+      hasToken: Boolean(storedRaw.token),
+      connectionState: storedRaw.connectionState,
+      tokenExpiresAt: storedRaw.tokenExpiresAt,
+      lastErrorCode: storedRaw.lastErrorCode,
+    });
+    if (!state.canSend) continue;
+
+    processed += 1;
+    const optedOut = await fetchOptedOutPhones(db, slug);
+    if (optedOut.has(normalizeWaPhone(item.phone))) {
+      skippedOptOut += 1;
+      await db
+        .from("mken_whatsapp_outbox")
+        .update({ status: "cancelled_opt_out", updated_at: new Date().toISOString() })
+        .eq("id", item.id)
+        .eq("tenant_slug", slug);
+      continue;
+    }
+
+    const res = await sendOutboundWhatsapp(slug, item.phone, item.body, item.event_type || "reminder", {
+      appointmentId: item.appointment_id,
+      maxBody: 4000,
+      template: item.template_name
+        ? {
+            name: item.template_name,
+            languageCode: item.template_language || undefined,
+            bodyParams: Array.isArray(item.template_params) ? item.template_params : undefined,
+          }
+        : undefined,
+    });
+
+    const nextRetry = (Number(item.retry_count) || 0) + 1;
+    if (!res.error) {
+      sent += 1;
+      await db
+        .from("mken_whatsapp_outbox")
+        .update({
+          status: "sent",
+          sent_at: new Date().toISOString(),
+          retry_count: nextRetry,
+          error_message: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", item.id)
+        .eq("tenant_slug", slug);
+    } else if (!res.queued) {
+      failed += 1;
+      await db
+        .from("mken_whatsapp_outbox")
+        .update({
+          status: nextRetry >= 3 ? "failed" : "queued",
+          retry_count: nextRetry,
+          error_message: redactSecrets(res.error),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", item.id)
+        .eq("tenant_slug", slug);
+    }
+  }
+
+  return { processed, sent, failed, skippedOptOut };
 }
 
 export async function sendTestWhatsapp(

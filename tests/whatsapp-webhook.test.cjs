@@ -27,6 +27,14 @@ function loadTsModule(relPath, mocks) {
     if (mocks && Object.prototype.hasOwnProperty.call(mocks, id)) {
       return mocks[id];
     }
+    if (id.startsWith('@/')) {
+      const target = path.join(ROOT, 'mkn-theme', 'src', id.slice(2));
+      for (const ext of ['.ts', '.tsx', '.js', '.cjs']) {
+        if (fs.existsSync(target + ext)) {
+          return loadTsModule(path.relative(ROOT, target + ext), mocks);
+        }
+      }
+    }
     return require(id);
   };
   const fn = new Function('require', 'module', 'exports', '__filename', '__dirname', transpiled);
