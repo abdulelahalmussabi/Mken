@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { bookAppointment } from "@/lib/calendar/service";
 import { checkPublicRateLimit } from "@/lib/calendar/hospitality-service";
 import { fetchTenantRow, isPlatformSlug } from "@/lib/mken/tenant";
-import { boundTenantFromHostname, hostnameFromHeaders } from "@/lib/mken/tenant-host";
+import { resolveBoundTenant } from "@/lib/mken/bound-host";
 
 /** Public 24/7 customer self-booking confirmation endpoint. */
 export async function POST(request: Request) {
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   }
 
   const rawSlug = String(body.tenant || body.slug || "").trim().toLowerCase();
-  const bound = boundTenantFromHostname(hostnameFromHeaders(request.headers));
+  const bound = await resolveBoundTenant(request);
   const slug = bound || rawSlug;
 
   if (!slug || isPlatformSlug(slug) || (bound && rawSlug && bound !== rawSlug)) {
@@ -36,6 +36,11 @@ export async function POST(request: Request) {
   if (!tenant) {
     return NextResponse.json({ success: false, message: "المنشأة غير موجودة" }, { status: 404 });
   }
+
+  const idempotencyKey =
+    request.headers.get("idempotency-key") ||
+    request.headers.get("x-idempotency-key") ||
+    (typeof body.idempotencyKey === "string" ? body.idempotencyKey : null);
 
   const res = await bookAppointment(slug, {
     date: String(body.date || ""),
@@ -50,6 +55,7 @@ export async function POST(request: Request) {
     notes: body.notes ? String(body.notes) : null,
     source: "customer",
     holdToken: body.holdToken ? String(body.holdToken) : null,
+    idempotencyKey,
     whatsappOptIn: body.whatsappOptIn === true,
     marketingOptIn: body.marketingOptIn === true,
   });
@@ -84,7 +90,8 @@ export async function POST(request: Request) {
         : null,
       moyasarPublishableKey: res.moyasarPublishableKey || null,
       manageUrl: res.manageUrl,
+      idempotentReplay: Boolean(res.idempotentReplay),
     },
-    { status: 201 }
+    { status: res.idempotentReplay ? 200 : 201 }
   );
 }

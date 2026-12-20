@@ -97,6 +97,17 @@ export const storefrontAr = {
   "storefront.track.step.delivered": "تم التسليم",
   "storefront.track.contactWhatsapp": "تواصل مع {name} عبر واتساب",
   "storefront.track.waInquiry": "مرحباً، أستفسر عن توصيل طلبي #{orderId}",
+  "storefront.booking.loadingServices": "جاري تحميل الخدمات المتاحة...",
+  "storefront.booking.noBookableServices": "لم يتم تفعيل خدمات قابلة للحجز لهذه المنشأة بعد.",
+  "storefront.booking.checkingAvailability": "جاري التحقق من التوافر وتفاصيل الوحدة...",
+  "storefront.booking.checkingSlots": "جاري فحص الأوقات المتاحة...",
+  "storefront.booking.noSlotsForDate": "لا توجد أوقات متاحة في هذا اليوم.",
+  "storefront.booking.holdRemaining": "تم حجز الفترة مؤقتاً لك — الوقت المتبقي لإتمام البيانات:",
+  "storefront.booking.status.booked": "محجوز",
+  "storefront.booking.status.confirmed": "مؤكد",
+  "storefront.booking.status.completed": "مكتمل",
+  "storefront.booking.status.cancelled": "ملغي",
+  "storefront.booking.status.no_show": "لم يحضر",
 } as const;
 
 export type StorefrontKey = keyof typeof storefrontAr;

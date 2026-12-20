@@ -18,6 +18,83 @@ import type {
 } from "./types";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9._:-]{8,128}$/;
+
+/** Normalizes and validates an Idempotency-Key (header or body). */
+export function normalizeIdempotencyKey(raw: unknown): string | null {
+  const val = String(raw || "").trim();
+  if (!val || !IDEMPOTENCY_KEY_RE.test(val)) return null;
+  return val;
+}
+
+/** Detects Postgres / PostgREST errors caused by unapplied optional schema migrations. */
+export function isMissingCalendarSchemaError(
+  err: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!err) return false;
+  const code = String(err.code || "");
+  if (
+    code === "42P01" ||
+    code === "42703" ||
+    code === "42883" ||
+    code === "PGRST202" ||
+    code === "PGRST204" ||
+    code === "PGRST205"
+  ) {
+    return true;
+  }
+  const msg = String(err.message || "").toLowerCase();
+  return (
+    msg.includes("does not exist") ||
+    msg.includes("could not find the table") ||
+    msg.includes("could not find the function") ||
+    msg.includes("could not find the") && msg.includes("column")
+  );
+}
+
+/**
+ * Validates that a caller-supplied slot hold belongs to this tenant/slot,
+ * has not been released, and has not expired.
+ */
+export function validateSlotHoldForBooking(
+  hold: CalendarSlotHold | null | undefined,
+  expected: {
+    tenantId: string;
+    startAt: string;
+    staffId?: string | null;
+    resourceId?: string | null;
+  },
+  now = new Date()
+): { ok: boolean; reason?: string } {
+  if (!hold) {
+    return { ok: false, reason: "رمز الحجز المؤقت غير صالح أو غير موجود" };
+  }
+  if (hold.tenantId !== expected.tenantId) {
+    return { ok: false, reason: "رمز الحجز المؤقت لا يخص هذه المنشأة" };
+  }
+  if (hold.releasedAt) {
+    return { ok: false, reason: "تم استخدام أو تحرير الحجز المؤقت مسبقاً" };
+  }
+  const expMs = Date.parse(hold.expiresAt);
+  if (!Number.isFinite(expMs) || expMs <= now.getTime()) {
+    return { ok: false, reason: "انتهت صلاحية الحجز المؤقت للفترة، يرجى إعادة اختيار الوقت" };
+  }
+  if (Date.parse(hold.startAt) !== Date.parse(expected.startAt)) {
+    return { ok: false, reason: "رمز الحجز المؤقت لا يطابق الوقت المختار" };
+  }
+  if (
+    expected.staffId &&
+    expected.staffId !== "any" &&
+    hold.staffId &&
+    hold.staffId !== expected.staffId
+  ) {
+    return { ok: false, reason: "رمز الحجز المؤقت لا يطابق المختص المختار" };
+  }
+  if (expected.resourceId && hold.resourceId && hold.resourceId !== expected.resourceId) {
+    return { ok: false, reason: "رمز الحجز المؤقت لا يطابق الغرفة أو المورد المختار" };
+  }
+  return { ok: true };
+}
 
 /** Normalizes and validates a customer email address (primary identity per tenant). */
 export function normalizeCustomerEmail(raw: unknown): string | null {
@@ -195,6 +272,27 @@ function intersectMinuteRanges(a: MinuteRange[], b: MinuteRange[]): MinuteRange[
   return out;
 }
 
+function subtractMinuteRanges(
+  base: MinuteRange[],
+  breaks: MinuteRange[]
+): MinuteRange[] {
+  if (!breaks.length || !base.length) return base;
+  let current = base;
+  for (const brk of breaks) {
+    const next: MinuteRange[] = [];
+    for (const seg of current) {
+      if (brk.end <= seg.start || brk.start >= seg.end) {
+        next.push(seg);
+      } else {
+        if (brk.start > seg.start) next.push({ start: seg.start, end: brk.start });
+        if (brk.end < seg.end) next.push({ start: brk.end, end: seg.end });
+      }
+    }
+    current = next;
+  }
+  return current;
+}
+
 function resolveWeeklyRanges(
   hours: WeeklyWorkingHours | null | undefined,
   dayKey: CalendarDayKey
@@ -203,7 +301,9 @@ function resolveWeeklyRanges(
   const dayCfg: DaySchedule | undefined = hours[dayKey];
   if (!dayCfg) return [];
   if (dayCfg.closed) return [];
-  return normalizeShiftsToMinuteRanges(dayCfg.shifts);
+  const shifts = normalizeShiftsToMinuteRanges(dayCfg.shifts);
+  const breaks = normalizeShiftsToMinuteRanges(dayCfg.breaks);
+  return subtractMinuteRanges(shifts, breaks);
 }
 
 function findApplicableSpecialHours(
@@ -233,6 +333,19 @@ function findApplicableSpecialHours(
   return tenantWide || null;
 }
 
+/**
+ * Shared holiday/closure check usable by BOTH slot/hourly availability AND nightly
+ * hospitality availability so closures in cal_special_hours apply consistently.
+ */
+export function isDateBlockedBySpecialHours(
+  dateStr: string,
+  specialHours: CalendarSpecialHours[],
+  scope: { branchId?: string | null; staffId?: string | null; resourceId?: string | null } = {}
+): boolean {
+  const override = findApplicableSpecialHours(specialHours, dateStr, scope);
+  return Boolean(override?.isClosed);
+}
+
 function resolveEffectiveRangesForEntity(
   dateStr: string,
   dayKey: CalendarDayKey,
@@ -245,7 +358,8 @@ function resolveEffectiveRangesForEntity(
   if (override) {
     if (override.isClosed) return [];
     const overrideRanges = normalizeShiftsToMinuteRanges(override.shifts);
-    if (overrideRanges.length > 0) return overrideRanges;
+    const overrideBreaks = normalizeShiftsToMinuteRanges(override.breaks);
+    if (overrideRanges.length > 0) return subtractMinuteRanges(overrideRanges, overrideBreaks);
     return [];
   }
   const primary = resolveWeeklyRanges(baseHours, dayKey);

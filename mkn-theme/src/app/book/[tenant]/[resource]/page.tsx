@@ -454,6 +454,11 @@ function UnitDirectBookingContent() {
               <span>{_t("ui.s0685")}</span>
             </Link>
           </div>
+        ) : loadingUnit ? (
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 flex items-center justify-center gap-2 text-sm text-slate-300">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            <span>{_t("storefront.booking.checkingAvailability")}</span>
+          </div>
         ) : (
           <form
             onSubmit={handleSubmit}

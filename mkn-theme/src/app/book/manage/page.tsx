@@ -29,6 +29,7 @@ function ManageBookingContent() {
 
   const [newDate, setNewDate] = useState(() => riyadhTodayIsoDate());
   const [slots, setSlots] = useState<AvailableSlot[]>([]);
+  const [loadedSlotsKey, setLoadedSlotsKey] = useState("");
   const [selectedStart, setSelectedStart] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -53,15 +54,30 @@ function ManageBookingContent() {
     };
   }, [tenant, token]);
 
+  const activeSlotsKey =
+    appointment?.serviceId && newDate ? `${tenant}|${appointment.serviceId}|${newDate}` : "";
+  const slotsLoading = Boolean(activeSlotsKey) && loadedSlotsKey !== activeSlotsKey;
+
   useEffect(() => {
-    if (!appointment?.serviceId || !newDate) return;
+    if (!activeSlotsKey || !appointment?.serviceId) return;
+    let cancelled = false;
     fetch(
       `/api/public/calendar/availability?tenant=${encodeURIComponent(tenant)}&date=${encodeURIComponent(newDate)}&serviceId=${encodeURIComponent(appointment.serviceId)}`
     )
       .then((r) => r.json())
-      .then((data) => setSlots(data.success ? data.slots || [] : []))
-      .catch(() => setSlots([]));
-  }, [tenant, appointment?.serviceId, newDate]);
+      .then((data) => {
+        if (!cancelled) setSlots(data.success ? data.slots || [] : []);
+      })
+      .catch(() => {
+        if (!cancelled) setSlots([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedSlotsKey(activeSlotsKey);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSlotsKey, tenant, appointment?.serviceId, newDate]);
 
   const handleAction = async (action: "cancel" | "reschedule") => {
     setBusy(true);
@@ -130,7 +146,20 @@ function ManageBookingContent() {
                   minute: "2-digit",
                 })}
               </div>
-              <div className="text-xs text-slate-400">{_t("ui.s0565")} {appointment.status}</div>
+              <div className="text-xs text-slate-400">
+                {_t("ui.s0565")}{" "}
+                {appointment.status === "booked"
+                  ? _t("storefront.booking.status.booked")
+                  : appointment.status === "confirmed"
+                    ? _t("storefront.booking.status.confirmed")
+                    : appointment.status === "completed"
+                      ? _t("storefront.booking.status.completed")
+                      : appointment.status === "cancelled"
+                        ? _t("storefront.booking.status.cancelled")
+                        : appointment.status === "no_show"
+                          ? _t("storefront.booking.status.no_show")
+                          : appointment.status}
+              </div>
             </div>
 
             {(appointment.status === "booked" || appointment.status === "confirmed") && (
@@ -144,22 +173,28 @@ function ManageBookingContent() {
                     onChange={(e) => setNewDate(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
                   />
-                  <div className="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto">
-                    {slots.map((s) => (
-                      <button
-                        key={s.startAt}
-                        type="button"
-                        onClick={() => setSelectedStart(s.startAt)}
-                        className={`py-1.5 px-2 rounded-lg border text-xs ${
-                          selectedStart === s.startAt
-                            ? "bg-sky-500 text-slate-950 border-sky-400 font-semibold"
-                            : "bg-slate-950 border-slate-800 text-slate-300"
-                        }`}
-                      >
-                        {s.label}
-                      </button>
-                    ))}
-                  </div>
+                  {slotsLoading ? (
+                    <div className="text-xs text-slate-400 py-2">{_t("storefront.booking.checkingSlots")}</div>
+                  ) : slots.length === 0 ? (
+                    <div className="text-xs text-amber-300 py-2">{_t("storefront.booking.noSlotsForDate")}</div>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto">
+                      {slots.map((s) => (
+                        <button
+                          key={s.startAt}
+                          type="button"
+                          onClick={() => setSelectedStart(s.startAt)}
+                          className={`py-1.5 px-2 rounded-lg border text-xs ${
+                            selectedStart === s.startAt
+                              ? "bg-sky-500 text-slate-950 border-sky-400 font-semibold"
+                              : "bg-slate-950 border-slate-800 text-slate-300"
+                          }`}
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <button
                     type="button"
                     disabled={busy || !selectedStart}

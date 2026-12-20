@@ -5,7 +5,8 @@ import {
   getServiceRoleDb,
 } from "@/lib/mken/tenant";
 import { resolveTenantCheckoutPublishableKey } from "@/lib/mken/moyasar-tenant";
-import { sendOutboundWhatsapp } from "@/lib/mken/whatsapp";
+import { normalizeWaPhone, sendOutboundWhatsapp } from "@/lib/mken/whatsapp";
+import { sendResendEmail } from "@/lib/mken/subscription-lifecycle";
 import { tenantWebsiteUrl } from "@/lib/mken/custom-domain";
 import { sellerFromConfig } from "@/lib/mken/sale-math";
 import {
@@ -18,8 +19,11 @@ import {
   expandRecurringDates,
   generateManageToken,
   hashManageToken,
+  isMissingCalendarSchemaError,
   normalizeCustomerEmail,
+  normalizeIdempotencyKey,
   resolveCancellationRefundStatus,
+  validateSlotHoldForBooking,
   validateStatusTransition,
 } from "./engine";
 import type {
@@ -27,6 +31,7 @@ import type {
   CalendarAppointment,
   CalendarAppointmentSource,
   CalendarAppointmentStatus,
+  CalendarBookingMetrics,
   CalendarBranch,
   CalendarInvoice,
   CalendarPayment,
@@ -76,8 +81,85 @@ function isOverlapPgError(err: { code?: string; message?: string } | null | unde
   return (
     msg.includes("cal_appointments_no_staff_overlap") ||
     msg.includes("cal_appointments_no_resource_overlap") ||
+    msg.includes("cal_appointments_no_unassigned_overlap") ||
+    msg.includes("cal_slot_holds_no_staff_overlap") ||
+    msg.includes("cal_slot_holds_no_resource_overlap") ||
+    msg.includes("cal_slot_holds_no_unassigned_overlap") ||
+    msg.includes("SLOT_ALREADY_BOOKED") ||
     msg.includes("conflicting key value violates exclusion constraint")
   );
+}
+
+/**
+ * Tenant-scoped DNC check that normalizes Saudi/international phone formats and
+ * handles both `active` (Supabase migration) and `is_active` (legacy schema) safely.
+ */
+export async function isPhoneOnTenantDncList(
+  db: SupabaseClient,
+  tenantId: string,
+  rawPhone: string | null | undefined
+): Promise<boolean> {
+  const raw = String(rawPhone || "").trim();
+  if (!raw) return false;
+  const normalized = normalizeWaPhone(raw);
+  const candidates = Array.from(
+    new Set([raw, normalized, normalized ? `+${normalized}` : ""].filter(Boolean))
+  );
+  if (!candidates.length) return false;
+
+  const res = await db
+    .from("mken_dnc_list")
+    .select("phone, active")
+    .eq("tenant_slug", tenantId)
+    .in("phone", candidates)
+    .eq("active", true)
+    .limit(1);
+
+  if (!res.error) {
+    return Array.isArray(res.data) && res.data.length > 0;
+  }
+
+  // Fallback if environment uses legacy `is_active` column name
+  if (isMissingCalendarSchemaError(res.error)) {
+    const fallback = await db
+      .from("mken_dnc_list")
+      .select("phone, is_active")
+      .eq("tenant_slug", tenantId)
+      .in("phone", candidates)
+      .eq("is_active", true)
+      .limit(1);
+    if (!fallback.error) {
+      return Array.isArray(fallback.data) && fallback.data.length > 0;
+    }
+  }
+
+  return false;
+}
+
+function escapeEmailHtml(val: string): string {
+  return val
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+async function sendCalendarEmailFallback(params: {
+  to: string;
+  subject: string;
+  lines: string[];
+}): Promise<{ sent: boolean; error?: string }> {
+  const text = params.lines.filter(Boolean).join("\n");
+  const html = `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;line-height:1.8;color:#0f172a;padding:16px;">${params.lines
+    .filter(Boolean)
+    .map((line) => `<p style="margin:0 0 10px;">${escapeEmailHtml(line)}</p>`)
+    .join("")}</div>`;
+  return sendResendEmail({
+    to: params.to,
+    subject: params.subject,
+    text,
+    html,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -388,6 +470,39 @@ export async function createSlotHold(
   const holdToken = generateManageToken();
   const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
 
+  // Prefer atomic transactional RPC (pg_advisory_xact_lock + GiST exclusion) when migration is applied
+  const rpcRes = await db.rpc("cal_acquire_slot_hold", {
+    p_tenant_id: tid,
+    p_branch_id: input.branchId || null,
+    p_staff_id: match.staffId,
+    p_resource_id: match.resourceId,
+    p_service_id: input.serviceId,
+    p_start_at: match.startAt,
+    p_end_at: match.endAt,
+    p_buffer_end_at: match.bufferEndAt,
+    p_hold_token: holdToken,
+    p_expires_at: expiresAt,
+  });
+
+  if (!rpcRes.error && rpcRes.data) {
+    const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+    if (row) return { hold: mapSlotHold(row as Record<string, unknown>) };
+  }
+
+  if (rpcRes.error && isOverlapPgError(rpcRes.error)) {
+    return { error: "الفترة المختارة محجوزة مؤقتاً لعميل آخر، يرجى اختيار وقت آخر", status: 409 };
+  }
+
+  // Safe fallback if RPC migration is not yet applied live:
+  // release expired holds for this tenant first, then insert (protected by GiST if present)
+  const nowIso = new Date().toISOString();
+  await db
+    .from("cal_slot_holds")
+    .update({ released_at: nowIso })
+    .eq("tenant_id", tid)
+    .is("released_at", null)
+    .lte("expires_at", nowIso);
+
   const { data, error: insErr } = await db
     .from("cal_slot_holds")
     .insert({
@@ -405,7 +520,12 @@ export async function createSlotHold(
     .select("*")
     .single();
 
-  if (insErr || !data) return { error: insErr?.message || "تعذّر حجز الفترة مؤقتاً", status: 500 };
+  if (insErr || !data) {
+    if (isOverlapPgError(insErr)) {
+      return { error: "الفترة المختارة محجوزة مؤقتاً لعميل آخر، يرجى اختيار وقت آخر", status: 409 };
+    }
+    return { error: insErr?.message || "تعذّر حجز الفترة مؤقتاً", status: 500 };
+  }
   return { hold: mapSlotHold(data as Record<string, unknown>) };
 }
 
@@ -426,6 +546,7 @@ export interface BookAppointmentInput {
   notes?: string | null;
   source: CalendarAppointmentSource;
   holdToken?: string | null;
+  idempotencyKey?: string | null;
   whatsappOptIn?: boolean;
   marketingOptIn?: boolean;
   recurringRuleId?: string | null;
@@ -440,6 +561,7 @@ export async function bookAppointment(
   manageToken?: string;
   manageUrl?: string;
   moyasarPublishableKey?: string | null;
+  idempotentReplay?: boolean;
   error?: string;
   status?: number;
 }> {
@@ -452,6 +574,45 @@ export async function bookAppointment(
   const phone = String(input.customerPhone || "").trim().slice(0, 24) || null;
   if (name.length < 2) return { error: "اسم العميل مطلوب", status: 400 };
   if (!email) return { error: "البريد الإلكتروني للعميل مطلوب وصالح", status: 400 };
+
+  // Idempotent booking replay check (fail-safe if idempotency_key column not yet migrated)
+  const idempotencyKey = normalizeIdempotencyKey(input.idempotencyKey);
+  if (idempotencyKey) {
+    const existingRes = await db
+      .from("cal_appointments")
+      .select("*")
+      .eq("tenant_id", tid)
+      .eq("idempotency_key", idempotencyKey)
+      .maybeSingle();
+    if (!existingRes.error && existingRes.data) {
+      return {
+        appointment: mapAppointment(existingRes.data as Record<string, unknown>),
+        idempotentReplay: true,
+      };
+    }
+  }
+
+  // Strictly validate caller's slot hold if holdToken was supplied
+  if (input.holdToken) {
+    const { data: holdRow } = await db
+      .from("cal_slot_holds")
+      .select("*")
+      .eq("tenant_id", tid)
+      .eq("hold_token", input.holdToken)
+      .maybeSingle();
+    const holdCheck = validateSlotHoldForBooking(
+      holdRow ? mapSlotHold(holdRow as Record<string, unknown>) : null,
+      {
+        tenantId: tid,
+        startAt: input.startAt,
+        staffId: input.staffId,
+        resourceId: input.resourceId,
+      }
+    );
+    if (!holdCheck.ok) {
+      return { error: holdCheck.reason || "انتهت صلاحية الحجز المؤقت للفترة", status: 409 };
+    }
+  }
 
   // Re-verify real availability using the single shared engine
   const avail = await getTenantAvailability(tid, {
@@ -554,29 +715,62 @@ export async function bookAppointment(
   const manageToken = generateManageToken();
   const manageTokenHash = hashManageToken(manageToken);
 
-  const { data: apptRow, error: apptErr } = await db
+  const apptInsertPayload: Record<string, unknown> = {
+    tenant_id: tid,
+    branch_id: input.branchId || null,
+    staff_id: matchedSlot.staffId,
+    resource_id: matchedSlot.resourceId,
+    service_id: avail.service.id,
+    customer_id: customerId,
+    customer_email: email,
+    start_at: matchedSlot.startAt,
+    end_at: matchedSlot.endAt,
+    buffer_end_at: matchedSlot.bufferEndAt,
+    status: input.source === "merchant" ? "confirmed" : "booked",
+    source: input.source,
+    notes: input.notes || null,
+    manage_token_hash: manageTokenHash,
+    recurring_rule_id: input.recurringRuleId || null,
+    price_snapshot: avail.service.price,
+    deposit_amount: avail.service.depositAmount,
+  };
+  if (idempotencyKey) {
+    apptInsertPayload.idempotency_key = idempotencyKey;
+  }
+
+  let { data: apptRow, error: apptErr } = await db
     .from("cal_appointments")
-    .insert({
-      tenant_id: tid,
-      branch_id: input.branchId || null,
-      staff_id: matchedSlot.staffId,
-      resource_id: matchedSlot.resourceId,
-      service_id: avail.service.id,
-      customer_id: customerId,
-      customer_email: email,
-      start_at: matchedSlot.startAt,
-      end_at: matchedSlot.endAt,
-      buffer_end_at: matchedSlot.bufferEndAt,
-      status: input.source === "merchant" ? "confirmed" : "booked",
-      source: input.source,
-      notes: input.notes || null,
-      manage_token_hash: manageTokenHash,
-      recurring_rule_id: input.recurringRuleId || null,
-      price_snapshot: avail.service.price,
-      deposit_amount: avail.service.depositAmount,
-    })
+    .insert(apptInsertPayload)
     .select("*")
     .single();
+
+  // Fail-safe fallback if idempotency_key column has not been migrated yet
+  if (apptErr && idempotencyKey && isMissingCalendarSchemaError(apptErr)) {
+    delete apptInsertPayload.idempotency_key;
+    const retry = await db
+      .from("cal_appointments")
+      .insert(apptInsertPayload)
+      .select("*")
+      .single();
+    apptRow = retry.data;
+    apptErr = retry.error;
+  }
+
+  // Concurrent duplicate Idempotency-Key race -> return the winning booking idempotently
+  if (apptErr && idempotencyKey && apptErr.code === "23505") {
+    const replay = await db
+      .from("cal_appointments")
+      .select("*")
+      .eq("tenant_id", tid)
+      .eq("idempotency_key", idempotencyKey)
+      .maybeSingle();
+    if (replay.data) {
+      return {
+        appointment: mapAppointment(replay.data as Record<string, unknown>),
+        idempotentReplay: true,
+      };
+    }
+  }
 
   if (apptErr || !apptRow) {
     if (isOverlapPgError(apptErr)) {
@@ -675,7 +869,7 @@ export async function bookAppointment(
   }
   const manageUrl = `${baseUrl}/book/manage?tenant=${encodeURIComponent(tid)}&token=${encodeURIComponent(manageToken)}`;
 
-  const confirmText = [
+  const confirmLines = [
     `مرحباً ${name}، تم تسجيل موعدك بنجاح ✅`,
     `الخدمة: ${avail.service.name}`,
     matchedSlot.staffName ? `المختص: ${matchedSlot.staffName}` : "",
@@ -684,15 +878,36 @@ export async function bookAppointment(
       ? `العربون المطلوب: ${avail.service.depositAmount} ${avail.service.currency}`
       : "",
     `لإعادة الجدولة أو الإلغاء: ${manageUrl}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+  ].filter(Boolean);
+  const confirmText = confirmLines.join("\n");
 
-  // Per-merchant WhatsApp sender (only when customer provided phone; never leaks across tenants)
-  if (phone) {
-    void sendOutboundWhatsapp(tid, phone, confirmText, "confirmation", {
-      appointmentId: appointment.id,
-    });
+  // Respect customer opt-out & tenant-scoped DNC list before sending confirmation;
+  // fall back to Resend email where configured if WhatsApp is unavailable or phone is missing.
+  const customerOptedOut = Boolean(
+    existingCust && (existingCust as Record<string, unknown>).opted_out_at
+  );
+  const customerWaOptIn = existingCust
+    ? Boolean((existingCust as Record<string, unknown>).whatsapp_opt_in)
+    : input.whatsappOptIn === true;
+
+  if (!customerOptedOut) {
+    let waSent = false;
+    if (phone && customerWaOptIn) {
+      const onDnc = await isPhoneOnTenantDncList(db, tid, phone);
+      if (!onDnc) {
+        const waRes = await sendOutboundWhatsapp(tid, phone, confirmText, "confirmation", {
+          appointmentId: appointment.id,
+        });
+        waSent = !waRes.error;
+      }
+    }
+    if (!waSent && email) {
+      void sendCalendarEmailFallback({
+        to: email,
+        subject: `تأكيد موعدك — ${avail.service.name}`,
+        lines: confirmLines,
+      });
+    }
   }
 
   // Record audit trail for creation
@@ -730,7 +945,9 @@ export async function bookAppointment(
 export async function transitionAppointmentStatus(
   tenantId: string,
   appointmentId: string,
-  newStatus: CalendarAppointmentStatus
+  newStatus: CalendarAppointmentStatus,
+  actor: CalendarActor = { type: "merchant", id: "merchant" },
+  reason?: string | null
 ): Promise<{ appointment?: CalendarAppointment; error?: string; status?: number }> {
   const { db, error } = requireDb();
   if (!db) return { error, status: 500 };
@@ -817,6 +1034,18 @@ export async function transitionAppointmentStatus(
       );
     }
   }
+
+  // Always write audit log on status transitions (confirm, complete, no_show, etc.)
+  await db.from("cal_appointment_audit_logs").insert({
+    tenant_id: tid,
+    appointment_id: appointmentId,
+    actor_type: actor.type,
+    actor_id: actor.type === "merchant" ? actor.id : actor.userId || current.customerId || "customer",
+    action: newStatus === "cancelled" ? "cancelled" : "status_changed",
+    reason: reason ? String(reason).trim().slice(0, 300) : null,
+    old_values: { status: current.status },
+    new_values: { status: newStatus },
+  });
 
   return { appointment: mapAppointment(updatedRow as Record<string, unknown>) };
 }
@@ -1161,33 +1390,62 @@ export async function createInvoiceForAppointment(
 
 export async function processDueCalendarReminders(
   now = new Date()
-): Promise<{ processed: number; sent: number; skippedOptOut: number; failed: number; error?: string }> {
+): Promise<{
+  processed: number;
+  sent: number;
+  emailed: number;
+  skippedOptOut: number;
+  failed: number;
+  error?: string;
+}> {
   const { db, error } = requireDb();
-  if (!db) return { processed: 0, sent: 0, skippedOptOut: 0, failed: 0, error };
+  if (!db) return { processed: 0, sent: 0, emailed: 0, skippedOptOut: 0, failed: 0, error };
 
-  const { data: dueRows, error: dueErr } = await db
-    .from("cal_reminders")
-    .select("id, tenant_id, appointment_id, reminder_type, scheduled_for")
-    .eq("status", "pending")
-    .lte("scheduled_for", now.toISOString())
-    .limit(100);
-
-  if (dueErr) return { processed: 0, sent: 0, skippedOptOut: 0, failed: 0, error: dueErr.message };
-
-  let sent = 0;
-  let skippedOptOut = 0;
-  let failed = 0;
-
-  for (const row of (dueRows || []) as Array<{
+  // Prefer atomic FOR UPDATE SKIP LOCKED claim RPC when migration is applied
+  let dueRows: Array<{
     id: string;
     tenant_id: string;
     appointment_id: string;
     reminder_type: string;
-  }>) {
+  }> = [];
+
+  const claimRes = await db.rpc("cal_claim_due_reminders", {
+    p_limit: 100,
+    p_now: now.toISOString(),
+  });
+
+  if (!claimRes.error && Array.isArray(claimRes.data)) {
+    dueRows = claimRes.data as typeof dueRows;
+  } else if (claimRes.error && !isMissingCalendarSchemaError(claimRes.error)) {
+    return { processed: 0, sent: 0, emailed: 0, skippedOptOut: 0, failed: 0, error: claimRes.error.message };
+  } else {
+    // Safe fallback if RPC migration is not yet applied live
+    const { data: fallbackRows, error: dueErr } = await db
+      .from("cal_reminders")
+      .select("id, tenant_id, appointment_id, reminder_type, scheduled_for")
+      .eq("status", "pending")
+      .lte("scheduled_for", now.toISOString())
+      .limit(100);
+
+    if (dueErr) {
+      if (isMissingCalendarSchemaError(dueErr)) {
+        return { processed: 0, sent: 0, emailed: 0, skippedOptOut: 0, failed: 0 };
+      }
+      return { processed: 0, sent: 0, emailed: 0, skippedOptOut: 0, failed: 0, error: dueErr.message };
+    }
+    dueRows = (fallbackRows || []) as typeof dueRows;
+  }
+
+  let sent = 0;
+  let emailed = 0;
+  let skippedOptOut = 0;
+  let failed = 0;
+
+  for (const row of dueRows) {
     const tid = row.tenant_id;
     const { data: appt } = await db
       .from("cal_appointments")
-      .select("id, status, start_at, customer_id, service_id")
+      .select("id, status, start_at, customer_id, customer_email, service_id")
       .eq("id", row.appointment_id)
       .eq("tenant_id", tid)
       .maybeSingle();
@@ -1203,12 +1461,13 @@ export async function processDueCalendarReminders(
 
     const { data: customer } = await db
       .from("cal_customers")
-      .select("name, phone, whatsapp_opt_in, opted_out_at")
+      .select("name, email, phone, whatsapp_opt_in, opted_out_at")
       .eq("id", appt.customer_id)
       .eq("tenant_id", tid)
       .maybeSingle();
 
-    if (!customer || !customer.phone || customer.opted_out_at || customer.whatsapp_opt_in === false) {
+    // Respect explicit opt-out unconditionally across ALL channels
+    if (!customer || customer.opted_out_at) {
       await db
         .from("cal_reminders")
         .update({ status: "skipped_opt_out", updated_at: now.toISOString() })
@@ -1218,15 +1477,12 @@ export async function processDueCalendarReminders(
       continue;
     }
 
-    // Check tenant-scoped DNC list (PDPL compliance)
-    const { data: dnc } = await db
-      .from("mken_dnc_list")
-      .select("is_active")
-      .eq("tenant_slug", tid)
-      .eq("phone", customer.phone)
-      .maybeSingle();
+    const phone = customer.phone ? String(customer.phone).trim() : "";
+    const email = normalizeCustomerEmail(customer.email || appt.customer_email);
+    const onDnc = phone ? await isPhoneOnTenantDncList(db, tid, phone) : false;
 
-    if (dnc?.is_active) {
+    // If customer explicitly opted out via DNC list or disabled WhatsApp opt-in and has no email fallback
+    if (onDnc) {
       await db
         .from("cal_reminders")
         .update({ status: "skipped_opt_out", updated_at: now.toISOString() })
@@ -1239,23 +1495,62 @@ export async function processDueCalendarReminders(
     const leadLabel = row.reminder_type === "24h_before" ? "غداً (بعد 24 ساعة)" : "بعد ساعتين";
     const msg = `تذكير بموعدك ${leadLabel} — مرحباً ${customer.name}، ننتظرك في موعدك! لإلغاء التذكيرات أرسل كلمة "إلغاء".`;
 
-    const res = await sendOutboundWhatsapp(tid, String(customer.phone), msg, "reminder", {
-      appointmentId: String(appt.id),
-    });
+    let delivered = false;
+    let usedChannel: "whatsapp" | "email" = "whatsapp";
+    let lastError = "";
 
-    if (!res.error) {
+    if (phone && customer.whatsapp_opt_in !== false) {
+      const res = await sendOutboundWhatsapp(tid, phone, msg, "reminder", {
+        appointmentId: String(appt.id),
+      });
+      if (!res.error) {
+        delivered = true;
+        sent++;
+      } else {
+        lastError = res.error;
+      }
+    }
+
+    // Email fallback where configured (only if WhatsApp did not deliver and customer is not opted out)
+    if (!delivered && email && customer.whatsapp_opt_in !== false) {
+      const emailRes = await sendCalendarEmailFallback({
+        to: email,
+        subject: `تذكير بموعدك ${leadLabel}`,
+        lines: [msg],
+      });
+      if (emailRes.sent) {
+        delivered = true;
+        usedChannel = "email";
+        emailed++;
+      } else if (!lastError && emailRes.error) {
+        lastError = emailRes.error;
+      }
+    }
+
+    if (delivered) {
       await db
         .from("cal_reminders")
-        .update({ status: "sent", sent_at: now.toISOString(), updated_at: now.toISOString() })
+        .update({
+          status: "sent",
+          channel: usedChannel,
+          sent_at: now.toISOString(),
+          updated_at: now.toISOString(),
+        })
         .eq("id", row.id)
         .eq("tenant_id", tid);
-      sent++;
+    } else if (customer.whatsapp_opt_in === false) {
+      await db
+        .from("cal_reminders")
+        .update({ status: "skipped_opt_out", updated_at: now.toISOString() })
+        .eq("id", row.id)
+        .eq("tenant_id", tid);
+      skippedOptOut++;
     } else {
       await db
         .from("cal_reminders")
         .update({
           status: "failed",
-          error_message: res.error || "send_failed",
+          error_message: lastError || "send_failed",
           updated_at: now.toISOString(),
         })
         .eq("id", row.id)
@@ -1265,8 +1560,9 @@ export async function processDueCalendarReminders(
   }
 
   return {
-    processed: (dueRows || []).length,
+    processed: dueRows.length,
     sent,
+    emailed,
     skippedOptOut,
     failed,
   };
@@ -1377,7 +1673,7 @@ export async function listCustomerCalendarAppointments(
     return { appointments: [], error: "الهوية غير صالحة" };
   }
 
-  const [apptsRes, staffRes, resRes, svcRes, brRes, payRes] = await Promise.all([
+  const [apptsRes, staffRes, resRes, svcRes, brRes] = await Promise.all([
     db
       .from("cal_appointments")
       .select("*")
@@ -1389,10 +1685,19 @@ export async function listCustomerCalendarAppointments(
     db.from("cal_resources").select("id, name").eq("tenant_id", tid),
     db.from("cal_services").select("id, name, cancellation_policy").eq("tenant_id", tid),
     db.from("cal_branches").select("id, name").eq("tenant_id", tid),
-    db.from("cal_payments").select("appointment_id, status").eq("tenant_id", tid),
   ]);
 
   if (apptsRes.error) return { appointments: [], error: apptsRes.error.message };
+
+  const apptIds = (apptsRes.data || []).map((r: Record<string, unknown>) => String(r.id));
+  const payRes =
+    apptIds.length > 0
+      ? await db
+          .from("cal_payments")
+          .select("appointment_id, status")
+          .eq("tenant_id", tid)
+          .in("appointment_id", apptIds)
+      : { data: [] };
 
   const staffMap = new Map((staffRes.data || []).map((r: { id: string; name: string }) => [r.id, r.name]));
   const resMap = new Map((resRes.data || []).map((r: { id: string; name: string }) => [r.id, r.name]));
@@ -1477,6 +1782,12 @@ export async function editAppointment(
     const modCheck = canCustomerModifyAppointment(current);
     if (!modCheck.ok) {
       return { error: modCheck.reason, status: 400 };
+    }
+    if (input.startAt) {
+      const targetMs = Date.parse(input.startAt);
+      if (!Number.isFinite(targetMs) || targetMs <= Date.now()) {
+        return { error: "لا يمكن تعديل الموعد إلى وقت في الماضي", status: 400 };
+      }
     }
   }
 
@@ -1766,5 +2077,123 @@ export async function cancelOrDeleteAppointment(
   return {
     appointment: mapAppointment(updatedRow as Record<string, unknown>),
     refundStatus,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// System-Calculated Merchant Booking Metrics (Source + Period + Last Sync)
+// ---------------------------------------------------------------------------
+
+export async function getCalendarMetrics(
+  tenantId: string,
+  periodDays = 30
+): Promise<{ metrics: CalendarBookingMetrics; error?: string }> {
+  const tid = normTenant(tenantId);
+  const days = Math.max(1, Math.min(365, Math.floor(periodDays || 30)));
+  const now = new Date();
+  const toIso = now.toISOString();
+  const fromIso = new Date(now.getTime() - days * 86_400_000).toISOString();
+
+  const empty: CalendarBookingMetrics = {
+    tenantId: tid,
+    source: "cal_appointments+cal_nightly_bookings+cal_ical_sync_logs",
+    period: { days, from: fromIso, to: toIso },
+    lastSyncAt: null,
+    calculatedAt: toIso,
+    totals: {
+      appointments: 0,
+      booked: 0,
+      confirmed: 0,
+      completed: 0,
+      cancelled: 0,
+      noShow: 0,
+      nightlyBookings: 0,
+      activeHolds: 0,
+      icalConflicts: 0,
+    },
+    rates: {
+      noShowRatePercent: 0,
+      cancellationRatePercent: 0,
+      completionRatePercent: 0,
+    },
+  };
+
+  const { db, error } = requireDb();
+  if (!db) return { metrics: empty, error };
+
+  const [apptsRes, nightlyRes, holdsRes, syncRes] = await Promise.all([
+    db
+      .from("cal_appointments")
+      .select("status")
+      .eq("tenant_id", tid)
+      .gte("start_at", fromIso)
+      .lte("start_at", toIso),
+    db
+      .from("cal_nightly_bookings")
+      .select("status")
+      .eq("tenant_id", tid)
+      .gte("created_at", fromIso)
+      .lte("created_at", toIso),
+    db
+      .from("cal_slot_holds")
+      .select("id")
+      .eq("tenant_id", tid)
+      .is("released_at", null)
+      .gt("expires_at", toIso),
+    db
+      .from("cal_ical_sync_logs")
+      .select("conflicts_count, synced_at")
+      .eq("tenant_id", tid)
+      .gte("synced_at", fromIso)
+      .order("synced_at", { ascending: false })
+      .limit(100),
+  ]);
+
+  if (apptsRes.error && !isMissingCalendarSchemaError(apptsRes.error)) {
+    return { metrics: empty, error: apptsRes.error.message };
+  }
+
+  const apptRows = (apptsRes.data || []) as Array<{ status?: string }>;
+  const totals = { ...empty.totals };
+  totals.appointments = apptRows.length;
+  for (const r of apptRows) {
+    if (r.status === "booked") totals.booked++;
+    else if (r.status === "confirmed") totals.confirmed++;
+    else if (r.status === "completed") totals.completed++;
+    else if (r.status === "cancelled") totals.cancelled++;
+    else if (r.status === "no_show") totals.noShow++;
+  }
+
+  if (!nightlyRes.error && Array.isArray(nightlyRes.data)) {
+    totals.nightlyBookings = (nightlyRes.data as Array<{ status?: string }>).filter(
+      (r) => r.status !== "cancelled"
+    ).length;
+  }
+
+  if (!holdsRes.error && Array.isArray(holdsRes.data)) {
+    totals.activeHolds = holdsRes.data.length;
+  }
+
+  let lastSyncAt: string | null = null;
+  if (!syncRes.error && Array.isArray(syncRes.data) && syncRes.data.length > 0) {
+    const logs = syncRes.data as Array<{ conflicts_count?: number; synced_at?: string | null }>;
+    lastSyncAt = logs[0]?.synced_at || null;
+    totals.icalConflicts = logs.reduce((acc, l) => acc + Number(l.conflicts_count || 0), 0);
+  }
+
+  const denom = totals.appointments;
+  const pct = (n: number) => (denom > 0 ? Math.round((n / denom) * 1000) / 10 : 0);
+
+  return {
+    metrics: {
+      ...empty,
+      lastSyncAt,
+      totals,
+      rates: {
+        noShowRatePercent: pct(totals.noShow),
+        cancellationRatePercent: pct(totals.cancelled),
+        completionRatePercent: pct(totals.completed),
+      },
+    },
   };
 }

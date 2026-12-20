@@ -26,6 +26,18 @@ interface PublicStaff {
   serviceIds: string[];
 }
 
+function createClientIdempotencyKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `cal-${crypto.randomUUID()}`;
+  }
+  return `cal-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function computeSecondsRemaining(expiresAtIso: string): number {
+  const diff = Math.floor((Date.parse(expiresAtIso) - Date.now()) / 1000);
+  return Number.isFinite(diff) ? Math.max(0, diff) : 0;
+}
+
 function SelfBookingContent() {
   const { t: _t } = useLanguage();
   const searchParams = useSearchParams();
@@ -53,6 +65,8 @@ function SelfBookingContent() {
   const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null);
   const [holdToken, setHoldToken] = useState<string>("");
   const [holdExpiresAt, setHoldExpiresAt] = useState<string>("");
+  const [holdSecondsLeft, setHoldSecondsLeft] = useState<number>(0);
+  const [idempotencyKey, setIdempotencyKey] = useState<string>("");
 
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
@@ -123,9 +137,26 @@ function SelfBookingContent() {
     };
   }, [activeSlotsKey, tenant, selectedService, selectedStaffId, date]);
 
+  useEffect(() => {
+    if (!holdExpiresAt) return;
+    const timer = window.setInterval(() => {
+      const diffSec = Math.max(0, Math.floor((Date.parse(holdExpiresAt) - Date.now()) / 1000));
+      setHoldSecondsLeft(diffSec);
+      if (diffSec === 0) {
+        setHoldToken("");
+        setHoldExpiresAt("");
+        setSelectedSlot(null);
+        setError("انتهت مهلة الحجز المؤقت للفترة، يرجى اختيار الوقت مرة أخرى.");
+        setLoadedSlotsKey("");
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [holdExpiresAt]);
+
   const handlePickSlot = async (slot: AvailableSlot) => {
     setSelectedSlot(slot);
     setError("");
+    setIdempotencyKey(createClientIdempotencyKey());
     if (!selectedService) return;
     // Create 5-minute hold while customer enters name & phone
     try {
@@ -145,6 +176,14 @@ function SelfBookingContent() {
       if (res.ok && data.success) {
         setHoldToken(data.holdToken);
         setHoldExpiresAt(data.expiresAt);
+        setHoldSecondsLeft(Math.max(1, computeSecondsRemaining(String(data.expiresAt))));
+      } else if (res.status === 409) {
+        setSelectedSlot(null);
+        setHoldToken("");
+        setHoldExpiresAt("");
+        setHoldSecondsLeft(0);
+        setError(data.message || "الفترة المختارة لم تعد متاحة، يرجى اختيار وقت آخر");
+        setLoadedSlotsKey("");
       }
     } catch {
       /* booking endpoint still re-verifies atomically */
@@ -156,10 +195,15 @@ function SelfBookingContent() {
     if (!selectedService || !selectedSlot) return;
     setSubmitting(true);
     setError("");
+    const reqKey = idempotencyKey || createClientIdempotencyKey();
+    if (!idempotencyKey) setIdempotencyKey(reqKey);
     try {
       const res = await fetch("/api/public/calendar/book", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": reqKey,
+        },
         body: JSON.stringify({
           tenant,
           date,
@@ -172,6 +216,7 @@ function SelfBookingContent() {
           customerPhone: customerPhone || undefined,
           notes,
           holdToken: holdToken || undefined,
+          idempotencyKey: reqKey,
           whatsappOptIn,
         }),
       });
@@ -256,34 +301,40 @@ function SelfBookingContent() {
             {_t("ui.s0345")}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {services.map((svc) => (
-              <button
-                key={svc.id}
-                type="button"
-                onClick={() => {
-                  setSelectedService(svc);
-                  setSelectedStaffId("any");
-                }}
-                className={`text-start p-3.5 rounded-xl border transition ${
-                  selectedService?.id === svc.id
-                    ? "bg-sky-500/15 border-sky-400"
-                    : "bg-slate-950 border-slate-800 hover:border-slate-700"
-                }`}
-              >
-                <div className="font-semibold text-sm">{svc.name}</div>
-                <div className="text-xs text-slate-400 mt-1 flex items-center justify-between">
-                  <span>{svc.durationMinutes} {_t("ui.s1357")}</span>
-                  <span className="text-sky-300 font-semibold">
-                    {svc.price} {svc.currency}
-                  </span>
-                </div>
-                {svc.depositAmount > 0 && (
-                  <div className="text-[11px] text-amber-300 mt-1">
-                    {_t("ui.s1569")} {svc.depositAmount} {svc.currency}
+            {services.length === 0 ? (
+              <div className="col-span-full text-xs text-slate-400 py-3">
+                {_t("storefront.booking.noBookableServices")}
+              </div>
+            ) : (
+              services.map((svc) => (
+                <button
+                  key={svc.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedService(svc);
+                    setSelectedStaffId("any");
+                  }}
+                  className={`text-start p-3.5 rounded-xl border transition ${
+                    selectedService?.id === svc.id
+                      ? "bg-sky-500/15 border-sky-400"
+                      : "bg-slate-950 border-slate-800 hover:border-slate-700"
+                  }`}
+                >
+                  <div className="font-semibold text-sm">{svc.name}</div>
+                  <div className="text-xs text-slate-400 mt-1 flex items-center justify-between">
+                    <span>{svc.durationMinutes} {_t("ui.s1357")}</span>
+                    <span className="text-sky-300 font-semibold">
+                      {svc.price} {svc.currency}
+                    </span>
                   </div>
-                )}
-              </button>
-            ))}
+                  {svc.depositAmount > 0 && (
+                    <div className="text-[11px] text-amber-300 mt-1">
+                      {_t("ui.s1569")} {svc.depositAmount} {svc.currency}
+                    </div>
+                  )}
+                </button>
+              ))
+            )}
           </div>
         </section>
 
@@ -369,9 +420,13 @@ function SelfBookingContent() {
               </div>
             )}
 
-            {holdExpiresAt && (
+            {holdExpiresAt && holdSecondsLeft > 0 && (
               <div className="text-[11px] text-emerald-300">
-                {_t("ui.s1051")}
+                {_t("storefront.booking.holdRemaining")}{" "}
+                <span className="font-mono font-bold">
+                  {String(Math.floor(holdSecondsLeft / 60)).padStart(2, "0")}:
+                  {String(holdSecondsLeft % 60).padStart(2, "0")}
+                </span>
               </div>
             )}
           </section>

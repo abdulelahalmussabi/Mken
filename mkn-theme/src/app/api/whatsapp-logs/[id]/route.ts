@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { gatedTenantScope } from "@/lib/mken/saas-guard";
+import { getServiceRoleDb } from "@/lib/mken/tenant";
 import { deleteWhatsappLog } from "@/lib/mken/whatsapp";
+import { recordWhatsappAdminAudit } from "@/lib/mken/whatsapp-isolation";
 
 export async function DELETE(
   request: Request,
@@ -15,6 +17,7 @@ export async function DELETE(
   }
 
   const { id } = await params;
+  await recordWhatsappAdminAudit(getServiceRoleDb(), scope.session, scope.slug, "delete", `whatsapp_log:${id}`);
   const { deleted, error, notFound } = await deleteWhatsappLog(scope.slug, id);
 
   if (!deleted) {

@@ -11,8 +11,28 @@ function read(rel) {
   return fs.readFileSync(path.join(ROOT, rel), 'utf8');
 }
 
-function loadTsModule(relPath, mocks) {
-  const fullPath = path.join(ROOT, relPath);
+function resolveTsFile(basePath) {
+  const candidates = [
+    basePath,
+    `${basePath}.ts`,
+    `${basePath}.tsx`,
+    path.join(basePath, 'index.ts'),
+    path.join(basePath, 'index.tsx'),
+    `${basePath}.js`,
+    path.join(basePath, 'index.js'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function loadTsModule(relPath, mocks, cache = new Map()) {
+  const fullPath = path.isAbsolute(relPath) ? relPath : path.join(ROOT, relPath);
+  if (cache.has(fullPath)) return cache.get(fullPath).exports;
+
   const src = fs.readFileSync(fullPath, 'utf8');
   const transpiled = ts.transpileModule(src, {
     compilerOptions: {
@@ -24,8 +44,27 @@ function loadTsModule(relPath, mocks) {
   }).outputText;
 
   const mod = { exports: {} };
+  cache.set(fullPath, mod);
   const localRequire = (id) => {
     if (mocks && Object.prototype.hasOwnProperty.call(mocks, id)) return mocks[id];
+    if (id.startsWith('@/')) {
+      const target = resolveTsFile(path.join(ROOT, 'mkn-theme', 'src', id.slice(2)));
+      if (target) {
+        if (target.endsWith('.ts') || target.endsWith('.tsx')) {
+          return loadTsModule(target, mocks, cache);
+        }
+        return require(target);
+      }
+    }
+    if (id.startsWith('./') || id.startsWith('../')) {
+      const target = resolveTsFile(path.resolve(path.dirname(fullPath), id));
+      if (target) {
+        if (target.endsWith('.ts') || target.endsWith('.tsx')) {
+          return loadTsModule(target, mocks, cache);
+        }
+        return require(target);
+      }
+    }
     return require(id);
   };
   const fn = new Function('require', 'module', 'exports', '__filename', '__dirname', transpiled);
