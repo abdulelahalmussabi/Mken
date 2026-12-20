@@ -1,9 +1,25 @@
-import { getServiceRoleDb, fetchTenantRow } from "@/lib/mken/tenant";
-import { sendOutboundWhatsapp, normalizeWaPhone } from "@/lib/mken/whatsapp";
-import { normalizeTenantI18n, type Locale } from "@/lib/i18n";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { canonicalTenantSlug, getServiceRoleDb, fetchTenantRow } from "@/lib/mken/tenant";
+import { fetchOptedOutPhones, sendOutboundWhatsapp, normalizeWaPhone } from "@/lib/mken/whatsapp";
+import type { Locale } from "@/lib/i18n/config";
+
+function resolveTenantLocaleFromConfig(configData: unknown): Locale {
+  if (configData && typeof configData === "object") {
+    const i18n = (configData as { i18n?: { defaultLocale?: unknown } }).i18n;
+    if (i18n?.defaultLocale === "en") return "en";
+  }
+  return "ar";
+}
+
+export async function tenantDefaultLocale(slug: string): Promise<Locale> {
+  const row = await fetchTenantRow(slug);
+  return resolveTenantLocaleFromConfig(row?.config_data);
+}
 
 const DELAY_MS = 30 * 60 * 1000;
 const MAX_PER_RUN = 20;
+export const REVIEW_COOLDOWN_DAYS = 30;
+const COOLDOWN_MS = REVIEW_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
 
 export type ReviewRequestStatus =
   | "PENDING"
@@ -33,55 +49,77 @@ function parseAppointmentEnd(dateText: string, timeText: string): number | null 
   return Number.isFinite(ms) ? ms : null;
 }
 
-function googleReviewUrl(placeId: string): string {
-  return `https://search.google.com/local/writereview?placeid=${encodeURIComponent(placeId)}`;
+export function merchantReviewShortUrl(slug: string): string {
+  const key = canonicalTenantSlug(slug);
+  const site = (process.env.NEXT_PUBLIC_SITE_URL || "https://mken.live").replace(/\/$/, "");
+  return `${site}/r/${encodeURIComponent(key)}`;
 }
 
-function surveyBody(businessName: string, locale: Locale = "ar"): string {
-  if (locale === "en") {
-    return `How was your experience today at ${businessName}?\nReply with a number from 1 to 5 (5 = excellent).`;
+/**
+ * Direct, neutral, zero-gating review invitation (Google Maps policy + Saudi Consumer Protection compliant).
+ * Never pre-filters by star rating and never solicits only positive reviews.
+ */
+export function buildCompliantReviewMessage(input: {
+  businessName: string;
+  customerName?: string;
+  reviewUrl: string;
+  locale?: Locale;
+}): string {
+  if (input.locale === "en") {
+    const greeting = input.customerName?.trim()
+      ? `Hello ${input.customerName.trim()},`
+      : "Hello,";
+    return [
+      `${greeting} thank you for visiting ${input.businessName}.`,
+      "We would appreciate your honest review of your experience on Google Maps via this direct link:",
+      input.reviewUrl,
+      "To opt out of follow-up messages, reply: STOP",
+    ].join("\n");
   }
-  return `كيف كانت تجربتك معنا اليوم في ${businessName}؟\nأرسل رقم من 1 إلى 5 (5 = ممتاز).`;
+  const greeting = input.customerName?.trim()
+    ? `مرحباً ${input.customerName.trim()}،`
+    : "مرحباً بك،";
+  return [
+    `${greeting} شكراً لزيارتك ${input.businessName}.`,
+    "يسعدنا مشاركة رأيك وتجربتك الصادقة معنا على خرائط Google عبر الرابط المباشر:",
+    input.reviewUrl,
+    "لإيقاف رسائل المتابعة أرسل: إيقاف",
+  ].join("\n");
 }
 
-function thanksGoogleBody(name: string, url: string, locale: Locale = "ar"): string {
+function neutralReplyWithReviewLink(name: string, url: string, stars: number, locale: Locale = "ar"): string {
+  const person = name ? ` ${name}` : "";
   if (locale === "en") {
-    return `Thank you${name ? ` ${name}` : ""}! We would appreciate your review on Google Maps here:\n${url}`;
-  }
-  return `شكراً لك${name ? ` ${name}` : ""}. يسعدنا تقييمك على خرائط جوجل من هنا:\n${url}`;
-}
-
-function internalFollowupBody(url?: string, locale: Locale = "ar"): string {
-  if (locale === "en") {
-    if (url) {
-      return `We're sorry your experience didn't meet expectations. Your feedback matters and management will follow up right away.\nYou are also welcome to share your honest review on Google Maps:\n${url}`;
+    if (stars <= 3) {
+      return `Thank you for your feedback${person}. We take your experience seriously and our team will follow up to improve.\nYou are also welcome to share your honest review directly on Google Maps here:\n${url}`;
     }
-    return "We're sorry your experience didn't meet expectations. Reply with your feedback here and management will follow up right away.";
+    return `Thank you for sharing your feedback${person}. We would appreciate your review directly on Google Maps here:\n${url}`;
   }
-  if (url) {
-    return `نأسف جداً إن التجربة لم تكن بالمستوى المطلوب. ملاحظتك تهمنا وسيعالجها المدير فوراً.\nكما نرحب بمشاركة تقييمك الشفاف على خرائط جوجل من هنا:\n${url}`;
+  if (stars <= 3) {
+    return `شكراً لملاحظتك${person}. نأخذ تجربتك على محمل الجد وسيتابعها الفريق لتحسين الخدمة.\nكما نرحب بمشاركة تقييمك الصادق على خرائط Google مباشرة من هنا:\n${url}`;
   }
-  return "نأسف جداً إن التجربة لم تكن بالمستوى المطلوب. اكتب ملاحظتك هنا وسيعالجها المدير فوراً.";
+  return `شكراً لمشاركتك رأيك${person}. يسعدنا إضافة تقييمك على خرائط Google مباشرة من هنا:\n${url}`;
 }
 
-export async function tenantDefaultLocale(slug: string): Promise<Locale> {
-  const row = await fetchTenantRow(slug);
-  return normalizeTenantI18n(row?.config_data?.i18n).defaultLocale;
-}
-
-async function placeIdForTenant(slug: string): Promise<string> {
-  const row = await fetchTenantRow(slug);
-  const fromPreview = row?.config_data?.preview?.placeId?.trim() || "";
-  if (fromPreview) return fromPreview;
-
-  const db = getServiceRoleDb();
-  if (!db) return "";
-  const { data } = await db
-    .from("mken_saas_clients")
-    .select("google_place_id")
+async function hasRecentReviewRequest(
+  db: SupabaseClient,
+  slug: string,
+  phone: string,
+  nowMs = Date.now()
+): Promise<boolean> {
+  const cutoffIso = new Date(nowMs - COOLDOWN_MS).toISOString();
+  const { data, error } = await db
+    .from("mken_review_requests")
+    .select("id, sent_at")
     .eq("tenant_slug", slug)
+    .eq("phone", phone)
+    .in("status", ["SENT", "RATED_GOOGLE", "RATED_INTERNAL"])
+    .gte("sent_at", cutoffIso)
+    .limit(1)
     .maybeSingle();
-  return typeof data?.google_place_id === "string" ? data.google_place_id.trim() : "";
+
+  if (error) return false;
+  return Boolean(data?.id);
 }
 
 export function parseStarRating(text: string): number | null {
@@ -96,6 +134,98 @@ export function parseStarRating(text: string): number | null {
   return null;
 }
 
+export async function sendCompliantReviewRequest(input: {
+  slug: string;
+  phoneRaw: string;
+  customerName?: string;
+  appointmentId?: string;
+  nowMs?: number;
+}): Promise<{
+  ok: boolean;
+  status: ReviewRequestStatus | "BLOCKED_OPT_OUT" | "BLOCKED_COOLDOWN";
+  requestId?: string;
+  reviewUrl?: string;
+  error?: string;
+}> {
+  const slug = canonicalTenantSlug(input.slug);
+  const phone = normalizeWaPhone(input.phoneRaw);
+  if (!slug) return { ok: false, status: "FAILED", error: "المنشأة غير محددة" };
+  if (!phone) return { ok: false, status: "FAILED", error: "رقم الجوال غير صالح" };
+
+  const db = getServiceRoleDb();
+  if (!db) return { ok: false, status: "FAILED", error: "قاعدة البيانات غير مهيأة على الخادم" };
+
+  const optedOut = await fetchOptedOutPhones(db, slug);
+  if (optedOut.has(phone)) {
+    return {
+      ok: false,
+      status: "BLOCKED_OPT_OUT",
+      error: "العميل مسجّل في قائمة إيقاف الرسائل (DNC/Opt-Out) لهذه المنشأة.",
+    };
+  }
+
+  const nowMs = input.nowMs ?? Date.now();
+  const coolingDown = await hasRecentReviewRequest(db, slug, phone, nowMs);
+  if (coolingDown) {
+    return {
+      ok: false,
+      status: "BLOCKED_COOLDOWN",
+      error: `تم إرسال طلب تقييم لهذا الرقم خلال آخر ${REVIEW_COOLDOWN_DAYS} يوماً. يُمنع التكرار حفاظاً على تجربة العميل.`,
+    };
+  }
+
+  const tenant = await fetchTenantRow(slug);
+  const brand = tenant?.config_data?.brand?.name || tenant?.business_name || slug;
+  const reviewUrl = merchantReviewShortUrl(slug);
+  const customerName = (input.customerName || "").trim();
+
+  const { data: inserted, error: insertError } = await db
+    .from("mken_review_requests")
+    .insert({
+      tenant_slug: slug,
+      appointment_id: input.appointmentId || null,
+      phone,
+      customer_name: customerName,
+      status: "PENDING",
+      google_review_url: reviewUrl,
+    })
+    .select("id")
+    .maybeSingle();
+
+  if (insertError && !/does not exist|42P01/i.test(insertError.message)) {
+    return { ok: false, status: "FAILED", error: insertError.message };
+  }
+  const requestId = inserted?.id as string | undefined;
+
+  const message = buildCompliantReviewMessage({
+    businessName: brand,
+    customerName,
+    reviewUrl,
+    locale: resolveTenantLocaleFromConfig(tenant?.config_data),
+  });
+
+  const send = await sendOutboundWhatsapp(slug, phone, message, "review_request");
+  if (send.error) {
+    if (requestId) {
+      await db.from("mken_review_requests").update({ status: "FAILED" }).eq("id", requestId);
+    }
+    return { ok: false, status: "FAILED", requestId, reviewUrl, error: send.error };
+  }
+
+  if (requestId) {
+    await db
+      .from("mken_review_requests")
+      .update({
+        status: "SENT",
+        sent_at: new Date(nowMs).toISOString(),
+        google_review_url: reviewUrl,
+      })
+      .eq("id", requestId);
+  }
+
+  return { ok: true, status: "SENT", requestId, reviewUrl };
+}
+
 export async function dispatchDueReviewRequests(): Promise<{
   sent: number;
   skipped: number;
@@ -108,7 +238,7 @@ export async function dispatchDueReviewRequests(): Promise<{
   const { data, error } = await db
     .from("mken_appointments")
     .select("id, tenant_slug, date, time, customer_name, phone, status, payment_status")
-    .eq("status", "confirmed")
+    .in("status", ["confirmed", "completed"])
     .order("date", { ascending: false })
     .limit(80);
 
@@ -123,10 +253,11 @@ export async function dispatchDueReviewRequests(): Promise<{
   let sent = 0;
   let skipped = 0;
   let failed = 0;
+  const optedOutCache = new Map<string, Set<string>>();
 
   for (const row of (data || []) as AppointmentRow[]) {
     if (sent + failed >= MAX_PER_RUN) break;
-    const slug = (row.tenant_slug || "").trim();
+    const slug = canonicalTenantSlug(row.tenant_slug || "");
     const phone = normalizeWaPhone(row.phone || "");
     if (!slug || !phone) {
       skipped += 1;
@@ -149,10 +280,24 @@ export async function dispatchDueReviewRequests(): Promise<{
       continue;
     }
 
+    let optedOut = optedOutCache.get(slug);
+    if (!optedOut) {
+      optedOut = await fetchOptedOutPhones(db, slug);
+      optedOutCache.set(slug, optedOut);
+    }
+    if (optedOut.has(phone)) {
+      skipped += 1;
+      continue;
+    }
+
+    if (await hasRecentReviewRequest(db, slug, phone, now)) {
+      skipped += 1;
+      continue;
+    }
+
     const tenant = await fetchTenantRow(slug);
     const brand = tenant?.config_data?.brand?.name || tenant?.business_name || slug;
-    const placeId = await placeIdForTenant(slug);
-    const reviewUrl = placeId ? googleReviewUrl(placeId) : "";
+    const reviewUrl = merchantReviewShortUrl(slug);
 
     let requestId = existing?.id as string | undefined;
     if (!requestId) {
@@ -164,7 +309,7 @@ export async function dispatchDueReviewRequests(): Promise<{
           phone,
           customer_name: row.customer_name || "",
           status: "PENDING",
-          google_review_url: reviewUrl || null,
+          google_review_url: reviewUrl,
         })
         .select("id")
         .maybeSingle();
@@ -176,7 +321,13 @@ export async function dispatchDueReviewRequests(): Promise<{
       requestId = inserted.id;
     }
 
-    const send = await sendOutboundWhatsapp(slug, phone, surveyBody(brand), "review_request");
+    const message = buildCompliantReviewMessage({
+      businessName: brand,
+      customerName: row.customer_name || "",
+      reviewUrl,
+      locale: resolveTenantLocaleFromConfig(tenant?.config_data),
+    });
+    const send = await sendOutboundWhatsapp(slug, phone, message, "review_request");
     if (send.error) {
       await db.from("mken_review_requests").update({ status: "FAILED" }).eq("id", requestId);
       failed += 1;
@@ -185,7 +336,7 @@ export async function dispatchDueReviewRequests(): Promise<{
 
     await db
       .from("mken_review_requests")
-      .update({ status: "SENT", sent_at: new Date().toISOString(), google_review_url: reviewUrl || null })
+      .update({ status: "SENT", sent_at: new Date(now).toISOString(), google_review_url: reviewUrl })
       .eq("id", requestId);
     sent += 1;
   }
@@ -193,6 +344,10 @@ export async function dispatchDueReviewRequests(): Promise<{
   return { sent, skipped, failed };
 }
 
+/**
+ * Backward-compatible handler for in-flight SENT review rows.
+ * Always returns the neutral direct Google review link regardless of star rating (zero gating).
+ */
 export async function handleReviewRatingReply(
   slug: string,
   phoneRaw: string,
@@ -200,14 +355,15 @@ export async function handleReviewRatingReply(
 ): Promise<{ handled: boolean; reply?: string }> {
   const db = getServiceRoleDb();
   if (!db) return { handled: false };
+  const tenantSlug = canonicalTenantSlug(slug);
   const phone = normalizeWaPhone(phoneRaw);
   const stars = parseStarRating(text);
-  if (!phone || !stars) return { handled: false };
+  if (!tenantSlug || !phone || !stars) return { handled: false };
 
   const { data } = await db
     .from("mken_review_requests")
     .select("id, customer_name, google_review_url")
-    .eq("tenant_slug", slug)
+    .eq("tenant_slug", tenantSlug)
     .eq("phone", phone)
     .eq("status", "SENT")
     .order("sent_at", { ascending: false })
@@ -216,34 +372,21 @@ export async function handleReviewRatingReply(
 
   if (!data?.id) return { handled: false };
 
-  const url = data.google_review_url || "";
-  if (stars >= 4) {
-    await db
-      .from("mken_review_requests")
-      .update({
-        stars,
-        status: url ? "RATED_GOOGLE" : "RATED_INTERNAL",
-        rated_at: new Date().toISOString(),
-      })
-      .eq("id", data.id);
-    return {
-      handled: true,
-      reply: url
-        ? thanksGoogleBody(data.customer_name || "", url)
-        : `شكراً لتقييمك ${stars} نجوم. نقدّر ثقتك.`,
-    };
-  }
-
+  const url = (data.google_review_url || "").trim() || merchantReviewShortUrl(tenantSlug);
   await db
     .from("mken_review_requests")
     .update({
       stars,
-      status: "RATED_INTERNAL",
+      status: "RATED_GOOGLE",
       rated_at: new Date().toISOString(),
     })
     .eq("id", data.id);
 
-  return { handled: true, reply: internalFollowupBody(url) };
+  const locale = await tenantDefaultLocale(tenantSlug);
+  return {
+    handled: true,
+    reply: neutralReplyWithReviewLink(data.customer_name || "", url, stars, locale),
+  };
 }
 
 export interface ReviewRequestRow {
@@ -265,7 +408,7 @@ export async function listReviewRequests(
   const { data, error } = await db
     .from("mken_review_requests")
     .select("id, phone, customer_name, stars, status, appointment_id, sent_at, rated_at")
-    .eq("tenant_slug", slug)
+    .eq("tenant_slug", canonicalTenantSlug(slug))
     .order("created_at", { ascending: false })
     .limit(40);
   if (error) {

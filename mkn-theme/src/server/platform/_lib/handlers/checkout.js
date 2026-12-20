@@ -91,6 +91,9 @@ module.exports = async function handler(req, res) {
       shippingAddress = {},
       items = [],
       shippingCost = 0.00,
+      fulfillmentMode = 'pickup',
+      insuranceOptedIn = false,
+      declaredValueSar = null,
       activityId = 'commerce',
       currency = 'SAR',
       customerCountry = 'SA',
@@ -149,7 +152,56 @@ module.exports = async function handler(req, res) {
         };
       });
 
-      const shipping = Math.max(0, Number(shippingCost) || 0);
+      let resolvedFulfillmentMode = 'pickup';
+      let resolvedDeliveryFee = 0;
+      let resolvedEtaMinutes = null;
+      let resolvedInsuranceOptedIn = false;
+      let resolvedDeclaredValue = subtotal;
+      let shipping = Math.max(0, Number(shippingCost) || 0);
+
+      if (fulfillmentMode === 'ronaq_delivery') {
+        const { data: tenantCfgRow } = await supabase
+          .from('mken_saas_clients')
+          .select('config_data')
+          .eq('tenant_slug', tenantSlug)
+          .maybeSingle();
+        const ronaqCfg =
+          tenantCfgRow &&
+          tenantCfgRow.config_data &&
+          tenantCfgRow.config_data.delivery &&
+          tenantCfgRow.config_data.delivery.ronaq
+            ? tenantCfgRow.config_data.delivery.ronaq
+            : null;
+        if (!ronaqCfg || ronaqCfg.enabled !== true) {
+          return res.status(400).json({
+            error: 'خيار التوصيل عبر رونق الخيال غير مفعّل لهذا المتجر.'
+          });
+        }
+        const minOrder = Math.max(0, Number(ronaqCfg.minOrderSar) || 0);
+        if (minOrder > 0 && subtotal < minOrder) {
+          return res.status(400).json({
+            error: `الحد الأدنى للطلب للتوصيل هو ${minOrder} ر.س.`
+          });
+        }
+        const maxVal = Math.max(0, Number(ronaqCfg.maxParcelValueSar) || 0);
+        resolvedDeclaredValue = declaredValueSar !== null ? Math.max(0, Number(declaredValueSar) || 0) : subtotal;
+        if (maxVal > 0 && resolvedDeclaredValue > maxVal) {
+          return res.status(400).json({
+            error: `قيمة الطرد تتجاوز الحد الأقصى المسموح (${maxVal} ر.س).`
+          });
+        }
+        resolvedFulfillmentMode = 'ronaq_delivery';
+        const configuredFee = Math.max(0, Number(ronaqCfg.deliveryFeeSar) || 0);
+        const customerDeliveryFee = ronaqCfg.feePayer === 'merchant' ? 0 : configuredFee;
+        resolvedInsuranceOptedIn = Boolean(insuranceOptedIn && ronaqCfg.insuranceEnabled === true);
+        const insuranceFee = resolvedInsuranceOptedIn ? Math.max(0, Number(ronaqCfg.insuranceFeeSar) || 0) : 0;
+        resolvedDeliveryFee = Math.round((customerDeliveryFee + insuranceFee) * 100) / 100;
+        resolvedEtaMinutes = Math.max(5, Math.round(Number(ronaqCfg.estimatedMinutes) || 45));
+        shipping = resolvedDeliveryFee;
+      } else if (fulfillmentMode === 'merchant_delivery') {
+        resolvedFulfillmentMode = 'merchant_delivery';
+      }
+
       const subtotalCalc = gccTaxEngine.calculateGccTransaction({
         amount: subtotal,
         currency: currency,
@@ -288,7 +340,56 @@ module.exports = async function handler(req, res) {
         });
       }
 
-      const shipping = Math.max(0, Number(shippingCost) || 0);
+      let resolvedFulfillmentMode = 'pickup';
+      let resolvedDeliveryFee = 0;
+      let resolvedEtaMinutes = null;
+      let resolvedInsuranceOptedIn = false;
+      let resolvedDeclaredValue = subtotal;
+      let shipping = Math.max(0, Number(shippingCost) || 0);
+
+      if (fulfillmentMode === 'ronaq_delivery') {
+        const { data: tenantCfgRow } = await supabase
+          .from('mken_saas_clients')
+          .select('config_data')
+          .eq('tenant_slug', tenantSlug)
+          .maybeSingle();
+        const ronaqCfg =
+          tenantCfgRow &&
+          tenantCfgRow.config_data &&
+          tenantCfgRow.config_data.delivery &&
+          tenantCfgRow.config_data.delivery.ronaq
+            ? tenantCfgRow.config_data.delivery.ronaq
+            : null;
+        if (!ronaqCfg || ronaqCfg.enabled !== true) {
+          return res.status(400).json({
+            error: 'خيار التوصيل عبر رونق الخيال غير مفعّل لهذا المتجر.'
+          });
+        }
+        const minOrder = Math.max(0, Number(ronaqCfg.minOrderSar) || 0);
+        if (minOrder > 0 && subtotal < minOrder) {
+          return res.status(400).json({
+            error: `الحد الأدنى للطلب للتوصيل هو ${minOrder} ر.س.`
+          });
+        }
+        const maxVal = Math.max(0, Number(ronaqCfg.maxParcelValueSar) || 0);
+        resolvedDeclaredValue = declaredValueSar !== null ? Math.max(0, Number(declaredValueSar) || 0) : subtotal;
+        if (maxVal > 0 && resolvedDeclaredValue > maxVal) {
+          return res.status(400).json({
+            error: `قيمة الطرد تتجاوز الحد الأقصى المسموح (${maxVal} ر.س).`
+          });
+        }
+        resolvedFulfillmentMode = 'ronaq_delivery';
+        const configuredFee = Math.max(0, Number(ronaqCfg.deliveryFeeSar) || 0);
+        const customerDeliveryFee = ronaqCfg.feePayer === 'merchant' ? 0 : configuredFee;
+        resolvedInsuranceOptedIn = Boolean(insuranceOptedIn && ronaqCfg.insuranceEnabled === true);
+        const insuranceFee = resolvedInsuranceOptedIn ? Math.max(0, Number(ronaqCfg.insuranceFeeSar) || 0) : 0;
+        resolvedDeliveryFee = Math.round((customerDeliveryFee + insuranceFee) * 100) / 100;
+        resolvedEtaMinutes = Math.max(5, Math.round(Number(ronaqCfg.estimatedMinutes) || 45));
+        shipping = resolvedDeliveryFee;
+      } else if (fulfillmentMode === 'merchant_delivery') {
+        resolvedFulfillmentMode = 'merchant_delivery';
+      }
+
       const subtotalCalc = gccTaxEngine.calculateGccTransaction({
         amount: subtotal,
         currency: currency,
@@ -349,40 +450,48 @@ module.exports = async function handler(req, res) {
         phone: cleanPhone
       });
 
-      // إدراج السجل في mken_orders مع ربطه بالتوكن المشفر
-      await supabase
-        .from('mken_orders')
-        .insert({
-          id: orderId,
-          tenant_slug: tenantSlug,
-          activity_id: activityId,
-          activity_title: 'متجر المنتجات',
-          items: resolvedItems,
-          customer_name: String(customerName).trim(),
-          phone: cleanPhone,
-          district: shippingAddress.district || '',
-          location_address: shippingAddress.address || '',
-          notes: shippingAddress.notes || '',
-          status: 'pending',
-          payment_status: 'unpaid',
-          payment_amount: finalTotalAmount,
-          subtotal: finalSubtotal,
-          tax_amount: finalTaxAmount,
-          shipping_cost: shipping,
-          total_amount: finalTotalAmount,
-          currency: totalTaxCalc.transaction.currency,
-          currency_rate: totalTaxCalc.samaFx.exchangeRate,
-          sar_total: totalTaxCalc.samaFx.sarTotalAmount,
-          customer_country: customerCountry,
-          checkout_session_id: sessionRecord ? sessionRecord.id : null,
-          order_type: 'STANDARD_GUEST',
-          tracking_token_hash: capResult.tokenHash,
-          tracking_expires_at: capResult.expiresAt,
-          is_guest_order: true,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        })
-        .select();
+      // إدراج السجل في mken_orders مع ربطه بالتوكن المشفر وحقول التوصيل
+      const baseOrderRow = {
+        id: orderId,
+        tenant_slug: tenantSlug,
+        activity_id: activityId,
+        activity_title: 'متجر المنتجات',
+        items: resolvedItems,
+        customer_name: String(customerName).trim(),
+        phone: cleanPhone,
+        district: shippingAddress.district || '',
+        location_address: shippingAddress.address || '',
+        notes: shippingAddress.notes || '',
+        status: 'pending',
+        payment_status: 'unpaid',
+        payment_amount: finalTotalAmount,
+        subtotal: finalSubtotal,
+        tax_amount: finalTaxAmount,
+        shipping_cost: shipping,
+        total_amount: finalTotalAmount,
+        currency: totalTaxCalc.transaction.currency,
+        currency_rate: totalTaxCalc.samaFx.exchangeRate,
+        sar_total: totalTaxCalc.samaFx.sarTotalAmount,
+        customer_country: customerCountry,
+        checkout_session_id: sessionRecord ? sessionRecord.id : null,
+        order_type: 'STANDARD_GUEST',
+        tracking_token_hash: capResult.tokenHash,
+        tracking_expires_at: capResult.expiresAt,
+        is_guest_order: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+      const extendedOrderRow = Object.assign({}, baseOrderRow, {
+        fulfillment_mode: resolvedFulfillmentMode,
+        delivery_fee: resolvedDeliveryFee,
+        delivery_eta_minutes: resolvedEtaMinutes,
+        delivery_insurance_opted_in: resolvedInsuranceOptedIn,
+        delivery_declared_value_sar: resolvedDeclaredValue
+      });
+      const orderIns = await supabase.from('mken_orders').insert(extendedOrderRow).select();
+      if (orderIns.error && /column .* does not exist|schema cache/i.test(orderIns.error.message || '')) {
+        await supabase.from('mken_orders').insert(baseOrderRow).select();
+      }
 
       // تسجيل الحجوزات النشطة في جدول الحجوزات المؤقتة mken_inventory_reservations
       if (sessionRecord && sessionRecord.id) {

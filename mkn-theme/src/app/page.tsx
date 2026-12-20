@@ -190,19 +190,25 @@ export default async function HomePage() {
                 </div>
               </div>
               <aside className="p-8 rounded-3xl border border-white/10 bg-white/5 space-y-4">
-                <h3 className="font-bold text-base text-white">{_t("ui.s0193")}</h3>
+                <h3 className="font-bold text-base text-white">{_t("public.home.activationHeading")}</h3>
                 <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
                   <div className="rounded-2xl border border-white/10 p-4">
-                    <dt className="text-xs text-zinc-300">{_t("ui.s1445")}</dt>
-                    <dd className="text-3xl font-black text-emerald-300 tabular-nums">+350%</dd>
+                    <dt className="text-xs text-zinc-300">{_t("public.home.verifiedVisibilityTitle")}</dt>
+                    <dd className="text-sm font-bold text-emerald-300 mt-1">
+                      {_t("public.home.verifiedVisibilityDesc")}
+                    </dd>
                   </div>
                   <div className="rounded-2xl border border-white/10 p-4">
-                    <dt className="text-xs text-zinc-300">{_t("ui.s1812")}</dt>
-                    <dd className="text-3xl font-black text-amber-200 tabular-nums">4.9 / 5</dd>
+                    <dt className="text-xs text-zinc-300">{_t("public.home.transparentMetricsTitle")}</dt>
+                    <dd className="text-sm font-bold text-amber-200 mt-1">
+                      {_t("public.home.transparentMetricsDesc")}
+                    </dd>
                   </div>
                   <div className="rounded-2xl border border-white/10 p-4">
-                    <dt className="text-xs text-zinc-300">{_t("ui.s0825")}</dt>
-                    <dd className="text-3xl font-black text-emerald-300 tabular-nums">{_t("ui.s0034")}</dd>
+                    <dt className="text-xs text-zinc-300">{_t("public.home.compliantReviewsTitle")}</dt>
+                    <dd className="text-sm font-bold text-emerald-300 mt-1">
+                      {_t("public.home.compliantReviewsDesc")}
+                    </dd>
                   </div>
                 </dl>
                 <h3 className="font-bold text-base text-white">{_t("ui.s1796")}</h3>

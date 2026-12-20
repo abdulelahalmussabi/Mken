@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import type { Route } from "next";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import {
@@ -19,6 +21,7 @@ import {
   Wallet,
   MessageCircle,
   ShoppingCart,
+  Bike,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -235,10 +238,21 @@ export default function AdminOrdersPage() {
                   className="p-5 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-lg space-y-4"
                 >
                   <div className="flex items-start justify-between gap-4 flex-wrap">
-                    <div
-                      className={`inline-flex items-center px-3 py-1 rounded-full border text-[11px] font-bold ${STATUS_CLASSES[order.status]}`}
-                    >
-                      {STATUS_LABELS[order.status]}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <div
+                        className={`inline-flex items-center px-3 py-1 rounded-full border text-[11px] font-bold ${STATUS_CLASSES[order.status]}`}
+                      >
+                        {STATUS_LABELS[order.status]}
+                      </div>
+                      {order.fulfillmentMode === "ronaq_delivery" && (
+                        <Link
+                          href={`/admin/delivery${query}` as Route}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-[11px] font-bold hover:bg-emerald-500/20"
+                        >
+                          <Bike className="w-3.5 h-3.5" />
+                          <span>{_t("admin.nav.deliveryBadge")}</span>
+                        </Link>
+                      )}
                     </div>
 
                     <div className="space-y-1">

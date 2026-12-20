@@ -9,337 +9,469 @@ import {
   ArrowUpRight,
   TrendingUp,
   Sparkles,
+  RefreshCw,
+  MessageCircleHeart,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatDateTime, formatNumber } from "@/lib/i18n";
+import type {
+  MerchantLocalVisibilityMetrics,
+  VisibilityPeriodKey,
+} from "@/lib/mken/gbp-metrics";
 
 export interface TenantSeoHeroCardsProps {
-  // Card 1: الظهور على الخرائط
-  rank: number | null;
-  top3Percentage: number | null;
-  isMapBound: boolean;
-  isConnected: boolean;
-
-  // Card 2: السمعة والتقييم
-  ownRating: number | null;
-  reviewsCount: number | null;
-  competitorsAverageRating: number | null;
-
-  // Card 3: اكتمال الملف وتطابق NAP
-  napScore: number | null; // 0 to 100
-  servicesCount?: number;
-  syncedServicesCount?: number;
-
-  // الإجراءات التفاعلية
+  metrics: MerchantLocalVisibilityMetrics | null;
+  period: VisibilityPeriodKey;
+  syncing?: boolean;
+  napScore?: number | null;
+  onPeriodChange?: (period: VisibilityPeriodKey) => void;
+  onSync?: () => void;
   onActionClick?: (actionId: "connect" | "geogrid" | "reviews" | "nap" | "services") => void;
 }
 
-export default function TenantSeoHeroCards({
-  rank,
-  top3Percentage,
-  isMapBound,
-  isConnected,
-  ownRating,
-  reviewsCount,
-  competitorsAverageRating,
-  napScore,
-  onActionClick,
-}: TenantSeoHeroCardsProps) {
-  const { t: _t } = useLanguage();
-  // ==========================================
-  // 1. حساب بطاقة الظهور على الخرائط
-  // ==========================================
-  let mapBadge = "غير مفهرس";
-  let mapBadgeClass = "bg-rose-500/20 text-rose-300 border-rose-500/40";
-  let mapValue = "—";
-  let mapSubtext = "لم يتم ربط صفحة الخرائط بعد";
-  let mapActionText = "اربط صفحة الخرائط لتبدأ الظهور للعملاء";
-  let mapActionId: "connect" | "geogrid" = "connect";
-  let mapProgress = 10;
-  let mapProgressColor = "bg-rose-500";
-
-  if (rank !== null && rank > 0) {
-    mapValue = `#${rank.toFixed(1)}`;
-    if (rank <= 3) {
-      mapBadge = "متصدر (3-Pack)";
-      mapBadgeClass = "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
-      mapSubtext = `${top3Percentage ?? 100}% من عمليات البحث تراك في الحزمة الذهبية الأولى`;
-      mapActionText = "حافظ على الصدارة: شارك منشوراً دورياً على Google";
-      mapActionId = "geogrid";
-      mapProgress = 95;
-      mapProgressColor = "bg-emerald-500";
-    } else if (rank <= 10) {
-      mapBadge = "الصفحة الأولى";
-      mapBadgeClass = "bg-amber-500/20 text-amber-300 border-amber-500/40";
-      mapSubtext = `ظهور الحزمة الذهبية ${top3Percentage ?? 0}% — اقتربت من الثلاثة الأوائل`;
-      mapActionText = "عزّز ظهورك: أضف صوراً جديدة وساعات عمل الجمعة";
-      mapActionId = "geogrid";
-      mapProgress = 65;
-      mapProgressColor = "bg-amber-500";
-    } else {
-      mapBadge = "ظهور منخفض";
-      mapBadgeClass = "bg-rose-500/20 text-rose-300 border-rose-500/40";
-      mapSubtext = "العملاء القريبون يعثرون على المنافسين في نتائج البحث الأولى";
-      mapActionText = "حسّن كلماتك المفتاحية واطلب تقييمات جديدة";
-      mapActionId = "geogrid";
-      mapProgress = 30;
-      mapProgressColor = "bg-rose-500";
-    }
-  } else if (isConnected || isMapBound) {
-    mapBadge = "جاهز للتتبع";
-    mapBadgeClass = "bg-sky-500/20 text-sky-300 border-sky-500/40";
-    mapValue = "مربوط";
-    mapSubtext = "الفرع متصل بالخرائط — شغّل أول فحص جغرافي";
-    mapActionText = "افحص ترتيبك في الأحياء المحيطة بفرعك";
-    mapActionId = "geogrid";
-    mapProgress = 50;
-    mapProgressColor = "bg-sky-500";
-  }
-
-  // ==========================================
-  // 2. حساب بطاقة السمعة والتقييم
-  // ==========================================
-  let repBadge = "بحاجة تقييمات";
-  let repBadgeClass = "bg-rose-500/20 text-rose-300 border-rose-500/40";
-  let repValue = "—";
-  let repSubtext = "لا توجد تقييمات موثقة مسجلة بعد";
-  let repActionText = "أرسل رابط التقييم السريع لآخر 5 عملاء لرفع التقييم";
-  let repProgress = 15;
-  let repProgressColor = "bg-rose-500";
-
-  if (ownRating !== null && ownRating > 0) {
-    repValue = `${ownRating.toFixed(1)} ★`;
-    if (ownRating >= 4.5) {
-      repBadge = "سمعة ممتازة";
-      repBadgeClass = "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
-      repSubtext =
-        competitorsAverageRating && competitorsAverageRating > 0
-          ? `أعلى من متوسط منافسيك (${competitorsAverageRating.toFixed(1)} ★) · ${reviewsCount ?? 0} تقييم`
-          : `${reviewsCount ?? 0} تقييم موثق من عملاء حقيقيين`;
-      repActionText = "اطبع كود QR التقييم في صالة الانتظار لمضاعفة الآراء";
-      repProgress = 95;
-      repProgressColor = "bg-emerald-500";
-    } else if (ownRating >= 4.0) {
-      repBadge = "تقييم جيد";
-      repBadgeClass = "bg-amber-500/20 text-amber-300 border-amber-500/40";
-      repSubtext =
-        competitorsAverageRating && competitorsAverageRating > 0
-          ? `متوسط منافسيك في الحي: ${competitorsAverageRating.toFixed(1)} ★ · لديك ${reviewsCount ?? 0} تقييم`
-          : `لديك ${reviewsCount ?? 0} تقييم · تفصلك خطوة عن النطاق الممتاز`;
-      repActionText = "اطلب 3 تقييمات إيجابية هذا الأسبوع لتصل إلى 4.8";
-      repProgress = 70;
-      repProgressColor = "bg-amber-500";
-    } else {
-      repBadge = "يحتاج معالجة";
-      repBadgeClass = "bg-rose-500/20 text-rose-300 border-rose-500/40";
-      repSubtext = `التقييم الحالي أقل من المطلوب (${ownRating.toFixed(1)} ★)`;
-      repActionText = "ردّ بلباقة على التقييمات السلبية وقدّم حلاً للمشكلات";
-      repProgress = 35;
-      repProgressColor = "bg-rose-500";
-    }
-  }
-
-  // ==========================================
-  // 3. حساب بطاقة اكتمال الملف وتطابق NAP
-  // ==========================================
-  let healthBadge = "غير مكتمل";
-  let healthBadgeClass = "bg-rose-500/20 text-rose-300 border-rose-500/40";
-  let healthValue = "0%";
-  let healthSubtext = "بيانات المنشأة تحتاج ربطاً ومزامنة";
-  let healthActionText = "أكمل بيانات العنوان والهاتف المعتمد في مكّن";
-  let healthActionId: "nap" | "services" = "nap";
-  let healthProgress = 10;
-  let healthProgressColor = "bg-rose-500";
-
-  const effectiveNap = napScore !== null ? napScore : isConnected || isMapBound ? 60 : 20;
-
-  healthValue = `${effectiveNap}%`;
-  healthProgress = effectiveNap;
-
-  if (effectiveNap >= 80) {
-    healthBadge = "متطابق تماماً";
-    healthBadgeClass = "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
-    healthSubtext = "الهاتف والعنوان وساعات العمل مطابقة لخرائط Google";
-    healthActionText = "ملفك جاهز ومحصن: زامِن أي خدمة جديدة بالريال فوراً";
-    healthActionId = "services";
-    healthProgressColor = "bg-emerald-500";
-  } else if (effectiveNap >= 50) {
-    healthBadge = "تطابق جزئي";
-    healthBadgeClass = "bg-amber-500/20 text-amber-300 border-amber-500/40";
-    healthSubtext = "يوجد اختلاف بين ساعات الموقع وبيانات خرائط Google";
-    healthActionText = "زامِن الهاتف والعنوان (NAP) مع Google بضغطة واحدة";
-    healthActionId = "nap";
-    healthProgressColor = "bg-amber-500";
-  } else {
-    healthBadge = "بيانات ناقصة";
-    healthBadgeClass = "bg-rose-500/20 text-rose-300 border-rose-500/40";
-    healthSubtext = "عدم تطابق الاسم أو الهاتف يقلل من ثقة محرك البحث";
-    healthActionText = "افحص تطابق NAP وصحح الاختلافات لرفع الظهور";
-    healthActionId = "nap";
-    healthProgressColor = "bg-rose-500";
-  }
+function MetricFooterMeta({
+  sourceLabel,
+  periodLabel,
+  periodStart,
+  periodEnd,
+  lastSync,
+}: {
+  sourceLabel: string;
+  periodLabel: string;
+  periodStart: string;
+  periodEnd: string;
+  lastSync: string | null;
+}) {
+  const { locale, t } = useLanguage();
+  const formattedSync = (() => {
+    if (!lastSync) return t("admin.gbp.neverSynced");
+    const d = new Date(lastSync);
+    if (Number.isNaN(d.getTime())) return t("admin.gbp.unavailable");
+    return formatDateTime(d, locale);
+  })();
 
   return (
-    <section className="space-y-4" aria-label={_t("ui.s1784")}>
-      <div className="flex items-center justify-between gap-2">
+    <div className="pt-2 border-t border-slate-800/70 text-[10px] text-slate-400 space-y-0.5 leading-4">
+      <p>
+        <span className="text-slate-500">{t("admin.gbp.sourceLabel")}</span>
+        <span className="text-slate-300 font-medium">{sourceLabel}</span>
+      </p>
+      <p>
+        <span className="text-slate-500">{t("admin.gbp.periodLabel")}</span>
+        <span className="text-slate-300">
+          {periodLabel} ({periodStart} → {periodEnd})
+        </span>
+      </p>
+      <p>
+        <span className="text-slate-500">{t("admin.gbp.lastSyncLabel")}</span>
+        <span className="text-slate-300">{formattedSync}</span>
+      </p>
+    </div>
+  );
+}
+
+export default function TenantSeoHeroCards({
+  metrics,
+  period,
+  syncing = false,
+  napScore = null,
+  onPeriodChange,
+  onSync,
+  onActionClick,
+}: TenantSeoHeroCardsProps) {
+  const { locale, dir, t } = useLanguage();
+  const perf = metrics?.performance;
+  const rep = metrics?.reputation;
+  const comp = metrics?.completeness;
+  const funnel = metrics?.reviewFunnel;
+  const geo = metrics?.geoGrid;
+  const activePeriod = metrics?.period;
+
+  const totalImpressions = perf?.available && perf.value
+    ? perf.value.searchImpressions + perf.value.mapsImpressions
+    : null;
+
+  return (
+    <section className="space-y-4" aria-label={t("admin.gbp.heroAria")}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-amber-400" />
-          <h2 className="text-sm font-extrabold text-white">{_t("ui.s0714")}</h2>
+          <h2 className="text-sm font-extrabold text-white">
+            {t("admin.gbp.heroHeading")}
+          </h2>
         </div>
-        <span className="text-[11px] text-slate-400">{_t("ui.s0901")}</span>
+
+        <div className="flex items-center gap-2">
+          {onPeriodChange ? (
+            <div className="inline-flex rounded-xl bg-slate-900 border border-slate-800 p-0.5 text-[11px]">
+              {(["7d", "30d", "90d"] as VisibilityPeriodKey[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => onPeriodChange(key)}
+                  className={`px-2.5 py-1 rounded-lg font-bold transition ${
+                    period === key
+                      ? "bg-amber-500 text-slate-950"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {key === "7d"
+                    ? t("admin.gbp.period7d")
+                    : key === "30d"
+                      ? t("admin.gbp.period30d")
+                      : t("admin.gbp.period90d")}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {onSync ? (
+            <button
+              type="button"
+              disabled={syncing}
+              onClick={onSync}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-slate-100 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
+              {syncing ? t("admin.gbp.syncing") : t("admin.gbp.refreshMetrics")}
+            </button>
+          ) : null}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* ==================== البطاقة 1: الظهور ==================== */}
-        <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 flex flex-col justify-between space-y-4 shadow-xl hover:border-slate-700 transition-all">
+      {metrics && !metrics.tableReady ? (
+        <p className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-2xl px-3.5 py-2">
+          {t("admin.gbp.tableNotReadyNote")}
+        </p>
+      ) : null}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" dir={dir}>
+        {/* Card 1: Google Search & Maps Visibility */}
+        <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 flex flex-col justify-between space-y-4 shadow-xl">
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400">
                   <MapPin className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-bold text-slate-200">{_t("ui.s0660")}</span>
+                <span className="text-xs font-bold text-slate-200">{t("admin.gbp.card.perfTitle")}</span>
               </div>
-              <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-lg border ${mapBadgeClass}`}>
-                {mapBadge}
+              <span
+                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-lg border ${
+                  perf?.available
+                    ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                    : "bg-slate-800 text-slate-300 border-slate-700"
+                }`}
+              >
+                {perf?.available ? t("admin.gbp.synced") : t("admin.gbp.pending")}
               </span>
             </div>
 
-            <div>
-              <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-black text-white tracking-tight">{mapValue}</span>
-                <span className="text-xs text-slate-400">{_t("ui.s1811")}</span>
+            {perf?.available && perf.value ? (
+              <div className="space-y-2">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-3xl font-black text-white tabular-nums">
+                    {totalImpressions != null ? formatNumber(totalImpressions, locale) : "0"}
+                  </span>
+                  <span className="text-xs text-slate-400">{t("admin.gbp.card.impressionsUnit")}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 text-[10px] text-center">
+                  <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-1.5">
+                    <p className="text-slate-400">{t("admin.gbp.card.calls")}</p>
+                    <p className="text-xs font-extrabold text-white tabular-nums">
+                      {formatNumber(perf.value.callClicks, locale)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-1.5">
+                    <p className="text-slate-400">{t("admin.gbp.card.website")}</p>
+                    <p className="text-xs font-extrabold text-white tabular-nums">
+                      {formatNumber(perf.value.websiteClicks, locale)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-1.5">
+                    <p className="text-slate-400">{t("admin.gbp.card.directions")}</p>
+                    <p className="text-xs font-extrabold text-white tabular-nums">
+                      {formatNumber(perf.value.directionRequests, locale)}
+                    </p>
+                  </div>
+                </div>
               </div>
-              <p className="text-[11px] text-slate-400 mt-1 leading-5">{mapSubtext}</p>
-            </div>
-
-            <div className="space-y-1">
-              <div className="w-full bg-slate-950 rounded-full h-1.5 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${mapProgressColor}`}
-                  style={{ width: `${mapProgress}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-slate-800/80">
-            <button
-              type="button"
-              onClick={() => onActionClick && onActionClick(mapActionId)}
-              className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-amber-500/40 text-start transition-colors"
-            >
-              <TrendingUp className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className="text-[10px] text-amber-300 font-bold">{_t("ui.s0459")}</p>
-                <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
-                  {mapActionText}
+            ) : (
+              <div className="space-y-1.5">
+                <span className="text-2xl font-black text-slate-400">{t("admin.gbp.unavailable")}</span>
+                <p className="text-[11px] text-slate-400 leading-5">
+                  {perf?.reasonIfUnavailable || t("admin.gbp.card.perfUnavailable")}
                 </p>
               </div>
-              <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-amber-400 shrink-0 mt-0.5" />
-            </button>
+            )}
+
+            {geo?.available && geo.value && geo.value.averageRank != null ? (
+              <p className="text-[11px] text-sky-300">
+                {t("admin.gbp.card.lastGeoGrid", {
+                  rank: geo.value.averageRank.toFixed(1),
+                  top3: geo.value.top3Percentage != null ? `${geo.value.top3Percentage}%` : "—",
+                })}
+              </p>
+            ) : null}
+
+            {perf && activePeriod ? (
+              <MetricFooterMeta
+                sourceLabel={perf.sourceLabel}
+                periodLabel={perf.period.label}
+                periodStart={perf.period.start}
+                periodEnd={perf.period.end}
+                lastSync={perf.lastSync}
+              />
+            ) : null}
           </div>
+
+          <button
+            type="button"
+            onClick={() => onActionClick?.(metrics?.gbpConnected || metrics?.mapsBound ? "geogrid" : "connect")}
+            className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-amber-500/40 text-start transition-colors"
+          >
+            <TrendingUp className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] text-amber-300 font-bold">{t("admin.gbp.nextAction")}</p>
+              <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
+                {metrics?.gbpConnected || metrics?.mapsBound
+                  ? t("admin.gbp.card.openGeoGrid")
+                  : t("admin.gbp.card.connectGbp")}
+              </p>
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-amber-400 shrink-0 mt-0.5" />
+          </button>
         </div>
 
-        {/* ==================== البطاقة 2: السمعة ==================== */}
-        <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 flex flex-col justify-between space-y-4 shadow-xl hover:border-slate-700 transition-all">
+        {/* Card 2: Reputation & Ratings */}
+        <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 flex flex-col justify-between space-y-4 shadow-xl">
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-sky-500/10 text-sky-400">
                   <Star className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-bold text-slate-200">{_t("ui.s1469")}</span>
+                <span className="text-xs font-bold text-slate-200">{t("admin.gbp.card.repTitle")}</span>
               </div>
-              <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-lg border ${repBadgeClass}`}>
-                {repBadge}
+              <span
+                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-lg border ${
+                  rep?.available
+                    ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                    : "bg-slate-800 text-slate-300 border-slate-700"
+                }`}
+              >
+                {rep?.available ? t("admin.gbp.synced") : t("admin.gbp.pending")}
               </span>
             </div>
 
-            <div>
-              <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-black text-white tracking-tight">{repValue}</span>
-                <span className="text-xs text-slate-400">{_t("ui.s1892")}</span>
-              </div>
-              <p className="text-[11px] text-slate-400 mt-1 leading-5">{repSubtext}</p>
-            </div>
-
-            <div className="space-y-1">
-              <div className="w-full bg-slate-950 rounded-full h-1.5 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${repProgressColor}`}
-                  style={{ width: `${repProgress}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-slate-800/80">
-            <button
-              type="button"
-              onClick={() => onActionClick && onActionClick("reviews")}
-              className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-sky-500/40 text-start transition-colors"
-            >
-              <CheckCircle2 className="w-4 h-4 text-sky-400 mt-0.5 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className="text-[10px] text-sky-300 font-bold">{_t("ui.s0459")}</p>
-                <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
-                  {repActionText}
+            {rep?.available && rep.value ? (
+              <div>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-3xl font-black text-white tabular-nums">
+                    {rep.value.rating.toFixed(1)} ★
+                  </span>
+                  <span className="text-xs text-slate-400">
+                    {t("admin.gbp.card.reviewsCount", {
+                      count: formatNumber(rep.value.reviewsCount, locale),
+                    })}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-1 leading-5">
+                  {t("admin.gbp.card.repDesc")}
                 </p>
               </div>
-              <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-sky-400 shrink-0 mt-0.5" />
-            </button>
+            ) : (
+              <div className="space-y-1.5">
+                <span className="text-2xl font-black text-slate-400">{t("admin.gbp.unavailable")}</span>
+                <p className="text-[11px] text-slate-400 leading-5">
+                  {rep?.reasonIfUnavailable || t("admin.gbp.card.repUnavailable")}
+                </p>
+              </div>
+            )}
+
+            {rep && activePeriod ? (
+              <MetricFooterMeta
+                sourceLabel={rep.sourceLabel}
+                periodLabel={rep.period.label}
+                periodStart={rep.period.start}
+                periodEnd={rep.period.end}
+                lastSync={rep.lastSync}
+              />
+            ) : null}
           </div>
+
+          <button
+            type="button"
+            onClick={() => onActionClick?.("reviews")}
+            className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-sky-500/40 text-start transition-colors"
+          >
+            <CheckCircle2 className="w-4 h-4 text-sky-400 mt-0.5 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] text-sky-300 font-bold">{t("admin.gbp.nextAction")}</p>
+              <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
+                {t("admin.gbp.card.shareReviewLink")}
+              </p>
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-sky-400 shrink-0 mt-0.5" />
+          </button>
         </div>
 
-        {/* ==================== البطاقة 3: الاكتمال ==================== */}
-        <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 flex flex-col justify-between space-y-4 shadow-xl hover:border-slate-700 transition-all">
+        {/* Card 3: Profile Completeness & NAP */}
+        <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 flex flex-col justify-between space-y-4 shadow-xl">
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
                   <AlertTriangle className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-bold text-slate-200">{_t("ui.s0447")}</span>
+                <span className="text-xs font-bold text-slate-200">{t("ui.s0447")}</span>
               </div>
-              <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-lg border ${healthBadgeClass}`}>
-                {healthBadge}
+              <span
+                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-lg border ${
+                  comp?.available && comp.value && comp.value.score >= 80
+                    ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                    : "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                }`}
+              >
+                {comp?.available && comp.value
+                  ? `${comp.value.completed}/${comp.value.total}`
+                  : t("admin.gbp.pending")}
               </span>
             </div>
 
-            <div>
-              <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-black text-white tracking-tight">{healthValue}</span>
-                <span className="text-xs text-slate-400">{_t("ui.s0932")}</span>
-              </div>
-              <p className="text-[11px] text-slate-400 mt-1 leading-5">{healthSubtext}</p>
-            </div>
-
-            <div className="space-y-1">
-              <div className="w-full bg-slate-950 rounded-full h-1.5 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${healthProgressColor}`}
-                  style={{ width: `${healthProgress}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-slate-800/80">
-            <button
-              type="button"
-              onClick={() => onActionClick && onActionClick(healthActionId)}
-              className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-emerald-500/40 text-start transition-colors"
-            >
-              <Sparkles className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className="text-[10px] text-emerald-300 font-bold">{_t("ui.s0459")}</p>
-                <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
-                  {healthActionText}
+            {comp?.available && comp.value ? (
+              <div className="space-y-2">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-3xl font-black text-white tabular-nums">
+                    {comp.value.score}%
+                  </span>
+                  <span className="text-xs text-slate-400">{t("admin.gbp.card.compUnit")}</span>
+                </div>
+                <div className="w-full bg-slate-950 rounded-full h-1.5 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      comp.value.score >= 80
+                        ? "bg-emerald-500"
+                        : comp.value.score >= 50
+                          ? "bg-amber-500"
+                          : "bg-rose-500"
+                    }`}
+                    style={{ width: `${comp.value.score}%` }}
+                  />
+                </div>
+                <p className="text-[11px] text-slate-400 leading-5">
+                  {napScore != null
+                    ? t("admin.gbp.card.napScoreMsg", { score: napScore })
+                    : t("admin.gbp.card.napHint")}
                 </p>
               </div>
-              <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400 shrink-0 mt-0.5" />
-            </button>
+            ) : (
+              <div className="space-y-1.5">
+                <span className="text-2xl font-black text-slate-400">{t("admin.gbp.unavailable")}</span>
+                <p className="text-[11px] text-slate-400 leading-5">
+                  {comp?.reasonIfUnavailable || t("admin.gbp.card.compUnavailable")}
+                </p>
+              </div>
+            )}
+
+            {comp && activePeriod ? (
+              <MetricFooterMeta
+                sourceLabel={comp.sourceLabel}
+                periodLabel={comp.period.label}
+                periodStart={comp.period.start}
+                periodEnd={comp.period.end}
+                lastSync={comp.lastSync}
+              />
+            ) : null}
           </div>
+
+          <button
+            type="button"
+            onClick={() => onActionClick?.("nap")}
+            className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-emerald-500/40 text-start transition-colors"
+          >
+            <Sparkles className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] text-emerald-300 font-bold">{t("admin.gbp.nextAction")}</p>
+              <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
+                {t("admin.gbp.card.checkNap")}
+              </p>
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400 shrink-0 mt-0.5" />
+          </button>
+        </div>
+
+        {/* Card 4: Compliant Review Requests */}
+        <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 flex flex-col justify-between space-y-4 shadow-xl">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
+                  <MessageCircleHeart className="w-4 h-4" />
+                </div>
+                <span className="text-xs font-bold text-slate-200">{t("admin.gbp.card.funnelTitle")}</span>
+              </div>
+              <span
+                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-lg border ${
+                  funnel?.available
+                    ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                    : "bg-slate-800 text-slate-300 border-slate-700"
+                }`}
+              >
+                {funnel?.available ? t("admin.gbp.available") : t("admin.gbp.pending")}
+              </span>
+            </div>
+
+            {funnel?.available && funnel.value ? (
+              <div>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-3xl font-black text-white tabular-nums">
+                    {formatNumber(funnel.value.sent, locale)}
+                  </span>
+                  <span className="text-xs text-slate-400">{t("admin.gbp.card.sentUnit")}</span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-1 leading-5">
+                  {t("admin.gbp.card.funnelBreakdown", {
+                    total: formatNumber(funnel.value.total, locale),
+                    failed: formatNumber(funnel.value.failed, locale),
+                    skipped: formatNumber(funnel.value.skipped, locale),
+                  })}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <span className="text-2xl font-black text-slate-400">{t("admin.gbp.unavailable")}</span>
+                <p className="text-[11px] text-slate-400 leading-5">
+                  {funnel?.reasonIfUnavailable || t("admin.gbp.card.funnelUnavailable")}
+                </p>
+              </div>
+            )}
+
+            {funnel && activePeriod ? (
+              <MetricFooterMeta
+                sourceLabel={funnel.sourceLabel}
+                periodLabel={funnel.period.label}
+                periodStart={funnel.period.start}
+                periodEnd={funnel.period.end}
+                lastSync={funnel.lastSync}
+              />
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onActionClick?.("reviews")}
+            className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-emerald-500/40 text-start transition-colors"
+          >
+            <MessageCircleHeart className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="text-[10px] text-emerald-300 font-bold">{t("admin.gbp.nextAction")}</p>
+              <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
+                {t("admin.gbp.card.manageReviews")}
+              </p>
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400 shrink-0 mt-0.5" />
+          </button>
         </div>
       </div>
     </section>

@@ -5,10 +5,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Copy,
   CreditCard,
   FileText,
+  Globe,
   Loader2,
   Mail,
   Printer,
@@ -22,9 +24,23 @@ import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { resolveAdminClient } from "@/lib/mken/admin-client";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatCurrency, formatNumber } from "@/lib/i18n";
+import {
+  CUSTOM_DOMAIN_ADDON,
+  DEFAULT_BILLING_CYCLE,
+  PLANS_CATALOG,
+  VAT_NOTE_AR,
+  formatBranchesLabelAr,
+  getCheckoutQuote,
+  parseBillingCycle,
+  resolvePlanSlug,
+  type BillingCycle,
+  type PlanDefinition,
+  type PlanId,
+} from "@/lib/mken/plans";
 
 type PlanDef = {
-  months: 1 | 3 | 6 | 12;
+  months: 1 | 12;
   label: string;
   priceSar: number;
 };
@@ -63,9 +79,17 @@ type BillingSnapshot = {
   businessName: string;
   subscriptionStatus: string;
   subscriptionEnd: string | null;
+  currentPlanId?: PlanId;
+  currentPlanName?: string;
+  currentBillingCycle?: BillingCycle;
+  hasCustomDomain?: boolean;
   publishableKey: string;
   isTestMode: boolean;
   issuer?: IssuerProfile;
+  defaultBillingCycle?: BillingCycle;
+  vatNote?: string;
+  catalog?: readonly PlanDefinition[];
+  customDomainAddon?: typeof CUSTOM_DOMAIN_ADDON;
   plans: PlanDef[];
   savedCard: SavedCardView;
   recentInvoices: InvoiceRow[];
@@ -142,8 +166,17 @@ function BillingPageInner() {
   const handledCallbackRef = useRef<string>("");
   const moyasarHostRef = useRef<HTMLDivElement | null>(null);
 
+  const queryPlanParam = searchParams.get("plan");
+  const queryCycleParam = searchParams.get("cycle");
+
   const [snapshot, setSnapshot] = useState<BillingSnapshot | null>(null);
-  const [selectedMonths, setSelectedMonths] = useState<1 | 3 | 6 | 12>(1);
+  const [selectedPlanId, setSelectedPlanId] = useState<PlanId>(() =>
+    queryPlanParam ? resolvePlanSlug(queryPlanParam) : "saver"
+  );
+  const [selectedCycle, setSelectedCycle] = useState<BillingCycle>(() =>
+    queryCycleParam ? parseBillingCycle(queryCycleParam, DEFAULT_BILLING_CYCLE) : DEFAULT_BILLING_CYCLE
+  );
+  const [includeCustomDomain, setIncludeCustomDomain] = useState(false);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState("");
   const [moyasarReady, setMoyasarReady] = useState(false);
@@ -170,12 +203,11 @@ function BillingPageInner() {
         }
         setPageError("");
         setSnapshot(data.billing);
-        if (
-          data.billing.savedCard.planMonths === 3 ||
-          data.billing.savedCard.planMonths === 6 ||
-          data.billing.savedCard.planMonths === 12
-        ) {
-          setSelectedMonths(data.billing.savedCard.planMonths);
+        if (!queryPlanParam && data.billing.currentPlanId) {
+          setSelectedPlanId(resolvePlanSlug(data.billing.currentPlanId));
+        }
+        if (!queryCycleParam) {
+          setSelectedCycle(data.billing.defaultBillingCycle || DEFAULT_BILLING_CYCLE);
         }
         setLoading(false);
       })
@@ -263,14 +295,24 @@ function BillingPageInner() {
       });
   }, [apiUrl, callbackPaymentId, clientQuery, router, showToast]);
 
-  const activePlan = useMemo(() => {
-    const list = snapshot?.plans || [];
-    return list.find((p) => p.months === selectedMonths) || list[0] || { months: 1 as const, label: "شهري", priceSar: 99 };
-  }, [snapshot, selectedMonths]);
+  const catalog = snapshot?.catalog && snapshot.catalog.length > 0 ? snapshot.catalog : PLANS_CATALOG;
+  const domainAddon = snapshot?.customDomainAddon || CUSTOM_DOMAIN_ADDON;
+  const vatNote = snapshot?.vatNote || VAT_NOTE_AR;
 
-  const activeMonths = activePlan.months;
-  const activePriceSar = activePlan.priceSar;
-  const activeLabel = activePlan.label;
+  const quote = useMemo(
+    () => getCheckoutQuote(selectedPlanId, selectedCycle, includeCustomDomain),
+    [selectedPlanId, selectedCycle, includeCustomDomain]
+  );
+
+  const activeMonths = quote.months;
+  const activePriceSar = quote.totalSar;
+  const activeLabel = `${quote.planNameAr} (${quote.billingCycle === "annual" ? "سنوي" : "شهري"})${
+    quote.includeCustomDomain
+      ? quote.freeCustomDomainApplied
+        ? " + دومين خاص مجاناً"
+        : " + دومين خاص"
+      : ""
+  }`;
   const tenantSlug = snapshot?.tenantSlug || "";
   const publishableKey = snapshot?.publishableKey || "";
 
@@ -309,7 +351,10 @@ function BillingPageInner() {
         metadata: {
           type: "saas_billing",
           tenant_slug: tenantSlug,
+          plan_id: quote.planId,
+          billing_cycle: quote.billingCycle,
           months: activeMonths,
+          include_custom_domain: quote.includeCustomDomain,
         },
       });
     } catch (err) {
@@ -325,6 +370,9 @@ function BillingPageInner() {
     moyasarReady,
     publishableKey,
     tenantSlug,
+    quote.planId,
+    quote.billingCycle,
+    quote.includeCustomDomain,
     activeMonths,
     activePriceSar,
     activeLabel,
@@ -349,7 +397,13 @@ function BillingPageInner() {
       const res = await fetch(apiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "renew_with_token", months: activePlan.months }),
+        body: JSON.stringify({
+          action: "renew_with_token",
+          planId: quote.planId,
+          billingCycle: quote.billingCycle,
+          months: quote.months,
+          includeCustomDomain: quote.includeCustomDomain,
+        }),
       });
       const data = (await res.json()) as {
         success?: boolean;
@@ -380,7 +434,7 @@ function BillingPageInner() {
         body: JSON.stringify({
           action: "set_auto_renew",
           autoRenew: !snapshot.savedCard.autoRenew,
-          planMonths: activePlan.months,
+          planMonths: quote.months,
         }),
       });
       const data = (await res.json()) as { success?: boolean; billing?: BillingSnapshot; message?: string };
@@ -549,7 +603,15 @@ function BillingPageInner() {
           </div>
           <h1 className="text-2xl font-extrabold text-white">{snapshot.businessName}</h1>
           <p className="text-xs text-slate-400">
-            {_t("ui.s1229")}{" "}
+            {_t("admin.billing.currentPlan")}{" "}
+            <span className="text-amber-300 font-bold">
+              {snapshot.currentPlanName || (locale === "en" ? "Saver" : "التوفيرية")}
+              {snapshot.currentBillingCycle
+                ? ` (${snapshot.currentBillingCycle === "annual" ? _t("admin.billing.annualShort") : _t("admin.billing.monthlyShort")})`
+                : ""}
+            </span>
+            {" · "}
+            {_t("admin.billing.subscriptionStatus")}{" "}
             <span className="text-emerald-400 font-bold">{snapshot.subscriptionStatus}</span>
             {" · "}
             {_t("ui.s2095")} <span className="text-slate-200 font-bold">{formatArabicDate(snapshot.subscriptionEnd)}</span>
@@ -609,33 +671,163 @@ function BillingPageInner() {
         </div>
       </div>
 
-      {/* Plan selection + First 3DS save_card checkout + Token renewal */}
+      {/* Plan selection + Monthly/Annual toggle + Custom Domain add-on + Checkout */}
       <div className="p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-5">
-        <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
-          <ShieldCheck className="w-5 h-5 text-amber-400" />
-          <h2 className="text-base font-extrabold text-white">{_t("ui.s0368")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-amber-400" />
+            <h2 className="text-base font-extrabold text-white">{_t("admin.billing.choosePlanAndCycle")}</h2>
+          </div>
+
+          <div
+            className="inline-flex items-center p-1 rounded-xl bg-slate-950 border border-slate-800"
+            role="group"
+            aria-label={_t("public.pricing.cycleLabel")}
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedCycle("annual")}
+              aria-pressed={selectedCycle === "annual"}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all flex items-center gap-1.5 ${
+                selectedCycle === "annual"
+                  ? "bg-amber-500 text-slate-950"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              <span>{_t("admin.billing.annualShort")}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  selectedCycle === "annual" ? "bg-slate-950/20 text-slate-950" : "bg-emerald-500/20 text-emerald-300"
+                }`}
+              >
+                {_t("public.pricing.saveUpTo", { percent: formatNumber(25, locale) })}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedCycle("monthly")}
+              aria-pressed={selectedCycle === "monthly"}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
+                selectedCycle === "monthly"
+                  ? "bg-amber-500 text-slate-950"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              {_t("admin.billing.monthlyShort")}
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {snapshot.plans.map((plan) => {
-            const active = plan.months === activePlan.months;
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {catalog.map((plan) => {
+            const active = plan.id === selectedPlanId;
+            const isAnnual = selectedCycle === "annual";
+            const displayPrice = isAnnual ? plan.annualPriceSar : plan.monthlyPriceSar;
+            const branchesLabel =
+              locale === "en"
+                ? plan.capabilities.maxBranches === null
+                  ? _t("public.pricing.branchesUnlimited")
+                  : plan.capabilities.maxBranches === 1
+                    ? _t("public.pricing.branchesOne")
+                    : _t("public.pricing.branchesUpTo", { count: formatNumber(plan.capabilities.maxBranches, locale) })
+                : formatBranchesLabelAr(plan.capabilities.maxBranches);
             return (
               <button
-                key={plan.months}
+                key={plan.id}
                 type="button"
-                onClick={() => setSelectedMonths(plan.months)}
-                className={`p-4 rounded-2xl border text-start transition-all ${
+                onClick={() => setSelectedPlanId(plan.id)}
+                className={`p-4 rounded-2xl border text-start transition-all flex flex-col justify-between gap-2 ${
                   active
                     ? "bg-amber-500/15 border-amber-500 text-white shadow-lg"
                     : "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700"
                 }`}
               >
-                <div className="text-xs font-bold text-amber-300">{plan.label}</div>
-                <div className="text-2xl font-black mt-1">{plan.priceSar} {_t("ui.s1359")}</div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-extrabold text-amber-300">
+                      {locale === "en" ? plan.englishLabel : plan.nameAr}{" "}
+                      {locale === "ar" && (
+                        <span className="text-[11px] font-mono text-slate-400" dir="ltr">
+                          ({plan.englishLabel})
+                        </span>
+                      )}
+                    </span>
+                    {plan.badgeAr && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
+                        {plan.badgeAr}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-2xl font-black tabular-nums">
+                    {formatCurrency(displayPrice, locale)}{" "}
+                    <span className="text-xs font-bold text-slate-400">
+                      / {isAnnual ? _t("public.pricing.perYear") : _t("public.pricing.perMonth")}
+                    </span>
+                  </div>
+                  {isAnnual ? (
+                    <div className="text-[11px] text-emerald-300 font-bold">
+                      {_t("public.pricing.saveYearly", {
+                        amount: formatCurrency(plan.annualSavingsSar, locale),
+                        percent: formatNumber(plan.annualSavingsPercent, locale),
+                      })}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-slate-400">
+                      {_t("admin.billing.annualPriceLabel", {
+                        price: formatCurrency(plan.annualPriceSar, locale),
+                      })}
+                    </div>
+                  )}
+                </div>
+                <div className="text-[11px] text-slate-400 pt-1 border-t border-slate-800/80 flex items-center justify-between">
+                  <span>{branchesLabel}</span>
+                  {active && <Check className="w-4 h-4 text-amber-400" />}
+                </div>
               </button>
             );
           })}
         </div>
+
+        {/* Custom Domain Add-on */}
+        <label className="flex items-start justify-between gap-4 p-4 rounded-2xl bg-slate-950/80 border border-slate-800 cursor-pointer">
+          <div className="flex items-start gap-3">
+            <input
+              type="checkbox"
+              checked={quote.freeCustomDomainApplied ? true : includeCustomDomain}
+              disabled={quote.freeCustomDomainApplied}
+              onChange={(e) => setIncludeCustomDomain(e.target.checked)}
+              className="mt-1 accent-amber-500 w-4 h-4"
+            />
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Globe className="w-4 h-4 text-amber-400" />
+                <span className="text-xs font-extrabold text-white">
+                  {locale === "en" ? _t("public.pricing.domainAddonName") : domainAddon.nameAr}
+                </span>
+                {quote.freeCustomDomainApplied && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
+                    {_t("admin.billing.freeDomainUltimate")}
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-400">
+                {locale === "en" ? _t("public.pricing.domainAddonDesc") : domainAddon.descriptionAr}
+              </p>
+            </div>
+          </div>
+          <div className="shrink-0 text-end">
+            <span className="text-sm font-black text-amber-300 tabular-nums">
+              {quote.freeCustomDomainApplied
+                ? formatCurrency(0, locale)
+                : _t("admin.billing.plusPerYear", {
+                    price: formatCurrency(domainAddon.annualPriceSar, locale),
+                    unit: _t("public.pricing.perYear"),
+                  })}
+            </span>
+          </div>
+        </label>
+
+        <p className="text-[11px] text-slate-400">{locale === "en" ? _t("public.pricing.vatNote") : vatNote}</p>
 
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <button
@@ -645,7 +837,9 @@ function BillingPageInner() {
             className="px-5 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-extrabold text-xs shadow-lg flex items-center gap-2 disabled:opacity-50"
           >
             <CreditCard className="w-4 h-4" />
-            <span>{_t("ui.s0597")}{activePlan.priceSar} {_t("ui.s1362")}</span>
+            <span>
+              {_t("admin.billing.first3dsPay", { total: formatCurrency(quote.totalSar, locale) })}
+            </span>
           </button>
 
           {snapshot.savedCard.hasCard && (
@@ -660,7 +854,9 @@ function BillingPageInner() {
               ) : (
                 <RefreshCw className="w-4 h-4" />
               )}
-              <span>{_t("ui.s0927")}{activePlan.priceSar} {_t("ui.s1362")}</span>
+              <span>
+                {_t("admin.billing.tokenRenewBtn", { total: formatCurrency(quote.totalSar, locale) })}
+              </span>
             </button>
           )}
         </div>

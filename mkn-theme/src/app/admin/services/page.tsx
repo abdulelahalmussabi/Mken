@@ -254,7 +254,7 @@ export default function AdminServicesPage() {
                             }`}
                             title={
                               activity.locked
-                                ? _t("ui.s2075")
+                                ? _t("admin.services.requiresPro")
                                 : activity.enabled
                                   ? _t("ui.s0974")
                                   : _t("ui.s1099")
@@ -280,7 +280,7 @@ export default function AdminServicesPage() {
                           <p className="font-bold text-white text-sm flex items-center gap-1.5 justify-end">
                             {activity.locked && (
                               <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
-                                {_t("ui.s2123")}
+                                {_t("admin.services.requiresProBadge")}
                               </span>
                             )}
                             {title}

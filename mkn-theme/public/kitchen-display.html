@@ -13,19 +13,37 @@
   <style>
     :root {
       --kds-bg: #090d16;
-      --kds-card: #131b2e;
-      --kds-card-border: #1e293b;
+      --kds-surface: #0f172a;
+      --kds-card: #131c31;
+      --kds-card-border: #22304a;
       --kds-text: #f8fafc;
       --kds-text-dim: #94a3b8;
-      
+
+      --kds-new: #10b981;
+      --kds-new-bg: rgba(16, 185, 129, 0.16);
+      --kds-new-border: rgba(16, 185, 129, 0.55);
+
+      --kds-prep: #0ea5e9;
+      --kds-prep-bg: rgba(14, 165, 233, 0.18);
+      --kds-prep-border: rgba(14, 165, 233, 0.6);
+
       --kds-normal: #10b981;
-      --kds-normal-bg: rgba(16, 185, 129, 0.12);
-      
+      --kds-normal-bg: rgba(16, 185, 129, 0.14);
+
       --kds-warning: #f59e0b;
-      --kds-warning-bg: rgba(245, 158, 11, 0.14);
-      
+      --kds-warning-bg: rgba(245, 158, 11, 0.18);
+      --kds-warning-border: rgba(245, 158, 11, 0.65);
+
       --kds-urgent: #ef4444;
-      --kds-urgent-bg: rgba(239, 68, 68, 0.18);
+      --kds-urgent-bg: rgba(239, 68, 68, 0.22);
+      --kds-urgent-border: rgba(239, 68, 68, 0.75);
+
+      --kds-gray: #64748b;
+      --kds-gray-bg: rgba(100, 116, 139, 0.18);
+      --kds-gray-border: rgba(148, 163, 184, 0.42);
+      --kds-gray-text: #cbd5e1;
+
+      --kds-accent: #f97316;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -33,7 +51,7 @@
     body {
       background-color: var(--kds-bg);
       color: var(--kds-text);
-      font-family: 'IBM Plex Sans Arabic', -apple-system, sans-serif;
+      font-family: 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, sans-serif;
       min-height: 100vh;
       display: flex;
       flex-direction: column;
@@ -42,9 +60,9 @@
 
     /* Header */
     header.kds-header {
-      background: #0f172a;
-      border-bottom: 2px solid #1e293b;
-      padding: 14px 24px;
+      background: var(--kds-surface);
+      border-bottom: 1px solid #1e293b;
+      padding: 12px 22px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -59,64 +77,282 @@
     }
 
     .kds-brand-badge {
-      background: #f97316;
+      background: linear-gradient(135deg, #f97316, #ea580c);
       color: #fff;
-      font-size: 1.2rem;
-      padding: 6px 12px;
-      border-radius: 8px;
+      font-size: 1.05rem;
+      padding: 7px 13px;
+      border-radius: 10px;
       font-weight: 800;
+      letter-spacing: 0.3px;
+      box-shadow: 0 2px 10px rgba(249, 115, 22, 0.3);
     }
 
     .kds-title {
-      font-size: 1.3rem;
+      font-size: 1.2rem;
       font-weight: 800;
       color: #fff;
+      line-height: 1.25;
+    }
+
+    .kds-subtitle {
+      font-size: 0.82rem;
+      color: var(--kds-text-dim);
+      margin-top: 2px;
     }
 
     .kds-stats-bar {
       display: flex;
       align-items: center;
-      gap: 16px;
+      flex-wrap: wrap;
+      gap: 10px;
     }
+
+    .conn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #172136;
+      border: 1px solid #2b3b5a;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--kds-text-dim);
+    }
+
+    .conn-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--kds-gray);
+    }
+
+    .conn-pill.connected { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.4); }
+    .conn-pill.connected .conn-dot { background: var(--kds-new); box-shadow: 0 0 8px var(--kds-new); }
+    .conn-pill.warn { color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); }
+    .conn-pill.warn .conn-dot { background: var(--kds-warning); }
 
     .stat-pill {
-      background: #1e293b;
-      border: 1px solid #334155;
-      padding: 6px 14px;
-      border-radius: 20px;
-      font-size: 0.9rem;
+      background: #172136;
+      border: 1px solid #2b3b5a;
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 0.86rem;
       font-weight: 700;
-    }
-
-    .stat-pill.active {
-      border-color: #f97316;
-      color: #f97316;
-    }
-
-    .kds-clock {
-      font-size: 1.4rem;
-      font-weight: 800;
-      color: #38bdf8;
+      color: var(--kds-text);
       font-variant-numeric: tabular-nums;
     }
 
-    .btn-sound {
+    .stat-pill.active {
+      border-color: rgba(249, 115, 22, 0.55);
+      color: #fdba74;
+    }
+
+    .stat-pill.prep {
+      border-color: rgba(14, 165, 233, 0.5);
+      color: #7dd3fc;
+    }
+
+    .kds-clock {
+      font-size: 1.28rem;
+      font-weight: 800;
+      color: #38bdf8;
+      font-variant-numeric: tabular-nums;
+      min-width: 92px;
+      text-align: center;
+    }
+
+    .btn-header {
       background: #1e293b;
-      color: #fff;
+      color: #f8fafc;
       border: 1px solid #334155;
       padding: 6px 12px;
       border-radius: 8px;
       cursor: pointer;
-      font-size: 0.9rem;
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .btn-header:hover {
+      background: #27354d;
+      border-color: #475569;
+    }
+
+    /* Top Color-Coded Order-Number Strip */
+    section.kds-strip {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: #0b1222;
+      border-bottom: 2px solid #1e293b;
+      padding: 10px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .strip-meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.76rem;
+      color: var(--kds-text-dim);
+    }
+
+    .strip-title {
+      font-weight: 800;
+      color: #e2e8f0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .strip-legend {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       font-weight: 600;
+    }
+
+    .legend-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .legend-dot.new { background: var(--kds-new); }
+    .legend-dot.preparing { background: var(--kds-prep); }
+    .legend-dot.warning { background: var(--kds-warning); }
+    .legend-dot.urgent { background: var(--kds-urgent); }
+    .legend-dot.gray { background: var(--kds-gray); }
+
+    .strip-track {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: thin;
+      scrollbar-color: #334155 transparent;
+    }
+
+    .strip-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .strip-divider {
+      width: 2px;
+      height: 30px;
+      background: #27354d;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .strip-empty-hint {
+      font-size: 0.84rem;
+      color: var(--kds-text-dim);
+      padding: 4px 2px;
+    }
+
+    .order-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 10px;
+      padding: 7px 14px;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .order-chip:hover {
+      transform: translateY(-1px);
+    }
+
+    .order-chip:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: 2px;
+    }
+
+    .order-chip .chip-sub {
+      font-size: 0.72rem;
+      font-weight: 700;
+      opacity: 0.9;
+    }
+
+    .order-chip.chip-new {
+      background: var(--kds-new-bg);
+      border-color: var(--kds-new-border);
+      color: #6ee7b7;
+    }
+
+    .order-chip.chip-preparing {
+      background: var(--kds-prep-bg);
+      border-color: var(--kds-prep-border);
+      color: #7dd3fc;
+    }
+
+    .order-chip.chip-warning {
+      background: var(--kds-warning-bg);
+      border-color: var(--kds-warning-border);
+      color: #fcd34d;
+    }
+
+    .order-chip.chip-urgent {
+      background: var(--kds-urgent-bg);
+      border-color: var(--kds-urgent-border);
+      color: #fca5a5;
+      animation: chipPulse 1.8s infinite ease-in-out;
+    }
+
+    @keyframes chipPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50% { box-shadow: 0 0 0 5px rgba(239, 68, 68, 0); }
+    }
+
+    /* Gray Passed Chips (Rolling 3-Order Cap) */
+    .order-chip.chip-gray {
+      background: var(--kds-gray-bg);
+      border: 2px dashed var(--kds-gray-border);
+      color: var(--kds-gray-text);
+    }
+
+    .order-chip.chip-gray:hover {
+      background: rgba(100, 116, 139, 0.32);
+      border-style: solid;
+      border-color: #94a3b8;
+      color: #fff;
     }
 
     /* Filters Bar */
     .kds-filter-bar {
-      background: #0f172a;
-      padding: 8px 24px;
+      background: var(--kds-surface);
+      padding: 8px 22px;
       display: flex;
-      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
       border-bottom: 1px solid #1e293b;
     }
 
@@ -124,26 +360,32 @@
       background: transparent;
       color: var(--kds-text-dim);
       border: 1px solid #334155;
-      padding: 6px 16px;
-      border-radius: 6px;
-      font-size: 0.85rem;
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 0.84rem;
       font-weight: 700;
       cursor: pointer;
-      transition: all 0.2s;
+      transition: all 0.15s;
+    }
+
+    .filter-btn:hover {
+      border-color: #64748b;
+      color: #fff;
     }
 
     .filter-btn.active {
-      background: #f97316;
+      background: var(--kds-accent);
       color: #fff;
-      border-color: #f97316;
+      border-color: var(--kds-accent);
     }
 
     /* Main Grid */
     main.kds-grid {
       flex: 1;
-      padding: 20px;
+      padding: 18px 22px 96px;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
       gap: 16px;
       align-content: start;
     }
@@ -152,200 +394,574 @@
     .kds-card {
       background: var(--kds-card);
       border: 2px solid var(--kds-card-border);
-      border-radius: 12px;
+      border-radius: 14px;
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.3);
-      transition: transform 0.15s, border-color 0.2s;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+      transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease;
     }
 
-    .kds-card:hover {
-      transform: translateY(-2px);
-    }
-
-    /* Urgency Styling */
-    .kds-card.normal {
-      border-top: 6px solid var(--kds-normal);
-    }
-    .kds-card.warning {
-      border-top: 6px solid var(--kds-warning);
-    }
+    .kds-card.normal { border-top: 6px solid var(--kds-new); }
+    .kds-card.normal.is-prep { border-top-color: var(--kds-prep); }
+    .kds-card.warning { border-top: 6px solid var(--kds-warning); }
     .kds-card.urgent {
       border-top: 6px solid var(--kds-urgent);
       animation: pulseAlert 2s infinite ease-in-out;
     }
 
+    .kds-card.highlight-focus {
+      box-shadow: 0 0 0 3px #38bdf8, 0 10px 28px rgba(56, 189, 248, 0.35);
+      transform: translateY(-2px);
+    }
+
+    .kds-card.busy {
+      opacity: 0.55;
+      pointer-events: none;
+    }
+
     @keyframes pulseAlert {
-      0%, 100% { border-color: var(--kds-urgent); box-shadow: 0 0 10px rgba(239,68,68,0.3); }
-      50% { border-color: #7f1d1d; box-shadow: 0 0 20px rgba(239,68,68,0.6); }
+      0%, 100% { border-color: var(--kds-urgent); box-shadow: 0 0 10px rgba(239, 68, 68, 0.28); }
+      50% { border-color: #7f1d1d; box-shadow: 0 0 22px rgba(239, 68, 68, 0.55); }
     }
 
     .card-header {
-      padding: 12px 14px;
-      background: rgba(255,255,255,0.02);
+      padding: 12px 15px;
+      background: rgba(255, 255, 255, 0.025);
       border-bottom: 1px solid var(--kds-card-border);
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
+    }
+
+    .card-title-group {
+      display: flex;
+      align-items: center;
+      gap: 9px;
     }
 
     .ticket-num-badge {
-      font-size: 2rem;
+      font-size: 1.95rem;
       font-weight: 900;
       color: #fff;
       line-height: 1;
-    }
-
-    .timer-badge {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.95rem;
-      font-weight: 800;
-      padding: 4px 10px;
-      border-radius: 20px;
       font-variant-numeric: tabular-nums;
     }
 
-    .timer-badge.normal {
-      background: var(--kds-normal-bg);
-      color: var(--kds-normal);
-    }
-    .timer-badge.warning {
-      background: var(--kds-warning-bg);
-      color: var(--kds-warning);
-    }
-    .timer-badge.urgent {
-      background: var(--kds-urgent-bg);
-      color: var(--kds-urgent);
+    .status-tag {
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--kds-new-bg);
+      color: #6ee7b7;
     }
 
+    .status-tag.in-prep {
+      background: var(--kds-prep-bg);
+      color: #7dd3fc;
+    }
+
+    .timer-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.94rem;
+      font-weight: 800;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .timer-badge.normal { background: var(--kds-normal-bg); color: var(--kds-normal); }
+    .timer-badge.warning { background: var(--kds-warning-bg); color: var(--kds-warning); }
+    .timer-badge.urgent { background: var(--kds-urgent-bg); color: var(--kds-urgent); }
+
     .card-submeta {
-      padding: 8px 14px;
+      padding: 8px 15px;
       display: flex;
       justify-content: space-between;
-      font-size: 0.8rem;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
       color: var(--kds-text-dim);
       border-bottom: 1px dashed var(--kds-card-border);
     }
 
-    .table-tag {
-      background: #8b5cf6;
-      color: #fff;
-      font-weight: bold;
-      padding: 2px 8px;
-      border-radius: 4px;
+    .service-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 0.8rem;
     }
 
-    /* Items List */
+    .service-tag.table { background: rgba(139, 92, 246, 0.28); color: #ddd6fe; border: 1px solid rgba(139, 92, 246, 0.5); }
+    .service-tag.delivery { background: rgba(249, 115, 22, 0.22); color: #fed7aa; border: 1px solid rgba(249, 115, 22, 0.45); }
+    .service-tag.takeaway { background: rgba(56, 189, 248, 0.16); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.35); }
+
+    .customer-tag {
+      font-weight: 600;
+      color: #cbd5e1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 145px;
+    }
+
     .card-body {
-      padding: 14px;
+      padding: 14px 15px;
       flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
 
     .items-list {
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
     }
 
     .item-row {
       display: flex;
       align-items: flex-start;
       gap: 10px;
-      font-size: 1.05rem;
+      font-size: 1.02rem;
       font-weight: 700;
       color: #fff;
       cursor: pointer;
       user-select: none;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.025);
+      transition: background 0.12s;
+    }
+
+    .item-row:hover {
+      background: rgba(255, 255, 255, 0.06);
     }
 
     .item-row.done {
       text-decoration: line-through;
       color: var(--kds-text-dim);
+      background: rgba(16, 185, 129, 0.08);
     }
 
     .item-qty {
-      background: rgba(249, 115, 22, 0.2);
-      color: #f97316;
+      background: rgba(249, 115, 22, 0.22);
+      color: #fb923c;
       padding: 2px 8px;
       border-radius: 6px;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       font-weight: 800;
-      min-width: 28px;
+      min-width: 32px;
       text-align: center;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
     }
 
-    .item-title {
+    .item-row.done .item-qty {
+      background: rgba(100, 116, 139, 0.25);
+      color: #94a3b8;
+    }
+
+    .item-content {
       flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
     }
 
-    .notes-box {
-      margin-top: 10px;
-      background: rgba(245, 158, 11, 0.1);
-      border-right: 3px solid #f59e0b;
-      padding: 6px 10px;
-      border-radius: 4px;
-      font-size: 0.85rem;
+    .item-note {
+      font-size: 0.78rem;
+      font-weight: 500;
       color: #fcd34d;
     }
 
-    /* Actions */
+    .items-empty {
+      font-size: 0.88rem;
+      color: var(--kds-text-dim);
+      font-style: italic;
+    }
+
+    .notes-box {
+      background: rgba(245, 158, 11, 0.12);
+      border-right: 4px solid var(--kds-warning);
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: #fde68a;
+      line-height: 1.45;
+    }
+
+    /* Card Actions */
     .card-actions {
       padding: 12px 14px;
-      background: rgba(0,0,0,0.2);
+      background: rgba(0, 0, 0, 0.24);
       border-top: 1px solid var(--kds-card-border);
       display: grid;
-      grid-template-columns: 1fr 1.5fr;
+      grid-template-columns: 1fr 1.45fr;
       gap: 8px;
     }
 
     .btn-prep {
       background: #1e293b;
-      color: #fff;
+      color: #e2e8f0;
       border: 1px solid #475569;
-      padding: 10px;
-      border-radius: 8px;
-      font-size: 0.85rem;
+      padding: 11px 10px;
+      border-radius: 9px;
+      font-family: inherit;
+      font-size: 0.88rem;
       font-weight: 700;
       cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .btn-prep:hover {
+      background: #28364d;
     }
 
     .btn-prep.in-prep {
       background: #0284c7;
-      border-color: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
     }
 
     .btn-ready {
       background: #10b981;
       color: #fff;
       border: none;
-      padding: 10px;
+      padding: 11px 12px;
+      border-radius: 9px;
+      font-family: inherit;
+      font-size: 0.96rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    .btn-ready:hover { background: #059669; }
+    .btn-ready:active { transform: scale(0.98); }
+
+    /* Empty / Setup / Auth State Cards */
+    .kds-empty,
+    .kds-state-panel {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 56px 20px;
+      color: var(--kds-text-dim);
+      max-width: 560px;
+      margin: 24px auto;
+      width: 100%;
+    }
+
+    .kds-state-panel {
+      background: var(--kds-card);
+      border: 1px solid var(--kds-card-border);
+      border-radius: 16px;
+      padding: 32px 26px;
+      text-align: right;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+    }
+
+    .kds-state-panel h2 {
+      font-size: 1.25rem;
+      color: #fff;
+      margin-bottom: 8px;
+    }
+
+    .kds-state-panel p {
+      font-size: 0.92rem;
+      line-height: 1.65;
+      color: var(--kds-text-dim);
+      margin-bottom: 18px;
+    }
+
+    .kds-empty-icon {
+      font-size: 3.6rem;
+      margin-bottom: 12px;
+      opacity: 0.55;
+    }
+
+    .kds-form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .kds-form-group label {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: #cbd5e1;
+    }
+
+    .kds-input {
+      background: #0b1222;
+      color: #fff;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-family: inherit;
+      font-size: 0.98rem;
+      width: 100%;
+    }
+
+    .kds-input:focus {
+      outline: none;
+      border-color: #38bdf8;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+    }
+
+    .kds-form-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .btn-primary-kds {
+      background: var(--kds-accent);
+      color: #fff;
+      border: none;
+      padding: 11px 18px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-primary-kds:hover { background: #ea580c; }
+
+    .btn-secondary-kds {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-secondary-kds:hover { background: #293852; }
+
+    .form-error {
+      color: #fca5a5;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-top: 6px;
+      min-height: 20px;
+    }
+
+    /* Instant Undo Toast */
+    .kds-toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(120px);
+      z-index: 60;
+      background: #17233b;
+      border: 2px solid #38bdf8;
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 14px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      max-width: min(92vw, 560px);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.22s ease, opacity 0.22s ease;
+    }
+
+    .kds-toast.visible {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .kds-toast.toast-error {
+      border-color: var(--kds-urgent);
+    }
+
+    .toast-text {
+      font-size: 0.94rem;
+      font-weight: 700;
+      flex: 1;
+    }
+
+    .btn-toast-undo {
+      background: #f59e0b;
+      color: #0b1222;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 9px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-toast-undo:hover { background: #fbbf24; }
+
+    .btn-toast-close {
+      background: transparent;
+      color: #94a3b8;
+      border: none;
+      font-size: 1.25rem;
+      line-height: 1;
+      cursor: pointer;
+      padding: 2px 6px;
+    }
+
+    /* Passed Order Review Modal */
+    .kds-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(5, 9, 18, 0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    .kds-modal-backdrop.open {
+      display: flex;
+    }
+
+    .kds-modal {
+      background: var(--kds-card);
+      border: 2px solid #334155;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 480px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    .modal-header {
+      padding: 16px 20px;
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .modal-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .modal-ticket-num {
+      font-size: 1.75rem;
+      font-weight: 900;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .modal-passed-badge {
+      background: var(--kds-gray-bg);
+      border: 1px solid var(--kds-gray-border);
+      color: var(--kds-gray-text);
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .modal-close-btn {
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+      width: 34px;
+      height: 34px;
       border-radius: 8px;
-      font-size: 0.95rem;
+      font-size: 1.15rem;
+      cursor: pointer;
+    }
+
+    .modal-body {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 60vh;
+      overflow-y: auto;
+    }
+
+    .modal-meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.86rem;
+      color: var(--kds-text-dim);
+      padding-bottom: 10px;
+      border-bottom: 1px dashed #22304a;
+    }
+
+    .modal-footer {
+      padding: 14px 20px;
+      background: #0f172a;
+      border-top: 1px solid #1e293b;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-restore-order {
+      flex: 1;
+      background: #f59e0b;
+      color: #090d16;
+      border: none;
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 0.96rem;
       font-weight: 800;
       cursor: pointer;
       transition: background 0.15s;
     }
 
-    .btn-ready:hover {
-      background: #059669;
-    }
+    .btn-restore-order:hover { background: #fbbf24; }
+    .btn-restore-order:disabled { opacity: 0.55; cursor: not-allowed; }
 
-    /* Empty State */
-    .kds-empty {
-      grid-column: 1 / -1;
-      text-align: center;
-      padding: 80px 20px;
-      color: var(--kds-text-dim);
-    }
+    .hidden { display: none !important; }
 
-    .kds-empty-icon {
-      font-size: 4rem;
-      margin-bottom: 12px;
-      opacity: 0.4;
+    @media (max-width: 640px) {
+      header.kds-header,
+      section.kds-strip,
+      .kds-filter-bar { padding-right: 14px; padding-left: 14px; }
+      main.kds-grid { padding: 14px 14px 96px; grid-template-columns: 1fr; }
     }
   </style>
   <script src="/js/mkn-i18n.js" defer></script>
@@ -356,160 +972,899 @@
     <div class="kds-brand">
       <div class="kds-brand-badge">🍳 KDS</div>
       <div>
-        <div class="kds-title" id="kdsStationTitle">شاشة المطبخ وإعداد الطلبات</div>
-        <div style="font-size:0.8rem; color:var(--kds-text-dim);" id="kdsBranchTitle">فرع الرياض الرئيسي</div>
+        <div class="kds-title" id="kdsStationTitle">شاشة إعداد وتجهيز الطلبات</div>
+        <div class="kds-subtitle" id="kdsBranchTitle">منصة مكّن — شاشة المطبخ الذكية</div>
       </div>
     </div>
 
     <div class="kds-stats-bar">
+      <div class="conn-pill" id="kdsConnPill">
+        <span class="conn-dot"></span>
+        <span id="kdsConnText">جاري الاتصال...</span>
+      </div>
       <div class="stat-pill active">
         الطلبات النشطة: <span id="activeOrdersCount">0</span>
       </div>
+      <div class="stat-pill prep">
+        قيد التحضير: <span id="inPrepOrdersCount">0</span>
+      </div>
       <div class="kds-clock" id="kdsLiveClock">--:--:--</div>
-      <button class="btn-sound" id="toggleSoundBtn" onclick="toggleSound()">🔔 الصوت: مفعّل</button>
+      <button type="button" class="btn-header" id="manualRefreshBtn">↻ تحديث</button>
+      <button type="button" class="btn-header" id="toggleSoundBtn">🔔 الصوت: مفعّل</button>
     </div>
   </header>
 
-  <div class="kds-filter-bar">
-    <button class="filter-btn active" onclick="setFilter('all', this)">الكل</button>
-    <button class="filter-btn" onclick="setFilter('F', this)">🍳 وجبات المطبخ</button>
-    <button class="filter-btn" onclick="setFilter('T', this)">🪑 خدمة الطاولات</button>
-    <button class="filter-btn" onclick="setFilter('D', this)">🛵 استلام التوصيل</button>
+  <!-- الشريط العلوي الملوّن لأرقام الطلبات (النشطة ملوّنة + آخر 3 طلبات ممرَّرة بالرمادي) -->
+  <section class="kds-strip" id="orderNumberStrip" aria-label="شريط أرقام الطلبات">
+    <div class="strip-meta-row">
+      <span class="strip-title">شريط الطلبات الفوري</span>
+      <div class="strip-legend">
+        <span class="legend-item"><span class="legend-dot new"></span> جديد</span>
+        <span class="legend-item"><span class="legend-dot preparing"></span> قيد التحضير</span>
+        <span class="legend-item"><span class="legend-dot warning"></span> تأخير</span>
+        <span class="legend-item"><span class="legend-dot urgent"></span> عاجل</span>
+        <span class="legend-item"><span class="legend-dot gray"></span> ممرَّر (آخر 3 فقط — اضغط للمراجعة)</span>
+      </div>
+    </div>
+    <div class="strip-track" id="stripTrack">
+      <div class="strip-group" id="stripActiveChips" aria-label="الطلبات النشطة"></div>
+      <div class="strip-divider hidden" id="stripDivider" aria-hidden="true"></div>
+      <div class="strip-group" id="stripPassedChips" aria-label="الطلبات الممررة مؤخراً"></div>
+      <span class="strip-empty-hint" id="stripEmptyHint">لا توجد طلبات في الشريط حالياً</span>
+    </div>
+  </section>
+
+  <!-- شريط تصفية الأقسام -->
+  <div class="kds-filter-bar" id="kdsFilterBar">
+    <button type="button" class="filter-btn active" data-filter="all">الكل</button>
+    <button type="button" class="filter-btn" data-filter="F">🍳 وجبات المطبخ</button>
+    <button type="button" class="filter-btn" data-filter="T">🪑 خدمة الطاولات</button>
+    <button type="button" class="filter-btn" data-filter="D">🛵 استلام التوصيل</button>
   </div>
 
+  <!-- لوحة طلب المنشأة (تظهر عند فتح www.mken.live/kitchen-display بدون نطاق منشأة) -->
+  <section class="kds-state-panel hidden" id="kdsTenantPrompt" aria-live="polite">
+    <h2>افتح شاشة المطبخ من نطاق المنشأة</h2>
+    <p id="kdsTenantPromptDesc">
+      لعرض طلبات مطبخك ومزامنة الحالات بأمان، يرجى فتح شاشة KDS من النطاق الفرعي الخاص بمنشأتك (مثل:
+      <strong dir="ltr">your-brand.mken.live/kitchen-display</strong>) أو تسجيل الدخول كموظف.
+    </p>
+    <form id="tenantGoForm">
+      <div class="kds-form-group">
+        <label for="tenantSlugInput">معرّف المنشأة (Subdomain)</label>
+        <input class="kds-input" id="tenantSlugInput" type="text" dir="ltr" placeholder="مثال: saj أو almahrusa" autocomplete="off" required>
+      </div>
+      <div class="form-error" id="tenantGoError"></div>
+      <div class="kds-form-actions">
+        <button type="submit" class="btn-primary-kds">فتح شاشة المطبخ للمنشأة</button>
+        <a class="btn-secondary-kds" href="/staff/login">تسجيل دخول الموظف</a>
+        <a class="btn-secondary-kds" href="/login">دخول التاجر</a>
+      </div>
+    </form>
+  </section>
+
+  <!-- لوحة تسجيل دخول موظف المطبخ بالرمز السري PIN -->
+  <section class="kds-state-panel hidden" id="kdsAuthPrompt" aria-live="polite">
+    <h2>تسجيل دخول محطة المطبخ (KDS)</h2>
+    <p id="kdsAuthPromptDesc">
+      حمايةً لبيانات الطلبات والعملاء، يلزم تسجيل دخول موظف المنشأة لعرض تفاصيل الأصناف وحفظ حالات التجهيز والتمرير.
+    </p>
+    <form id="kdsPinLoginForm">
+      <div class="kds-form-group">
+        <label for="kdsPinInput">الرمز السري للموظف (PIN)</label>
+        <input class="kds-input" id="kdsPinInput" type="password" inputmode="numeric" dir="ltr" placeholder="أدخل رمز الموظف" autocomplete="one-time-code" required>
+      </div>
+      <div class="kds-form-group">
+        <label for="kdsIdentInput">اسم المستخدم أو الجوال (اختياري)</label>
+        <input class="kds-input" id="kdsIdentInput" type="text" placeholder="اتركه فارغاً إن كان الرمز فريداً" autocomplete="username">
+      </div>
+      <div class="form-error" id="kdsPinError"></div>
+      <div class="kds-form-actions">
+        <button type="submit" class="btn-primary-kds" id="kdsPinSubmitBtn">دخول شاشة المطبخ</button>
+        <a class="btn-secondary-kds" href="/staff/login">بوابة الموظفين الكاملة</a>
+      </div>
+    </form>
+  </section>
+
+  <!-- شبكة بطاقات الطلبات النشطة (تحديث تزايدي بدون وميض innerHTML) -->
   <main class="kds-grid" id="ordersGrid">
-    <div class="kds-empty">
+    <div class="kds-empty" id="kdsEmptyState">
       <div class="kds-empty-icon">☕</div>
-      <h2>المطبخ جاهز لاستقبال الطلبات الجديدة</h2>
-      <p style="margin-top:6px;">ستظهر الطلبات هنا فور صدور تذكرة العميل من الكاشير أو الكشك.</p>
+      <h2 id="kdsEmptyTitle">المطبخ جاهز لاستقبال الطلبات الجديدة</h2>
+      <p id="kdsEmptySubtitle" style="margin-top:6px;">ستظهر الطلبات هنا فور صدور تذكرة العميل من الكاشير أو الكشك.</p>
     </div>
   </main>
+
+  <!-- شريط التراجع الفوري (Toast) بعد تمرير الطلب -->
+  <div class="kds-toast" id="kdsUndoToast" role="status" aria-live="polite">
+    <span class="toast-text" id="kdsToastText"></span>
+    <button type="button" class="btn-toast-undo hidden" id="kdsToastUndoBtn">↩️ إرجاع للتحضير (تراجع)</button>
+    <button type="button" class="btn-toast-close" id="kdsToastCloseBtn" aria-label="إغلاق">×</button>
+  </div>
+
+  <!-- نافذة مراجعة الطلب الممرَّر (الرمادي) وإرجاعه للتحضير -->
+  <div class="kds-modal-backdrop" id="passedOrderModal" role="dialog" aria-modal="true" aria-labelledby="modalTicketNumber">
+    <div class="kds-modal">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <span class="modal-ticket-num" id="modalTicketNumber">---</span>
+          <span class="modal-passed-badge">✓ تم التمرير</span>
+        </div>
+        <button type="button" class="modal-close-btn" id="modalCloseBtn" aria-label="إغلاق">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-meta-row">
+          <span id="modalServiceType"></span>
+          <span id="modalCustomerName"></span>
+          <span id="modalPassedTime"></span>
+        </div>
+        <ul class="items-list" id="modalItemsList"></ul>
+        <div class="notes-box hidden" id="modalNotesBox"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-restore-order" id="modalRestoreBtn">↩️ إرجاع للتحضير (تراجع)</button>
+        <button type="button" class="btn-secondary-kds" id="modalCancelBtn">إغلاق</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Scripts -->
   <script src="js/kitchen-display.js"></script>
   <script>
-    var currentFilter = 'all';
-    var kds = window.MkenKitchenDisplay;
-    var params = new URLSearchParams(window.location.search);
-    var tenantSlug = params.get('tenant') || 'default';
-    var branchId = params.get('branch') || 'default';
+    (function () {
+      'use strict';
 
-    // 1. Clock
-    function updateClock() {
-      var now = new Date();
-      document.getElementById('kdsLiveClock').textContent = now.toLocaleTimeString('ar-SA');
-    }
-    setInterval(updateClock, 1000);
-    updateClock();
-
-    // 2. Sound Toggle
-    function toggleSound() {
+      var kds = window.MkenKitchenDisplay;
       if (!kds) return;
-      var cur = kds.isSoundEnabled();
-      kds.setSoundEnabled(!cur);
-      document.getElementById('toggleSoundBtn').textContent = !cur ? '🔔 الصوت: مفعّل' : '🔕 الصوت: صامت';
-    }
 
-    // 3. Filter selection
-    function setFilter(filter, btn) {
-      currentFilter = filter;
-      document.querySelectorAll('.filter-btn').forEach(function(b) { b.classList.remove('active'); });
-      if (btn) btn.classList.add('active');
-      renderOrders();
-    }
+      var params = new URLSearchParams(window.location.search);
+      var branchId = params.get('branch') || params.get('branchId') || 'default';
+      var tenantCtx = kds.resolveTenantContext(window.location);
+      var currentFilter = 'all';
+      var poller = null;
+      var toastTimerId = null;
+      var lastPassedForToast = null;
+      var reviewedPassedOrder = null;
 
-    // 4. Render Orders Cards
-    function renderOrders() {
-      var grid = document.getElementById('ordersGrid');
-      var allOrders = kds.getActiveOrders();
-      var filtered = allOrders.filter(function(o) {
-        if (currentFilter === 'all') return true;
-        return o.queue_id === currentFilter;
+      // DOM References
+      var els = {
+        branchTitle: document.getElementById('kdsBranchTitle'),
+        connPill: document.getElementById('kdsConnPill'),
+        connText: document.getElementById('kdsConnText'),
+        activeCount: document.getElementById('activeOrdersCount'),
+        inPrepCount: document.getElementById('inPrepOrdersCount'),
+        clock: document.getElementById('kdsLiveClock'),
+        soundBtn: document.getElementById('toggleSoundBtn'),
+        refreshBtn: document.getElementById('manualRefreshBtn'),
+        stripActive: document.getElementById('stripActiveChips'),
+        stripPassed: document.getElementById('stripPassedChips'),
+        stripDivider: document.getElementById('stripDivider'),
+        stripEmptyHint: document.getElementById('stripEmptyHint'),
+        filterBar: document.getElementById('kdsFilterBar'),
+        grid: document.getElementById('ordersGrid'),
+        emptyState: document.getElementById('kdsEmptyState'),
+        emptyTitle: document.getElementById('kdsEmptyTitle'),
+        emptySubtitle: document.getElementById('kdsEmptySubtitle'),
+        tenantPrompt: document.getElementById('kdsTenantPrompt'),
+        tenantPromptDesc: document.getElementById('kdsTenantPromptDesc'),
+        tenantForm: document.getElementById('tenantGoForm'),
+        tenantInput: document.getElementById('tenantSlugInput'),
+        tenantError: document.getElementById('tenantGoError'),
+        authPrompt: document.getElementById('kdsAuthPrompt'),
+        authPromptDesc: document.getElementById('kdsAuthPromptDesc'),
+        authForm: document.getElementById('kdsPinLoginForm'),
+        pinInput: document.getElementById('kdsPinInput'),
+        identInput: document.getElementById('kdsIdentInput'),
+        pinError: document.getElementById('kdsPinError'),
+        pinSubmitBtn: document.getElementById('kdsPinSubmitBtn'),
+        toast: document.getElementById('kdsUndoToast'),
+        toastText: document.getElementById('kdsToastText'),
+        toastUndoBtn: document.getElementById('kdsToastUndoBtn'),
+        toastCloseBtn: document.getElementById('kdsToastCloseBtn'),
+        modal: document.getElementById('passedOrderModal'),
+        modalTicketNumber: document.getElementById('modalTicketNumber'),
+        modalServiceType: document.getElementById('modalServiceType'),
+        modalCustomerName: document.getElementById('modalCustomerName'),
+        modalPassedTime: document.getElementById('modalPassedTime'),
+        modalItemsList: document.getElementById('modalItemsList'),
+        modalNotesBox: document.getElementById('modalNotesBox'),
+        modalRestoreBtn: document.getElementById('modalRestoreBtn'),
+        modalCloseBtn: document.getElementById('modalCloseBtn'),
+        modalCancelBtn: document.getElementById('modalCancelBtn')
+      };
+
+      // Active card & strip chip DOM registries for flicker-free incremental reconciliation
+      var cardNodes = {};
+      var activeChipNodes = {};
+      var passedChipNodes = {};
+
+      var defaultAuthPromptDesc = els.authPromptDesc ? els.authPromptDesc.textContent : '';
+
+      function updateTenantHeader(activeSlug) {
+        if (!activeSlug) return;
+        els.branchTitle.textContent = 'منشأة: ' + activeSlug + (branchId !== 'default' ? ' — ' + branchId : '');
+      }
+
+      // Only trust host-derived subdomain initially; never display untrusted ?tenant= query param in header
+      if (!tenantCtx.isApex && tenantCtx.slug) {
+        updateTenantHeader(tenantCtx.slug);
+        els.tenantInput.value = tenantCtx.slug;
+      }
+
+      // 1. Live Clock
+      function updateClock() {
+        var now = new Date();
+        els.clock.textContent = now.toLocaleTimeString('ar-SA', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit'
+        });
+      }
+      updateClock();
+
+      // 2. Connection Status Pill
+      function setConnectionStatus(state, text) {
+        els.connPill.classList.remove('connected', 'warn');
+        if (state === 'connected') els.connPill.classList.add('connected');
+        else if (state === 'warn') els.connPill.classList.add('warn');
+        els.connText.textContent = text;
+      }
+
+      // 3. View Mode Switching (Board vs Tenant Prompt vs Staff Auth Prompt)
+      function setScreenMode(mode) {
+        els.tenantPrompt.classList.toggle('hidden', mode !== 'tenant_required');
+        els.authPrompt.classList.toggle('hidden', mode !== 'auth_required');
+        els.grid.classList.toggle('hidden', mode !== 'board');
+        els.filterBar.classList.toggle('hidden', mode !== 'board');
+      }
+
+      // 4. Service Type Label Helper
+      function buildServiceBadge(order) {
+        var span = document.createElement('span');
+        span.className = 'service-tag';
+        if (order.table_number) {
+          span.classList.add('table');
+          span.textContent = '🪑 طاولة ' + order.table_number;
+        } else if (order.service_type === 'delivery_pickup' || order.service_type === 'delivery') {
+          span.classList.add('delivery');
+          span.textContent = '🛵 استلام توصيل';
+        } else if (order.service_type === 'dine_in') {
+          span.classList.add('table');
+          span.textContent = '🍽️ محلي';
+        } else {
+          span.classList.add('takeaway');
+          span.textContent = '🛍️ سفري';
+        }
+        return span;
+      }
+
+      function computeOrderSignature(order) {
+        var itemsSig = (order.items || []).map(function (it) {
+          return (it.qty || 1) + ':' + (it.name || '') + ':' + (it.notes || '');
+        }).join('|');
+        return [
+          order.ticket_number,
+          order.in_prep ? '1' : '0',
+          order.table_number || '',
+          order.service_type || '',
+          order.customer_name || '',
+          order.notes || '',
+          itemsSig
+        ].join('||');
+      }
+
+      // 5. Incremental Top Order-Number Strip Reconciliation
+      function reconcileTopStrip() {
+        var nowMs = Date.now();
+        var strip = kds.getTopStripItems(nowMs);
+        var activeKeys = {};
+        var passedKeys = {};
+
+        // Active colored chips
+        strip.active.forEach(function (chip) {
+          activeKeys[chip.key] = true;
+          var btn = activeChipNodes[chip.key];
+          if (!btn) {
+            btn = document.createElement('button');
+            btn.type = 'button';
+            btn.dataset.chipKey = chip.key;
+            var numSpan = document.createElement('span');
+            numSpan.className = 'chip-num';
+            var subSpan = document.createElement('span');
+            subSpan.className = 'chip-sub';
+            btn.appendChild(numSpan);
+            btn.appendChild(subSpan);
+            btn.addEventListener('click', function () {
+              focusActiveOrderCard(chip.key);
+            });
+            activeChipNodes[chip.key] = btn;
+          }
+          btn.className = 'order-chip chip-' + chip.color;
+          btn.setAttribute('aria-label', 'الطلب النشط ' + chip.ticket_number);
+          btn.querySelector('.chip-num').textContent = chip.ticket_number;
+          btn.querySelector('.chip-sub').textContent = chip.in_prep ? '👨‍🍳' : (chip.elapsedMinutes + 'د');
+          els.stripActive.appendChild(btn);
+        });
+
+        Object.keys(activeChipNodes).forEach(function (k) {
+          if (!activeKeys[k]) {
+            if (activeChipNodes[k].parentNode) activeChipNodes[k].parentNode.removeChild(activeChipNodes[k]);
+            delete activeChipNodes[k];
+          }
+        });
+
+        // Gray passed chips (strictly capped to 3 most recently passed orders)
+        strip.passed.forEach(function (chip) {
+          passedKeys[chip.key] = true;
+          var btn = passedChipNodes[chip.key];
+          if (!btn) {
+            btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'order-chip chip-gray';
+            btn.dataset.chipKey = chip.key;
+            var checkSpan = document.createElement('span');
+            checkSpan.textContent = '✓';
+            var numSpan = document.createElement('span');
+            numSpan.className = 'chip-num';
+            btn.appendChild(checkSpan);
+            btn.appendChild(numSpan);
+            btn.addEventListener('click', function () {
+              openPassedOrderModal(btn.dataset.chipKey);
+            });
+            passedChipNodes[chip.key] = btn;
+          }
+          btn.title = 'طلب ممرَّر — اضغط للمراجعة أو الإرجاع للتحضير';
+          btn.setAttribute('aria-label', 'الطلب الممرَّر ' + chip.ticket_number + '، اضغط للمراجعة أو التراجع');
+          btn.querySelector('.chip-num').textContent = chip.ticket_number;
+          els.stripPassed.appendChild(btn);
+        });
+
+        Object.keys(passedChipNodes).forEach(function (k) {
+          if (!passedKeys[k]) {
+            if (passedChipNodes[k].parentNode) passedChipNodes[k].parentNode.removeChild(passedChipNodes[k]);
+            delete passedChipNodes[k];
+          }
+        });
+
+        els.stripDivider.classList.toggle('hidden', !(strip.active.length > 0 && strip.passed.length > 0));
+        els.stripEmptyHint.classList.toggle('hidden', strip.active.length > 0 || strip.passed.length > 0);
+      }
+
+      // 6. Create or Update a Single Order Card Element (Zero Flicker)
+      function populateCardItems(ul, order, key) {
+        while (ul.firstChild) ul.removeChild(ul.firstChild);
+        var items = Array.isArray(order.items) ? order.items : [];
+        if (!items.length) {
+          var emptyLi = document.createElement('li');
+          emptyLi.className = 'items-empty';
+          emptyLi.textContent = 'لا توجد أصناف مفصّلة في التذكرة';
+          ul.appendChild(emptyLi);
+          return;
+        }
+        items.forEach(function (it, idx) {
+          var li = document.createElement('li');
+          li.className = 'item-row' + (kds.isItemDone(key, idx) ? ' done' : '');
+          var qtySpan = document.createElement('span');
+          qtySpan.className = 'item-qty';
+          qtySpan.textContent = (it.qty || 1) + 'x';
+          var contentWrap = document.createElement('div');
+          contentWrap.className = 'item-content';
+          var titleSpan = document.createElement('span');
+          titleSpan.textContent = it.name || 'صنف';
+          contentWrap.appendChild(titleSpan);
+          if (it.notes) {
+            var noteSpan = document.createElement('span');
+            noteSpan.className = 'item-note';
+            noteSpan.textContent = '• ' + it.notes;
+            contentWrap.appendChild(noteSpan);
+          }
+          li.appendChild(qtySpan);
+          li.appendChild(contentWrap);
+          li.addEventListener('click', function () {
+            var done = kds.toggleItemDone(key, idx);
+            li.classList.toggle('done', done);
+          });
+          ul.appendChild(li);
+        });
+      }
+
+      function createOrderCardElement(order, key) {
+        var card = document.createElement('article');
+        card.className = 'kds-card normal';
+        card.id = 'card-' + key;
+        card.dataset.orderKey = key;
+
+        var header = document.createElement('div');
+        header.className = 'card-header';
+        var titleGroup = document.createElement('div');
+        titleGroup.className = 'card-title-group';
+        var numEl = document.createElement('div');
+        numEl.className = 'ticket-num-badge';
+        var statusTag = document.createElement('span');
+        statusTag.className = 'status-tag';
+        titleGroup.appendChild(numEl);
+        titleGroup.appendChild(statusTag);
+
+        var timerBadge = document.createElement('div');
+        timerBadge.className = 'timer-badge normal';
+        var timerText = document.createElement('span');
+        timerText.className = 'timer-text';
+        timerBadge.appendChild(timerText);
+
+        header.appendChild(titleGroup);
+        header.appendChild(timerBadge);
+
+        var submeta = document.createElement('div');
+        submeta.className = 'card-submeta';
+        var serviceSlot = document.createElement('span');
+        serviceSlot.className = 'service-slot';
+        var customerSpan = document.createElement('span');
+        customerSpan.className = 'customer-tag';
+        submeta.appendChild(serviceSlot);
+        submeta.appendChild(customerSpan);
+
+        var body = document.createElement('div');
+        body.className = 'card-body';
+        var itemsList = document.createElement('ul');
+        itemsList.className = 'items-list';
+        var notesBox = document.createElement('div');
+        notesBox.className = 'notes-box hidden';
+        body.appendChild(itemsList);
+        body.appendChild(notesBox);
+
+        var actions = document.createElement('div');
+        actions.className = 'card-actions';
+        var prepBtn = document.createElement('button');
+        prepBtn.type = 'button';
+        prepBtn.className = 'btn-prep';
+        var readyBtn = document.createElement('button');
+        readyBtn.type = 'button';
+        readyBtn.className = 'btn-ready';
+        readyBtn.textContent = '✅ تمرير / جاهز';
+        actions.appendChild(prepBtn);
+        actions.appendChild(readyBtn);
+
+        card.appendChild(header);
+        card.appendChild(submeta);
+        card.appendChild(body);
+        card.appendChild(actions);
+
+        prepBtn.addEventListener('click', function () {
+          handleStartPrep(key, prepBtn);
+        });
+        readyBtn.addEventListener('click', function () {
+          handlePassOrder(key, card);
+        });
+
+        card._refs = {
+          numEl: numEl,
+          statusTag: statusTag,
+          timerBadge: timerBadge,
+          timerText: timerText,
+          serviceSlot: serviceSlot,
+          customerSpan: customerSpan,
+          itemsList: itemsList,
+          notesBox: notesBox,
+          prepBtn: prepBtn,
+          readyBtn: readyBtn
+        };
+
+        updateOrderCardElement(card, order, key, Date.now());
+        return card;
+      }
+
+      function updateOrderCardElement(card, order, key, nowMs) {
+        var refs = card._refs;
+        var sig = computeOrderSignature(order);
+        if (card.dataset.sig !== sig) {
+          card.dataset.sig = sig;
+          refs.numEl.textContent = order.ticket_number;
+          refs.statusTag.textContent = order.in_prep ? 'قيد التحضير' : 'جديد';
+          refs.statusTag.classList.toggle('in-prep', Boolean(order.in_prep));
+
+          while (refs.serviceSlot.firstChild) refs.serviceSlot.removeChild(refs.serviceSlot.firstChild);
+          refs.serviceSlot.appendChild(buildServiceBadge(order));
+
+          refs.customerSpan.textContent = order.customer_name || '';
+          populateCardItems(refs.itemsList, order, key);
+
+          if (order.notes) {
+            refs.notesBox.textContent = '📌 ' + order.notes;
+            refs.notesBox.classList.remove('hidden');
+          } else {
+            refs.notesBox.textContent = '';
+            refs.notesBox.classList.add('hidden');
+          }
+
+          refs.prepBtn.classList.toggle('in-prep', Boolean(order.in_prep));
+          refs.prepBtn.textContent = order.in_prep ? '👨‍🍳 قيد التحضير' : 'بدء التحضير';
+        }
+        updateCardTimer(card, order, nowMs);
+      }
+
+      function updateCardTimer(card, order, nowMs) {
+        var refs = card._refs;
+        var elapsedMin = kds.calculateElapsedMinutes(order.first_arrived_at, nowMs);
+        var urgency = kds.getUrgencyLevel(elapsedMin);
+        var timerStr = '⏱️ ' + kds.formatElapsedTimer(order.first_arrived_at, nowMs);
+        if (refs.timerText.textContent !== timerStr) {
+          refs.timerText.textContent = timerStr;
+        }
+        card.classList.remove('normal', 'warning', 'urgent', 'is-prep');
+        card.classList.add(urgency);
+        if (order.in_prep) card.classList.add('is-prep');
+        refs.timerBadge.className = 'timer-badge ' + urgency;
+      }
+
+      // 7. Incremental Grid Reconciliation (NO full innerHTML replacement!)
+      function reconcileBoard() {
+        var allActive = kds.getActiveOrders();
+        var filtered = allActive.filter(function (o) {
+          if (currentFilter === 'all') return true;
+          return o.section === currentFilter || String(o.queue_id || '').toUpperCase() === currentFilter;
+        });
+
+        var inPrepCount = allActive.filter(function (o) { return o.in_prep; }).length;
+        els.activeCount.textContent = String(allActive.length);
+        els.inPrepCount.textContent = String(inPrepCount);
+
+        reconcileTopStrip();
+
+        var nowMs = Date.now();
+        var visibleKeys = {};
+
+        if (!filtered.length) {
+          Object.keys(cardNodes).forEach(function (k) {
+            if (cardNodes[k].parentNode) cardNodes[k].parentNode.removeChild(cardNodes[k]);
+            delete cardNodes[k];
+          });
+          els.emptyState.classList.remove('hidden');
+          els.emptyTitle.textContent = currentFilter === 'all'
+            ? 'المطبخ جاهز لاستقبال الطلبات الجديدة'
+            : 'لا توجد طلبات نشطة حالياً في هذا القسم';
+          els.emptySubtitle.textContent = 'ستظهر الطلبات هنا فور صدور تذكرة العميل من الكاشير أو الكشك.';
+          return;
+        }
+
+        els.emptyState.classList.add('hidden');
+
+        filtered.forEach(function (order, idx) {
+          var key = kds.orderKey(order);
+          visibleKeys[key] = true;
+          var card = cardNodes[key];
+          if (!card) {
+            card = createOrderCardElement(order, key);
+            cardNodes[key] = card;
+            els.grid.appendChild(card);
+          } else {
+            updateOrderCardElement(card, order, key, nowMs);
+          }
+          // Maintain order without unnecessary DOM moves
+          var currentChild = els.grid.children[idx + 1]; // index 0 is hidden #kdsEmptyState
+          if (currentChild !== card) {
+            els.grid.insertBefore(card, currentChild || null);
+          }
+        });
+
+        Object.keys(cardNodes).forEach(function (k) {
+          if (!visibleKeys[k]) {
+            if (cardNodes[k].parentNode) cardNodes[k].parentNode.removeChild(cardNodes[k]);
+            delete cardNodes[k];
+          }
+        });
+      }
+
+      // Lightweight 1-second timer tick (updates timers & urgency classes ONLY — zero innerHTML rebuilds!)
+      function tickTimersOnly() {
+        updateClock();
+        var nowMs = Date.now();
+        var active = kds.getActiveOrders();
+        for (var i = 0; i < active.length; i++) {
+          var order = active[i];
+          var key = kds.orderKey(order);
+          var card = cardNodes[key];
+          if (card) updateCardTimer(card, order, nowMs);
+          var chip = activeChipNodes[key];
+          if (chip) {
+            var color = kds.getStripChipColor(order, nowMs);
+            var targetCls = 'order-chip chip-' + color;
+            if (chip.className !== targetCls) chip.className = targetCls;
+            var sub = chip.querySelector('.chip-sub');
+            var subText = order.in_prep ? '👨‍🍳' : (kds.calculateElapsedMinutes(order.first_arrived_at, nowMs) + 'د');
+            if (sub && sub.textContent !== subText) sub.textContent = subText;
+          }
+        }
+      }
+      setInterval(tickTimersOnly, 1000);
+
+      // 8. Focus & Highlight Active Order Card from Top Strip
+      function focusActiveOrderCard(key) {
+        if (!cardNodes[key] && currentFilter !== 'all') {
+          currentFilter = 'all';
+          els.filterBar.querySelectorAll('.filter-btn').forEach(function (b) {
+            b.classList.toggle('active', b.dataset.filter === 'all');
+          });
+          reconcileBoard();
+        }
+        var card = cardNodes[key];
+        if (!card) return;
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.add('highlight-focus');
+        setTimeout(function () { card.classList.remove('highlight-focus'); }, 1400);
+      }
+
+      // 9. Toast Banner (Instant Undo after Passing an Order)
+      function showToast(message, opts) {
+        var o = opts || {};
+        if (toastTimerId) {
+          clearTimeout(toastTimerId);
+          toastTimerId = null;
+        }
+        els.toastText.textContent = message;
+        els.toast.classList.toggle('toast-error', Boolean(o.isError));
+        if (o.undoOrder) {
+          lastPassedForToast = o.undoOrder;
+          els.toastUndoBtn.classList.remove('hidden');
+        } else {
+          lastPassedForToast = null;
+          els.toastUndoBtn.classList.add('hidden');
+        }
+        els.toast.classList.add('visible');
+        toastTimerId = setTimeout(hideToast, o.durationMs || 8000);
+      }
+
+      function hideToast() {
+        els.toast.classList.remove('visible');
+        lastPassedForToast = null;
+        if (toastTimerId) {
+          clearTimeout(toastTimerId);
+          toastTimerId = null;
+        }
+      }
+
+      // 10. Actions: Start Prep, Pass Order, Restore Order
+      function handleStartPrep(key, btn) {
+        var order = kds.getActiveOrders().find(function (o) { return kds.orderKey(o) === key; });
+        if (!order) return;
+        btn.disabled = true;
+        kds.markOrderInPrep(order.id || order.ticket_number).then(function (res) {
+          btn.disabled = false;
+          if (!res || !res.ok) {
+            showToast((res && res.error) || 'تعذر تحديث حالة التحضير.', { isError: true, durationMs: 4500 });
+          }
+          reconcileBoard();
+        });
+      }
+
+      function handlePassOrder(key, card) {
+        var order = kds.getActiveOrders().find(function (o) { return kds.orderKey(o) === key; });
+        if (!order) return;
+        if (card) card.classList.add('busy');
+
+        kds.passOrder(order.id, order.ticket_number, order.phone, order.table_number).then(function (res) {
+          if (card) card.classList.remove('busy');
+          if (!res || !res.ok) {
+            if (res && res.code === 'AUTH_REQUIRED') {
+              setScreenMode('auth_required');
+              setConnectionStatus('warn', 'يلزم تسجيل الدخول');
+            }
+            showToast((res && res.error) || 'تعذر تمرير الطلب وحفظه على الخادم.', { isError: true, durationMs: 5000 });
+            reconcileBoard();
+            return;
+          }
+          reconcileBoard();
+          showToast('✓ تم تمرير الطلب ' + order.ticket_number + ' — نُقل إلى الشريط العلوي', {
+            undoOrder: res.order || order,
+            durationMs: 8500
+          });
+        });
+      }
+
+      function handleRestoreOrder(ticketId, ticketNumber) {
+        els.modalRestoreBtn.disabled = true;
+        kds.restoreOrderToPrep(ticketId, ticketNumber).then(function (res) {
+          els.modalRestoreBtn.disabled = false;
+          if (!res || !res.ok) {
+            showToast((res && res.error) || 'تعذر إرجاع الطلب إلى التحضير.', { isError: true, durationMs: 5000 });
+            reconcileBoard();
+            return;
+          }
+          closePassedOrderModal();
+          reconcileBoard();
+          var restoredKey = kds.orderKey(res.order || { id: ticketId, ticket_number: ticketNumber });
+          focusActiveOrderCard(restoredKey);
+          showToast('↩️ تم إرجاع الطلب ' + ticketNumber + ' إلى التحضير', { durationMs: 4500 });
+        });
+      }
+
+      // 11. Passed Order Review Modal
+      function openPassedOrderModal(chipKey) {
+        var order = kds.findPassedOrder(chipKey);
+        if (!order) return;
+        reviewedPassedOrder = order;
+        els.modalTicketNumber.textContent = order.ticket_number;
+
+        while (els.modalServiceType.firstChild) els.modalServiceType.removeChild(els.modalServiceType.firstChild);
+        els.modalServiceType.appendChild(buildServiceBadge(order));
+
+        els.modalCustomerName.textContent = order.customer_name ? ('👤 ' + order.customer_name) : '';
+        var passedIso = order.passed_at || order.kds_passed_at;
+        els.modalPassedTime.textContent = passedIso
+          ? ('🕒 ' + new Date(passedIso).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' }))
+          : '';
+
+        while (els.modalItemsList.firstChild) els.modalItemsList.removeChild(els.modalItemsList.firstChild);
+        var items = Array.isArray(order.items) ? order.items : [];
+        if (!items.length) {
+          var emptyLi = document.createElement('li');
+          emptyLi.className = 'items-empty';
+          emptyLi.textContent = 'لا توجد أصناف مفصّلة في هذا الطلب';
+          els.modalItemsList.appendChild(emptyLi);
+        } else {
+          items.forEach(function (it) {
+            var li = document.createElement('li');
+            li.className = 'item-row';
+            var qty = document.createElement('span');
+            qty.className = 'item-qty';
+            qty.textContent = (it.qty || 1) + 'x';
+            var wrap = document.createElement('div');
+            wrap.className = 'item-content';
+            var title = document.createElement('span');
+            title.textContent = it.name || 'صنف';
+            wrap.appendChild(title);
+            if (it.notes) {
+              var note = document.createElement('span');
+              note.className = 'item-note';
+              note.textContent = '• ' + it.notes;
+              wrap.appendChild(note);
+            }
+            li.appendChild(qty);
+            li.appendChild(wrap);
+            els.modalItemsList.appendChild(li);
+          });
+        }
+
+        if (order.notes) {
+          els.modalNotesBox.textContent = '📌 ' + order.notes;
+          els.modalNotesBox.classList.remove('hidden');
+        } else {
+          els.modalNotesBox.textContent = '';
+          els.modalNotesBox.classList.add('hidden');
+        }
+
+        els.modal.classList.add('open');
+      }
+
+      function closePassedOrderModal() {
+        els.modal.classList.remove('open');
+        reviewedPassedOrder = null;
+      }
+
+      // 12. Wire Event Listeners
+      els.soundBtn.addEventListener('click', function () {
+        var next = !kds.isSoundEnabled();
+        kds.setSoundEnabled(next);
+        els.soundBtn.textContent = next ? '🔔 الصوت: مفعّل' : '🔕 الصوت: صامت';
       });
 
-      document.getElementById('activeOrdersCount').textContent = allOrders.length;
+      els.refreshBtn.addEventListener('click', function () {
+        if (poller) poller.triggerNow();
+        else beginPolling();
+      });
 
-      if (!filtered.length) {
-        grid.innerHTML = '<div class="kds-empty"><div class="kds-empty-icon">✨</div><h2>لا توجد طلبات معلقة حالياً في هذا القسم</h2></div>';
-        return;
-      }
+      els.filterBar.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest('.filter-btn');
+        if (!btn) return;
+        currentFilter = btn.dataset.filter || 'all';
+        els.filterBar.querySelectorAll('.filter-btn').forEach(function (b) {
+          b.classList.toggle('active', b === btn);
+        });
+        reconcileBoard();
+      });
 
-      var html = filtered.map(function(order) {
-        var elapsed = kds.calculateElapsedMinutes(order.first_arrived_at);
-        var urgency = kds.getUrgencyLevel(elapsed);
+      els.toastUndoBtn.addEventListener('click', function () {
+        if (!lastPassedForToast) return;
+        var target = lastPassedForToast;
+        hideToast();
+        handleRestoreOrder(target.id, target.ticket_number);
+      });
 
-        var serviceLabel = order.table_number
-          ? '<span class="table-tag">🪑 طاولة ' + order.table_number + '</span>'
-          : (order.service_type === 'delivery_pickup' ? '🛵 استلام توصيل' : 'سفري / محلي');
+      els.toastCloseBtn.addEventListener('click', hideToast);
 
-        var itemsHtml = (order.items || []).map(function(it, idx) {
-          return '<li class="item-row" onclick="this.classList.toggle(\'done\')">' +
-            '<span class="item-qty">' + (it.qty || 1) + 'x</span>' +
-            '<span class="item-title">' + (it.name || it.title || 'صنف') + '</span>' +
-          '</li>';
-        }).join('');
+      els.modalRestoreBtn.addEventListener('click', function () {
+        if (!reviewedPassedOrder) return;
+        handleRestoreOrder(reviewedPassedOrder.id, reviewedPassedOrder.ticket_number);
+      });
 
-        var notesHtml = order.notes ? '<div class="notes-box">📌 ' + order.notes + '</div>' : '';
+      els.modalCloseBtn.addEventListener('click', closePassedOrderModal);
+      els.modalCancelBtn.addEventListener('click', closePassedOrderModal);
+      els.modal.addEventListener('click', function (ev) {
+        if (ev.target === els.modal) closePassedOrderModal();
+      });
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape' && els.modal.classList.contains('open')) {
+          closePassedOrderModal();
+        }
+      });
 
-        var prepClass = order.in_prep ? 'btn-prep in-prep' : 'btn-prep';
-        var prepText = order.in_prep ? '👨‍🍳 جارٍ الإعداد' : 'بدء التحضير';
+      els.tenantForm.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        els.tenantError.textContent = '';
+        var url = kds.buildTenantKdsUrl(els.tenantInput.value, window.location);
+        if (!url) {
+          els.tenantError.textContent = 'أدخل معرّف منشأة صحيحاً (أحرف إنجليزية وأرقام فقط، مثل: saj).';
+          return;
+        }
+        window.location.href = url;
+      });
 
-        return (
-          '<div class="kds-card ' + urgency + '" id="card-' + order.ticket_number + '">' +
-            '<div class="card-header">' +
-              '<div class="ticket-num-badge">' + order.ticket_number + '</div>' +
-              '<div class="timer-badge ' + urgency + '">⏱️ ' + elapsed + ' د</div>' +
-            '</div>' +
-            '<div class="card-submeta">' +
-              '<span>' + serviceLabel + '</span>' +
-              '<span>' + (order.customer_name || 'عميل') + '</span>' +
-            '</div>' +
-            '<div class="card-body">' +
-              '<ul class="items-list">' + itemsHtml + '</ul>' +
-              notesHtml +
-            '</div>' +
-            '<div class="card-actions">' +
-              '<button class="' + prepClass + '" onclick="startPrep(\'' + order.ticket_number + '\', this)">' + prepText + '</button>' +
-              '<button class="btn-ready" onclick="finishOrder(\'' + order.id + '\', \'' + order.ticket_number + '\', \'' + (order.phone || '') + '\', \'' + (order.table_number || '') + '\')">✅ جاهز للتسليم</button>' +
-            '</div>' +
-          '</div>'
-        );
-      }).join('');
+      els.authForm.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        els.pinError.textContent = '';
+        var pin = els.pinInput.value.trim();
+        var ident = els.identInput.value.trim();
+        if (!pin) {
+          els.pinError.textContent = 'الرجاء إدخال الرمز السري للموظف.';
+          return;
+        }
+        els.pinSubmitBtn.disabled = true;
+        kds.staffLogin(pin, ident).then(function (res) {
+          els.pinSubmitBtn.disabled = false;
+          if (!res || !res.ok) {
+            els.pinError.textContent = (res && res.error) || 'تعذر تسجيل الدخول.';
+            return;
+          }
+          els.pinInput.value = '';
+          setScreenMode('board');
+          beginPolling();
+        });
+      });
 
-      grid.innerHTML = html;
-    }
-
-    function startPrep(ticketNumber, btn) {
-      if (kds) kds.markOrderInPrep(ticketNumber);
-      btn.classList.add('in-prep');
-      btn.textContent = '👨‍🍳 جارٍ الإعداد';
-    }
-
-    function finishOrder(ticketId, ticketNumber, phone, tableNumber) {
-      var card = document.getElementById('card-' + ticketNumber);
-      if (card) {
-        card.style.opacity = '0.4';
-        card.style.pointerEvents = 'none';
-      }
-      if (kds) {
-        kds.markOrderReady(ticketId, ticketNumber, phone, tableNumber).then(function() {
-          renderOrders();
+      // 13. Start In-Flight Guarded Sequential Polling
+      function beginPolling() {
+        setConnectionStatus('neutral', 'جاري المزامنة...');
+        poller = kds.startSequentialPolling({
+          intervalMs: kds.DEFAULT_POLL_INTERVAL_MS,
+          slug: tenantCtx.slug || '',
+          branch: branchId,
+          onUpdate: function (result) {
+            if (result && result.tenant) {
+              updateTenantHeader(result.tenant);
+            }
+            setScreenMode('board');
+            setConnectionStatus('connected', 'متصل لحظياً');
+            reconcileBoard();
+          },
+          onError: function (err) {
+            if (!err) return;
+            if (err.code === 'TENANT_REQUIRED') {
+              setScreenMode('tenant_required');
+              setConnectionStatus('warn', 'حدد المنشأة');
+              if (err.error) els.tenantPromptDesc.textContent = err.error;
+              return;
+            }
+            if (err.code === 'AUTH_REQUIRED' || err.code === 'SESSION_STALE' || err.status === 401) {
+              if (els.authPromptDesc) els.authPromptDesc.textContent = defaultAuthPromptDesc;
+              els.pinError.textContent = '';
+              setScreenMode('auth_required');
+              setConnectionStatus('warn', 'يلزم دخول الموظف');
+              return;
+            }
+            if (err.status === 403 || err.code === 'FORBIDDEN' || err.code === 'TENANT_MISMATCH' || err.code === 'ACTION_DENIED') {
+              var permMsg = err.error || 'لا تملك صلاحية الوصول إلى شاشة المطبخ لهذه المنشأة. سجّل الدخول بحساب موظف مخوّل.';
+              if (els.authPromptDesc) els.authPromptDesc.textContent = permMsg;
+              els.pinError.textContent = permMsg;
+              setScreenMode('auth_required');
+              setConnectionStatus('warn', 'صلاحية غير كافية');
+              return;
+            }
+            setConnectionStatus('warn', 'إعادة المحاولة...');
+          }
         });
       }
-    }
 
-    // Refresh Loop
-    function poll() {
-      if (kds) {
-        kds.fetchActiveKitchenOrders(tenantSlug, branchId).then(function() {
-          renderOrders();
-        });
-      }
-    }
-
-    setInterval(renderOrders, 5000); // تحديث عداد الدقائق المنقضية
-    setInterval(poll, 4000);          // جلب أي طلبات جديدة دورياً
-    poll();
+      beginPolling();
+    })();
   </script>
 </body>
 </html>

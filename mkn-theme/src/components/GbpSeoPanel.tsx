@@ -330,12 +330,7 @@ export default function GbpSeoPanel({
     setOwnListing(data.own || null);
     setCompetitorSource(data.source || "");
     setCompetitorQuery(data.query || "");
-    onToast(
-      data.source === "gemini_simulation"
-        ? "نتائج تقديرية — ليست من خرائط جوجل مباشرة"
-        : "تم جلب المنافسين من خرائط جوجل",
-      "success"
-    );
+    onToast("تم جلب المنافسين من خرائط جوجل", "success");
   };
 
   const openStaging = async () => {
@@ -722,8 +717,8 @@ export default function GbpSeoPanel({
           </div>
           <p className="text-[11px] text-slate-400">
             {competitorSource === "google_places"
-              ? _t("ui.s0755")
-              : _t("ui.s0754")}
+              ? _t("admin.gbp.sourceGooglePlacesFull")
+              : _t("admin.gbp.sourceUnknown")}
             {competitorQuery ? ` — البحث: ${competitorQuery}` : ""}
           </p>
           <div className="overflow-x-auto">

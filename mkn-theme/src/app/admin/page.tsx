@@ -107,8 +107,8 @@ export default function AdminDashboardPage() {
       whatsapp: newClient.whatsapp || "966500000000",
       email: newClient.email,
       location: newClient.location || "المملكة العربية السعودية",
-      rating: "4.9",
-      reviewsCount: "0 تقييم",
+      rating: "",
+      reviewsCount: "",
       heroImage:
         newClient.heroImage ||
         "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=800&q=80",

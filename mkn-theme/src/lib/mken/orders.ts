@@ -47,6 +47,10 @@ export interface Order {
   paymentStatus: OrderPaymentStatus;
   paymentMethod: string | null;
   paymentAmount: number | null;
+  fulfillmentMode?: "pickup" | "merchant_delivery" | "ronaq_delivery";
+  deliveryFee?: number | null;
+  deliveryEtaMinutes?: number | null;
+  deliveryTaskId?: string | null;
 }
 
 interface OrderRow {
@@ -65,6 +69,10 @@ interface OrderRow {
   payment_status?: string | null;
   payment_method?: string | null;
   payment_amount?: number | string | null;
+  fulfillment_mode?: string | null;
+  delivery_fee?: number | string | null;
+  delivery_eta_minutes?: number | string | null;
+  delivery_task_id?: string | null;
 }
 
 function parseItems(items: OrderRow["items"]): OrderItem[] {
@@ -100,6 +108,13 @@ function toOrder(row: OrderRow): Order {
       : "unpaid",
     paymentMethod: row.payment_method || null,
     paymentAmount: row.payment_amount != null ? Number(row.payment_amount) : null,
+    fulfillmentMode:
+      row.fulfillment_mode === "ronaq_delivery" || row.fulfillment_mode === "merchant_delivery"
+        ? row.fulfillment_mode
+        : "pickup",
+    deliveryFee: row.delivery_fee != null ? Number(row.delivery_fee) : null,
+    deliveryEtaMinutes: row.delivery_eta_minutes != null ? Number(row.delivery_eta_minutes) : null,
+    deliveryTaskId: row.delivery_task_id || null,
   };
 }
 

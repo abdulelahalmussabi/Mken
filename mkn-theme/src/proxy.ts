@@ -52,7 +52,13 @@ function serviceNotFoundResponse(locale: Locale = "ar"): NextResponse {
 
 const ADMIN_COOKIE = "mkn_admin_session";
 const SKIP_NESTED_WWW = new Set(["www", "admin", "mken", "license", "licenses", "api"]);
-const PLATFORM_ADMIN_PATHS = new Set(["/admin", "/admin/", "/admin/licenses"]);
+const PLATFORM_ADMIN_PATHS = new Set([
+  "/admin",
+  "/admin/",
+  "/admin/licenses",
+  "/admin/delivery/ops",
+  "/admin/delivery/ops/",
+]);
 const STOREFRONT_CACHE_TTL_MS = 60_000;
 const STOREFRONT_NOT_FOUND_TTL_MS = 10_000;
 const STOREFRONT_CACHE_MAX_ENTRIES = 200;
@@ -286,7 +292,11 @@ export async function proxy(request: NextRequest) {
 
     const locked = lockBoundTenant(url, pathname, tenant);
     if (locked) return locked;
-    if (PLATFORM_ADMIN_PATHS.has(pathname) || pathname.startsWith("/admin/licenses/")) {
+    if (
+      PLATFORM_ADMIN_PATHS.has(pathname) ||
+      pathname.startsWith("/admin/licenses/") ||
+      pathname.startsWith("/admin/delivery/ops/")
+    ) {
       url.pathname = "/admin/sales";
       url.search = "";
       return NextResponse.redirect(url);

@@ -37,6 +37,7 @@ import {
   Wallet,
   ClipboardCheck,
   BarChart3,
+  Bike,
 } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
@@ -103,6 +104,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       : []),
     { name: t("admin.nav.queueStaff"), href: "/admin/queue/staff" as Route, icon: KeyRound },
     { name: t("admin.nav.orders"), href: "/admin/orders" as Route, icon: Inbox },
+    { name: t("admin.nav.delivery"), href: "/admin/delivery" as Route, icon: Bike },
     { name: t("admin.nav.services"), href: "/admin/services" as Route, icon: LayoutGrid },
     { name: t("admin.nav.messages"), href: "/admin/messages" as Route, icon: MessageCircle, feature: "whatsapp" as const },
     { name: t("admin.nav.invoices"), href: "/admin/invoices" as Route, icon: Receipt, feature: "invoices" as const },
@@ -131,6 +133,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { name: t("admin.nav.theme"), href: "/admin#clients" as Route, icon: Palette },
         { name: t("admin.nav.clients"), href: "/admin#manage" as Route, icon: Users },
         { name: t("admin.nav.licenses"), href: "/admin/licenses" as Route, icon: KeyRound },
+        { name: t("admin.nav.deliveryOps"), href: "/admin/delivery/ops" as Route, icon: Bike },
         { name: t("admin.nav.settings"), href: "/admin#settings" as Route, icon: Settings },
       ],
     },

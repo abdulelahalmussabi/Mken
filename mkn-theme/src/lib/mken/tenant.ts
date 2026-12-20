@@ -207,6 +207,11 @@ export interface MkenConfig {
     workingHours?: { start?: string; end?: string };
     [key: string]: unknown;
   };
+  /** Per-merchant delivery integrations (e.g. Ronaq Al-Khayal). Secrets stay encrypted server-side. */
+  delivery?: {
+    ronaq?: unknown;
+    [key: string]: unknown;
+  };
   [key: string]: unknown;
 }
 

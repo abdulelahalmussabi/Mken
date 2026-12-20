@@ -1160,6 +1160,154 @@ function findTicketsBySessionToken(tenantSlug, token) {
   return tickets.filter(function (ticket) { return ticket.session_token === token; });
 }
 
+let kdsPassSeqCounter = 0;
+
+const KDS_MAX_GRAY_PASSED_ORDERS = 3;
+const KDS_MAX_ITEMS = 50;
+const KDS_MAX_ITEM_NAME_LEN = 80;
+const KDS_MAX_ITEM_CATEGORY_LEN = 40;
+const KDS_MAX_ITEM_NOTES_LEN = 120;
+const KDS_MAX_ITEM_QTY = 999;
+const KDS_MAX_NOTES_LEN = 200;
+const KDS_MAX_TABLE_NUMBER_LEN = 30;
+const KDS_ALLOWED_SERVICE_TYPES = new Set([
+  'dine_in',
+  'takeaway',
+  'delivery',
+  'delivery_pickup',
+  'pickup',
+  'drive_thru'
+]);
+
+function compareKdsPassedDesc(a, b) {
+  const msDiff = (Date.parse((b && (b.kds_passed_at || b.service_completed_at)) || '') || 0)
+    - (Date.parse((a && (a.kds_passed_at || a.service_completed_at)) || '') || 0);
+  if (msDiff !== 0) return msDiff;
+  return (Number(b && b.kds_passed_seq) || 0) - (Number(a && a.kds_passed_seq) || 0);
+}
+
+function normalizeTicketItems(rawItems) {
+  if (!Array.isArray(rawItems)) return [];
+  const out = [];
+  const maxScan = Math.min(rawItems.length, KDS_MAX_ITEMS * 4);
+  for (let i = 0; i < maxScan && out.length < KDS_MAX_ITEMS; i++) {
+    const it = rawItems[i];
+    if (!it || typeof it !== 'object') continue;
+    const rawQty = Number(it.qty != null ? it.qty : it.quantity);
+    const qty = Number.isFinite(rawQty)
+      ? Math.min(KDS_MAX_ITEM_QTY, Math.max(1, Math.floor(rawQty)))
+      : 1;
+    const rawName = (typeof it.name === 'string' || typeof it.name === 'number')
+      ? String(it.name)
+      : ((typeof it.title === 'string' || typeof it.title === 'number') ? String(it.title) : '');
+    const name = rawName.trim().slice(0, KDS_MAX_ITEM_NAME_LEN) || 'صنف';
+    const rawCat = (typeof it.category === 'string' || typeof it.category === 'number')
+      ? String(it.category)
+      : ((typeof it.type === 'string' || typeof it.type === 'number') ? String(it.type) : '');
+    const item = {
+      name: name,
+      qty: qty,
+      category: rawCat.trim().slice(0, KDS_MAX_ITEM_CATEGORY_LEN)
+    };
+    if (typeof it.notes === 'string' || typeof it.notes === 'number') {
+      const cleanItemNotes = String(it.notes).trim().slice(0, KDS_MAX_ITEM_NOTES_LEN);
+      if (cleanItemNotes) item.notes = cleanItemNotes;
+    }
+    if (it.price != null && Number.isFinite(Number(it.price)) && Number(it.price) >= 0) {
+      item.price = Number(it.price);
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+function normalizeTableNumber(raw) {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null;
+  const text = String(raw).replace(/[\r\n\t\x00-\x1f]/g, ' ').trim().slice(0, KDS_MAX_TABLE_NUMBER_LEN);
+  return text || null;
+}
+
+function normalizeServiceType(raw, tableNumber) {
+  if (typeof raw === 'string') {
+    const clean = raw.trim().toLowerCase();
+    if (KDS_ALLOWED_SERVICE_TYPES.has(clean)) return clean;
+  }
+  return tableNumber ? 'dine_in' : null;
+}
+
+function normalizeTicketNotes(raw) {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return '';
+  return String(raw).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').trim().slice(0, KDS_MAX_NOTES_LEN);
+}
+
+function extractTicketItems(ticket) {
+  if (!ticket || typeof ticket !== 'object') return [];
+  const raw = ticket.items || ticket.order_summary || (ticket.payload && ticket.payload.items) || [];
+  return normalizeTicketItems(raw);
+}
+
+function extractTableNumber(ticket) {
+  if (!ticket || typeof ticket !== 'object') return null;
+  const val = ticket.table_number != null
+    ? ticket.table_number
+    : (ticket.tableNumber != null
+      ? ticket.tableNumber
+      : (ticket.payload && (ticket.payload.table_number != null ? ticket.payload.table_number : ticket.payload.tableNumber)));
+  return normalizeTableNumber(val);
+}
+
+function extractServiceType(ticket, tableNumber) {
+  if (!ticket || typeof ticket !== 'object') return tableNumber ? 'dine_in' : 'takeaway';
+  const raw = ticket.service_type || ticket.serviceType || (ticket.payload && (ticket.payload.service_type || ticket.payload.serviceType));
+  return normalizeServiceType(raw, tableNumber) || (tableNumber ? 'dine_in' : 'takeaway');
+}
+
+function extractTicketNotes(ticket) {
+  if (!ticket || typeof ticket !== 'object') return '';
+  const raw = ticket.notes != null
+    ? ticket.notes
+    : (ticket.payload && ticket.payload.notes != null ? ticket.payload.notes : '');
+  const text = normalizeTicketNotes(raw);
+  if (text === 'المسار الأساسي النشط' || text === 'تذكرة يدوية صادرة من الاستقبال') return '';
+  return text;
+}
+
+function serializeBoardTicket(t, q) {
+  const items = extractTicketItems(t);
+  const tableNumber = extractTableNumber(t);
+  const serviceType = extractServiceType(t, tableNumber);
+  const notes = extractTicketNotes(t);
+  const passedAt = t.kds_passed_at || t.service_completed_at || null;
+  const isPassed = t.status === 'completed' || t.kds_status === 'passed' || t.kds_status === 'ready';
+  const inPrep = !isPassed && Boolean(t.in_prep || t.kds_status === 'preparing');
+  return {
+    id: t.id,
+    ticket_number: t.ticket_number,
+    queue_id: t.queue_id || (q && q.id) || null,
+    queue_prefix: (q && (q.prefix || q.code)) || t.queue_prefix || '',
+    queue_name: (q && q.name) || t.queue_name || '',
+    status: t.status,
+    kds_status: isPassed ? 'passed' : (inPrep ? 'preparing' : 'new'),
+    in_prep: inPrep,
+    kds_prep_started_at: t.kds_prep_started_at || null,
+    kds_passed_at: isPassed ? passedAt : null,
+    kds_passed_seq: Number(t.kds_passed_seq) || 0,
+    kds_restored_at: t.kds_restored_at || null,
+    priority_level: t.priority_level,
+    first_arrived_at: t.first_arrived_at,
+    booked_at: t.booked_at || t.first_arrived_at,
+    called_counter_number: t.called_counter_number || null,
+    customer_name: t.customer_name,
+    customer_phone: t.customer_phone,
+    table_number: tableNumber,
+    service_type: serviceType,
+    notes: notes,
+    items: items,
+    order_summary: items,
+    order_id: t.order_id || (t.payload && t.payload.order_id) || null
+  };
+}
+
 // ====================================================================
 // معالج الطلبات الرئيسي (Vercel Serverless Function)
 // ====================================================================
@@ -2979,7 +3127,7 @@ async function queueHandler(req, res) {
     // ---------------------------------------------------------------
     // 4. عرض المسارات المتاحة مع الإحصائيات الفورية وقوائم الانتظار
     // ---------------------------------------------------------------
-    if (action === 'list-queues' || action === 'staff-board') {
+    if (action === 'list-queues' || action === 'staff-board' || action === 'kds-board') {
       const allQueues = (MEMORY_DB.queues[tenantSlug] || []).filter(q => q.is_active);
       const targetZone = resolveZone(tenantSlug, reqZoneId);
       const activeZoneId = targetZone ? targetZone.id : reqZoneId;
@@ -2987,6 +3135,30 @@ async function queueHandler(req, res) {
       const counters = MEMORY_DB.counters[tenantSlug] || [];
       const tickets = MEMORY_DB.tickets[tenantSlug] || [];
       const settings = MEMORY_DB.settings[tenantSlug];
+      const clock = queueClock(tenantSlug);
+      const activePeriod = queueDay.currentPeriod(clock.settings, clock.now, clock.extended);
+      const queueById = {};
+      queues.forEach(function (q) { queueById[q.id] = q; });
+
+      function isRecentlyPassedForKds(t) {
+        if (!t || t.kds_evicted === true) return false;
+        const isPassed = t.status === 'completed' || t.kds_status === 'passed' || t.kds_status === 'ready';
+        if (!isPassed) return false;
+        const passedAt = t.kds_passed_at || t.service_completed_at;
+        if (!passedAt) return false;
+        if (reqBranchId && reqBranchId !== 'default' && t.branch_id && t.branch_id !== reqBranchId) return false;
+        if (t.service_date && t.service_date !== activePeriod) {
+          const ms = Date.parse(passedAt);
+          if (!Number.isFinite(ms) || clock.now.getTime() - ms > 12 * 60 * 60 * 1000) return false;
+        }
+        return true;
+      }
+
+      const visiblePassedList = tickets
+        .filter(t => (!activeZoneId || !t.zone_id || t.zone_id === activeZoneId) && isRecentlyPassedForKds(t))
+        .sort(compareKdsPassedDesc)
+        .slice(0, KDS_MAX_GRAY_PASSED_ORDERS);
+      const visiblePassedIdSet = new Set(visiblePassedList.map(function (t) { return t.id; }));
 
       const queueStats = queues.map(q => {
         const activeCountersForQueue = counters.filter(c => 
@@ -2994,8 +3166,16 @@ async function queueHandler(req, res) {
           Array.isArray(c.assigned_queue_ids) && 
           c.assigned_queue_ids.includes(q.id)
         );
-        const clock = queueClock(tenantSlug);
-        const waitingTickets = tickets.filter(t => t.queue_id === q.id && queueDay.isOnBoard(t, clock.settings, clock.now, clock.extended));
+        const waitingTickets = tickets.filter(t => {
+          if (t.queue_id !== q.id) return false;
+          if (action === 'kds-board') {
+            if (reqBranchId && reqBranchId !== 'default' && t.branch_id && t.branch_id !== reqBranchId) return false;
+            return queueDay.isOnBoard(t, clock.settings, clock.now, clock.extended) ||
+              ((t.status === 'called' || t.status === 'in_service') && queueDay.shouldExpire(t, clock.settings, clock.now, clock.extended) == null);
+          }
+          return queueDay.isOnBoard(t, clock.settings, clock.now, clock.extended);
+        });
+        const passedTickets = visiblePassedList.filter(t => t.queue_id === q.id && visiblePassedIdSet.has(t.id));
         const expiredTickets = queueDay.recentlyAutoClosed(tickets, q.id, clock.now);
 
         const throughput = calculateQueueThroughput(activeCountersForQueue, q.target_service_minutes);
@@ -3006,16 +3186,8 @@ async function queueHandler(req, res) {
           activeCountersCount: activeCountersForQueue.length,
           waitingCount: waitingTickets.length,
           estimatedWaitMinutes: etwMinutes,
-          waitingTickets: waitingTickets.map(t => ({
-            id: t.id,
-            ticket_number: t.ticket_number,
-            status: t.status,
-            priority_level: t.priority_level,
-            first_arrived_at: t.first_arrived_at,
-            called_counter_number: t.called_counter_number || null,
-            customer_name: t.customer_name,
-            customer_phone: t.customer_phone
-          })),
+          waitingTickets: waitingTickets.map(t => serializeBoardTicket(t, q)),
+          passedTickets: passedTickets.map(t => serializeBoardTicket(t, q)),
           expiredTickets: expiredTickets.map(function (t) {
             return {
               id: t.id,
@@ -3034,14 +3206,307 @@ async function queueHandler(req, res) {
         };
       });
 
+      const recentPassedTickets = visiblePassedList
+        .map(t => serializeBoardTicket(t, queueById[t.queue_id] || null));
+
       return res.status(200).json({
         ok: true,
+        tenant: tenantSlug,
         queues: queueStats,
+        passedTickets: recentPassedTickets,
         settings,
         override: MEMORY_DB.overrides[tenantSlug],
         state_revision: MEMORY_DB.overrides[tenantSlug] ? MEMORY_DB.overrides[tenantSlug].state_revision : 1,
         gate: queueGate.publicGatePayload(resolveOperationalGate(tenantSlug))
       });
+    }
+
+    // ---------------------------------------------------------------
+    // 4.5 تحديث حالة الطلب على شاشة المطبخ (KDS: تحضير / تمرير / تراجع)
+    // ---------------------------------------------------------------
+    if (action === 'kds-update-status') {
+      const outcome = await commitMutation(function () {
+        const body = req.body || {};
+        const ticketId = String(body.ticketId || body.ticket_id || '').trim();
+        const ticketNumber = String(body.ticketNumber || body.ticket_number || '').trim();
+        const requestedQueueId = String(body.queueId || body.queue_id || '').trim();
+        const rawStatus = String(body.status || body.kds_status || '').trim().toLowerCase();
+        const restoreFlag = body.restore === true || rawStatus === 'restore' || rawStatus === 'undo';
+
+        if (!ticketId && !ticketNumber) {
+          return { persist: false, status: 400, body: { ok: false, error: 'يلزم تحديد رقم التذكرة أو معرّفها.' } };
+        }
+        if (!['preparing', 'in_prep', 'passed', 'ready', 'completed', 'restore', 'undo', 'new', 'waiting', 'active'].includes(rawStatus)) {
+          return { persist: false, status: 400, body: { ok: false, error: 'حالة KDS غير صالحة.' } };
+        }
+
+        const clock = queueClock(tenantSlug);
+        const activePeriod = queueDay.currentPeriod(clock.settings, clock.now, clock.extended);
+        const targetZone = resolveZone(tenantSlug, reqZoneId);
+        const activeZoneId = targetZone ? targetZone.id : reqZoneId;
+        const explicitBranch = Boolean(
+          (req.query && (req.query.branchId || req.query.branch_id)) ||
+          (req.body && (req.body.branchId || req.body.branch_id))
+        );
+        const allQueues = MEMORY_DB.queues[tenantSlug] || [];
+        const queueById = {};
+        allQueues.forEach(function (q) { if (q && q.id) queueById[q.id] = q; });
+
+        const tickets = MEMORY_DB.tickets[tenantSlug] || [];
+        let ticket = null;
+
+        if (ticketId) {
+          const byId = tickets.find(function (item) {
+            if (!item || item.id !== ticketId) return false;
+            if (item.tenant_slug && item.tenant_slug !== tenantSlug) return false;
+            if (explicitBranch && reqBranchId && (item.branch_id || 'default') !== reqBranchId) return false;
+            if (activeZoneId && item.zone_id && item.zone_id !== activeZoneId) return false;
+            return true;
+          });
+          if (byId) ticket = byId;
+        }
+
+        // Only fall back to ticket_number when no distinct ticketId was provided.
+        // Scope strictly to today's active queue/branch/zone within this tenant.
+        const allowNumberFallback = Boolean(ticketNumber) && (!ticketId || ticketId === ticketNumber);
+        if (!ticket && allowNumberFallback) {
+          const wantNum = ticketNumber.toUpperCase();
+          for (let idx = tickets.length - 1; idx >= 0; idx--) {
+            const candidate = tickets[idx];
+            if (!candidate) continue;
+            if (candidate.tenant_slug && candidate.tenant_slug !== tenantSlug) continue;
+            if (String(candidate.ticket_number || '').trim().toUpperCase() !== wantNum) continue;
+            if (queueDay.ticketPeriod(candidate) !== activePeriod) continue;
+            if (candidate.status === 'expired' || candidate.status === 'cancelled') continue;
+            if (requestedQueueId && candidate.queue_id !== requestedQueueId) continue;
+            const candQueue = queueById[candidate.queue_id] || null;
+            if (!candQueue || candQueue.is_active === false) continue;
+            if ((candidate.branch_id || 'default') !== (reqBranchId || 'default')) continue;
+            if (activeZoneId) {
+              const candZone = candidate.zone_id || candQueue.zone_id || null;
+              if (candZone !== activeZoneId) continue;
+            }
+            ticket = candidate;
+            break;
+          }
+        }
+
+        if (!ticket) {
+          return { persist: false, status: 404, body: { ok: false, error: 'الطلب غير موجود.' } };
+        }
+
+        const nowIso = clock.now.toISOString();
+        const actorName = (access.actor && (access.actor.name || access.actor.userId)) || 'kds_staff';
+        const queueObj = queueById[ticket.queue_id] || null;
+        let transition = rawStatus;
+        let shouldSendWhatsAppReady = false;
+        const notifyWhatsapp = require('./queue/notify-whatsapp');
+        const notifyPhone = ticket.customer_phone || ticket.phone || (ticket.payload && (ticket.payload.customer_phone || ticket.payload.phone)) || '';
+
+        if (rawStatus === 'passed' || rawStatus === 'ready' || rawStatus === 'completed') {
+          const wasAlreadyPassed = ticket.status === 'completed' || ticket.kds_status === 'passed' || ticket.kds_status === 'ready';
+          if (!wasAlreadyPassed) {
+            ticket.kds_prev_status = ticket.status || 'waiting';
+          }
+          ticket.status = 'completed';
+          ticket.kds_status = 'passed';
+          ticket.in_prep = false;
+          ticket.kds_evicted = false;
+          if (!wasAlreadyPassed) {
+            const maxSeq = tickets.reduce(function (m, t) {
+              const s = Number(t && t.kds_passed_seq) || 0;
+              return s > m ? s : m;
+            }, kdsPassSeqCounter);
+            kdsPassSeqCounter = maxSeq + 1;
+            ticket.kds_passed_seq = kdsPassSeqCounter;
+            ticket.kds_passed_at = nowIso;
+            ticket.service_completed_at = nowIso;
+
+            const finishTime = clock.now;
+            const startAnchor = ticket.service_started_at || ticket.called_at || ticket.kds_prep_started_at || ticket.first_arrived_at || ticket.booked_at;
+            const startTime = startAnchor ? new Date(startAnchor) : finishTime;
+            const durationSeconds = Math.max(10, Math.round((finishTime.getTime() - startTime.getTime()) / 1000));
+            ticket.service_duration_seconds = durationSeconds;
+
+            // Clean up any counter currently holding this ticket (same accounting as complete-service)
+            const counters = MEMORY_DB.counters[tenantSlug] || [];
+            const targetSeconds = ((queueObj && queueObj.target_service_minutes) || 10) * 60;
+            const logs = MEMORY_DB.serviceLogs[tenantSlug] || (MEMORY_DB.serviceLogs[tenantSlug] = []);
+            const pastDurations = logs.map(function (l) { return l.service_duration_seconds; });
+            const bounds = calculateOutlierBounds(pastDurations);
+            const isLongException = durationSeconds > (targetSeconds * 2);
+            const isOutlier = bounds ? (durationSeconds < bounds.min || durationSeconds > bounds.max) : false;
+
+            counters.forEach(function (counter) {
+              if (!counter || counter.current_ticket_id !== ticket.id) return;
+              if (!isOutlier && !isLongException) {
+                counter.ewma_service_seconds = updateEWMA(counter.ewma_service_seconds, durationSeconds, 0.30, false);
+              }
+              counter.completed_today_count = (counter.completed_today_count || 0) + 1;
+              const activeSession = (MEMORY_DB.counterSessions[tenantSlug] || []).find(function (s) {
+                return s && s.counter_id === counter.id && s.session_status === 'active';
+              });
+              if (activeSession) {
+                activeSession.total_served_tickets = (activeSession.total_served_tickets || 0) + 1;
+              }
+              logs.push({
+                id: 'log_' + Math.random().toString(36).substring(2, 9),
+                tenant_slug: tenantSlug,
+                queue_id: ticket.queue_id,
+                counter_id: counter.id,
+                ticket_id: ticket.id,
+                operator_name: counter.operator_name || actorName,
+                service_duration_seconds: durationSeconds,
+                target_seconds: targetSeconds,
+                is_outlier: isOutlier,
+                is_long_exception: isLongException,
+                action: 'completed',
+                source: 'kds',
+                recorded_at: nowIso
+              });
+              counter.current_ticket_id = null;
+              counter.current_ticket_number = null;
+              counter.current_session_started_at = null;
+            });
+
+            // Enforce strict rolling 3-gray cap server-side so evicted orders never resurrect
+            const ticketBranch = ticket.branch_id || 'default';
+            const ticketZone = ticket.zone_id || null;
+            const visiblePassedInScope = tickets
+              .filter(function (t) {
+                if (!t || t.kds_evicted === true) return false;
+                if ((t.branch_id || 'default') !== ticketBranch) return false;
+                if (ticketZone && t.zone_id && t.zone_id !== ticketZone) return false;
+                const isPassed = t.status === 'completed' || t.kds_status === 'passed' || t.kds_status === 'ready';
+                return isPassed && Boolean(t.kds_passed_at || t.service_completed_at);
+              })
+              .sort(compareKdsPassedDesc);
+
+            for (let evIdx = KDS_MAX_GRAY_PASSED_ORDERS; evIdx < visiblePassedInScope.length; evIdx++) {
+              visiblePassedInScope[evIdx].kds_evicted = true;
+            }
+
+            // Schedule server-side WhatsApp "order ready" notification (non-blocking in afterCommit)
+            const waCap = notifyWhatsapp.WHATSAPP_TICKET_CAP || 3;
+            const sentWa = Number(ticket.whatsapp_notify_count) || 0;
+            if (notifyPhone && sentWa < waCap) {
+              ticket.whatsapp_notify_count = sentWa + 1;
+              shouldSendWhatsAppReady = true;
+            }
+          }
+          ticket.kds_updated_by = actorName;
+          transition = 'passed';
+        } else if (restoreFlag || rawStatus === 'preparing' || rawStatus === 'in_prep' || rawStatus === 'active') {
+          const wasPassed = ticket.status === 'completed' || ticket.kds_status === 'passed' || ticket.kds_status === 'ready';
+          if (restoreFlag || wasPassed) {
+            const prev = ticket.kds_prev_status;
+            let restoredStatus = 'waiting';
+            if (prev === 'called' || prev === 'in_service') {
+              const counters = MEMORY_DB.counters[tenantSlug] || [];
+              const assignedCounter = ticket.counter_id
+                ? counters.find(function (c) { return c && c.id === ticket.counter_id; })
+                : null;
+              const counterStillAvailable = Boolean(
+                assignedCounter &&
+                assignedCounter.status === 'active' &&
+                (!assignedCounter.current_ticket_id || assignedCounter.current_ticket_id === ticket.id) &&
+                (!Array.isArray(assignedCounter.assigned_queue_ids) || !assignedCounter.assigned_queue_ids.length || assignedCounter.assigned_queue_ids.includes(ticket.queue_id))
+              );
+              if (counterStillAvailable) {
+                restoredStatus = prev;
+                assignedCounter.current_ticket_id = ticket.id;
+                assignedCounter.current_ticket_number = ticket.ticket_number;
+                assignedCounter.current_session_started_at = ticket.service_started_at || nowIso;
+              } else {
+                restoredStatus = 'waiting';
+                ticket.counter_id = null;
+                ticket.called_counter_number = null;
+                ticket.called_at = null;
+                ticket.service_started_at = null;
+              }
+            } else if (prev && ['waiting', 'bumped'].includes(prev)) {
+              restoredStatus = prev;
+            }
+            ticket.status = restoredStatus;
+            ticket.kds_passed_at = null;
+            ticket.kds_passed_seq = 0;
+            ticket.kds_evicted = false;
+            ticket.service_completed_at = null;
+            ticket.service_duration_seconds = null;
+            ticket.kds_restored_at = nowIso;
+            ticket.kds_restored_by = actorName;
+            ticket.service_date = queueDay.currentPeriod(clock.settings, clock.now, clock.extended);
+          }
+          ticket.in_prep = true;
+          ticket.kds_status = 'preparing';
+          ticket.kds_prep_started_at = ticket.kds_prep_started_at || nowIso;
+          ticket.kds_updated_by = actorName;
+          transition = (restoreFlag || wasPassed) ? 'restored' : 'preparing';
+        } else {
+          if (ticket.status === 'completed') {
+            ticket.status = 'waiting';
+            ticket.kds_passed_at = null;
+            ticket.kds_passed_seq = 0;
+            ticket.kds_evicted = false;
+            ticket.service_completed_at = null;
+            ticket.service_duration_seconds = null;
+          }
+          ticket.in_prep = false;
+          ticket.kds_status = 'new';
+          ticket.kds_updated_by = actorName;
+          transition = 'new';
+        }
+
+        const serialized = serializeBoardTicket(ticket, queueObj);
+        const publicKdsTicket = {
+          id: serialized.id,
+          ticket_number: serialized.ticket_number,
+          queue_id: serialized.queue_id,
+          queue_prefix: serialized.queue_prefix,
+          status: serialized.status,
+          kds_status: serialized.kds_status,
+          in_prep: serialized.in_prep,
+          kds_passed_at: serialized.kds_passed_at,
+          kds_passed_seq: serialized.kds_passed_seq,
+          called_counter_number: serialized.called_counter_number
+        };
+        return {
+          persist: true,
+          status: 200,
+          body: {
+            ok: true,
+            transition: transition,
+            ticket: serialized,
+            whatsapp_notified: shouldSendWhatsAppReady
+          },
+          afterCommit: function () {
+            broadcastSSE(tenantSlug, 'kds_status_updated', {
+              transition: transition,
+              ticket: publicKdsTicket
+            }, {
+              zoneId: ticket.zone_id,
+              branchId: ticket.branch_id
+            });
+            if (shouldSendWhatsAppReady) {
+              const waPayload = {
+                ticket_number: ticket.ticket_number,
+                customer_name: ticket.customer_name || '',
+                table_number: extractTableNumber(ticket) || '',
+                queue_name: (queueObj && queueObj.name) || ticket.queue_name || '',
+                counter_number: ticket.called_counter_number || null
+              };
+              Promise.resolve()
+                .then(function () {
+                  return notifyWhatsapp.sendQueueWhatsAppNotification(tenantSlug, notifyPhone, 'order_ready', waPayload);
+                })
+                .catch(function (err) {
+                  console.warn('[KDS WhatsApp Ready Warning]', err && err.message ? err.message : err);
+                });
+            }
+          }
+        };
+      });
+      return respond(outcome);
     }
 
     // ---------------------------------------------------------------
@@ -3143,6 +3608,15 @@ async function queueHandler(req, res) {
 
       queueEstimates.sort((a, b) => a.etw - b.etw);
       const arrivalNow = queueDay.now().toISOString();
+      const allowOrderFields = Boolean(staff || isKiosk);
+      const sanitizedItems = allowOrderFields ? normalizeTicketItems(body.items || body.order_summary) : [];
+      const sanitizedTableNumber = allowOrderFields
+        ? normalizeTableNumber(body.table_number != null ? body.table_number : body.tableNumber)
+        : null;
+      const sanitizedServiceType = allowOrderFields
+        ? normalizeServiceType(body.service_type != null ? body.service_type : body.serviceType, sanitizedTableNumber)
+        : null;
+      const sanitizedNotes = allowOrderFields ? normalizeTicketNotes(body.notes) : '';
 
       for (let i = 0; i < queueEstimates.length; i++) {
         const est = queueEstimates[i];
@@ -3189,7 +3663,13 @@ async function queueHandler(req, res) {
           called_at: null,
           service_started_at: null,
           service_completed_at: null,
-          notes: i > 0 ? 'مسار متزامن تحت مراقبة التزامن (Sync Watch)' : 'المسار الأساسي النشط',
+          items: sanitizedItems.map(function (it) { return Object.assign({}, it); }),
+          order_summary: sanitizedItems.map(function (it) { return Object.assign({}, it); }),
+          table_number: sanitizedTableNumber,
+          service_type: sanitizedServiceType,
+          in_prep: false,
+          kds_status: 'new',
+          notes: sanitizedNotes || (i > 0 ? 'مسار متزامن تحت مراقبة التزامن (Sync Watch)' : 'المسار الأساسي النشط'),
           service_date: queueDay.currentPeriod(settings, queueDay.now(), queueClock(tenantSlug).extended)
         };
 
@@ -3225,7 +3705,10 @@ async function queueHandler(req, res) {
       const queueId = body.queueId;
       const customerName = optionalCustomerName(body.customerName);
       const customerPhone = optionalCustomerPhone(body.customerPhone);
-      const notes = body.notes || 'تذكرة يدوية صادرة من الاستقبال';
+      const notes = normalizeTicketNotes(body.notes) || 'تذكرة يدوية صادرة من الاستقبال';
+      const sanitizedItems = normalizeTicketItems(body.items || body.order_summary);
+      const sanitizedTableNumber = normalizeTableNumber(body.table_number != null ? body.table_number : body.tableNumber);
+      const sanitizedServiceType = normalizeServiceType(body.service_type != null ? body.service_type : body.serviceType, sanitizedTableNumber);
 
       const queues = MEMORY_DB.queues[tenantSlug];
       const tickets = MEMORY_DB.tickets[tenantSlug];
@@ -3271,6 +3754,12 @@ async function queueHandler(req, res) {
         called_counter_number: null,
         is_manual: true,
         booked_at: arrivalNow,
+        items: sanitizedItems,
+        order_summary: sanitizedItems.map(function (it) { return Object.assign({}, it); }),
+        table_number: sanitizedTableNumber,
+        service_type: sanitizedServiceType,
+        in_prep: false,
+        kds_status: 'new',
         notes: notes,
         service_date: queueDay.currentPeriod(settings, queueDay.now(), queueClock(tenantSlug).extended)
       };

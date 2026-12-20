@@ -139,7 +139,7 @@ export default function LocalCompetitorsPage() {
             </p>
             <p className="text-[11px] text-slate-500">
               {audit.auditedAt ? new Date(audit.auditedAt).toLocaleString("ar-SA") : ""}
-              {audit.source === "google_places" ? _t("ui.s0071") : audit.source ? _t("ui.s0069") : ""}
+              {audit.source === "google_places" ? _t("admin.gbp.sourceGooglePlaces") : ""}
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-start">

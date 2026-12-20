@@ -440,8 +440,8 @@ export default function AdsCampaignsPage() {
     <div className="space-y-6">
       {!adsAllowed && (
         <SaasUpgradeNotice
-          title={_t("ui.s1304")}
-          message={_t("ui.s1125")}
+          title={_t("admin.ads.upgradeTitle")}
+          message={_t("admin.ads.upgradeMessage")}
         />
       )}
       <section className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-5">
