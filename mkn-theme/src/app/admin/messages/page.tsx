@@ -10,13 +10,22 @@ import { useApp } from "@/context/AppContext";
 import { writeStoredAdminClient } from "@/lib/mken/admin-client";
 import { SAAS_FEATURE_MESSAGES } from "@/lib/mken/saas";
 import {
+  COST_PAYER_LABELS,
   EVENT_LABELS,
   PROVIDER_LABELS,
   inboundWebhookUrl,
   type WhatsappApiPublic,
+  type WhatsappCostPayer,
   type WhatsappLog,
   type WhatsappStats,
+  type WhatsappTemplateRecord,
 } from "@/lib/mken/whatsapp-shared";
+import {
+  WhatsappConnectionBanner,
+  WhatsappInboxTab,
+  WhatsappTemplatesTab,
+  WhatsappUsageTab,
+} from "@/components/admin/WhatsappMerchantPanels";
 import {
   MessageCircle,
   RefreshCw,
@@ -95,6 +104,8 @@ export default function AdminMessagesPage() {
   const [replyBody, setReplyBody] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
   const [linkingInbound, setLinkingInbound] = useState(false);
+  const [activeTab, setActiveTab] = useState<"settings" | "inbox" | "templates" | "usage">("settings");
+  const [templates, setTemplates] = useState<WhatsappTemplateRecord[]>([]);
 
   const tenantQuery = query;
 
@@ -138,6 +149,12 @@ export default function AdminMessagesPage() {
         setEditingGatewayToken(false);
       } else if (wa.message) {
         setError((prev) => prev || wa.message || "تعذّر تحميل إعدادات واتساب");
+      }
+
+      const tplRes = await fetch(`/api/whatsapp-templates${tenantQuery}`);
+      const tpl = await readApiJson(tplRes);
+      if (tpl.ok && Array.isArray(tpl.data.templates)) {
+        setTemplates(tpl.data.templates as WhatsappTemplateRecord[]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذّر الاتصال بالخادم");
@@ -429,7 +446,59 @@ export default function AdminMessagesPage() {
           </div>
         </div>
 
-        {waConfig && (
+        {waConfig && tenant && (
+          <WhatsappConnectionBanner
+            config={waConfig}
+            tenantQuery={tenantQuery}
+            isSuperAdmin={isSuperAdmin}
+            tenant={tenant}
+            onReload={() => void load()}
+            showToast={showToast}
+          />
+        )}
+
+        {tenant && (
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: "settings", label: "الإعدادات والسجلات" },
+                { id: "inbox", label: "صندوق الوارد (CRM)" },
+                { id: "templates", label: `القوالب (${templates.length})` },
+                { id: "usage", label: "الاستهلاك والفوترة" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-4 py-2 rounded-xl text-xs font-extrabold border transition-colors ${
+                  activeTab === tab.id
+                    ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-200"
+                    : "bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {activeTab === "inbox" && tenant && (
+          <WhatsappInboxTab tenantQuery={tenantQuery} templates={templates} showToast={showToast} />
+        )}
+
+        {activeTab === "templates" && tenant && (
+          <WhatsappTemplatesTab
+            tenantQuery={tenantQuery}
+            templates={templates}
+            onReload={() => void load()}
+            showToast={showToast}
+          />
+        )}
+
+        {activeTab === "usage" && tenant && <WhatsappUsageTab tenantQuery={tenantQuery} />}
+
+        {activeTab === "settings" && waConfig && (
           <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-lg space-y-4">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <button
@@ -468,6 +537,82 @@ export default function AdminMessagesPage() {
                   <option value="custom">n8n / Webhook مخصص</option>
                 </select>
               </label>
+              <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-800/80">
+                <label className="space-y-1.5">
+                  <span className="block text-xs font-bold text-slate-300">WABA ID (حساب واتساب أعمال التاجر)</span>
+                  <input
+                    value={waConfig.wabaId || ""}
+                    onChange={(e) => setWaConfig({ ...waConfig, wabaId: e.target.value })}
+                    placeholder="مثال: 102938475610293"
+                    dir="ltr"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                  />
+                </label>
+                <label className="space-y-1.5">
+                  <span className="block text-xs font-bold text-slate-300">رقم العرض المملوك للتاجر</span>
+                  <input
+                    value={waConfig.displayPhoneNumber || ""}
+                    onChange={(e) => setWaConfig({ ...waConfig, displayPhoneNumber: e.target.value })}
+                    placeholder="+966 5X XXX XXXX"
+                    dir="ltr"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                  />
+                </label>
+                <label className="space-y-1.5">
+                  <span className="block text-xs font-bold text-slate-300">Meta Page ID (صفحة التاجر)</span>
+                  <input
+                    value={waConfig.metaPageId || ""}
+                    onChange={(e) => setWaConfig({ ...waConfig, metaPageId: e.target.value })}
+                    placeholder="معرّف صفحة فيسبوك المملوكة للتاجر"
+                    dir="ltr"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                  />
+                </label>
+                <label className="space-y-1.5">
+                  <span className="block text-xs font-bold text-slate-300">Instagram Account ID (حساب إنستغرام التاجر)</span>
+                  <input
+                    value={waConfig.instagramAccountId || ""}
+                    onChange={(e) => setWaConfig({ ...waConfig, instagramAccountId: e.target.value })}
+                    placeholder="معرّف حساب Instagram Business"
+                    dir="ltr"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                  />
+                </label>
+                <label className="space-y-1.5">
+                  <span className="block text-xs font-bold text-slate-300">جهة دفع تكاليف محادثات ميتا</span>
+                  <select
+                    value={waConfig.costPayer || "merchant_direct_meta"}
+                    onChange={(e) =>
+                      setWaConfig({ ...waConfig, costPayer: e.target.value as WhatsappCostPayer })
+                    }
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100"
+                  >
+                    <option value="merchant_direct_meta">{COST_PAYER_LABELS.merchant_direct_meta}</option>
+                    <option value="platform_billed_unpriced">{COST_PAYER_LABELS.platform_billed_unpriced}</option>
+                  </select>
+                </label>
+                <label className="space-y-1.5">
+                  <span className="block text-xs font-bold text-slate-300">بريد تنبيهات انقطاع القناة</span>
+                  <input
+                    type="email"
+                    value={waConfig.alertEmail || ""}
+                    onChange={(e) => setWaConfig({ ...waConfig, alertEmail: e.target.value })}
+                    placeholder="owner@merchant.sa"
+                    dir="ltr"
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-left"
+                  />
+                </label>
+                <label className="md:col-span-2 flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-slate-200">
+                  تفعيل البريد الإلكتروني كبديل مؤقت للعملاء عند فصل القناة أو انتهاء التوكن
+                  <input
+                    type="checkbox"
+                    checked={Boolean(waConfig.emailFallbackEnabled)}
+                    onChange={(e) =>
+                      setWaConfig({ ...waConfig, emailFallbackEnabled: e.target.checked })
+                    }
+                  />
+                </label>
+              </div>
               <div className="md:col-span-2 space-y-1.5">
                 <span className="block text-xs font-bold text-slate-300">Webhook الوارد (Meta / Twilio → مكّن)</span>
                 <div className="flex items-center gap-2">
