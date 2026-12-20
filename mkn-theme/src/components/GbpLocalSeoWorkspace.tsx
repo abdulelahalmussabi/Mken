@@ -10,6 +10,10 @@ import { ADMIN_INPUT, useAdminTenant } from "@/components/AdminPageTabs";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import type { GbpLocation } from "@/lib/mken/gbp";
+import type {
+  MerchantLocalVisibilityMetrics,
+  VisibilityPeriodKey,
+} from "@/lib/mken/gbp-metrics";
 
 function isQuotaMessage(message: string): boolean {
   return /حصّة 0|Basic API Access|quota|RESOURCE_EXHAUSTED|مزامنة فروع حساب بيزنس غير متاحة/i.test(
@@ -36,13 +40,54 @@ export default function GbpLocalSeoWorkspace() {
   const [quotaBlocked, setQuotaBlocked] = useState(false);
   const [mapsAuditGen, setMapsAuditGen] = useState(0);
 
-  // مؤشرات لوحة السيو البسيطة (البطاقات الثلاث)
-  const [geoRank, setGeoRank] = useState<number | null>(null);
-  const [geoTop3, setGeoTop3] = useState<number | null>(null);
-  const [ownRating, setOwnRating] = useState<number | null>(null);
-  const [reviewsCount, setReviewsCount] = useState<number | null>(null);
-  const [competitorAvgRating, setCompetitorAvgRating] = useState<number | null>(null);
+  // مؤشرات الظهور المحلي المحسوبة من المصادر المربوطة
+  const [visibilityPeriod, setVisibilityPeriod] = useState<VisibilityPeriodKey>("30d");
+  const [visibilityMetrics, setVisibilityMetrics] = useState<MerchantLocalVisibilityMetrics | null>(null);
+  const [syncingMetrics, setSyncingMetrics] = useState(false);
   const [napScore, setNapScore] = useState<number | null>(null);
+
+  const loadVisibilityMetrics = useCallback(
+    async (periodKey: VisibilityPeriodKey) => {
+      if (!tenant) return;
+      try {
+        const res = await fetch(
+          `/api/google-business?action=visibility-metrics&period=${encodeURIComponent(periodKey)}${query ? `&${query.slice(1)}` : ""}`
+        );
+        const data = await res.json();
+        if (res.ok && data.success && data.metrics) {
+          setVisibilityMetrics(data.metrics as MerchantLocalVisibilityMetrics);
+        }
+      } catch {
+        /* keep previous metrics */
+      }
+    },
+    [tenant, query]
+  );
+
+  const syncVisibilityMetrics = async () => {
+    if (!tenant) return;
+    setSyncingMetrics(true);
+    try {
+      const res = await fetch(`/api/google-business${query}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "sync-visibility-metrics", period: visibilityPeriod }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.message || "تعذّرت مزامنة مقاييس الظهور", "error");
+        return;
+      }
+      if (data.metrics) {
+        setVisibilityMetrics(data.metrics as MerchantLocalVisibilityMetrics);
+      }
+      showToast("تم تحديث مقاييس الظهور المحلي من المصادر المربوطة", "success");
+    } catch {
+      showToast("تعذّر الاتصال بالخادم", "error");
+    } finally {
+      setSyncingMetrics(false);
+    }
+  };
 
   const load = useCallback(async () => {
     if (authLoading) return;
@@ -52,11 +97,13 @@ export default function GbpLocalSeoWorkspace() {
     }
     setLoading(true);
     try {
-      const [gbpRes, settingsRes, domainRes, geoRes] = await Promise.all([
+      const [gbpRes, settingsRes, domainRes, metricsRes] = await Promise.all([
         fetch(`/api/google-business${query}`),
         fetch(`/api/settings${query}`),
         fetch(`/api/admin/domains${query}`),
-        fetch(`/api/ads/geo-grid${query}`).catch(() => null),
+        fetch(
+          `/api/google-business?action=visibility-metrics&period=${encodeURIComponent(visibilityPeriod)}${query ? `&${query.slice(1)}` : ""}`
+        ).catch(() => null),
       ]);
       const gbp = await gbpRes.json();
       const connected = Boolean(gbpRes.ok && gbp.success && gbp.connected);
@@ -88,20 +135,15 @@ export default function GbpLocalSeoWorkspace() {
       if (settingsRes.ok && settingsData.success) {
         const brand = settingsData.settings?.brand?.name || tenant;
         setBrandName(brand);
-        const rVal = parseFloat(settingsData.settings?.rating || settingsData.settings?.storeInfo?.rating || "");
-        if (!isNaN(rVal) && rVal > 0) setOwnRating(rVal);
-        const rcVal = parseInt(String(settingsData.settings?.reviewsCount || settingsData.settings?.storeInfo?.reviewsCount || ""), 10);
-        if (!isNaN(rcVal) && rcVal > 0) setReviewsCount(rcVal);
       } else {
         setBrandName(tenant);
       }
 
-      if (geoRes && geoRes.ok) {
+      if (metricsRes && metricsRes.ok) {
         try {
-          const geoData = await geoRes.json();
-          if (geoData.success && Array.isArray(geoData.scans) && geoData.scans[0]) {
-            setGeoRank(geoData.scans[0].averageRank ?? null);
-            setGeoTop3(geoData.scans[0].top3Percentage ?? null);
+          const metricsData = await metricsRes.json();
+          if (metricsData.success && metricsData.metrics) {
+            setVisibilityMetrics(metricsData.metrics as MerchantLocalVisibilityMetrics);
           }
         } catch {}
       }
@@ -119,7 +161,7 @@ export default function GbpLocalSeoWorkspace() {
     } finally {
       setLoading(false);
     }
-  }, [authLoading, tenant, query]);
+  }, [authLoading, tenant, query, visibilityPeriod]);
 
   useEffect(() => {
     void load();
@@ -345,14 +387,15 @@ export default function GbpLocalSeoWorkspace() {
   return (
     <div className="space-y-6">
       <TenantSeoHeroCards
-        rank={geoRank}
-        top3Percentage={geoTop3}
-        isMapBound={mapsBound}
-        isConnected={gbpConnected}
-        ownRating={ownRating}
-        reviewsCount={reviewsCount}
-        competitorsAverageRating={competitorAvgRating}
+        metrics={visibilityMetrics}
+        period={visibilityPeriod}
+        syncing={syncingMetrics}
         napScore={napScore}
+        onPeriodChange={(next) => {
+          setVisibilityPeriod(next);
+          void loadVisibilityMetrics(next);
+        }}
+        onSync={() => void syncVisibilityMetrics()}
         onActionClick={handleCardAction}
       />
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { canonicalTenantSlug, getServiceRoleDb, getTenantDb } from "@/lib/mken/tenant";
 import { issuePaidLiteLicense } from "@/lib/mken/licenses";
 import { sendOutboundWhatsapp } from "@/lib/mken/whatsapp";
+import { ensureDeliveryTaskForOrder } from "@/lib/mken/ronaq-delivery-service";
 import {
   completeMoyasarWebhookVerification,
   extractMoyasarWebhookEnvelope,
@@ -291,11 +292,48 @@ export async function handleMoyasarWebhookRequest(
         .eq("tenant_slug", slug)
         .select();
       if (updErr) throw updErr;
-      const row = data?.[0] as { phone?: string } | undefined;
+      const row = data?.[0] as
+        | {
+            phone?: string;
+            customer_name?: string;
+            district?: string;
+            location_address?: string;
+            notes?: string;
+            fulfillment_mode?: string;
+            delivery_insurance_opted_in?: boolean;
+            delivery_declared_value_sar?: number | string | null;
+            payment_amount?: number | string | null;
+            items?: Array<{ serviceTitle?: string; quantity?: number }> | null;
+          }
+        | undefined;
       if (row?.phone) {
         await sendOutboundWhatsapp(slug, row.phone, "تم تأكيد طلبك بعد الدفع بنجاح.", "order_confirmation", {
           maxBody: 4000,
         });
+      }
+      if (row?.fulfillment_mode === "ronaq_delivery") {
+        const itemsList = Array.isArray(row.items) ? row.items : [];
+        const parcelDescription = itemsList.length
+          ? `طلب #${orderId} (${itemsList.length} أصناف)`
+          : `طلب #${orderId}`;
+        try {
+          await ensureDeliveryTaskForOrder({
+            tenantSlug: slug,
+            orderId,
+            customerName: row.customer_name || "عميل",
+            customerPhone: row.phone || "",
+            dropoffDistrict: row.district || "",
+            dropoffAddress: row.location_address || row.district || "",
+            dropoffNotes: row.notes || "",
+            parcelDescription,
+            codAmountSar: 0,
+            declaredValueSar: Number(row.delivery_declared_value_sar || row.payment_amount || 0),
+            insuranceOptedIn: row.delivery_insurance_opted_in === true,
+            webhookOrigin: new URL(request.url).origin,
+          });
+        } catch {
+          // Never fail payment confirmation if delivery dispatch encounters an error.
+        }
       }
       return NextResponse.json({ success: true, type: "order", id: orderId });
     }

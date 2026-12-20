@@ -11,9 +11,11 @@ import {
   Share2,
   Star,
   ShieldCheck,
+  Send,
 } from "lucide-react";
 import { useAdminTenant } from "@/components/AdminPageTabs";
 import { generateQrSvg } from "@/lib/mken/qr-svg";
+import type { MerchantLocalVisibilityMetrics } from "@/lib/mken/gbp-metrics";
 
 const STATUS: Record<string, string> = {
   PENDING: "بانتظار الإرسال",
@@ -38,9 +40,14 @@ type RequestRow = {
 export default function LocalReviewRequestsPage() {
   const { tenant, query, authLoading } = useAdminTenant();
   const [rows, setRows] = useState<RequestRow[]>([]);
+  const [funnelMeta, setFunnelMeta] = useState<MerchantLocalVisibilityMetrics["reviewFunnel"] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [phoneInput, setPhoneInput] = useState("");
+  const [customerNameInput, setCustomerNameInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendFeedback, setSendFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const reviewShortUrl = useMemo(() => {
     if (!tenant) return "https://mken.live/r/";
@@ -66,9 +73,12 @@ export default function LocalReviewRequestsPage() {
     }
     setLoading(true);
     try {
-      const res = await fetch(
-        `/api/google-business?action=review-requests${query ? `&${query.slice(1)}` : ""}`
-      );
+      const [res, metricsRes] = await Promise.all([
+        fetch(`/api/google-business?action=review-requests${query ? `&${query.slice(1)}` : ""}`),
+        fetch(`/api/google-business?action=visibility-metrics&period=30d${query ? `&${query.slice(1)}` : ""}`).catch(
+          () => null
+        ),
+      ]);
       const data = await res.json();
       if (!res.ok || !data.success) {
         setError(data.message || "تعذّر تحميل طلبات التقييم");
@@ -76,6 +86,12 @@ export default function LocalReviewRequestsPage() {
       } else {
         setError("");
         setRows(data.requests || []);
+      }
+      if (metricsRes && metricsRes.ok) {
+        const mData = await metricsRes.json().catch(() => null);
+        if (mData?.success && mData?.metrics?.reviewFunnel) {
+          setFunnelMeta(mData.metrics.reviewFunnel);
+        }
       }
     } catch {
       setError("تعذّر الاتصال بالخادم");
@@ -104,6 +120,37 @@ export default function LocalReviewRequestsPage() {
     const text = `مرحباً بك! يسعدنا ويشرفنا مشاركتنا رأيك وتجربتك معنا على خرائط جوجل عبر هذا الرابط:\n${reviewShortUrl}`;
     return `https://wa.me/?text=${encodeURIComponent(text)}`;
   }, [reviewShortUrl]);
+
+  const sendDirectRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tenant || !phoneInput.trim()) return;
+    setSending(true);
+    setSendFeedback(null);
+    try {
+      const res = await fetch(`/api/google-business${query}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send-review-request",
+          phone: phoneInput.trim(),
+          customerName: customerNameInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setSendFeedback({ ok: false, text: data.message || "تعذّر إرسال طلب التقييم" });
+        return;
+      }
+      setSendFeedback({ ok: true, text: data.message || "تم إرسال طلب التقييم المباشر" });
+      setPhoneInput("");
+      setCustomerNameInput("");
+      await load();
+    } catch {
+      setSendFeedback({ ok: false, text: "تعذّر الاتصال بالخادم" });
+    } finally {
+      setSending(false);
+    }
+  };
 
   return (
     <div className="space-y-8" dir="rtl">
@@ -230,7 +277,71 @@ export default function LocalReviewRequestsPage() {
         </div>
       </section>
 
-      {/* 2. جدول سجل رسائل الواتساب */}
+      {/* 2. إرسال طلب تقييم مباشر متوافق (بدون تصفية + احترام فترة التهدئة 30 يوماً وقائمة الإيقاف) */}
+      <section className="p-6 rounded-3xl bg-slate-900/70 border border-slate-800 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-white">إرسال دعوة تقييم مباشرة عبر واتساب المنشأة</h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              يُرسل الرابط المباشر ({reviewShortUrl}) بصياغة محايدة بلا تصفية، مع منع التكرار لمدة 30 يوماً لكل رقم واحترام قائمة الإيقاف (DNC).
+            </p>
+          </div>
+          {funnelMeta ? (
+            <div className="text-[11px] text-slate-400 text-left" dir="rtl">
+              <span className="font-bold text-emerald-300">
+                {funnelMeta.available && funnelMeta.value
+                  ? `مرسل: ${funnelMeta.value.sent} · إجمالي: ${funnelMeta.value.total}`
+                  : "غير متاح بعد"}
+              </span>
+              <span className="block text-[10px] text-slate-500">
+                المصدر: {funnelMeta.sourceLabel} · الفترة: {funnelMeta.period.label} · آخر مزامنة:{" "}
+                {funnelMeta.lastSync ? new Date(funnelMeta.lastSync).toLocaleString("ar-SA") : "—"}
+              </span>
+            </div>
+          ) : null}
+        </div>
+
+        <form onSubmit={sendDirectRequest} className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <input
+            type="tel"
+            dir="ltr"
+            required
+            value={phoneInput}
+            onChange={(e) => setPhoneInput(e.target.value)}
+            placeholder="9665xxxxxxxx"
+            className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+          />
+          <input
+            type="text"
+            value={customerNameInput}
+            onChange={(e) => setCustomerNameInput(e.target.value)}
+            placeholder="اسم العميل (اختياري)"
+            className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+          />
+          <button
+            type="submit"
+            disabled={sending || !tenant || !phoneInput.trim()}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white disabled:opacity-50 transition"
+          >
+            <Send className="w-3.5 h-3.5" />
+            {sending ? "جاري الإرسال…" : "إرسال طلب تقييم متوافق"}
+          </button>
+        </form>
+
+        {sendFeedback ? (
+          <p
+            className={`text-xs font-bold px-3.5 py-2 rounded-xl border ${
+              sendFeedback.ok
+                ? "text-emerald-300 bg-emerald-500/10 border-emerald-500/30"
+                : "text-rose-300 bg-rose-500/10 border-rose-500/30"
+            }`}
+          >
+            {sendFeedback.text}
+          </p>
+        ) : null}
+      </section>
+
+      {/* 3. جدول سجل رسائل الواتساب */}
       <section className="space-y-4">
         <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800 flex items-center gap-3">
           <MessageCircleHeart className="w-5 h-5 text-amber-400 shrink-0" />

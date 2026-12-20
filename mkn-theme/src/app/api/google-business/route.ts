@@ -21,8 +21,12 @@ import {
   syncNapToMken,
 } from "@/lib/mken/gbp";
 import { bindMapsListing } from "@/lib/mken/maps-listing";
+import {
+  getMerchantLocalVisibilityMetrics,
+  syncMerchantLocalVisibilityMetrics,
+} from "@/lib/mken/gbp-metrics";
 import { markPreviewIndexedAfterGbp } from "@/lib/mken/preview";
-import { listReviewRequests } from "@/lib/mken/review-funnel";
+import { listReviewRequests, sendCompliantReviewRequest } from "@/lib/mken/review-funnel";
 import { fetchTenantRow, writeTenantConfig } from "@/lib/mken/tenant";
 
 export const maxDuration = 30;
@@ -78,6 +82,16 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, message: listed.error }, { status: 500 });
     }
     return NextResponse.json({ success: true, tenant: scope.slug, audits: listed.audits || [] });
+  }
+
+  if (action === "visibility-metrics") {
+    const period = new URL(request.url).searchParams.get("period") || "30d";
+    const metrics = await getMerchantLocalVisibilityMetrics(scope.slug, period);
+    return NextResponse.json({
+      success: true,
+      tenant: scope.slug,
+      metrics,
+    });
   }
 
   if (action === "review-requests") {
@@ -142,6 +156,10 @@ export async function POST(request: Request) {
     publishAt?: string;
     attributes?: unknown;
     secondaryCategories?: unknown;
+    period?: string;
+    phone?: string;
+    customerName?: string;
+    appointmentId?: string;
   } = {};
   try {
     body = await request.json();
@@ -307,6 +325,39 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true });
   }
 
+  if (body.action === "sync-visibility-metrics") {
+    const metrics = await syncMerchantLocalVisibilityMetrics(scope.slug, body.period || "30d");
+    return NextResponse.json({
+      success: true,
+      tenant: scope.slug,
+      metrics,
+    });
+  }
+
+  if (body.action === "send-review-request") {
+    const sent = await sendCompliantReviewRequest({
+      slug: scope.slug,
+      phoneRaw: body.phone || "",
+      customerName: body.customerName || "",
+      appointmentId: body.appointmentId || undefined,
+    });
+    if (!sent.ok) {
+      const status =
+        sent.status === "BLOCKED_OPT_OUT" || sent.status === "BLOCKED_COOLDOWN" ? 409 : 400;
+      return NextResponse.json(
+        { success: false, status: sent.status, message: sent.error || "تعذّر إرسال طلب التقييم" },
+        { status }
+      );
+    }
+    return NextResponse.json({
+      success: true,
+      status: sent.status,
+      requestId: sent.requestId,
+      reviewUrl: sent.reviewUrl,
+      message: "تم إرسال طلب التقييم المباشر عبر واتساب وفق سياسة Google.",
+    });
+  }
+
   if (body.action === "save-attributes-and-categories") {
     const row = await fetchTenantRow(scope.slug);
     const prevConfig = row?.config_data || {};
@@ -333,10 +384,14 @@ export async function POST(request: Request) {
       gbpAttributes: (body.attributes && typeof body.attributes === "object") ? body.attributes : {},
       gbpSecondaryCategories: Array.isArray(body.secondaryCategories) ? body.secondaryCategories : [],
     };
-    await writeTenantConfig(scope.slug, nextConfig);
+    const saved = await writeTenantConfig(scope.slug, nextConfig);
+    if (saved.error) {
+      return NextResponse.json({ success: false, message: saved.error }, { status: 500 });
+    }
     return NextResponse.json({
       success: true,
-      message: "تم حفظ ومطابقة الخصائص والتصنيفات بنجاح",
+      syncedToGoogle: false,
+      message: "تم حفظ الخصائص والتصنيفات في إعدادات مكّن (المزامنة المباشرة إلى Google تنتظر صلاحية API).",
     });
   }
 

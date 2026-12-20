@@ -28,6 +28,7 @@ import {
   resolvePlaceIdFromListing,
   type LivePlaceDetails,
 } from "@/lib/mken/preview";
+import { decryptTenantSecret, encryptTenantSecret } from "@/lib/mken/tenant-secrets";
 
 export interface GbpStatus {
   connected: boolean;
@@ -274,8 +275,16 @@ export async function disconnectGbp(slug: string): Promise<{ error?: string }> {
     .eq("tenant_slug", slug)
     .maybeSingle();
   const row = tokens as { google_refresh_token?: string | null; google_access_token?: string | null } | null;
-  await revokeGoogleOAuthToken(row?.google_refresh_token);
-  await revokeGoogleOAuthToken(row?.google_access_token);
+  const safeDecrypt = (val: string | null | undefined) => {
+    if (!val) return "";
+    try {
+      return decryptTenantSecret(val);
+    } catch {
+      return "";
+    }
+  };
+  await revokeGoogleOAuthToken(safeDecrypt(row?.google_refresh_token));
+  await revokeGoogleOAuthToken(safeDecrypt(row?.google_access_token));
 
   const { error } = await db
     .from(TENANT_TABLE)
@@ -387,9 +396,17 @@ export async function completeGbpOAuth(
   }
 
   const expiry = new Date(Date.now() + (tokenData.expires_in || 3600) * 1000).toISOString();
+  let encryptedAccess: string;
+  let encryptedRefresh: string;
+  try {
+    encryptedAccess = encryptTenantSecret(tokenData.access_token);
+    encryptedRefresh = encryptTenantSecret(tokenData.refresh_token);
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "مفتاح تشفير التوكن غير مهيأ على الخادم" };
+  }
   const update: Record<string, string> = {
-    google_access_token: tokenData.access_token,
-    google_refresh_token: tokenData.refresh_token,
+    google_access_token: encryptedAccess,
+    google_refresh_token: encryptedRefresh,
     google_token_expiry: expiry,
     updated_at: new Date().toISOString(),
   };
@@ -397,6 +414,10 @@ export async function completeGbpOAuth(
   const { error } = await db.from(TENANT_TABLE).update(update).eq("tenant_slug", key);
   if (error) return { error: "تعذّر حفظ توكن جوجل لهذه المنشأة" };
   return {};
+}
+
+export async function getValidGbpAccessToken(slug: string): Promise<string> {
+  return getValidAccessToken(slug);
 }
 
 async function getValidAccessToken(slug: string): Promise<string> {
@@ -417,15 +438,16 @@ async function getValidAccessToken(slug: string): Promise<string> {
     google_token_expiry?: string | null;
   };
 
-  const refreshToken = (row.google_refresh_token || "").trim();
+  const refreshToken = row.google_refresh_token ? decryptTenantSecret(row.google_refresh_token).trim() : "";
   if (!refreshToken) throw new Error("Google Business account is not connected");
 
+  const decryptedAccess = row.google_access_token ? decryptTenantSecret(row.google_access_token).trim() : "";
   const stillValid =
-    row.google_access_token &&
+    decryptedAccess &&
     row.google_token_expiry &&
     new Date(row.google_token_expiry).getTime() - Date.now() >= 60_000;
 
-  if (stillValid && row.google_access_token) return row.google_access_token;
+  if (stillValid && decryptedAccess) return decryptedAccess;
 
   const clientId = normalizeGoogleOAuthValue(process.env.GOOGLE_CLIENT_ID, "GOOGLE_CLIENT_ID");
   const clientSecret = normalizeGoogleOAuthValue(process.env.GOOGLE_CLIENT_SECRET, "GOOGLE_CLIENT_SECRET");
@@ -460,10 +482,11 @@ async function getValidAccessToken(slug: string): Promise<string> {
   }
 
   const expiry = new Date(Date.now() + (tokenData.expires_in || 3600) * 1000).toISOString();
+  const storedAccess = encryptTenantSecret(tokenData.access_token);
   await db
     .from(TENANT_TABLE)
     .update({
-      google_access_token: tokenData.access_token,
+      google_access_token: storedAccess,
       google_token_expiry: expiry,
       updated_at: new Date().toISOString(),
     })
@@ -1256,110 +1279,69 @@ export async function listGbpCompetitors(
   const keepCompetitor = (item: GbpCompetitor) =>
     !isSameBusiness(item.name, ownName) && (!ownPlaceId || item.placeId !== ownPlaceId);
 
-  if (mapsApiKey) {
-    try {
-      const params = new URLSearchParams({
-        query,
-        language: "ar",
-        region: "sa",
-        key: mapsApiKey,
-      });
-      if (lat != null && lng != null) {
-        params.set("location", `${lat},${lng}`);
-        params.set("radius", "12000");
-      }
-      const response = await fetch(
-        `https://maps.googleapis.com/maps/api/place/textsearch/json?${params.toString()}`
-      );
-      if (!response.ok) throw new Error(`Places API ${response.status}`);
-      const data = (await response.json()) as {
-        status?: string;
-        results?: Array<{
-          name?: string;
-          rating?: number;
-          user_ratings_total?: number;
-          formatted_address?: string;
-          place_id?: string;
-        }>;
-      };
-      if (data.status && !["OK", "ZERO_RESULTS"].includes(data.status)) {
-        throw new Error(data.status);
-      }
-      const competitors = (data.results || [])
-        .map((item) =>
-          toCompetitorCard({
-            name: item.name,
-            rating: item.rating,
-            userRatingsTotal: item.user_ratings_total,
-            address: item.formatted_address,
-            placeId: item.place_id,
-          })
-        )
-        .filter((item): item is GbpCompetitor => Boolean(item))
-        .filter(keepCompetitor)
-        .slice(0, 5);
-      await persistCompetitorAudit(slug, {
-        category: gbpCategory || category || query,
-        city,
-        competitors,
-        own,
-        source: "google_places",
-        query,
-      });
-      return { competitors, own, source: "google_places", query };
-    } catch {
-      // Places unavailable — labeled simulation only, never salon stubs.
-    }
+  if (!mapsApiKey) {
+    return {
+      error: "مفتاح خرائط جوجل (GOOGLE_MAPS_API_KEY) غير مهيأ على الخادم. لا تُعرض بيانات منافسين تقديرية.",
+    };
   }
-
-  const activityLabel =
-    gbpCategory ||
-    ACTIVITY_PLACES_QUERY[category] ||
-    ACTIVITIES.find((activity) => activity.id === category)?.title ||
-    category;
-  if (!city) {
-    return { error: "تعذّر جلب المنافسين من خرائط جوجل. أدخل مدينة المنشأة في نطاق الخدمة." };
-  }
-
-  const prompt = `أرجع 4 منافسين محليين في نفس النشاط ونفس المدينة فقط.
-النشاط: "${activityLabel}"
-المدينة: "${city}"
-ممنوع ذكر مدن أخرى أو أنشطة مختلفة (مثل صالونات إن لم يكن النشاط صالوناً).
-أرجع مصفوفة JSON فقط تبدأ بـ [ وتنتهي بـ ] بالحقول: name, rating, userRatingsTotal, address.`;
 
   try {
-    let cleanJson = (await generateGeminiText(prompt)).trim();
-    if (cleanJson.startsWith("```")) {
-      cleanJson = cleanJson.replace(/^```(json)?/, "").replace(/```$/, "").trim();
+    const params = new URLSearchParams({
+      query,
+      language: "ar",
+      region: "sa",
+      key: mapsApiKey,
+    });
+    if (lat != null && lng != null) {
+      params.set("location", `${lat},${lng}`);
+      params.set("radius", "12000");
     }
-    const parsed = JSON.parse(cleanJson) as Array<Partial<GbpCompetitor>>;
-    const competitors = parsed
+    const response = await fetch(
+      `https://maps.googleapis.com/maps/api/place/textsearch/json?${params.toString()}`
+    );
+    if (!response.ok) throw new Error(`Places API ${response.status}`);
+    const data = (await response.json()) as {
+      status?: string;
+      results?: Array<{
+        name?: string;
+        rating?: number;
+        user_ratings_total?: number;
+        formatted_address?: string;
+        place_id?: string;
+      }>;
+    };
+    if (data.status && !["OK", "ZERO_RESULTS"].includes(data.status)) {
+      throw new Error(data.status);
+    }
+    const competitors = (data.results || [])
       .map((item) =>
         toCompetitorCard({
           name: item.name,
           rating: item.rating,
-          userRatingsTotal: item.userRatingsTotal,
-          address: item.address,
-          placeId: item.placeId,
+          userRatingsTotal: item.user_ratings_total,
+          address: item.formatted_address,
+          placeId: item.place_id,
         })
       )
       .filter((item): item is GbpCompetitor => Boolean(item))
       .filter(keepCompetitor)
-      .slice(0, 4);
-    if (!competitors.length) {
-      return { error: "تعذّر العثور على منافسين لهذه المدينة وهذا النشاط." };
-    }
+      .slice(0, 5);
     await persistCompetitorAudit(slug, {
-      category: activityLabel || category,
+      category: gbpCategory || category || query,
       city,
       competitors,
       own,
-      source: "gemini_simulation",
+      source: "google_places",
       query,
     });
-    return { competitors, own, source: "gemini_simulation", query };
-  } catch {
-    return { error: "تعذّر جلب منافسين من خرائط جوجل لهذه المدينة والنشاط." };
+    return { competitors, own, source: "google_places", query };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "";
+    return {
+      error: detail
+        ? `تعذّر جلب المنافسين من خرائط جوجل (${detail}). لا تُعرض بيانات تقديرية.`
+        : "تعذّر جلب المنافسين من خرائط جوجل. لا تُعرض بيانات تقديرية.",
+    };
   }
 }
 
