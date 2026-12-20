@@ -1,18 +1,30 @@
 import { NextResponse } from "next/server";
 import { getTenantAvailability } from "@/lib/calendar/service";
+import { checkPublicRateLimit } from "@/lib/calendar/hospitality-service";
+import { resolveBoundTenant } from "@/lib/mken/bound-host";
 import { fetchTenantRow, isPlatformSlug } from "@/lib/mken/tenant";
-import { boundTenantFromHostname, hostnameFromHeaders } from "@/lib/mken/tenant-host";
 
 /**
  * Public 24/7 availability endpoint — calls the EXACT SAME getTenantAvailability()
  * function as the merchant calendar so they can never disagree.
  */
 export async function GET(request: Request) {
+  const clientIp =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    "unknown";
+  if (!checkPublicRateLimit(`cal-avail:${clientIp}`)) {
+    return NextResponse.json(
+      { success: false, message: "تم تجاوز حد الطلبات المؤقت، يرجى المحاولة بعد دقيقة" },
+      { status: 429 }
+    );
+  }
+
   const url = new URL(request.url);
   const rawSlug = (url.searchParams.get("tenant") || url.searchParams.get("client") || "")
     .trim()
     .toLowerCase();
-  const bound = boundTenantFromHostname(hostnameFromHeaders(request.headers));
+  const bound = await resolveBoundTenant(request);
   const slug = bound || rawSlug;
 
   if (!slug || isPlatformSlug(slug) || (bound && rawSlug && bound !== rawSlug)) {
@@ -28,6 +40,7 @@ export async function GET(request: Request) {
   const serviceId = url.searchParams.get("serviceId") || "";
   const branchId = url.searchParams.get("branchId") || null;
   const staffId = url.searchParams.get("staffId") || null;
+  const resourceId = url.searchParams.get("resourceId") || null;
 
   if (!date || !serviceId) {
     return NextResponse.json(
@@ -41,10 +54,11 @@ export async function GET(request: Request) {
     serviceId,
     branchId,
     staffId,
+    resourceId,
   });
 
   if (result.error) {
-    return NextResponse.json({ success: false, message: result.error }, { status: 400 });
+    return NextResponse.json({ success: false, message: "تعذّر حساب الأوقات المتاحة" }, { status: 400 });
   }
 
   return NextResponse.json({

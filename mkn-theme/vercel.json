@@ -37,6 +37,10 @@
     {
       "path": "/api/cron/ical-sync",
       "schedule": "30 7 * * *"
+    },
+    {
+      "path": "/api/cron/delivery-retry",
+      "schedule": "0 3 * * *"
     }
   ],
   "headers": [

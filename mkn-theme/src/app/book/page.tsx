@@ -83,6 +83,7 @@ function BookAppointmentContent() {
 
   const [selectedService, setSelectedService] = useState<ServiceOption | null>(null);
   const [catalogServices, setCatalogServices] = useState<ServiceOption[]>([]);
+  const [loadedCatalogSlug, setLoadedCatalogSlug] = useState<string>("");
   const [workingHours, setWorkingHours] = useState<TenantWorkingHoursConfig | null>(null);
   const [tenantWhatsapp, setTenantWhatsapp] = useState("");
   const [selectedDate, setSelectedDate] = useState<string>("");
@@ -105,6 +106,7 @@ function BookAppointmentContent() {
 
   const aptId = (searchParams.get("apt_id") || "").trim();
   const isPaymentCallback = searchParams.get("payment_callback") === "1";
+  const catalogLoading = Boolean(tenantSlug && !aptId && loadedCatalogSlug !== tenantSlug);
 
   // Sync coupon when occasion changes
   useEffect(() => {
@@ -255,6 +257,9 @@ function BookAppointmentContent() {
         setTenantTagline("");
         setTenantWhatsapp("");
         setCatalogServices([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedCatalogSlug(tenantSlug);
       });
 
     return () => {
@@ -471,7 +476,12 @@ function BookAppointmentContent() {
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-h-32">
-              {catalogServices.length === 0 ? (
+              {catalogLoading ? (
+                <div className="col-span-full flex items-center gap-2 text-sm text-muted py-4">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>جاري تحميل الخدمات المتاحة...</span>
+                </div>
+              ) : catalogServices.length === 0 ? (
                 <p className="text-sm text-slate-700 dark:text-zinc-300 min-h-16">لا توجد خدمات متاحة للحجز حالياً.</p>
               ) : (
                 catalogServices.map((srv) => {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { resolveTenantScope } from "@/lib/auth/scope";
 import { getServiceRoleDb } from "@/lib/mken/tenant";
+import { normalizeWaPhone } from "@/lib/mken/whatsapp";
 
 export async function GET(request: Request) {
   const scope = await resolveTenantScope(request);
@@ -97,5 +98,28 @@ export async function PATCH(request: Request) {
   if (error || !data) {
     return NextResponse.json({ success: false, message: error?.message || "العميل غير موجود" }, { status: 404 });
   }
+
+  // Sync WhatsApp opt-out/in to tenant-scoped mken_dnc_list when phone exists (fail-safe)
+  const customerPhone = (data as { phone?: string | null }).phone;
+  if (typeof body.whatsappOptIn === "boolean" && customerPhone) {
+    const normalized = normalizeWaPhone(customerPhone);
+    if (normalized) {
+      const nowIso = new Date().toISOString();
+      await db
+        .from("mken_dnc_list")
+        .upsert(
+          {
+            tenant_slug: scope.slug,
+            phone: normalized,
+            reason: body.whatsappOptIn ? "merchant_re_opt_in" : "merchant_opt_out",
+            source: "calendar_crm",
+            active: !body.whatsappOptIn,
+            updated_at: nowIso,
+          },
+          { onConflict: "tenant_slug,phone" }
+        );
+    }
+  }
+
   return NextResponse.json({ success: true, customer: data });
 }

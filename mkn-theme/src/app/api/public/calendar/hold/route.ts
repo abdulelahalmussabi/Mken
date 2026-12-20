@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createSlotHold } from "@/lib/calendar/service";
 import { checkPublicRateLimit } from "@/lib/calendar/hospitality-service";
 import { fetchTenantRow, isPlatformSlug } from "@/lib/mken/tenant";
-import { boundTenantFromHostname, hostnameFromHeaders } from "@/lib/mken/tenant-host";
+import { resolveBoundTenant } from "@/lib/mken/bound-host";
 
 /** Creates a 5-minute temporary hold while a customer fills out booking details. */
 export async function POST(request: Request) {
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   }
 
   const rawSlug = String(body.tenant || body.slug || "").trim().toLowerCase();
-  const bound = boundTenantFromHostname(hostnameFromHeaders(request.headers));
+  const bound = await resolveBoundTenant(request);
   const slug = bound || rawSlug;
 
   if (!slug || isPlatformSlug(slug) || (bound && rawSlug && bound !== rawSlug)) {

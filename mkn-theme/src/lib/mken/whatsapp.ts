@@ -1124,6 +1124,7 @@ export type WhatsappOutboundEvent =
   | "marketing_campaign"
   | "confirmation"
   | "order_confirmation"
+  | "delivery_update"
   | "chatbot_reply"
   | "opt_out_ack"
   | "opt_in_ack";

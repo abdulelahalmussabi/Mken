@@ -869,7 +869,15 @@
                 unitPrice: pVal
               };
             }),
-            shippingCost: 0.00,
+            shippingCost: selectedRonaqQuote && getSelectedFulfillmentMode() === 'ronaq_delivery'
+              ? Number(selectedRonaqQuote.customerFeeSar || 0)
+              : 0.00,
+            fulfillmentMode: getSelectedFulfillmentMode(),
+            insuranceOptedIn: Boolean(
+              getSelectedFulfillmentMode() === 'ronaq_delivery' &&
+              document.getElementById('ronaqInsuranceOptIn') &&
+              document.getElementById('ronaqInsuranceOptIn').checked
+            ),
             activityId: activeActivityId
           })
         })
@@ -1072,6 +1080,79 @@
     if (config.payment && config.payment.enabled) {
       resolveOrderPaymentConfig(store.getCurrentTenantSlug() || 'default');
     }
+    initRonaqDeliveryOption(store.getCurrentTenantSlug() || 'default');
+  }
+
+  var selectedRonaqQuote = null;
+
+  function getSelectedFulfillmentMode() {
+    var checked = document.querySelector('input[name="fulfillmentMode"]:checked');
+    return checked ? checked.value : 'pickup';
+  }
+
+  function updateDeliveryAddressRequirement() {
+    var isRonaq = getSelectedFulfillmentMode() === 'ronaq_delivery';
+    var addrBlock = document.getElementById('orderAddressBlock');
+    var addrInput = document.getElementById('orderAddress');
+    var insWrap = document.getElementById('ronaqInsuranceWrap');
+    if (addrBlock && isRonaq) {
+      addrBlock.hidden = false;
+    }
+    if (addrInput) {
+      addrInput.required = isRonaq || (addrBlock && !addrBlock.hidden);
+    }
+    if (insWrap && selectedRonaqQuote && selectedRonaqQuote.insuranceEnabled) {
+      insWrap.hidden = !isRonaq;
+      insWrap.style.display = isRonaq ? 'flex' : 'none';
+    }
+  }
+
+  function initRonaqDeliveryOption(slug) {
+    var block = document.getElementById('ronaqDeliveryBlock');
+    var metaEl = document.getElementById('ronaqDeliveryMeta');
+    var radioEl = document.getElementById('fulfillmentRonaqRadio');
+    var insWrap = document.getElementById('ronaqInsuranceWrap');
+    var insText = document.getElementById('ronaqInsuranceText');
+    if (!block || !slug) return;
+
+    fetch('/api/public/delivery/quote?tenant=' + encodeURIComponent(slug))
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (!data || !data.success || !data.quote || !data.quote.enabled) {
+          block.hidden = true;
+          return;
+        }
+        selectedRonaqQuote = data.quote;
+        block.hidden = false;
+
+        var feeLabel = data.quote.feePayer === 'merchant' || Number(data.quote.customerFeeSar) === 0
+          ? 'مجاناً (على حساب المتجر)'
+          : (Number(data.quote.customerFeeSar).toFixed(2) + ' ر.س');
+        var etaLabel = 'الوقت المتوقع: ' + (data.quote.estimatedMinutes || 45) + ' دقيقة';
+        var covLabel = data.quote.coverageAreas && data.quote.coverageAreas.length
+          ? ' · التغطية: ' + data.quote.coverageAreas.slice(0, 4).join('، ')
+          : '';
+        if (metaEl) {
+          metaEl.textContent = data.quote.available
+            ? ('الرسوم: ' + feeLabel + ' · ' + etaLabel + covLabel)
+            : (data.quote.reason || 'غير متاح حالياً');
+        }
+        if (radioEl) {
+          radioEl.disabled = !data.quote.available;
+        }
+        if (insWrap && insText && data.quote.insuranceEnabled) {
+          var insFee = Number(data.quote.insuranceFeeSar || 0);
+          insText.textContent = insFee > 0
+            ? ('تأمين الطرد بالقيمة المصرّح بها (+' + insFee.toFixed(2) + ' ر.س)')
+            : 'تأمين الطرد بالقيمة المصرّح بها (مشمول)';
+        }
+        document.querySelectorAll('input[name="fulfillmentMode"]').forEach(function (el) {
+          el.addEventListener('change', updateDeliveryAddressRequirement);
+        });
+      })
+      .catch(function () {
+        block.hidden = true;
+      });
   }
 
   store.init().then(initPage);

@@ -91,7 +91,13 @@ export async function PATCH(
       });
     }
 
-    const res = await transitionAppointmentStatus(scope.slug, id, newStatus);
+    const res = await transitionAppointmentStatus(
+      scope.slug,
+      id,
+      newStatus,
+      merchantActor,
+      typeof body.reason === "string" ? body.reason : null
+    );
     if (res.error || !res.appointment) {
       return NextResponse.json(
         { success: false, message: res.error || "تعذّر تحديث الحالة" },

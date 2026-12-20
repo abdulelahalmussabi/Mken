@@ -55,6 +55,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, message: "بيانات غير صالحة" }, { status: 400 });
   }
 
+  const idempotencyKey =
+    request.headers.get("idempotency-key") ||
+    request.headers.get("x-idempotency-key") ||
+    (typeof body.idempotencyKey === "string" ? body.idempotencyKey : null);
+
   const baseInput = {
     date: String(body.date || ""),
     serviceId: String(body.serviceId || ""),
@@ -67,6 +72,7 @@ export async function POST(request: Request) {
     customerPhone: body.customerPhone ? String(body.customerPhone) : null,
     notes: body.notes ? String(body.notes) : null,
     source: "merchant" as const,
+    idempotencyKey,
     whatsappOptIn: body.whatsappOptIn !== false,
     marketingOptIn: Boolean(body.marketingOptIn),
   };
@@ -103,7 +109,8 @@ export async function POST(request: Request) {
       appointment: res.appointment,
       payment: res.payment,
       manageUrl: res.manageUrl,
+      idempotentReplay: Boolean(res.idempotentReplay),
     },
-    { status: 201 }
+    { status: res.idempotentReplay ? 200 : 201 }
   );
 }

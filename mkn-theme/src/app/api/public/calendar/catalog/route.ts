@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCalendarSetup } from "@/lib/calendar/service";
+import { checkPublicRateLimit } from "@/lib/calendar/hospitality-service";
+import { resolveBoundTenant } from "@/lib/mken/bound-host";
 import { fetchTenantRow, isPlatformSlug } from "@/lib/mken/tenant";
-import { boundTenantFromHostname, hostnameFromHeaders } from "@/lib/mken/tenant-host";
 
 /**
  * Public-safe booking catalog for a merchant's 24/7 self-booking page.
@@ -9,11 +10,22 @@ import { boundTenantFromHostname, hostnameFromHeaders } from "@/lib/mken/tenant-
  * Zero customer PII, zero cross-tenant leakage.
  */
 export async function GET(request: Request) {
+  const clientIp =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip")?.trim() ||
+    "unknown";
+  if (!checkPublicRateLimit(`cal-catalog:${clientIp}`)) {
+    return NextResponse.json(
+      { success: false, message: "تم تجاوز حد الطلبات المؤقت، يرجى المحاولة بعد دقيقة" },
+      { status: 429 }
+    );
+  }
+
   const url = new URL(request.url);
   const rawSlug = (url.searchParams.get("tenant") || url.searchParams.get("client") || "")
     .trim()
     .toLowerCase();
-  const bound = boundTenantFromHostname(hostnameFromHeaders(request.headers));
+  const bound = await resolveBoundTenant(request);
   const slug = bound || rawSlug;
 
   if (!slug || isPlatformSlug(slug) || (bound && rawSlug && bound !== rawSlug)) {
