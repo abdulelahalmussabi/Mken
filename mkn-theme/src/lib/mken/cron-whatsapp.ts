@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getServiceRoleDb, getTenantDb, TENANT_TABLE } from "@/lib/mken/tenant";
 import {
+  drainTenantWhatsappOutbox,
   retryFailedWhatsappLog,
   sendOutboundWhatsapp,
 } from "@/lib/mken/whatsapp";
@@ -277,6 +278,18 @@ export async function runWhatsappCron(): Promise<{ logs: string[]; error?: strin
             : `Retried log ${item.id}`
         );
       }
+    }
+
+    log("Draining queued WhatsApp outbox messages for connected merchants...");
+    try {
+      const drained = await drainTenantWhatsappOutbox();
+      if (drained.processed > 0) {
+        log(
+          `Outbox drained: processed=${drained.processed}, sent=${drained.sent}, failed=${drained.failed}, skippedOptOut=${drained.skippedOptOut}`
+        );
+      }
+    } catch (outboxErr) {
+      log(`Outbox drain skipped: ${outboxErr instanceof Error ? outboxErr.message : String(outboxErr)}`);
     }
 
     log("Cron job execution finished successfully.");

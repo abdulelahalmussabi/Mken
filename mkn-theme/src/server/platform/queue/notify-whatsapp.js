@@ -9,6 +9,7 @@ const { createClient } = require('@supabase/supabase-js');
 const sbEnv = require('../_lib/supabase-env');
 const { handleCors } = require('../_lib/cors');
 const queueGuard = require('../_lib/queue-guard');
+const { decryptTenantSecret } = require('../_lib/tenant-secrets');
 
 const ACTIVE_TICKET_STATUSES = new Set([
   'waiting',
@@ -89,12 +90,17 @@ function buildMessageContent(eventType, data) {
   return { title, body, fullText: `${title}\n\n${body}` };
 }
 
-function pickWhatsAppConfig(tenantConfig, envConfig) {
+/**
+ * Merchant isolation invariant: queue notifications to a merchant's end-customers
+ * MUST use only that merchant's own WhatsApp configuration. Never fall back to
+ * Makkan's platform env number or another merchant's credentials.
+ */
+function pickWhatsAppConfig(tenantConfig) {
   if (tenantConfig && tenantConfig.phoneNumberId && tenantConfig.token) return tenantConfig;
-  if (envConfig && envConfig.phoneNumberId && envConfig.token) return envConfig;
   return null;
 }
 
+/** Platform B2B/staff-only helper (used exclusively by sendEnvWhatsAppText, never for merchant end-customers). */
 function envWhatsAppConfig() {
   const envPhoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
   const envToken = process.env.WHATSAPP_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN;
@@ -104,25 +110,52 @@ function envWhatsAppConfig() {
   return null;
 }
 
+function decryptSafe(rawToken) {
+  if (!rawToken || typeof rawToken !== 'string') return '';
+  try {
+    return decryptTenantSecret(rawToken).trim();
+  } catch {
+    return '';
+  }
+}
+
 function configFromTenantRecord(conf) {
-  const wa = (conf && (conf.whatsapp || conf)) || {};
-  if (wa.phone_number_id && (wa.access_token || wa.token)) {
-    return {
-      phoneNumberId: wa.phone_number_id,
-      token: wa.access_token || wa.token,
-      provider: 'whatsapp_business'
-    };
+  if (!conf || typeof conf !== 'object') return null;
+
+  const waApi = conf.whatsappApi;
+  if (waApi && typeof waApi === 'object' && waApi.enabled === true && waApi.provider === 'whatsapp_business') {
+    const phoneNumberId = String(waApi.phoneNumberId || waApi.instanceId || '').trim();
+    const token = decryptSafe(waApi.token);
+    if (phoneNumberId && token && waApi.connectionState !== 'disconnected') {
+      return {
+        phoneNumberId,
+        token,
+        provider: 'whatsapp_business'
+      };
+    }
+  }
+
+  const wa = (conf.whatsapp && typeof conf.whatsapp === 'object') ? conf.whatsapp : null;
+  if (wa && wa.phone_number_id && (wa.access_token || wa.token)) {
+    const token = decryptSafe(wa.access_token || wa.token);
+    if (token) {
+      return {
+        phoneNumberId: String(wa.phone_number_id).trim(),
+        token,
+        provider: 'whatsapp_business'
+      };
+    }
   }
   return null;
 }
 
 /**
- * إعدادات واتساب الخاصة بالمنشأة أولاً، ثم متغيرات البيئة كاحتياط.
+ * إعدادات واتساب الخاصة بالمنشأة فقط — لا يُسمح بالرجوع لرقم منصة مكّن إطلاقاً.
  */
 async function loadTenantWhatsApp(tenantSlug) {
   const supabaseUrl = sbEnv.getSupabaseUrl();
   const serviceKey = sbEnv.getSupabaseServiceKey();
-  if (!supabaseUrl || !serviceKey || !tenantSlug) return null;
+  if (!supabaseUrl || !serviceKey || !tenantSlug || tenantSlug === 'default') return null;
   try {
     const sb = createClient(supabaseUrl, serviceKey);
     const { data } = await sb
@@ -139,7 +172,7 @@ async function loadTenantWhatsApp(tenantSlug) {
 
 async function resolveWhatsAppConfig(tenantSlug) {
   const fromTenant = await loadTenantWhatsApp(tenantSlug);
-  return pickWhatsAppConfig(fromTenant, envWhatsAppConfig());
+  return pickWhatsAppConfig(fromTenant, null);
 }
 
 function phoneDigits(value) {

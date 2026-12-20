@@ -4,9 +4,13 @@ import { createPublicAppointment } from "@/lib/mken/appointments";
 import { handleReviewRatingReply } from "@/lib/mken/review-funnel";
 import { listOpenSlots } from "@/lib/mken/slots";
 import { fetchTenantRow, getServiceRoleDb, TENANT_TABLE } from "@/lib/mken/tenant";
-import { decryptTenantSecret } from "@/lib/mken/tenant-secrets";
+import { decryptTenantSecret, redactSecrets } from "@/lib/mken/tenant-secrets";
 import { generateAIReply, resolveSiteDomain } from "@/lib/mken/whatsapp-ai-agent";
 import { matchCannedReply } from "@/lib/mken/whatsapp-canned-replies";
+import {
+  recordWhatsappUsageEvent,
+  touchWhatsappContactActivity,
+} from "@/lib/mken/whatsapp-isolation";
 import {
   isWhatsappOptInMessage,
   isWhatsappOptOutMessage,
@@ -14,6 +18,7 @@ import {
   normalizeWaPhone,
   sendOutboundWhatsapp,
   whatsappApiIsReady,
+  type WhatsappOutboundEvent,
 } from "@/lib/mken/whatsapp";
 
 type Json = Record<string, unknown>;
@@ -39,6 +44,14 @@ const AR_MONTHS = [
   "ديسمبر",
 ];
 const AR_DAYS = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
+
+function safeRedact(value: unknown): string {
+  return typeof redactSecrets === "function"
+    ? redactSecrets(value)
+    : value instanceof Error
+      ? value.message
+      : String(value ?? "");
+}
 
 function asRecord(value: unknown): Json {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Json) : {};
@@ -185,21 +198,18 @@ async function findTenantByPhoneNumberId(phoneNumberId: string): Promise<TenantR
   if (!db) return null;
   const { data } = await db.from(TENANT_TABLE).select("tenant_slug, phone, config_data");
   const rows = Array.isArray(data) ? (data as TenantRow[]) : [];
-  return (
-    rows.find((row) => {
-      const config = asRecord(row.config_data);
-      const configuredId = waPhoneNumberId(config);
-      return waEnabled(config) && Boolean(configuredId) && safeEqual(configuredId, normalized);
-    }) || null
-  );
-}
-
-async function findAnyReadyTenant(): Promise<TenantRow | null> {
-  const db = getServiceRoleDb();
-  if (!db) return null;
-  const { data } = await db.from(TENANT_TABLE).select("tenant_slug, phone, config_data");
-  const rows = Array.isArray(data) ? (data as TenantRow[]) : [];
-  return rows.find((row) => waEnabled(asRecord(row.config_data))) || null;
+  const matches = rows.filter((row) => {
+    const config = asRecord(row.config_data);
+    const configuredId = waPhoneNumberId(config);
+    return waEnabled(config) && Boolean(configuredId) && safeEqual(configuredId, normalized);
+  });
+  if (matches.length === 1) return matches[0];
+  if (matches.length > 1) {
+    console.error("whatsapp-webhook: ambiguous phone_number_id matched multiple tenants — rejecting fail-closed", {
+      matchCount: matches.length,
+    });
+  }
+  return null;
 }
 
 async function resolveTenant(querySlug: string, phoneNumberId: string): Promise<TenantRow | null> {
@@ -220,17 +230,77 @@ async function resolveTenant(querySlug: string, phoneNumberId: string): Promise<
     }
     return findTenantByPhoneNumberId(normalizedPhoneNumberId);
   }
+  // Fail closed: non-Meta webhooks MUST specify an explicit ?tenant= slug.
+  // Never fall back to "default" or any arbitrary ready tenant.
   if (slug) {
     const row = await fetchTenantRow(slug);
     if (row) return row as TenantRow;
   }
-  const fallback = await fetchTenantRow("default");
-  if (fallback && waEnabled(asRecord(fallback.config_data))) return fallback as TenantRow;
-  return findAnyReadyTenant();
+  return null;
 }
 
-async function replyAndLog(tenantSlug: string, phone: string, text: string) {
-  return sendOutboundWhatsapp(tenantSlug, phone, text, "chatbot_reply", { maxBody: 4000 });
+async function replyAndLog(
+  tenantSlug: string,
+  phone: string,
+  text: string,
+  eventType: WhatsappOutboundEvent = "chatbot_reply"
+) {
+  return sendOutboundWhatsapp(tenantSlug, phone, text, eventType, { maxBody: 4000 });
+}
+
+async function processMetaStatuses(
+  db: ServiceDb,
+  tenant: TenantRow,
+  statuses: unknown[]
+): Promise<number> {
+  let recorded = 0;
+  for (const rawStatus of statuses) {
+    const st = asRecord(rawStatus);
+    const metaMessageId = str(st.id).trim();
+    const deliveryStatus = str(st.status).trim().toLowerCase();
+    const recipient = normalizeWaPhone(str(st.recipient_id).replace("+", "").trim());
+    const pricing = asRecord(st.pricing);
+    const conversation = asRecord(st.conversation);
+    const pricingCategory =
+      str(pricing.category).trim().toLowerCase() ||
+      str(asRecord(conversation.origin).type).trim().toLowerCase() ||
+      "unknown";
+    const billable = typeof pricing.billable === "boolean" ? pricing.billable : null;
+    const pricingModel = str(pricing.pricing_model).trim() || null;
+    const conversationId = str(conversation.id).trim() || null;
+
+    if (metaMessageId && deliveryStatus) {
+      try {
+        await db
+          .from("mken_whatsapp_logs")
+          .update({
+            delivery_status: deliveryStatus,
+            ...(pricingCategory !== "unknown" ? { pricing_category: pricingCategory } : {}),
+          })
+          .eq("tenant_slug", tenant.tenant_slug)
+          .eq("meta_message_id", metaMessageId);
+      } catch {
+        // Non-fatal if additive columns not yet migrated.
+      }
+    }
+
+    if (metaMessageId || conversationId) {
+      await recordWhatsappUsageEvent(db, {
+        tenantSlug: tenant.tenant_slug,
+        metaMessageId: metaMessageId || null,
+        phone: recipient || null,
+        direction: "outbound",
+        conversationId,
+        pricingCategory,
+        billable,
+        pricingModel,
+        source: "meta_webhook_pricing",
+        status: deliveryStatus || null,
+      });
+      recorded += 1;
+    }
+  }
+  return recorded;
 }
 
 export function whatsappVerifyResponse(request: Request): NextResponse {
@@ -319,8 +389,8 @@ export async function handleWhatsappInbound(request: Request): Promise<NextRespo
         const change = asRecord(rawChange);
         const value = asRecord(change.value);
         const messages = Array.isArray(value.messages) ? value.messages : [];
-        if (messages.length === 0) {
-          // Status-only or non-message change; ignore with 200.
+        const statuses = Array.isArray(value.statuses) ? value.statuses : [];
+        if (messages.length === 0 && statuses.length === 0) {
           continue;
         }
 
@@ -342,6 +412,13 @@ export async function handleWhatsappInbound(request: Request): Promise<NextRespo
           console.warn("whatsapp-webhook: unmatched or disabled tenant for phone_number_id", {
             tenantSlug: tenant?.tenant_slug || querySlug,
           });
+          continue;
+        }
+
+        if (statuses.length > 0) {
+          await processMetaStatuses(db, tenant, statuses);
+        }
+        if (messages.length === 0) {
           continue;
         }
 
@@ -438,6 +515,26 @@ export async function handleWhatsappInbound(request: Request): Promise<NextRespo
   } else if (str(wa.provider) === "whatsapp_business" && !isMetaRequest) {
     const sigErr = requireValidMetaSignature(rawBody, request);
     if (sigErr) return sigErr;
+  } else if (str(wa.provider) === "ultramsg" || str(wa.provider) === "custom") {
+    const rawWebhookSecret = str(wa.webhookSecret);
+    if (rawWebhookSecret) {
+      let expectedSecret = "";
+      try {
+        expectedSecret = decryptTenantSecret(rawWebhookSecret).trim();
+      } catch {
+        expectedSecret = "";
+      }
+      const providedSecret = (
+        request.headers.get("x-mken-webhook-secret") ||
+        request.headers.get("x-webhook-secret") ||
+        url.searchParams.get("secret") ||
+        ""
+      ).trim();
+      if (!expectedSecret || !providedSecret || !safeEqual(providedSecret, expectedSecret)) {
+        console.warn("whatsapp-webhook: Invalid tenant webhook secret", { tenantSlug });
+        return NextResponse.json({ error: "Forbidden: Invalid webhook secret" }, { status: 403 });
+      }
+    }
   }
 
   const phone = normalizeWaPhone(parsed.phone);
@@ -513,6 +610,21 @@ async function processSingleInboundMessage({
   }
 
   await logInboundWhatsapp(tenantSlug, phone, bodyText, provider);
+  await touchWhatsappContactActivity(db, {
+    tenantSlug,
+    phone,
+    direction: "inbound",
+  });
+  await recordWhatsappUsageEvent(db, {
+    tenantSlug,
+    metaMessageId: messageId || null,
+    phone,
+    direction: "inbound",
+    eventType: "inbound",
+    pricingCategory: "service",
+    source: "inbound_webhook",
+    status: "received",
+  });
 
   if (isWhatsappOptOutMessage(bodyText)) {
     let dncSaved = false;
@@ -530,15 +642,21 @@ async function processSingleInboundMessage({
         { onConflict: "tenant_slug,phone" }
       );
       if (dncError) {
-        console.error("whatsapp-webhook: dnc opt-out upsert failed", { tenantSlug, error: dncError });
+        console.error("whatsapp-webhook: dnc opt-out upsert failed", { tenantSlug, error: safeRedact(dncError.message) });
       } else {
         dncSaved = true;
       }
     } catch (dncErr) {
-      console.error("whatsapp-webhook: dnc opt-out upsert failed", { tenantSlug, error: dncErr });
+      console.error("whatsapp-webhook: dnc opt-out upsert failed", { tenantSlug, error: safeRedact(dncErr) });
     }
     if (dncSaved) {
-      await replyAndLog(tenantSlug, phone, "تم إيقاف الرسائل التسويقية لهذا الرقم بنجاح.");
+      await touchWhatsappContactActivity(db, {
+        tenantSlug,
+        phone,
+        direction: "inbound",
+        optInStatus: "opted_out",
+      });
+      await replyAndLog(tenantSlug, phone, "تم إيقاف الرسائل التسويقية لهذا الرقم بنجاح.", "opt_out_ack");
       return { status: "success", message: "Opt-out recorded" };
     }
     return { status: "error", message: "Opt-out failed", httpStatus: 500 };
@@ -560,15 +678,21 @@ async function processSingleInboundMessage({
         { onConflict: "tenant_slug,phone" }
       );
       if (dncError) {
-        console.error("whatsapp-webhook: dnc opt-in upsert failed", { tenantSlug, error: dncError });
+        console.error("whatsapp-webhook: dnc opt-in upsert failed", { tenantSlug, error: safeRedact(dncError.message) });
       } else {
         dncSaved = true;
       }
     } catch (dncErr) {
-      console.error("whatsapp-webhook: dnc opt-in upsert failed", { tenantSlug, error: dncErr });
+      console.error("whatsapp-webhook: dnc opt-in upsert failed", { tenantSlug, error: safeRedact(dncErr) });
     }
     if (dncSaved) {
-      await replyAndLog(tenantSlug, phone, "تم إعادة تفعيل الرسائل التسويقية لهذا الرقم بنجاح.");
+      await touchWhatsappContactActivity(db, {
+        tenantSlug,
+        phone,
+        direction: "inbound",
+        optInStatus: "opted_in",
+      });
+      await replyAndLog(tenantSlug, phone, "تم إعادة تفعيل الرسائل التسويقية لهذا الرقم بنجاح.", "opt_in_ack");
       return { status: "success", message: "Opt-in recorded" };
     }
     return { status: "error", message: "Opt-in failed", httpStatus: 500 };
