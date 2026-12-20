@@ -10,6 +10,8 @@ import { useOccasion } from "@/context/OccasionContext";
 import { OccasionThemeSelector } from "@/components/occasions/OccasionThemeSelector";
 import { PlatformMark } from "@/components/PlatformMark";
 import { ColorSchemeToggle } from "@/components/ColorSchemeToggle";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   Menu,
   X,
@@ -28,6 +30,7 @@ export default function Navbar() {
   const { user, logout, ownedTenants } = useApp();
   const { isAdmin } = useAdmin();
   const { activeOccasion, occasionDetails } = useOccasion();
+  const { t } = useLanguage();
   const pathname = usePathname();
 
   useEffect(() => {
@@ -40,10 +43,10 @@ export default function Navbar() {
   }, []);
 
   const navLinks: { name: string; href: Route }[] = [
-    { name: "الرئيسية", href: "/" },
-    { name: "خدماتنا", href: "/#services" as Route },
-    { name: "لماذا مكّن؟", href: "/#features" as Route },
-    { name: "تواصل معنا", href: "/#contact" as Route },
+    { name: t("nav.home"), href: "/" },
+    { name: t("nav.services"), href: "/#services" as Route },
+    { name: t("nav.whyMken"), href: "/#features" as Route },
+    { name: t("nav.contact"), href: "/#contact" as Route },
   ];
 
   return (
@@ -70,14 +73,14 @@ export default function Navbar() {
           />
           <div className="flex flex-col">
             <span className="font-extrabold text-2xl tracking-tight text-foreground flex items-center gap-1.5">
-              مكّن
+              {t("brand.name")}
               <span
                 className="inline-block w-2 h-2 rounded-full animate-pulse"
                 style={{ backgroundColor: activeOccasion === "none" ? "var(--primary-accent)" : occasionDetails.accentColor }}
               />
             </span>
             <span className="text-[10px] font-medium text-muted -mt-1 tracking-wide">
-              ظهور محلي في السعودية
+              {t("brand.tagline")}
             </span>
           </div>
         </Link>
@@ -112,6 +115,7 @@ export default function Navbar() {
 
         {/* Theme Selector & Actions */}
         <div className="flex items-center gap-2 sm:gap-3">
+          <LanguageSwitcher variant="compact" />
           <ColorSchemeToggle />
           {isAdmin && <OccasionThemeSelector />}
 
@@ -134,9 +138,9 @@ export default function Navbar() {
                 </button>
 
                 {userDropdownOpen && (
-                  <div className="absolute left-0 mt-2 w-56 bg-surface border border-line rounded-2xl shadow-2xl p-2 space-y-1 z-50 animate-in fade-in slide-in-from-top-2">
+                  <div className="absolute end-0 mt-2 w-56 bg-surface border border-line rounded-2xl shadow-2xl p-2 space-y-1 z-50 animate-in fade-in slide-in-from-top-2">
                     <div className="px-3 py-2 border-b border-line mb-1">
-                      <p className="text-xs text-muted">حساب العميل</p>
+                      <p className="text-xs text-muted">{t("nav.dashboard")}</p>
                       <p className="text-sm font-bold text-foreground truncate">{user.full_name}</p>
                     </div>
                     <Link
@@ -145,7 +149,7 @@ export default function Navbar() {
                       className="flex items-center gap-2.5 px-3 py-2 text-sm text-muted hover:text-foreground hover:bg-surface-2 rounded-xl transition-all"
                     >
                       <LayoutDashboard className="w-4 h-4" />
-                      لوحة التحكم والطلبات
+                      {t("dashboard.title")}
                     </Link>
                     {ownedTenants.map((tenant) => (
                       <a
@@ -155,7 +159,7 @@ export default function Navbar() {
                         className="flex items-center gap-2.5 px-3 py-2 text-sm text-muted hover:text-emerald-400 hover:bg-surface-2 rounded-xl transition-all"
                       >
                         <UsersRound className="w-4 h-4 text-emerald-400" />
-                        طابور {tenant.name}
+                        {t("storefront.nav.queue")} — {tenant.name}
                       </a>
                     ))}
                     <button
@@ -163,10 +167,10 @@ export default function Navbar() {
                         setUserDropdownOpen(false);
                         logout();
                       }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-rose-400 hover:bg-rose-950/30 rounded-xl transition-all text-right cursor-pointer"
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-rose-400 hover:bg-rose-950/30 rounded-xl transition-all text-start cursor-pointer"
                     >
                       <LogOut className="w-4 h-4" />
-                      تسجيل الخروج
+                      {t("nav.logout")}
                     </button>
                   </div>
                 )}
@@ -177,14 +181,14 @@ export default function Navbar() {
                   href="/login"
                   className="px-3 py-2 text-sm font-medium text-muted hover:text-foreground transition-colors"
                 >
-                  تسجيل الدخول
+                  {t("nav.login")}
                 </Link>
                 <Link
                   href={"/preview" as Route}
                   className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold text-sm rounded-xl shadow-lg shadow-emerald-500/20 transition-all active:scale-95"
                 >
-                  <span>ابدأ الآن</span>
-                  <ArrowLeft className="w-4 h-4" />
+                  <span>{t("nav.register")}</span>
+                  <ArrowLeft className="w-4 h-4 ltr:rotate-180" />
                 </Link>
               </div>
             )}
@@ -203,7 +207,7 @@ export default function Navbar() {
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-2 rounded-xl bg-surface border border-line text-muted hover:text-foreground"
-              aria-label="القائمة"
+              aria-label={t("nav.menu")}
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -228,15 +232,18 @@ export default function Navbar() {
           </nav>
 
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-bold text-slate-700 dark:text-muted">مظهر الصفحة</span>
-            <ColorSchemeToggle />
+            <span className="text-xs font-bold text-slate-700 dark:text-muted">{t("theme.toggle")}</span>
+            <div className="flex items-center gap-2">
+              <LanguageSwitcher variant="compact" />
+              <ColorSchemeToggle />
+            </div>
           </div>
 
           <div className="pt-4 border-t border-line space-y-2">
             {user ? (
               <>
                 <div className="px-4 py-2 text-xs text-muted">
-                  مرحباً، <span className="font-bold text-foreground">{user.full_name}</span>
+                  {t("dashboard.welcome", { name: user.full_name })}
                 </div>
                 <Link
                   href="/dashboard"
@@ -244,7 +251,7 @@ export default function Navbar() {
                   className="flex items-center justify-center gap-2 w-full py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl shadow-lg"
                 >
                   <LayoutDashboard className="w-4 h-4" />
-                  لوحة تحكم العميل
+                  {t("dashboard.title")}
                 </Link>
                 {ownedTenants.map((tenant) => (
                   <a
@@ -254,7 +261,7 @@ export default function Navbar() {
                     className="flex items-center justify-center gap-2 w-full py-2.5 bg-surface border border-line text-foreground hover:text-emerald-400 font-bold rounded-xl transition-colors"
                   >
                     <UsersRound className="w-4 h-4 text-emerald-400" />
-                    طابور {tenant.name}
+                    {t("storefront.nav.queue")} — {tenant.name}
                   </a>
                 ))}
                 <button
@@ -264,7 +271,7 @@ export default function Navbar() {
                   }}
                   className="w-full py-2.5 text-center text-sm font-semibold text-rose-400 bg-rose-950/20 border border-rose-900/40 rounded-xl"
                 >
-                  تسجيل الخروج
+                  {t("nav.logout")}
                 </button>
               </>
             ) : (
@@ -274,14 +281,14 @@ export default function Navbar() {
                   onClick={() => setMobileMenuOpen(false)}
                   className="py-3 text-center text-sm font-bold text-slate-700 dark:text-muted bg-surface border border-line rounded-xl hover:text-foreground"
                 >
-                  تسجيل الدخول
+                  {t("nav.login")}
                 </Link>
                 <Link
                   href={"/preview" as Route}
                   onClick={() => setMobileMenuOpen(false)}
                   className="py-3 text-center text-sm font-bold text-white bg-emerald-500 hover:bg-emerald-600 rounded-xl shadow-md"
                 >
-                  حساب جديد
+                  {t("nav.register")}
                 </Link>
               </div>
             )}

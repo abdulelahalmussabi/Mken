@@ -1,0 +1,246 @@
+"use client";
+
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  DEFAULT_LOCALE,
+  LOCALE_COOKIE,
+  LOCALE_STORAGE_KEY,
+  SUPPORTED_LOCALES,
+  cookieDomainForHost,
+  createTranslator,
+  localeDir,
+  normalizeLocale,
+  resolveLocale,
+  type Direction,
+  type Locale,
+  type TranslationKey,
+  type TranslationParams,
+} from "@/lib/i18n";
+
+export interface LanguageContextValue {
+  locale: Locale;
+  dir: Direction;
+  isRtl: boolean;
+  allowedLocales: readonly Locale[];
+  setLocale: (next: Locale, opts?: { skipAccountSync?: boolean }) => void;
+  toggleLocale: () => void;
+  setStorefrontLocaleScope: (scope: { defaultLocale?: Locale; enabledLocales?: Locale[] } | null) => void;
+  t: (key: TranslationKey, params?: TranslationParams) => string;
+}
+
+const LanguageContext = createContext<LanguageContextValue | undefined>(undefined);
+
+function readCookieLocale(): Locale | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|;\s*)mkn_lang=([^;]+)/);
+  return match ? normalizeLocale(decodeURIComponent(match[1])) : null;
+}
+
+function readStorageLocale(): Locale | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return normalizeLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function writeClientLocalePersistence(locale: Locale): void {
+  if (typeof document !== "undefined") {
+    const domain = cookieDomainForHost(window.location.hostname);
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    const domainAttr = domain ? `; Domain=${domain}` : "";
+    document.cookie = `${LOCALE_COOKIE}=${locale}; Path=/; Max-Age=31536000; SameSite=Lax${domainAttr}${secure}`;
+    document.documentElement.lang = locale;
+    document.documentElement.dir = localeDir(locale);
+  }
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+    } catch {
+      // ignore storage errors in restricted browsing modes
+    }
+  }
+}
+
+async function persistAccountLocaleInBackground(locale: Locale, pathname: string): Promise<void> {
+  try {
+    if (pathname.startsWith("/admin")) {
+      await fetch("/api/admin/session", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ locale }),
+      });
+      return;
+    }
+    if (pathname.startsWith("/staff")) {
+      await fetch("/api/staff/session", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ locale }),
+      });
+      return;
+    }
+    if (pathname.startsWith("/dashboard")) {
+      const { supabase } = await import("@/lib/supabase/client");
+      const { data } = await supabase.auth.getSession();
+      const userId = data?.session?.user?.id;
+      if (userId) {
+        await supabase.auth.updateUser({ data: { preferred_locale: locale } }).catch(() => {});
+        await supabase
+          .from("profiles")
+          .update({ preferred_locale: locale })
+          .eq("id", userId)
+          .then(() => {}, () => {});
+      }
+    }
+  } catch {
+    // Fail safely: cookie + localStorage already persisted the choice.
+  }
+}
+
+export function LanguageProvider({
+  initialLocale = DEFAULT_LOCALE,
+  children,
+}: {
+  initialLocale?: Locale;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname() || "/";
+  const router = useRouter();
+  const [locale, setLocaleState] = useState<Locale>(initialLocale);
+  const [allowedLocales, setAllowedLocales] = useState<readonly Locale[]>(SUPPORTED_LOCALES);
+  const explicitChoiceRef = useRef<boolean>(false);
+
+  // Sync document lang/dir whenever locale changes
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.lang = locale;
+    document.documentElement.dir = localeDir(locale);
+  }, [locale]);
+
+  // On mount, reconcile URL ?lang= or existing cookie/localStorage choice
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const queryLoc = normalizeLocale(params.get("lang"));
+    const cookieLoc = readCookieLocale();
+    const storageLoc = readStorageLocale();
+    if (queryLoc || cookieLoc || storageLoc) {
+      explicitChoiceRef.current = true;
+    }
+    const resolved = resolveLocale({
+      queryLocale: queryLoc,
+      cookieLocale: cookieLoc ?? storageLoc,
+      acceptLanguage: navigator.language,
+    });
+    if (queryLoc) {
+      writeClientLocalePersistence(queryLoc);
+    }
+    if (resolved !== locale) {
+      queueMicrotask(() => setLocaleState(resolved));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const setLocale = useCallback(
+    (next: Locale, opts?: { skipAccountSync?: boolean }) => {
+      const normalized = normalizeLocale(next) ?? DEFAULT_LOCALE;
+      explicitChoiceRef.current = true;
+      setLocaleState(normalized);
+      writeClientLocalePersistence(normalized);
+      if (!opts?.skipAccountSync) {
+        void persistAccountLocaleInBackground(normalized, pathname);
+      }
+      // Refresh server components in-place (App Router preserves client form state)
+      try {
+        router.refresh();
+      } catch {
+        // ignore if router refresh unavailable
+      }
+    },
+    [pathname, router]
+  );
+
+  const toggleLocale = useCallback(() => {
+    const pool = allowedLocales.length > 0 ? allowedLocales : SUPPORTED_LOCALES;
+    const idx = pool.indexOf(locale);
+    const next = pool[(idx + 1) % pool.length] ?? DEFAULT_LOCALE;
+    setLocale(next);
+  }, [allowedLocales, locale, setLocale]);
+
+  const setStorefrontLocaleScope = useCallback(
+    (scope: { defaultLocale?: Locale; enabledLocales?: Locale[] } | null) => {
+      if (!scope) {
+        setAllowedLocales(SUPPORTED_LOCALES);
+        return;
+      }
+      const nextAllowed =
+        scope.enabledLocales && scope.enabledLocales.length > 0
+          ? scope.enabledLocales
+          : SUPPORTED_LOCALES;
+      setAllowedLocales(nextAllowed);
+
+      const cookieLoc = readCookieLocale() ?? readStorageLocale();
+      const queryLoc =
+        typeof window !== "undefined"
+          ? normalizeLocale(new URLSearchParams(window.location.search).get("lang"))
+          : null;
+
+      const resolved = resolveLocale({
+        queryLocale: queryLoc,
+        cookieLocale: explicitChoiceRef.current ? cookieLoc ?? locale : cookieLoc,
+        merchantDefaultLocale: scope.defaultLocale ?? null,
+        enabledLocales: nextAllowed,
+        acceptLanguage: typeof navigator !== "undefined" ? navigator.language : null,
+      });
+
+      if (resolved !== locale) {
+        setLocaleState(resolved);
+        if (typeof document !== "undefined") {
+          document.documentElement.lang = resolved;
+          document.documentElement.dir = localeDir(resolved);
+        }
+      }
+    },
+    [locale]
+  );
+
+  const dir = localeDir(locale);
+  const translator = useMemo(() => createTranslator(locale), [locale]);
+
+  const value = useMemo<LanguageContextValue>(
+    () => ({
+      locale,
+      dir,
+      isRtl: dir === "rtl",
+      allowedLocales,
+      setLocale,
+      toggleLocale,
+      setStorefrontLocaleScope,
+      t: translator,
+    }),
+    [locale, dir, allowedLocales, setLocale, toggleLocale, setStorefrontLocaleScope, translator]
+  );
+
+  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+}
+
+export function useLanguage(): LanguageContextValue {
+  const ctx = useContext(LanguageContext);
+  if (!ctx) {
+    // Safe fallback if rendered outside provider (e.g., isolated unit test)
+    return {
+      locale: DEFAULT_LOCALE,
+      dir: "rtl",
+      isRtl: true,
+      allowedLocales: SUPPORTED_LOCALES,
+      setLocale: () => {},
+      toggleLocale: () => {},
+      setStorefrontLocaleScope: () => {},
+      t: createTranslator(DEFAULT_LOCALE),
+    };
+  }
+  return ctx;
+}

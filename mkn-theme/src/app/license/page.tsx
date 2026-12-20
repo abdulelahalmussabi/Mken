@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/context/LanguageContext";
+import { formatCurrency } from "@/lib/i18n";
 
 type Plan = {
   key: string;
@@ -15,10 +18,16 @@ type Config = {
   plans: Plan[];
 };
 
-const FEATURES: Record<string, string[]> = {
+const FEATURES_AR: Record<string, string[]> = {
   Lite: ["فوترة + فاتورة ضريبية ZATCA", "مخزون وتقارير تشغيل", "يعمل بدون إنترنت", "نسخ احتياطي محلي", "جهاز واحد", "دعم أساسي"],
   Pro: ["فوترة + فاتورة ضريبية ZATCA", "مخزون وتقارير تشغيل", "يعمل بدون إنترنت", "نسخ احتياطي محلي", "حتى 3 أجهزة", "فروع وورديات", "دعم أولوية"],
   Business: ["فوترة + فاتورة ضريبية ZATCA", "مخزون وتقارير تشغيل", "يعمل بدون إنترنت", "نسخ احتياطي محلي", "حتى 25 جهازاً", "كل مزايا Pro", "مزامنة سحابية اختيارية", "دعم مخصص"],
+};
+
+const FEATURES_EN: Record<string, string[]> = {
+  Lite: ["Invoicing + ZATCA tax invoice", "Inventory & operations reports", "Works offline", "Local backup", "1 device", "Standard support"],
+  Pro: ["Invoicing + ZATCA tax invoice", "Inventory & operations reports", "Works offline", "Local backup", "Up to 3 devices", "Branches & shifts", "Priority support"],
+  Business: ["Invoicing + ZATCA tax invoice", "Inventory & operations reports", "Works offline", "Local backup", "Up to 25 devices", "All Pro features", "Optional cloud sync", "Dedicated support"],
 };
 
 function cleanPhone(value: string): string {
@@ -37,6 +46,9 @@ declare global {
 }
 
 export default function LicensePricingPage() {
+  const { t: _t } = useLanguage();
+  const { locale, t } = useLanguage();
+  const FEATURES = locale === "en" ? FEATURES_EN : FEATURES_AR;
   const [config, setConfig] = useState<Config | null>(null);
   const [error, setError] = useState("");
   const [cycle, setCycle] = useState<"annual" | "perpetual">("annual");
@@ -86,7 +98,7 @@ export default function LicensePricingPage() {
 
   const proceed = () => {
     if (!config?.publishableKey) {
-      setFormErr("بوابة الدفع غير مهيّأة. تواصل مع الدعم.");
+      setFormErr(_t("ui.s0851"));
       return;
     }
     if (!selected) return;
@@ -95,23 +107,23 @@ export default function LicensePricingPage() {
     const crNumber = form.crNumber.trim();
     const taxNumber = form.taxNumber.trim();
     if (!name) {
-      setFormErr("أدخل اسم المنشأة");
+      setFormErr(_t("ui.s0108"));
       return;
     }
     if (phone.length < 12) {
-      setFormErr("أدخل رقم جوال صحيح");
+      setFormErr(_t("ui.s0118"));
       return;
     }
     if (!crNumber) {
-      setFormErr("أدخل رقم السجل التجاري أو وثيقة العمل الحر");
+      setFormErr(_t("ui.s0117"));
       return;
     }
     if (taxNumber && !/^[0-9]{15}$/.test(taxNumber)) {
-      setFormErr("الرقم الضريبي غير صالح (يجب أن يتكون من 15 رقماً)");
+      setFormErr(_t("ui.s0615"));
       return;
     }
     if (!window.Moyasar) {
-      setFormErr("بوابة الدفع لم تُحمَّل بعد، حاول بعد لحظات.");
+      setFormErr(_t("ui.s0852"));
       return;
     }
 
@@ -141,13 +153,16 @@ export default function LicensePricingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0b0f19] text-slate-100 flex flex-col" dir="rtl">
-      <main className="max-w-5xl mx-auto w-full px-5 py-12 flex-1">
+    <div className="min-h-screen bg-[#0b0f19] text-slate-100 flex flex-col">
+      <div className="max-w-5xl mx-auto w-full px-5 pt-5 flex justify-end">
+        <LanguageSwitcher variant="pill" />
+      </div>
+      <main className="max-w-5xl mx-auto w-full px-5 py-8 flex-1">
         <header className="text-center mb-12">
           <p className="text-sky-400 text-xs font-bold mb-2">Mken Lite</p>
-          <h1 className="text-3xl sm:text-4xl font-black mb-3">مكن لايت — رخص التشغيل والاشتراكات</h1>
+          <h1 className="text-3xl sm:text-4xl font-black mb-3">{t("public.license.title")}</h1>
           <p className="text-slate-400 text-sm max-w-xl mx-auto">
-            اختر باقتك لتفعيل تطبيق Mken Lite وتشغيل الفواتير والمخزون بدون إنترنت. بعد الدفع يصلك المفتاح فوراً، ثم تربطه بجهازك عبر واجهة التفعيل.
+            {t("public.license.subtitle")}
           </p>
         </header>
 
@@ -157,14 +172,14 @@ export default function LicensePricingPage() {
             onClick={() => setCycle("annual")}
             className={`px-4 py-2 rounded-full text-sm font-bold ${cycle === "annual" ? "bg-sky-500 text-slate-950" : "bg-slate-800 text-slate-300"}`}
           >
-            اشتراك سنوي
+            {locale === "en" ? "Annual Subscription" : _t("ui.s0422")}
           </button>
           <button
             type="button"
             onClick={() => setCycle("perpetual")}
             className={`px-4 py-2 rounded-full text-sm font-bold ${cycle === "perpetual" ? "bg-sky-500 text-slate-950" : "bg-slate-800 text-slate-300"}`}
           >
-            رخصة مدى الحياة
+            {locale === "en" ? "Perpetual License" : _t("ui.s1389")}
           </button>
         </div>
 
@@ -174,17 +189,17 @@ export default function LicensePricingPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {plans.map((plan) => {
               const price = cycle === "perpetual" ? plan.perpetual : plan.annual;
-              const unit = cycle === "perpetual" ? "لمرة واحدة" : "/ سنوياً";
+              const unit = cycle === "perpetual" ? _t("ui.s1774") : _t("ui.s0016");
               const popular = plan.key === "Pro";
               return (
                 <div
                   key={plan.key}
                   className={`rounded-3xl border p-6 bg-slate-900/70 ${popular ? "border-sky-400" : "border-slate-800"}`}
                 >
-                  {popular ? <p className="text-[11px] font-bold text-sky-400 mb-2">الأكثر اختياراً</p> : null}
+                  {popular ? <p className="text-[11px] font-bold text-sky-400 mb-2">{_t("ui.s0454")}</p> : null}
                   <h2 className="text-xl font-extrabold">{plan.label}</h2>
                   <p className="text-3xl font-black mt-3">
-                    {price} <span className="text-sm font-bold text-slate-400">ر.س {unit}</span>
+                    {price} <span className="text-sm font-bold text-slate-400">{_t("ui.s1359")} {unit}</span>
                   </p>
                   <ul className="mt-5 space-y-2 text-sm text-slate-300">
                     {(FEATURES[plan.key] || FEATURES.Lite).map((f) => (
@@ -196,7 +211,7 @@ export default function LicensePricingPage() {
                     onClick={() => choose(plan)}
                     className="mt-6 w-full py-2.5 rounded-xl font-bold text-sm border border-sky-400 text-sky-300 hover:bg-sky-500 hover:text-slate-950"
                   >
-                    اشترك الآن
+                    {_t("ui.s0424")}
                   </button>
                 </div>
               );
@@ -206,18 +221,18 @@ export default function LicensePricingPage() {
       </main>
 
       <footer className="text-center text-xs text-slate-500 py-8 border-t border-slate-800">
-        <p>بشراء ترخيص التشغيل، أنت توافق على شروط الخدمة وسياسة الخصوصية.</p>
+        <p>{_t("ui.s0836")}</p>
         <p className="mt-2">
           <a className="text-sky-400" href="https://www.mken.live/privacy">
-            سياسة الخصوصية
+            {_t("ui.s1475")}
           </a>
           {" · "}
           <a className="text-sky-400" href="https://www.mken.live/terms">
-            شروط الخدمة
+            {_t("ui.s1492")}
           </a>
           {" · "}
           <a className="text-sky-400" href="/admin/licenses">
-            لوحة الإدارة
+            {_t("ui.s1779")}
           </a>
         </p>
       </footer>
@@ -228,19 +243,19 @@ export default function LicensePricingPage() {
             <button type="button" onClick={() => setOverlay(false)} className="absolute top-4 left-4 text-slate-400 text-xl">
               ×
             </button>
-            <h2 className="text-lg font-extrabold">اشتراك {selected.label}</h2>
+            <h2 className="text-lg font-extrabold">{_t("ui.s0421")} {selected.label}</h2>
             <p className="text-sky-400 text-sm mt-1 mb-5">{subtitle}</p>
             {formErr ? <p className="mb-4 text-sm text-rose-300 bg-rose-950/40 border border-rose-800 rounded-xl px-3 py-2">{formErr}</p> : null}
             <div className="space-y-3">
-              <input className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder="اسم المنشأة / العميل *" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-              <input className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder="رقم الجوال لتلقي المفتاح *" dir="ltr" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-              <input className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder="البريد الإلكتروني (اختياري)" dir="ltr" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-              <input className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder="السجل التجاري أو وثيقة العمل الحر *" dir="ltr" value={form.crNumber} onChange={(e) => setForm({ ...form, crNumber: e.target.value })} />
-              <input className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder="الرقم الضريبي إن وجد (15 رقماً)" dir="ltr" value={form.taxNumber} onChange={(e) => setForm({ ...form, taxNumber: e.target.value })} />
+              <input className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder={_t("ui.s0413")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <input className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder={_t("ui.s1407")} dir="ltr" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+              <input className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder={_t("ui.s0508")} dir="ltr" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              <input className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder={_t("ui.s0628")} dir="ltr" value={form.crNumber} onChange={(e) => setForm({ ...form, crNumber: e.target.value })} />
+              <input className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder={_t("ui.s0613")} dir="ltr" value={form.taxNumber} onChange={(e) => setForm({ ...form, taxNumber: e.target.value })} />
             </div>
             {!showPay ? (
               <button type="button" onClick={proceed} className="mt-5 w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm">
-                الانتقال للدفع الآمن
+                {_t("ui.s0498")}
               </button>
             ) : null}
             <div id="moyasar-form" className="mt-4" />

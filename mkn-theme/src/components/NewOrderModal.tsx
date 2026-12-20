@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useApp } from "@/context/AppContext";
 import { X, MapPin, Store, FileText, Send, AlertCircle, Loader2 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 const googleMapsUrlRegex = /^(https?:\/\/)?(www\.)?(google\.com\/maps|maps\.app\.goo\.gl|goo\.gl\/maps|maps\.google\.com)\/.+$/i;
 
@@ -36,6 +37,7 @@ interface NewOrderModalProps {
 }
 
 export default function NewOrderModal({ isOpen, onClose }: NewOrderModalProps) {
+  const { t: _t } = useLanguage();
   const { addOrder } = useApp();
   const [submitting, setSubmitting] = useState(false);
 
@@ -70,7 +72,7 @@ export default function NewOrderModal({ isOpen, onClose }: NewOrderModalProps) {
           onClick={onClose}
           disabled={submitting}
           className="absolute top-6 left-6 p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 dark:bg-slate-800 dark:text-slate-400 dark:hover:text-white transition-colors cursor-pointer disabled:opacity-50"
-          aria-label="إغلاق"
+          aria-label={_t("ui.s0282")}
         >
           <X className="w-5 h-5" />
         </button>
@@ -78,11 +80,11 @@ export default function NewOrderModal({ isOpen, onClose }: NewOrderModalProps) {
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-bold text-orange-600 dark:text-orange-400 bg-orange-500/10 dark:bg-orange-950/40 px-3 py-1 rounded-full border border-orange-500/30 dark:border-orange-800/40">
             <Store className="w-3.5 h-3.5" />
-            طلب تحسين جديد
+            {_t("ui.s1544")}
           </div>
-          <h3 className="text-2xl font-extrabold text-[#09090B] dark:text-slate-100">تقديم طلب تحسين نشاط تجاري</h3>
+          <h3 className="text-2xl font-extrabold text-[#09090B] dark:text-slate-100">{_t("ui.s1000")}</h3>
           <p className="text-slate-600 dark:text-slate-400 text-sm">
-            أدخل بيانات النشاط التجاري ورابط الخريطة للبدء في رفع ترتيب نشاطك التجاري على خرائط قوقل.
+            {_t("ui.s0115")}
           </p>
         </div>
 
@@ -91,12 +93,12 @@ export default function NewOrderModal({ isOpen, onClose }: NewOrderModalProps) {
           <div>
             <label htmlFor="store_name" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
               <Store className="w-4 h-4 text-orange-500" />
-              اسم النشاط التجاري <span className="text-orange-500">*</span>
+              {_t("ui.s0417")} <span className="text-orange-500">*</span>
             </label>
             <input
               id="store_name"
               type="text"
-              placeholder="مثال: مطعم ومحمصة الجود - حي الملك فهد، الرياض"
+              placeholder={_t("ui.s1829")}
               {...register("store_name")}
               disabled={submitting}
               className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm"
@@ -113,7 +115,7 @@ export default function NewOrderModal({ isOpen, onClose }: NewOrderModalProps) {
           <div>
             <label htmlFor="maps_url" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-orange-500" />
-              رابط خرائط Google للنشاط التجاري <span className="text-orange-500">*</span>
+              {_t("ui.s1375")} <span className="text-orange-500">*</span>
             </label>
             <input
               id="maps_url"
@@ -122,7 +124,7 @@ export default function NewOrderModal({ isOpen, onClose }: NewOrderModalProps) {
               placeholder="https://maps.app.goo.gl/..."
               {...register("maps_url")}
               disabled={submitting}
-              className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm text-left dir-ltr"
+              className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm text-end dir-ltr"
             />
             {errors.maps_url && (
               <p className="flex items-center gap-1 text-xs text-rose-500 mt-1 font-medium dir-rtl">
@@ -136,12 +138,12 @@ export default function NewOrderModal({ isOpen, onClose }: NewOrderModalProps) {
           <div>
             <label htmlFor="notes" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
               <FileText className="w-4 h-4 text-orange-500" />
-              ملاحظات أو الكلمات المفتاحية المستهدفة (اختياري)
+              {_t("ui.s1925")}
             </label>
             <textarea
               id="notes"
               rows={3}
-              placeholder="اكتب أي ملاحظات إضافية، الكلمات المفتاحية الرئيسية التي ترغب في التصدر بها..."
+              placeholder={_t("ui.s0443")}
               {...register("notes")}
               disabled={submitting}
               className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm resize-none"
@@ -155,7 +157,7 @@ export default function NewOrderModal({ isOpen, onClose }: NewOrderModalProps) {
               disabled={submitting}
               className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 font-semibold text-sm rounded-xl cursor-pointer disabled:opacity-50 transition-colors"
             >
-              إلغاء
+              {_t("ui.s0288")}
             </button>
             <button
               type="submit"
@@ -165,12 +167,12 @@ export default function NewOrderModal({ isOpen, onClose }: NewOrderModalProps) {
               {submitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  جاري إرسال الطلب...
+                  {_t("ui.s1141")}
                 </>
               ) : (
                 <>
                   <Send className="w-4 h-4" />
-                  إرسال الطلب الآن
+                  {_t("ui.s0219")}
                 </>
               )}
             </button>

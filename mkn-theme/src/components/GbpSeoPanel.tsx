@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { napSkipReasonLabel, type NapReport, type NapStatus } from "@/lib/mken/nap";
 import type { GbpCompetitor } from "@/lib/mken/gbp";
+import { useLanguage } from "@/context/LanguageContext";
 
 type SyncField = { field: string; label: string; value: string };
 type SkipField = { field: string; label: string; reason: string };
@@ -108,15 +109,16 @@ function GbpPostPreview({
   city: string;
   serviceName: string;
 }) {
+  const { t: _t } = useLanguage();
   const seo = postSeoScore(text, city, serviceName);
   return (
     <div className="space-y-2">
-      <p className="text-[11px] font-bold text-slate-300">معاينة بطاقة المنشور</p>
-      <div className="rounded-2xl border border-slate-700 bg-white p-3 text-right space-y-2">
+      <p className="text-[11px] font-bold text-slate-300">{_t("ui.s1886")}</p>
+      <div className="rounded-2xl border border-slate-700 bg-white p-3 text-start space-y-2">
         <p className="text-[10px] font-bold text-slate-500">Google</p>
         <p className="text-xs leading-6 text-slate-800 whitespace-pre-wrap">{text}</p>
         <div className="flex items-center justify-between gap-2 pt-1">
-          <span className="text-[11px] font-extrabold text-blue-700">{ctaLabel || "احجز"}</span>
+          <span className="text-[11px] font-extrabold text-blue-700">{ctaLabel || _t("ui.s0328")}</span>
           {ctaUrl ? (
             <span className="text-[10px] text-slate-500 truncate" dir="ltr">
               {ctaUrl.replace(/^https?:\/\//, "").slice(0, 42)}
@@ -126,7 +128,7 @@ function GbpPostPreview({
       </div>
       <div className="space-y-1">
         <div className="flex items-center justify-between text-[11px] text-slate-400">
-          <span>قوة السيو المحلي</span>
+          <span>{_t("ui.s1669")}</span>
           <span className="font-bold text-slate-200">{seo.score}%</span>
         </div>
         <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
@@ -186,6 +188,7 @@ export default function GbpSeoPanel({
   setBusy: (value: boolean) => void;
   onToast: (message: string, type: "success" | "error") => void;
 }) {
+  const { t: _t } = useLanguage();
   const [report, setReport] = useState<NapReport | null>(null);
   const [auditError, setAuditError] = useState("");
   const [postPrompt, setPostPrompt] = useState("");
@@ -380,10 +383,10 @@ export default function GbpSeoPanel({
   return (
     <div className="space-y-4 pt-3 border-t border-slate-800">
       <div className="p-3 rounded-2xl border border-slate-700 bg-slate-950/60 space-y-1">
-        <p className="text-[11px] font-bold text-slate-200">صلاحيات الربط</p>
+        <p className="text-[11px] font-bold text-slate-200">{_t("ui.s1513")}</p>
         <p className="text-[11px] leading-relaxed text-slate-400">{writeHint}</p>
         <p className="text-[11px] text-slate-500">
-          قراءة: فحص NAP، المنافسون، الاستيراد إلى مكّن. كتابة: مزامنة NAP، الخدمات، نشر المنشور.
+          {_t("ui.s1665")}
         </p>
       </div>
 
@@ -398,17 +401,17 @@ export default function GbpSeoPanel({
                 setReport(data.report);
                 setSkipped([]);
                 setAuditError("");
-                onToast("تم فحص NAP", "success");
+                onToast(_t("ui.s1082"), "success");
               } catch (err) {
                 setReport(null);
-                setAuditError(err instanceof Error ? err.message : "تعذّر فحص NAP");
+                setAuditError(err instanceof Error ? err.message : _t("ui.s0971"));
                 throw err;
               }
             })
           }
           className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 text-slate-200 hover:bg-slate-900 disabled:opacity-50"
         >
-          فحص NAP
+          {_t("ui.s1625")}
         </button>
         <button
           type="button"
@@ -416,7 +419,7 @@ export default function GbpSeoPanel({
           onClick={() => run(openStaging)}
           className="px-3 py-2 rounded-xl text-xs font-bold bg-sky-700 hover:bg-sky-600 text-white disabled:opacity-50"
         >
-          مزامنة NAP إلى جوجل
+          {_t("ui.s1855")}
         </button>
         <button
           type="button"
@@ -424,7 +427,7 @@ export default function GbpSeoPanel({
           onClick={() => setShowReverse((open) => !open)}
           className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 text-slate-200 hover:bg-slate-900 disabled:opacity-50"
         >
-          استيراد من جوجل إلى مكّن
+          {_t("ui.s0393")}
         </button>
         <button
           type="button"
@@ -432,21 +435,21 @@ export default function GbpSeoPanel({
           onClick={() => run(fetchCompetitors)}
           className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 text-slate-200 hover:bg-slate-900 disabled:opacity-50"
         >
-          جلب المنافسين
+          {_t("ui.s1217")}
         </button>
         <button
           type="button"
           disabled={busy}
           onClick={() => {
             if (!canWrite) {
-              onToast("مزامنة الخدمات تحتاج فرعاً من حساب بيزنس بعد فتح الحصّة.", "error");
+              onToast(_t("ui.s1857"), "error");
               return;
             }
             setShowServices((open) => !open);
           }}
           className="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white disabled:opacity-50"
         >
-          مزامنة الخدمات إلى جوجل
+          {_t("ui.s1856")}
         </button>
       </div>
 
@@ -458,24 +461,24 @@ export default function GbpSeoPanel({
           aria-labelledby="nap-staging-title"
         >
           <p id="nap-staging-title" className="text-xs font-bold text-sky-100">
-            مراجعة المزامنة قبل الإرسال
+            {_t("ui.s1849")}
           </p>
           {staging.canWrite ? (
             <p className="text-[11px] text-slate-400">
-              لن يُرسل شيء إلى جوجل حتى تعتمد الحقول. اسم المنشأة يبقى خارجاً ما لم يكن محدّداً أدناه.
+              {_t("ui.s1775")}
             </p>
           ) : (
             <p className="text-[11px] text-amber-200">
-              هذه معاينة فقط. لا يوجد فرع قابل للكتابة — أكمل طلب الحصّة ثم اجلب الفروع قبل الإرسال.
+              {_t("ui.s2041")}
             </p>
           )}
           {staging.updated.length ? (
             <div className="overflow-x-auto">
-              <table className="w-full text-[11px] text-right">
+              <table className="w-full text-[11px] text-start">
                 <thead>
                   <tr className="text-slate-500">
-                    <th className="p-2">سيُرسل</th>
-                    <th className="p-2">القيمة</th>
+                    <th className="p-2">{_t("ui.s1483")}</th>
+                    <th className="p-2">{_t("ui.s0702")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -491,7 +494,7 @@ export default function GbpSeoPanel({
               </table>
             </div>
           ) : (
-            <p className="text-[11px] text-slate-400">لا توجد حقول ستُرسل — البيانات متطابقة أو غير قابلة للمزامنة التلقائية.</p>
+            <p className="text-[11px] text-slate-400">{_t("ui.s1714")}</p>
           )}
           {staging.skipped.length ? (
             <ul className="text-[11px] text-slate-400 space-y-0.5">
@@ -510,7 +513,7 @@ export default function GbpSeoPanel({
                 onChange={(e) => setConfirmNameSend(e.target.checked)}
                 className="mt-0.5 shrink-0"
               />
-              <span>أؤكد أن الاسم مطابق للسجل التجاري أو رخصة البلدية، وأتحمل خطر تعليق الصفحة على الخرائط.</span>
+              <span>{_t("ui.s0096")}</span>
             </label>
           ) : null}
           <div className="flex flex-wrap gap-2">
@@ -520,7 +523,7 @@ export default function GbpSeoPanel({
               onClick={() => setStaging(null)}
               className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 text-slate-200 hover:bg-slate-900 disabled:opacity-50"
             >
-              إلغاء
+              {_t("ui.s0288")}
             </button>
             {staging.canWrite ? (
               <button
@@ -529,7 +532,7 @@ export default function GbpSeoPanel({
                 onClick={() => run(applyStaging)}
                 className="px-3 py-2 rounded-xl text-xs font-bold bg-sky-700 hover:bg-sky-600 text-white disabled:opacity-50"
               >
-                اعتماد وإرسال
+                {_t("ui.s0433")}
               </button>
             ) : (
               <button
@@ -537,7 +540,7 @@ export default function GbpSeoPanel({
                 onClick={() => setStaging(null)}
                 className="px-3 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white"
               >
-                فهمت — بانتظار الحصّة
+                {_t("ui.s1645")}
               </button>
             )}
           </div>
@@ -546,14 +549,14 @@ export default function GbpSeoPanel({
 
       {showReverse ? (
         <div className="p-3 rounded-2xl border border-sky-500/30 bg-sky-950/20 space-y-2">
-          <p className="text-[11px] font-bold text-sky-100">استيراد من جوجل إلى مكّن</p>
+          <p className="text-[11px] font-bold text-sky-100">{_t("ui.s0393")}</p>
           <p className="text-[11px] text-slate-400">
-            الهاتف الموثّق والمدينة واسم العلامة فقط. ساعات العمل والعنوان التفصيلي لا تُستورد تلقائياً.
+            {_t("ui.s0797")}
           </p>
           {([
-            ["phone", "رقم الهاتف الموثّق"] as const,
-            ["city", "المدينة"] as const,
-            ["name", "اسم العلامة"] as const,
+            ["phone", _t("ui.s1417")] as const,
+            ["city", _t("ui.s0739")] as const,
+            ["name", _t("ui.s0400")] as const,
           ]).map(([key, label]) => (
             <label key={key} className="flex items-start gap-2 text-[11px] text-slate-200">
               <input
@@ -565,7 +568,7 @@ export default function GbpSeoPanel({
               <span>
                 {label}
                 {key === "name" ? (
-                  <span className="block text-amber-200">سيستبدل اسم المنشأة في مكّن، دون تغيير الاسم على جوجل.</span>
+                  <span className="block text-amber-200">{_t("ui.s1482")}</span>
                 ) : null}
               </span>
             </label>
@@ -582,19 +585,19 @@ export default function GbpSeoPanel({
                 setReport(data.report);
                 setSkipped(Array.isArray(data.skipped) ? data.skipped : []);
                 setShowReverse(false);
-                onToast(data.message || "تم الاستيراد إلى مكّن", "success");
+                onToast(data.message || _t("ui.s1020"), "success");
               })
             }
             className="px-3 py-2 rounded-xl text-xs font-bold bg-sky-700 hover:bg-sky-600 text-white disabled:opacity-50"
           >
-            تطبيق الاستيراد
+            {_t("ui.s0934")}
           </button>
         </div>
       ) : null}
 
       {showServices ? (
         <div className="p-3 rounded-2xl border border-emerald-500/30 bg-emerald-950/20 space-y-2">
-          <p className="text-[11px] font-bold text-emerald-100">اختر الخدمات للمزامنة مع السعر بالريال ورابط الحجز</p>
+          <p className="text-[11px] font-bold text-emerald-100">{_t("ui.s0344")}</p>
           <div className="max-h-56 overflow-y-auto space-y-1.5">
             {catalogServices.map((service) => (
               <label key={service.id} className="flex items-center justify-between gap-2 text-[11px] text-slate-200">
@@ -610,7 +613,7 @@ export default function GbpSeoPanel({
                   />
                   <span className="truncate">{service.title}</span>
                 </span>
-                <span className="shrink-0 text-slate-400">{service.price || "بدون سعر"}</span>
+                <span className="shrink-0 text-slate-400">{service.price || _t("ui.s0831")}</span>
               </label>
             ))}
           </div>
@@ -626,7 +629,7 @@ export default function GbpSeoPanel({
             }
             className="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white disabled:opacity-50"
           >
-            مزامنة المحددة
+            {_t("ui.s1859")}
           </button>
         </div>
       ) : null}
@@ -645,8 +648,8 @@ export default function GbpSeoPanel({
           className="mt-0.5 shrink-0"
         />
         <span>
-          <span className="block font-bold">تضمين اسم المنشأة في المزامنة</span>
-          مغلق افتراضياً. تغيير الاسم على جوجل قد يؤدي إلى تعليق الصفحة — لا تفعّله إلا إذا كان الاسم في مكّن هو الاسم الرسمي المعتمد.
+          <span className="block font-bold">{_t("ui.s0930")}</span>
+          {_t("ui.s1901")}
         </span>
       </label>
 
@@ -654,22 +657,22 @@ export default function GbpSeoPanel({
         <div className="space-y-2">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="text-sm font-bold text-slate-100">
-              تطابق NAP {report.summary.scorePercent}% — {napOverallLabel(report.summary.overall)}
+              {_t("ui.s0931")} {report.summary.scorePercent}% — {napOverallLabel(report.summary.overall)}
             </p>
             <p className="text-[11px] text-slate-500">
-              {report.summary.matched}/{report.summary.total} متطابق · {report.summary.mismatches} اختلاف ·{" "}
-              {report.summary.missing} ناقص
+              {report.summary.matched}/{report.summary.total} {_t("ui.s1810")} {report.summary.mismatches} {_t("ui.s0373")}{" "}
+              {report.summary.missing} {_t("ui.s1972")}
             </p>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs text-right">
+            <table className="w-full text-xs text-start">
               <thead>
                 <tr className="text-slate-500">
-                  <th className="p-2">الحقل</th>
-                  <th className="p-2">مكّن</th>
-                  <th className="p-2">جوجل</th>
-                  <th className="p-2">الحالة</th>
-                  <th className="p-2">الإجراء</th>
+                  <th className="p-2">{_t("ui.s0576")}</th>
+                  <th className="p-2">{_t("ui.s1922")}</th>
+                  <th className="p-2">{_t("ui.s1228")}</th>
+                  <th className="p-2">{_t("ui.s0564")}</th>
+                  <th className="p-2">{_t("ui.s0458")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -698,35 +701,35 @@ export default function GbpSeoPanel({
       ) : auditError ? (
         <p className="text-[11px] font-bold text-amber-300">{auditError}</p>
       ) : canAudit ? (
-        <p className="text-[11px] text-slate-500">جاري فحص NAP…</p>
+        <p className="text-[11px] text-slate-500">{_t("ui.s1186")}</p>
       ) : null}
 
       {matrixRows.length ? (
         <div className="space-y-2">
           <div className="flex items-baseline justify-between gap-2">
-            <p className="text-xs font-bold text-slate-200">مصفوفة المنافسين المحليين</p>
+            <p className="text-xs font-bold text-slate-200">{_t("ui.s1876")}</p>
             <Link
               href={`/admin/ads/local-seo/competitors${query}` as Route}
               className="text-[11px] font-bold text-sky-300 hover:text-sky-200"
             >
-              قائمة الفحوصات
+              {_t("ui.s1654")}
             </Link>
           </div>
           <p className="text-[11px] text-slate-400">
             {competitorSource === "google_places"
-              ? "المصدر: Google Places API"
-              : "المصدر: غير محدد"}
+              ? _t("admin.gbp.sourceGooglePlacesFull")
+              : _t("admin.gbp.sourceUnknown")}
             {competitorQuery ? ` — البحث: ${competitorQuery}` : ""}
           </p>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs text-right">
+            <table className="w-full text-xs text-start">
               <thead>
                 <tr className="text-slate-500">
-                  <th className="p-2">المنشأة</th>
-                  <th className="p-2">التقييم</th>
-                  <th className="p-2">عدد الآراء</th>
-                  <th className="p-2">مقابل منشأتك</th>
-                  <th className="p-2">الخرائط</th>
+                  <th className="p-2">{_t("ui.s0769")}</th>
+                  <th className="p-2">{_t("ui.s0539")}</th>
+                  <th className="p-2">{_t("ui.s1561")}</th>
+                  <th className="p-2">{_t("ui.s1916")}</th>
+                  <th className="p-2">{_t("ui.s0587")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -739,12 +742,12 @@ export default function GbpSeoPanel({
                     >
                       <td className="p-2 text-slate-200">
                         {row.name}
-                        {isOwn ? <span className="block text-[10px] text-emerald-300">منشأتك</span> : null}
+                        {isOwn ? <span className="block text-[10px] text-emerald-300">{_t("ui.s1947")}</span> : null}
                       </td>
                       <td className="p-2 text-slate-300">{row.rating ? row.rating.toFixed(1) : "—"}</td>
                       <td className="p-2 text-slate-400">{row.userRatingsTotal || "—"}</td>
                       <td className="p-2 text-slate-400">
-                        {isOwn ? "المرجع" : ratingDelta(ownListing?.rating || 0, row.rating)}
+                        {isOwn ? _t("ui.s0744") : ratingDelta(ownListing?.rating || 0, row.rating)}
                       </td>
                       <td className="p-2">
                         {row.mapsUrl ? (
@@ -754,7 +757,7 @@ export default function GbpSeoPanel({
                             rel="noreferrer"
                             className="text-[11px] font-bold text-sky-300 hover:text-sky-200"
                           >
-                            فتح
+                            {_t("ui.s1617")}
                           </a>
                         ) : (
                           "—"
@@ -772,18 +775,17 @@ export default function GbpSeoPanel({
       {geoScan ? (
         <div className="space-y-2 p-3 rounded-2xl border border-slate-800 bg-slate-950/50">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-xs font-bold text-slate-200">آخر لقطة Geo-Grid</p>
+            <p className="text-xs font-bold text-slate-200">{_t("ui.s0091")}</p>
             <Link
               href={`/admin/ads/geo-grid${query}` as Route}
               className="text-[11px] font-bold text-sky-300 hover:text-sky-200"
             >
-              فتح تتبع الرانك
+              {_t("ui.s1620")}
             </Link>
           </div>
           <p className="text-[11px] text-slate-400">
-            {geoScan.keyword || "بدون كلمة"} · شبكة {geoScan.gridSize} · متوسط الرانك {geoScan.averageRank ?? "—"} · ظهور
-            الحزمة الثلاثية {geoScan.top3Percentage != null ? `${geoScan.top3Percentage}%` : "—"}
-            {geoScan.source === "places_estimate" ? " · تقدير أماكن" : ""}
+            {geoScan.keyword || _t("ui.s0833")} {_t("ui.s0072")} {geoScan.gridSize} {_t("ui.s0079")} {geoScan.averageRank ?? "—"} {_t("ui.s0073")} {geoScan.top3Percentage != null ? `${geoScan.top3Percentage}%` : "—"}
+            {geoScan.source === "places_estimate" ? _t("ui.s0068") : ""}
           </p>
           {geoScan.cells?.length ? (
             <div
@@ -802,28 +804,28 @@ export default function GbpSeoPanel({
               ))}
             </div>
           ) : (
-            <p className="text-[11px] text-slate-500">لا توجد شبكة محفوظة بعد. شغّل فحصاً من تتبع الرانك.</p>
+            <p className="text-[11px] text-slate-500">{_t("ui.s1722")}</p>
           )}
         </div>
       ) : canAudit ? (
         <p className="text-[11px] text-slate-500">
-          لا توجد لقطة رانك بعد.{" "}
+          {_t("ui.s1732")}{" "}
           <Link href={`/admin/ads/geo-grid${query}` as Route} className="font-bold text-sky-300">
-            افتح تتبع الرانك
+            {_t("ui.s0439")}
           </Link>
         </p>
       ) : null}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div className="space-y-2">
-          <label className="block text-xs font-bold text-slate-300">توليد منشور سيو محلي</label>
+          <label className="block text-xs font-bold text-slate-300">{_t("ui.s1130")}</label>
           {serviceTitles.length ? (
             <select
               value={serviceName}
               onChange={(e) => setServiceName(e.target.value)}
               className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100"
             >
-              <option value="">خدمة مستهدفة (اختياري)</option>
+              <option value="">{_t("ui.s1319")}</option>
               {serviceTitles.map((title) => (
                 <option key={title} value={title}>
                   {title}
@@ -835,8 +837,8 @@ export default function GbpSeoPanel({
             value={postPrompt}
             onChange={(e) => setPostPrompt(e.target.value)}
             rows={3}
-            placeholder="فكرة العرض أو المناسبة…"
-            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-right"
+            placeholder={_t("ui.s1644")}
+            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-start"
           />
           <div className="flex flex-wrap gap-2">
             <button
@@ -847,25 +849,25 @@ export default function GbpSeoPanel({
                   const data = await postJson("generate-post", { prompt: postPrompt, serviceName });
                   setPostText(data.text || "");
                   setPostCtaUrl(typeof data.ctaUrl === "string" ? data.ctaUrl : "");
-                  setPostCtaLabel(typeof data.ctaLabel === "string" && data.ctaLabel ? data.ctaLabel : "احجز");
+                  setPostCtaLabel(typeof data.ctaLabel === "string" && data.ctaLabel ? data.ctaLabel : _t("ui.s0328"));
                   setPostCity(typeof data.city === "string" ? data.city : "");
-                  onToast("تم توليد المنشور", "success");
+                  onToast(_t("ui.s1049"), "success");
                 })
               }
               className="px-3 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-50"
             >
-              توليد منشور
+              {_t("ui.s1129")}
             </button>
             <button
               type="button"
               disabled={busy || !postText}
               onClick={() => {
                 void navigator.clipboard.writeText(postText);
-                onToast("تم نسخ المنشور", "success");
+                onToast(_t("ui.s1085"), "success");
               }}
               className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 text-slate-200 hover:bg-slate-900 disabled:opacity-50"
             >
-              نسخ
+              {_t("ui.s1979")}
             </button>
             {postCtaUrl || withPostUtm(websiteUrl || "", serviceName) ? (
               <button
@@ -874,11 +876,11 @@ export default function GbpSeoPanel({
                 onClick={() => {
                   const url = postCtaUrl || withPostUtm(websiteUrl || "", serviceName);
                   void navigator.clipboard.writeText(url);
-                  onToast("تم نسخ رابط UTM", "success");
+                  onToast(_t("ui.s1087"), "success");
                 }}
                 className="px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 text-slate-200 hover:bg-slate-900 disabled:opacity-50"
               >
-                نسخ UTM
+                {_t("ui.s1980")}
               </button>
             ) : null}
             <button
@@ -887,23 +889,23 @@ export default function GbpSeoPanel({
               onClick={() =>
                 run(async () => {
                   if (!canWrite) {
-                    throw new Error("النشر على جوجل يحتاج فرعاً محفوظاً بعد فتح الحصّة. يمكنك نسخ النص الآن.");
+                    throw new Error(_t("ui.s0789"));
                   }
                   await postJson("publish-post", { text: postText, serviceName });
-                  onToast("نُشر المنشور على جوجل بيزنس", "success");
+                  onToast(_t("ui.s2030"), "success");
                 })
               }
               className="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-600 text-white disabled:opacity-50"
             >
-              نشر على جوجل
+              {_t("ui.s1989")}
             </button>
           </div>
           <textarea
             value={postText}
             onChange={(e) => setPostText(e.target.value)}
             rows={postText ? 5 : 3}
-            placeholder="أو اكتب نص المنشور يدوياً لمعاينة البطاقة…"
-            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-right"
+            placeholder={_t("ui.s0158")}
+            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-start"
           />
           {postText ? (
             <GbpPostPreview
@@ -916,7 +918,7 @@ export default function GbpSeoPanel({
           ) : null}
         </div>
         <div className="space-y-2">
-          <label className="block text-xs font-bold text-slate-300">رد على تقييم</label>
+          <label className="block text-xs font-bold text-slate-300">{_t("ui.s1392")}</label>
           <select
             value={rating}
             onChange={(e) => setRating(e.target.value)}
@@ -924,7 +926,7 @@ export default function GbpSeoPanel({
           >
             {["5", "4", "3", "2", "1"].map((value) => (
               <option key={value} value={value}>
-                {value} نجوم
+                {value} {_t("ui.s1974")}
               </option>
             ))}
           </select>
@@ -932,8 +934,8 @@ export default function GbpSeoPanel({
             value={reviewText}
             onChange={(e) => setReviewText(e.target.value)}
             rows={3}
-            placeholder="نص تقييم العميل…"
-            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-right"
+            placeholder={_t("ui.s2000")}
+            className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-start"
           />
           <button
             type="button"
@@ -942,19 +944,19 @@ export default function GbpSeoPanel({
               run(async () => {
                 const data = await postJson("generate-reply", { reviewText, rating });
                 setReplyText(data.text || "");
-                onToast("تم توليد الرد", "success");
+                onToast(_t("ui.s1048"), "success");
               })
             }
             className="px-3 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-50"
           >
-            توليد رد
+            {_t("ui.s1128")}
           </button>
           {replyText ? (
             <textarea
               readOnly
               value={replyText}
               rows={5}
-              className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-right"
+              className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-start"
             />
           ) : null}
         </div>

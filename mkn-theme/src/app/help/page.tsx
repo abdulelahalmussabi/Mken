@@ -3,6 +3,7 @@ import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { marketingPageMeta } from "@/lib/mken/seo";
+import { getServerI18n } from "@/lib/i18n/server";
 
 export const metadata: Metadata = marketingPageMeta(
   "/help",
@@ -29,15 +30,16 @@ const QUESTIONS = [
   },
 ];
 
-export default function HelpPage() {
+export default async function HelpPage() {
+  const { t: _t } = await getServerI18n();
   return (
-    <div dir="rtl" className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#09090B]">
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#09090B]">
       <Navbar />
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-16 space-y-10">
         <div className="space-y-3">
-          <h1 className="text-3xl sm:text-4xl font-extrabold">مساعدة مكّن</h1>
+          <h1 className="text-3xl sm:text-4xl font-extrabold">{_t("ui.s1861")}</h1>
           <p className="text-slate-700 text-sm leading-relaxed">
-            إجابات عن التسجيل والدخول والتواصل. لا نعرض هنا إجراءات غير موجودة في المنصة.
+            {_t("ui.s0181")}
           </p>
         </div>
 
@@ -51,39 +53,39 @@ export default function HelpPage() {
         </div>
 
         <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-3">
-          <h2 className="text-lg font-extrabold">التواصل</h2>
+          <h2 className="text-lg font-extrabold">{_t("ui.s0545")}</h2>
           <ul className="space-y-2 text-sm">
             <li>
               <Link className="font-bold text-emerald-800 underline" href="/register">
-                إنشاء حساب
+                {_t("ui.s0298")}
               </Link>
               {" · "}
               <Link className="font-bold text-emerald-800 underline" href="/login">
-                تسجيل الدخول
+                {_t("ui.s0919")}
               </Link>
               {" · "}
               <Link className="font-bold text-emerald-800 underline" href="/forgot-password">
-                استعادة كلمة المرور
+                {_t("ui.s0386")}
               </Link>
               {" · "}
               <Link className="font-bold text-emerald-800 underline" href="/pricing">
-                الأسعار
+                {_t("ui.s0449")}
               </Link>
             </li>
             <li>
-              هاتف:{" "}
+              {_t("ui.s2033")}{" "}
               <a className="font-bold text-emerald-800 underline" href="tel:+966543530333">
                 <span dir="ltr">+966 54 353 0333</span>
               </a>
             </li>
             <li>
-              واتساب:{" "}
+              {_t("ui.s2055")}{" "}
               <a className="font-bold text-emerald-800 underline" href="https://wa.me/966543530333">
                 <span dir="ltr">+966 54 353 0333</span>
               </a>
             </li>
             <li>
-              بريد:{" "}
+              {_t("ui.s0835")}{" "}
               <a className="font-bold text-emerald-800 underline" href="mailto:info@mken.live">
                 info@mken.live
               </a>

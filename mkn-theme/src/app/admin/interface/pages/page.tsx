@@ -15,6 +15,7 @@ import {
   type StorefrontPagesPublic,
   type ToggleablePageId,
 } from "@/lib/mken/pages";
+import { useLanguage } from "@/context/LanguageContext";
 
 function Toggle({
   on,
@@ -61,6 +62,7 @@ function parseLines(text: string, keys: string[]): Array<Record<string, string>>
 }
 
 export default function InterfacePagesPage() {
+  const { t: _t } = useLanguage();
   const { tenant, query } = useAdminTenant();
   const { showToast } = useApp();
   const [pages, setPages] = useState<StorefrontPagesPublic>(emptyPages());
@@ -137,7 +139,7 @@ export default function InterfacePagesPage() {
       }
       hydrate(data.pages);
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -169,7 +171,7 @@ export default function InterfacePagesPage() {
       hydrate(data.pages);
       showToast(message, "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setSaving("");
     }
@@ -195,9 +197,9 @@ export default function InterfacePagesPage() {
         <div className="flex items-center gap-2">
           <FileText className="w-5 h-5 text-amber-400" />
           <div>
-            <h1 className="text-lg font-extrabold text-white">صفحات موقع العميل</h1>
+            <h1 className="text-lg font-extrabold text-white">{_t("ui.s1507")}</h1>
             <p className="text-xs text-slate-400 mt-0.5">
-              افتح أو أغلق أي صفحة، وعدّل اسمها كما يظهر في قائمة الموقع للزائر. الصفحة المغلقة تختفي من القائمة وتعيد 404.
+              {_t("ui.s0434")}
             </p>
           </div>
         </div>
@@ -210,7 +212,7 @@ export default function InterfacePagesPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void put({ labels: labelsPayload() }, "تم حفظ أسماء القوائم", "labels");
+              void put({ labels: labelsPayload() }, _t("ui.s1059"), "labels");
             }}
             className="space-y-3"
           >
@@ -224,21 +226,21 @@ export default function InterfacePagesPage() {
                   className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-slate-950 border border-slate-800"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-bold text-amber-400/90 mb-1.5">اسم القائمة (قابل للتعديل)</p>
+                    <p className="text-[10px] font-bold text-amber-400/90 mb-1.5">{_t("ui.s0405")}</p>
                     <div className="flex items-center gap-2">
                       <Pencil className="w-4 h-4 text-amber-400 shrink-0" />
                       <input
-                        className="w-full flex-1 min-w-0 px-3 py-2 bg-slate-900 border border-amber-500/40 rounded-xl text-sm font-extrabold text-white text-right focus:outline-none focus:border-amber-500"
+                        className="w-full flex-1 min-w-0 px-3 py-2 bg-slate-900 border border-amber-500/40 rounded-xl text-sm font-extrabold text-white text-start focus:outline-none focus:border-amber-500"
                         value={labelDrafts[id]}
                         onChange={(e) => setLabelDrafts((prev) => ({ ...prev, [id]: e.target.value }))}
                         placeholder={meta.label}
                         maxLength={40}
                         aria-label={`اسم قائمة ${meta.label}`}
                       />
-                      {locked ? <span className="text-[10px] text-slate-500 shrink-0">دائمة</span> : null}
+                      {locked ? <span className="text-[10px] text-slate-500 shrink-0">{_t("ui.s1340")}</span> : null}
                       {!on && !locked ? (
                         <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 shrink-0">
-                          <EyeOff className="w-3 h-3" /> مغلقة
+                          <EyeOff className="w-3 h-3" /> {_t("ui.s1904")}
                         </span>
                       ) : null}
                     </div>
@@ -261,7 +263,7 @@ export default function InterfacePagesPage() {
               className="inline-flex items-center gap-2 px-5 py-3 bg-amber-500 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
-              حفظ أسماء القوائم
+              {_t("ui.s1265")}
             </button>
           </form>
         )}
@@ -292,42 +294,42 @@ export default function InterfacePagesPage() {
                     })),
                   },
                 },
-                "تم حفظ محتوى الرئيسية",
+                _t("ui.s1075"),
                 "home"
               );
             }}
             className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4"
           >
-            <h2 className="text-sm font-extrabold text-white">محتوى الرئيسية</h2>
-            <label className="block text-xs font-bold text-slate-300" htmlFor="home-hero-style">نمط عرض الواجهة الرئيسية</label>
+            <h2 className="text-sm font-extrabold text-white">{_t("ui.s1838")}</h2>
+            <label className="block text-xs font-bold text-slate-300" htmlFor="home-hero-style">{_t("ui.s2021")}</label>
             <select
               id="home-hero-style"
               className={ADMIN_INPUT}
               value={heroStyle}
               onChange={(e) => setHeroStyle(e.target.value === "fullbleed" ? "fullbleed" : "card")}
             >
-              <option value="card">بطاقة جانبية (الافتراضي)</option>
-              <option value="fullbleed">خلفية كاملة بفيديو/صورة</option>
+              <option value="card">{_t("ui.s0842")}</option>
+              <option value="fullbleed">{_t("ui.s1335")}</option>
             </select>
-            <label className="block text-xs font-bold text-slate-300">رابط فيديو الواجهة (اختياري)</label>
-            <input className={ADMIN_INPUT} value={heroVideoUrl} onChange={(e) => setHeroVideoUrl(e.target.value)} placeholder="https://... أو /tenant/hero.mp4" />
-            <label className="block text-xs font-bold text-slate-300">صورة غلاف الفيديو (اختياري)</label>
-            <input className={ADMIN_INPUT} value={heroPosterUrl} onChange={(e) => setHeroPosterUrl(e.target.value)} placeholder="https://... أو /tenant/hero.web.jpg" />
-            <label className="block text-xs font-bold text-slate-300">فيديو الجوال (اختياري)</label>
-            <input className={ADMIN_INPUT} value={heroVideoMobileUrl} onChange={(e) => setHeroVideoMobileUrl(e.target.value)} placeholder="https://... أو /tenant/hero-mobile.mp4" />
-            <label className="block text-xs font-bold text-slate-300">نص زر الدعوة</label>
-            <input className={ADMIN_INPUT} value={ctaLabel} onChange={(e) => setCtaLabel(e.target.value)} placeholder="احجز استشارة" />
-            <label className="block text-xs font-bold text-slate-300">رابط الزر (اتركه فارغاً لفتح الحجز)</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s1378")}</label>
+            <input className={ADMIN_INPUT} value={heroVideoUrl} onChange={(e) => setHeroVideoUrl(e.target.value)} placeholder={_t("ui.s0052")} />
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s1526")}</label>
+            <input className={ADMIN_INPUT} value={heroPosterUrl} onChange={(e) => setHeroPosterUrl(e.target.value)} placeholder={_t("ui.s0053")} />
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s1651")}</label>
+            <input className={ADMIN_INPUT} value={heroVideoMobileUrl} onChange={(e) => setHeroVideoMobileUrl(e.target.value)} placeholder={_t("ui.s0051")} />
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s2002")}</label>
+            <input className={ADMIN_INPUT} value={ctaLabel} onChange={(e) => setCtaLabel(e.target.value)} placeholder={_t("ui.s0329")} />
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s1369")}</label>
             <input className={ADMIN_INPUT} value={ctaHref} onChange={(e) => setCtaHref(e.target.value)} />
-            <label className="block text-xs font-bold text-slate-300">معرّفات الخدمات المميزة (سطر لكل خدمة)</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s1897")}</label>
             <textarea className={ADMIN_INPUT} rows={3} value={featuredIds} onChange={(e) => setFeaturedIds(e.target.value)} />
-            <label className="block text-xs font-bold text-slate-300">الإحصائيات: القيمة | العنوان</label>
-            <textarea className={ADMIN_INPUT} rows={3} value={statsText} onChange={(e) => setStatsText(e.target.value)} placeholder="15 سنة | خبرة" />
-            <label className="block text-xs font-bold text-slate-300">الشركاء: الاسم | رابط الصورة</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0466")}</label>
+            <textarea className={ADMIN_INPUT} rows={3} value={statsText} onChange={(e) => setStatsText(e.target.value)} placeholder={_t("ui.s0030")} />
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0646")}</label>
             <textarea className={ADMIN_INPUT} rows={3} value={partnersText} onChange={(e) => setPartnersText(e.target.value)} />
             <button disabled={saving === "home"} className="inline-flex items-center gap-2 px-5 py-3 bg-amber-500 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-50">
               <Save className="w-4 h-4" />
-              حفظ الرئيسية
+              {_t("ui.s1279")}
             </button>
           </form>
 
@@ -352,25 +354,25 @@ export default function InterfacePagesPage() {
                     })),
                   },
                 },
-                "تم حفظ صفحة من نحن",
+                _t("ui.s1074"),
                 "about"
               );
             }}
             className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4"
           >
-            <h2 className="text-sm font-extrabold text-white">محتوى من نحن</h2>
-            <textarea className={ADMIN_INPUT} rows={4} value={story} onChange={(e) => setStory(e.target.value)} placeholder="قصة النشاط" />
-            <textarea className={ADMIN_INPUT} rows={3} value={vision} onChange={(e) => setVision(e.target.value)} placeholder="الرؤية" />
-            <textarea className={ADMIN_INPUT} rows={3} value={mission} onChange={(e) => setMission(e.target.value)} placeholder="الرسالة" />
-            <label className="block text-xs font-bold text-slate-300">القيم: العنوان | النص</label>
+            <h2 className="text-sm font-extrabold text-white">{_t("ui.s1839")}</h2>
+            <textarea className={ADMIN_INPUT} rows={4} value={story} onChange={(e) => setStory(e.target.value)} placeholder={_t("ui.s1666")} />
+            <textarea className={ADMIN_INPUT} rows={3} value={vision} onChange={(e) => setVision(e.target.value)} placeholder={_t("ui.s0602")} />
+            <textarea className={ADMIN_INPUT} rows={3} value={mission} onChange={(e) => setMission(e.target.value)} placeholder={_t("ui.s0608")} />
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0701")}</label>
             <textarea className={ADMIN_INPUT} rows={3} value={valuesText} onChange={(e) => setValuesText(e.target.value)} />
-            <label className="block text-xs font-bold text-slate-300">الفريق: الاسم | الدور | رابط الصورة</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0696")}</label>
             <textarea className={ADMIN_INPUT} rows={3} value={teamText} onChange={(e) => setTeamText(e.target.value)} />
-            <label className="block text-xs font-bold text-slate-300">الاعتمادات: العنوان | النص</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0494")}</label>
             <textarea className={ADMIN_INPUT} rows={3} value={credentialsText} onChange={(e) => setCredentialsText(e.target.value)} />
             <button disabled={saving === "about"} className="inline-flex items-center gap-2 px-5 py-3 bg-amber-500 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-50">
               <Save className="w-4 h-4" />
-              حفظ من نحن
+              {_t("ui.s1299")}
             </button>
           </form>
 
@@ -387,23 +389,23 @@ export default function InterfacePagesPage() {
                     })),
                   },
                 },
-                "تم حفظ صفحة الخدمات",
+                _t("ui.s1073"),
                 "services"
               );
             }}
             className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4"
           >
-            <h2 className="text-sm font-extrabold text-white">محتوى الخدمات</h2>
+            <h2 className="text-sm font-extrabold text-white">{_t("ui.s1837")}</h2>
             <label className="flex items-center justify-between gap-3 text-sm text-slate-200">
-              إظهار الأسعار على الصفحة
+              {_t("ui.s0260")}
               <Toggle on={showPrices} onChange={() => setShowPrices(!showPrices)} />
             </label>
-            <label className="block text-xs font-bold text-slate-300">خطوات آلية العمل: العنوان | النص</label>
-            <textarea className={ADMIN_INPUT} rows={4} value={stepsText} onChange={(e) => setStepsText(e.target.value)} placeholder="اطلب الخدمة | تواصل معنا أو احجز" />
-            <p className="text-[11px] text-slate-500">تفاصيل كل خدمة تُعدّ من تبويب الخدمات.</p>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s1333")}</label>
+            <textarea className={ADMIN_INPUT} rows={4} value={stepsText} onChange={(e) => setStepsText(e.target.value)} placeholder={_t("ui.s0426")} />
+            <p className="text-[11px] text-slate-500">{_t("ui.s0992")}</p>
             <button disabled={saving === "services"} className="inline-flex items-center gap-2 px-5 py-3 bg-amber-500 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-50">
               <Save className="w-4 h-4" />
-              حفظ الخدمات
+              {_t("ui.s1277")}
             </button>
           </form>
 
@@ -430,22 +432,22 @@ export default function InterfacePagesPage() {
                     })),
                   },
                 },
-                "تم حفظ صفحة أعمالنا",
+                _t("ui.s1071"),
                 "work"
               );
             }}
             className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4"
           >
-            <h2 className="text-sm font-extrabold text-white">محتوى أعمالنا</h2>
-            <label className="block text-xs font-bold text-slate-300">المعرض: رابط الصورة | التعليق</label>
+            <h2 className="text-sm font-extrabold text-white">{_t("ui.s1835")}</h2>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0758")}</label>
             <textarea className={ADMIN_INPUT} rows={3} value={galleryText} onChange={(e) => setGalleryText(e.target.value)} />
-            <label className="block text-xs font-bold text-slate-300">دراسات الحالة: العنوان | التحدي | الحل | النتيجة</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s1351")}</label>
             <textarea className={ADMIN_INPUT} rows={4} value={casesText} onChange={(e) => setCasesText(e.target.value)} />
-            <label className="block text-xs font-bold text-slate-300">آراء العملاء: الاسم | النص | التقييم</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0093")}</label>
             <textarea className={ADMIN_INPUT} rows={3} value={testimonialsText} onChange={(e) => setTestimonialsText(e.target.value)} />
             <button disabled={saving === "work"} className="inline-flex items-center gap-2 px-5 py-3 bg-amber-500 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-50">
               <Save className="w-4 h-4" />
-              حفظ أعمالنا
+              {_t("ui.s1266")}
             </button>
           </form>
 
@@ -454,27 +456,27 @@ export default function InterfacePagesPage() {
               e.preventDefault();
               void put(
                 { contact: { formEnabled, mapEnabled, hoursNote } },
-                "تم حفظ صفحة اتصل بنا",
+                _t("ui.s1072"),
                 "contact"
               );
             }}
             className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4"
           >
-            <h2 className="text-sm font-extrabold text-white">محتوى اتصل بنا</h2>
+            <h2 className="text-sm font-extrabold text-white">{_t("ui.s1836")}</h2>
             <label className="flex items-center justify-between gap-3 text-sm text-slate-200">
-              نموذج التواصل
+              {_t("ui.s2022")}
               <Toggle on={formEnabled} onChange={() => setFormEnabled(!formEnabled)} />
             </label>
             <label className="flex items-center justify-between gap-3 text-sm text-slate-200">
-              خريطة الموقع
+              {_t("ui.s1324")}
               <Toggle on={mapEnabled} onChange={() => setMapEnabled(!mapEnabled)} />
             </label>
-            <label className="block text-xs font-bold text-slate-300">ملاحظة ساعات العمل</label>
-            <textarea className={ADMIN_INPUT} rows={2} value={hoursNote} onChange={(e) => setHoursNote(e.target.value)} placeholder="السبت–الخميس 9 صباحاً حتى 10 مساءً" />
-            <p className="text-[11px] text-slate-500">الهاتف وواتساب والعنوان والخريطة تُقرأ من إعدادات المنشأة.</p>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s1933")}</label>
+            <textarea className={ADMIN_INPUT} rows={2} value={hoursNote} onChange={(e) => setHoursNote(e.target.value)} placeholder={_t("ui.s0625")} />
+            <p className="text-[11px] text-slate-500">{_t("ui.s0798")}</p>
             <button disabled={saving === "contact"} className="inline-flex items-center gap-2 px-5 py-3 bg-amber-500 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-50">
               <Save className="w-4 h-4" />
-              حفظ اتصل بنا
+              {_t("ui.s1268")}
             </button>
           </form>
         </>

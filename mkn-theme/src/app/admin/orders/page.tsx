@@ -23,6 +23,7 @@ import {
   ShoppingCart,
   Bike,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
   pending: "قيد الانتظار",
@@ -56,6 +57,7 @@ const PAYMENT_LABELS: Record<string, string> = {
 };
 
 export default function AdminOrdersPage() {
+  const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients } = useAdmin();
   const { showToast } = useApp();
 
@@ -96,7 +98,7 @@ export default function AdminOrdersPage() {
       }
     } catch {
       setOrders([]);
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -124,7 +126,7 @@ export default function AdminOrdersPage() {
       setOrders((prev) => prev.map((o) => (o.id === id ? data.order : o)));
       showToast(`تم تحديث الحالة إلى: ${STATUS_LABELS[status]}`, "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setBusyId(null);
     }
@@ -143,7 +145,7 @@ export default function AdminOrdersPage() {
 
   return (
     <>
-      <div className="space-y-8 text-right">
+      <div className="space-y-8 text-start">
         {/* Header */}
         <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -154,19 +156,19 @@ export default function AdminOrdersPage() {
               className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              تحديث
+              {_t("ui.s0896")}
             </button>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs font-bold">
               <Inbox className="w-3.5 h-3.5" />
-              <span>الطلبات الواردة</span>
+              <span>{_t("ui.s0658")}</span>
             </div>
           </div>
 
-          <h1 className="text-2xl font-extrabold text-white">طلبات المنشأة</h1>
+          <h1 className="text-2xl font-extrabold text-white">{_t("ui.s1549")}</h1>
 
           {isSuperAdmin && (
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">المنشأة</label>
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
               <select
                 value={selectedTenant}
                 onChange={(e) => setSelectedTenant(e.target.value)}
@@ -185,13 +187,13 @@ export default function AdminOrdersPage() {
         {/* Summary */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {[
-            { label: "إجمالي الطلبات", value: totals.count },
-            { label: "طلبات قيد التنفيذ", value: totals.open },
-            { label: "المبالغ المدفوعة (ر.س)", value: totals.paid },
+            { label: _t("ui.s0186"), value: totals.count },
+            { label: _t("ui.s1551"), value: totals.open },
+            { label: _t("ui.s0715"), value: totals.paid },
           ].map((card) => (
             <div
               key={card.label}
-              className="p-5 rounded-3xl bg-slate-900/60 border border-slate-800 text-right"
+              className="p-5 rounded-3xl bg-slate-900/60 border border-slate-800 text-start"
             >
               <p className="text-2xl font-black text-white">{card.value}</p>
               <p className="text-xs font-bold text-slate-400 mt-1">{card.label}</p>
@@ -216,7 +218,7 @@ export default function AdminOrdersPage() {
         ) : orders.length === 0 ? (
           <div className="p-12 rounded-3xl bg-slate-900/60 border border-slate-800 text-center space-y-2">
             <Inbox className="w-10 h-10 text-slate-600 mx-auto" />
-            <p className="text-slate-400 text-sm font-bold">لا توجد طلبات بعد</p>
+            <p className="text-slate-400 text-sm font-bold">{_t("ui.s1724")}</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -248,7 +250,7 @@ export default function AdminOrdersPage() {
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-[11px] font-bold hover:bg-emerald-500/20"
                         >
                           <Bike className="w-3.5 h-3.5" />
-                          <span>توصيل رونق</span>
+                          <span>{_t("admin.nav.deliveryBadge")}</span>
                         </Link>
                       )}
                     </div>
@@ -319,7 +321,7 @@ export default function AdminOrdersPage() {
                         className="flex items-center gap-1.5 px-4 py-2 bg-emerald-950/40 border border-emerald-800/50 hover:bg-emerald-900/50 text-emerald-400 rounded-xl text-xs font-bold transition-all"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
-                        واتساب
+                        {_t("ui.s2050")}
                       </a>
                     )}
                     <select

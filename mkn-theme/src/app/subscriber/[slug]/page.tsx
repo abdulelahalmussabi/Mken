@@ -18,6 +18,7 @@ import { FullBleedHero } from "@/components/storefront/FullBleedHero";
 import { Reveal } from "@/components/storefront/Reveal";
 import { promoBannerClass, promoCouponClass, promoCtaClass } from "@/lib/mken/hero-presentation";
 import { REVEAL_STAGGER } from "@/lib/mken/storefront-reveal";
+import { useLanguage } from "@/context/LanguageContext";
 
 const TenantLocationSection = dynamic(
   () => import("@/components/storefront/TenantLocationSection").then((mod) => mod.TenantLocationSection)
@@ -39,6 +40,7 @@ function adToServiceOption(ad: SecondaryAd): StorefrontServiceOption {
 }
 
 export default function SubscriberStorefrontPage() {
+  const { t: _t } = useLanguage();
   const { copyCoupon, occasionDetails, activeOccasion } = useOccasion();
   const {
     slug,
@@ -136,9 +138,9 @@ export default function SubscriberStorefrontPage() {
             type="button"
             onClick={() => copyCoupon(promoCoupon || occasionDetails.couponCode)}
             className={promoCouponClass(glass)}
-            title="انقر لنسخ كود الخصم"
+            title={_t("ui.s0820")}
           >
-            <span>كود الخصم:</span>
+            <span>{_t("ui.s1701")}</span>
             <strong className="font-mono font-black">{promoCoupon || occasionDetails.couponCode}</strong>
           </button>
         )}
@@ -190,7 +192,7 @@ export default function SubscriberStorefrontPage() {
                       : "bg-white/10 text-white border-white/25 hover:bg-white/20"
                   }`}
                 >
-                  الخدمات المتوفرة
+                  {_t("ui.s0582")}
                 </button>
                 {currentServices.map((srv) => (
                   <button
@@ -235,7 +237,7 @@ export default function SubscriberStorefrontPage() {
         />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-            <div className="lg:col-span-7 space-y-6 text-right">
+            <div className="lg:col-span-7 space-y-6 text-start">
               <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/80 dark:bg-[#141417]/80 backdrop-blur-xl border border-slate-200/80 dark:border-white/10 text-slate-800 dark:text-zinc-200 text-xs font-bold shadow-xs">
                 <Sparkles className="w-4 h-4 text-amber-500" />
                 <span>{heroKicker}</span>
@@ -262,7 +264,7 @@ export default function SubscriberStorefrontPage() {
                         : "bg-white/80 dark:bg-[#141417] text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-slate-300"
                     }`}
                   >
-                    الخدمات المتوفرة
+                    {_t("ui.s0582")}
                   </button>
                   {currentServices.map((srv) => (
                     <button
@@ -306,7 +308,7 @@ export default function SubscriberStorefrontPage() {
                   className="px-6 py-4 bg-white/90 dark:bg-[#141417] hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 font-bold text-base rounded-2xl flex items-center gap-2 shadow-xs transition-colors backdrop-blur-xl"
                 >
                   <Clock className="w-5 h-5 text-amber-500" />
-                  احجز موعد أونلاين
+                  {_t("ui.s0332")}
                 </Link>
                 {whatsappHref ? <WhatsappCta href={whatsappHref} size="lg" /> : null}
               </div>
@@ -331,7 +333,7 @@ export default function SubscriberStorefrontPage() {
                   heroImage={storeInfo.heroImage}
                   alt={storeInfo.name}
                 />
-                <div className="space-y-3 text-right p-2 relative z-10">
+                <div className="space-y-3 text-start p-2 relative z-10">
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     {verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null ? (
                       <span className="text-xs font-bold px-3 py-1 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 rounded-full border border-amber-200 dark:border-amber-800/60 flex items-center gap-1">
@@ -342,14 +344,14 @@ export default function SubscriberStorefrontPage() {
                     <a
                       href="#tenant-locations"
                       className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 rounded-full border border-slate-200 dark:border-white/10 text-xs font-bold transition-all shadow-xs cursor-pointer group"
-                      title="الانتقال إلى خريطة المواقع والفروع ونطاق الخدمة"
+                      title={_t("ui.s0496")}
                     >
                       <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
-                      <span>{storeInfo.location.split(/[-–,]/)[0]?.trim() || "مواقعنا وفروعنا"}</span>
-                      <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-normal">| الخريطة والفروع ↓</span>
+                      <span>{storeInfo.location.split(/[-–,]/)[0]?.trim() || _t("ui.s1953")}</span>
+                      <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-normal">{_t("ui.s0060")}</span>
                     </a>
                   </div>
-                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">{storeInfo.name} - خيارك الأبرز ووجهتك المفضلة</h3>
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">{storeInfo.name} {_t("ui.s0011")}</h3>
                   <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">{storeInfo.subtitle || storeInfo.tagline}</p>
                 </div>
               </div>
@@ -363,11 +365,11 @@ export default function SubscriberStorefrontPage() {
 
       {pages.home.partners.length > 0 ? (
         <Reveal className="pb-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <p className="text-center text-xs text-slate-500 dark:text-zinc-400 mb-4">شركاؤنا وأبرز العملاء</p>
+          <p className="text-center text-xs text-slate-500 dark:text-zinc-400 mb-4">{_t("ui.s1491")}</p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             {pages.home.partners.map((item, index) => (
               <Reveal key={item.name} delay={index * REVEAL_STAGGER} className="px-4 py-2 rounded-full bg-white dark:bg-[#141417] border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-zinc-200 shadow-xs">
-                {item.image ? <img src={item.image} alt={item.name} loading="lazy" decoding="async" className="h-8 inline-block ml-2 rounded" /> : null}
+                {item.image ? <img src={item.image} alt={item.name} loading="lazy" decoding="async" className="h-8 inline-block me-2 rounded" /> : null}
                 {item.name}
               </Reveal>
             ))}
@@ -389,7 +391,7 @@ export default function SubscriberStorefrontPage() {
                     srv={adToServiceOption(ad)}
                     accentColor={accentColor}
                     showPrice={pages.services.showPrices}
-                    bookLabel={ad.ctaLabel || "احجز هذه الخدمة الآن"}
+                    bookLabel={ad.ctaLabel || _t("ui.s0335")}
                     onBook={() => openBooking(adToServiceOption(ad))}
                   />
                 </Reveal>

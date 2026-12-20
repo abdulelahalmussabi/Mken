@@ -35,6 +35,7 @@ import {
   Plus,
   ArrowRight,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 type Filter = "all" | "invoice" | "estimate" | "unpaid";
 
@@ -73,6 +74,7 @@ function formatDate(value: string | null) {
 }
 
 export default function AdminInvoicesPage() {
+  const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients, saas } = useAdmin();
   const { showToast } = useApp();
 
@@ -118,7 +120,7 @@ export default function AdminInvoicesPage() {
         setTableMissing(Boolean(data.tableMissing));
       }
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -146,7 +148,7 @@ export default function AdminInvoicesPage() {
       setInvoices((prev) => prev.map((i) => (i.id === id ? data.invoice : i)));
       showToast(`تم التحديث إلى: ${PAYMENT_LABELS[paymentStatus]}`, "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setBusyId(null);
     }
@@ -194,12 +196,12 @@ export default function AdminInvoicesPage() {
 
   return (
     <>
-      <div className="space-y-6 text-right">
+      <div className="space-y-6 text-start">
         {!isSuperAdmin && !saas.hasInvoices && (
           <div className="rounded-3xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-100">
             {INVOICE_RENEW_MESSAGE}{" "}
             <Link href={"/admin/billing" as Route} className="font-black text-amber-300 underline">
-              تجديد الاشتراك
+              {_t("ui.s0890")}
             </Link>
           </div>
         )}
@@ -213,7 +215,7 @@ export default function AdminInvoicesPage() {
               className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              تحديث
+              {_t("ui.s0896")}
             </button>
             <Link
               href={
@@ -226,20 +228,20 @@ export default function AdminInvoicesPage() {
               className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl"
             >
               <Plus className="w-3.5 h-3.5" />
-              {!isSuperAdmin && !saas.hasInvoices ? "تجديد الاشتراك" : "فاتورة جديدة"}
+              {!isSuperAdmin && !saas.hasInvoices ? _t("ui.s0890") : _t("ui.s1614")}
             </Link>
             </div>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-violet-500/10 border border-violet-500/30 text-violet-300 text-xs font-bold">
               <Receipt className="w-3.5 h-3.5" />
-              <span>الفواتير</span>
+              <span>{_t("ui.s0698")}</span>
             </div>
           </div>
 
-          <h1 className="text-2xl font-extrabold text-white">فواتير العملاء وعروض السعر</h1>
+          <h1 className="text-2xl font-extrabold text-white">{_t("ui.s1646")}</h1>
 
           {isSuperAdmin && (
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">المنشأة</label>
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
               <select
                 value={selectedTenant}
                 onChange={(e) => setSelectedTenant(e.target.value)}
@@ -259,9 +261,9 @@ export default function AdminInvoicesPage() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                aria-label="ابحث برقم الفاتورة أو اسم العميل أو الجوال"
-                placeholder="ابحث باسم العميل أو الجوال أو رقم الفاتورة"
-                className="w-full px-4 py-2.5 pr-10 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                aria-label={_t("ui.s0316")}
+                placeholder={_t("ui.s0311")}
+                className="w-full px-4 py-2.5 ps-10 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-start focus:outline-none focus:border-amber-500"
               />
               <Search className="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2" />
             </div>
@@ -300,10 +302,10 @@ export default function AdminInvoicesPage() {
         </div>
 
         {tableMissing && (
-          <div className="p-5 rounded-3xl bg-amber-950/20 border border-amber-800/40 text-amber-200 text-xs font-bold space-y-1 text-right">
-            <p>جدول الفواتير غير مُنشأ في قاعدة البيانات لهذا المشروع.</p>
+          <div className="p-5 rounded-3xl bg-amber-950/20 border border-amber-800/40 text-amber-200 text-xs font-bold space-y-1 text-start">
+            <p>{_t("ui.s1205")}</p>
             <p className="font-normal text-amber-300/80">
-              نفّذ القسم الخاص بـ mken_invoices من scripts/setup-db.sql لتفعيل حفظ الفواتير.
+              {_t("ui.s2013")}
             </p>
           </div>
         )}
@@ -313,7 +315,7 @@ export default function AdminInvoicesPage() {
             {cards.map((card) => (
               <div
                 key={card.label}
-                className="p-4 rounded-3xl bg-slate-900/60 border border-slate-800 text-right"
+                className="p-4 rounded-3xl bg-slate-900/60 border border-slate-800 text-start"
               >
                 <p className="text-lg font-black text-white">{card.value}</p>
                 <p className="text-[11px] font-bold text-slate-400 mt-1">{card.label}</p>
@@ -323,7 +325,7 @@ export default function AdminInvoicesPage() {
         )}
 
         {opened && (
-          <article className="space-y-4 rounded-3xl border border-slate-800 bg-slate-900 p-5 text-right">
+          <article className="space-y-4 rounded-3xl border border-slate-800 bg-slate-900 p-5 text-start">
             <div className="flex items-center justify-between gap-3">
               <button
                 type="button"
@@ -331,14 +333,14 @@ export default function AdminInvoicesPage() {
                 className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-slate-800 px-3 text-xs font-bold"
               >
                 <ArrowRight className="h-4 w-4" />
-                رجوع للقائمة
+                {_t("ui.s1388")}
               </button>
-              <h2 className="text-lg font-black text-white">تفاصيل الفاتورة</h2>
+              <h2 className="text-lg font-black text-white">{_t("ui.s0988")}</h2>
             </div>
             <p className="text-sm text-slate-300">
-              {opened.type === "estimate" ? "عرض سعر" : "فاتورة ضريبية مبسطة"} · {opened.invoiceNumber || opened.id}
+              {opened.type === "estimate" ? _t("ui.s1579") : _t("ui.s1615")} · {opened.invoiceNumber || opened.id}
             </p>
-            <p className="text-sm text-white">{opened.customerName || "عميل نقدي"}</p>
+            <p className="text-sm text-white">{opened.customerName || _t("ui.s1592")}</p>
             {opened.customerPhone && (
               <p className="font-mono text-sm text-slate-400" dir="ltr">{opened.customerPhone}</p>
             )}
@@ -347,22 +349,22 @@ export default function AdminInvoicesPage() {
                 <li key={index} className="flex items-center justify-between gap-3">
                   <span>{item.total != null ? money(Number(item.total)) : ""}</span>
                   <span>
-                    {item.name || item.title || item.serviceTitle || "بند"} × {item.quantity ?? 1}
+                    {item.name || item.title || item.serviceTitle || _t("ui.s0846")} × {item.quantity ?? 1}
                   </span>
                 </li>
               ))}
             </ul>
             <div className="space-y-1 text-sm text-slate-300">
-              <p className="flex justify-between"><span>{money(opened.subtotal)}</span><span>قبل الخصم</span></p>
+              <p className="flex justify-between"><span>{money(opened.subtotal)}</span><span>{_t("ui.s1662")}</span></p>
               {opened.discount > 0 && (
-                <p className="flex justify-between"><span>{money(opened.discount)}</span><span>الخصم</span></p>
+                <p className="flex justify-between"><span>{money(opened.discount)}</span><span>{_t("ui.s0589")}</span></p>
               )}
-              <p className="flex justify-between"><span>{money(opened.taxAmount)}</span><span>ضريبة القيمة المضافة</span></p>
-              <p className="flex justify-between text-lg font-black text-white"><span>{money(opened.totalAmount)}</span><span>الإجمالي</span></p>
+              <p className="flex justify-between"><span>{money(opened.taxAmount)}</span><span>{_t("ui.s1528")}</span></p>
+              <p className="flex justify-between text-lg font-black text-white"><span>{money(opened.totalAmount)}</span><span>{_t("ui.s0460")}</span></p>
             </div>
             {opened.zatcaQrCode && (
               <img
-                alt="رمز الفاتورة الضريبية"
+                alt={_t("ui.s1436")}
                 src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(opened.zatcaQrCode)}`}
                 className="mx-auto h-32 w-32"
               />
@@ -374,7 +376,7 @@ export default function AdminInvoicesPage() {
                 className="inline-flex min-h-12 items-center justify-center gap-1 rounded-xl bg-slate-800 text-xs font-bold"
               >
                 <Printer className="h-4 w-4" />
-                طباعة 80مم
+                {_t("ui.s1536")}
               </button>
               <button
                 type="button"
@@ -382,7 +384,7 @@ export default function AdminInvoicesPage() {
                 className="inline-flex min-h-12 items-center justify-center gap-1 rounded-xl bg-slate-800 text-xs font-bold"
               >
                 <Printer className="h-4 w-4" />
-                طباعة A4
+                {_t("ui.s1537")}
               </button>
               <a
                 href={whatsAppInvoiceUrl(printableFromInvoice(opened))}
@@ -391,7 +393,7 @@ export default function AdminInvoicesPage() {
                 className="col-span-2 inline-flex min-h-12 items-center justify-center gap-1 rounded-xl bg-emerald-700 text-xs font-bold text-white"
               >
                 <MessageCircle className="h-4 w-4" />
-                مشاركة عبر واتساب
+                {_t("ui.s1869")}
               </a>
             </div>
           </article>
@@ -414,7 +416,7 @@ export default function AdminInvoicesPage() {
           <div className="p-12 rounded-3xl bg-slate-900/60 border border-slate-800 text-center space-y-2">
             <Receipt className="w-10 h-10 text-slate-600 mx-auto" />
             <p className="text-slate-400 text-sm font-bold">
-              {invoices.length === 0 ? "لا توجد فواتير بعد" : "لا توجد نتائج مطابقة"}
+              {invoices.length === 0 ? _t("ui.s1728") : _t("ui.s1742")}
             </p>
           </div>
         ) : (
@@ -439,14 +441,14 @@ export default function AdminInvoicesPage() {
                       }`}
                     >
                       <FileText className="w-3 h-3" />
-                      {invoice.type === "estimate" ? "عرض سعر" : "فاتورة ضريبية مبسطة"}
+                      {invoice.type === "estimate" ? _t("ui.s1579") : _t("ui.s1615")}
                     </span>
                     <button
                       type="button"
                       onClick={() => setOpenId(invoice.id)}
                       className="min-h-10 rounded-full border border-slate-700 px-3 text-[11px] font-bold text-slate-200"
                     >
-                      التفاصيل
+                      {_t("ui.s0534")}
                     </button>
                   </div>
 
@@ -479,7 +481,7 @@ export default function AdminInvoicesPage() {
                         </span>
                         <span className="flex items-center gap-1.5">
                           <strong className="text-amber-400">× {item.quantity ?? 1}</strong>
-                          {item.name || item.title || item.serviceTitle || "بند"}
+                          {item.name || item.title || item.serviceTitle || _t("ui.s0846")}
                         </span>
                       </li>
                     ))}
@@ -494,7 +496,7 @@ export default function AdminInvoicesPage() {
                     className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-slate-800 px-3 text-xs font-bold"
                   >
                     <Printer className="h-3.5 w-3.5" />
-                    80مم
+                    {_t("ui.s0045")}
                   </button>
                   <button
                     type="button"
@@ -511,7 +513,7 @@ export default function AdminInvoicesPage() {
                     className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white"
                   >
                     <MessageCircle className="h-3.5 w-3.5" />
-                    واتساب
+                    {_t("ui.s2050")}
                   </a>
                   <select
                     value={invoice.paymentStatus}
@@ -529,17 +531,17 @@ export default function AdminInvoicesPage() {
                   </select>
                   </div>
 
-                  <div className="text-right space-y-0.5 text-xs text-slate-400">
+                  <div className="text-start space-y-0.5 text-xs text-slate-400">
                     <p>
-                      الإجمالي قبل الضريبة: <span className="text-slate-200">{money(invoice.subtotal)}</span>
+                      {_t("ui.s0464")} <span className="text-slate-200">{money(invoice.subtotal)}</span>
                     </p>
                     {invoice.discount > 0 && (
                       <p>
-                        الخصم: <span className="text-slate-200">{money(invoice.discount)}</span>
+                        {_t("ui.s0590")} <span className="text-slate-200">{money(invoice.discount)}</span>
                       </p>
                     )}
                     <p>
-                      الضريبة: <span className="text-slate-200">{money(invoice.taxAmount)}</span>
+                      {_t("ui.s0656")} <span className="text-slate-200">{money(invoice.taxAmount)}</span>
                     </p>
                     <p className="text-base font-black text-white pt-1">
                       {money(invoice.totalAmount)}

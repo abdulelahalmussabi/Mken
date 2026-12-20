@@ -11,6 +11,7 @@ import {
   Phone,
   ShieldCheck,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 type LivePlace = {
   name: string;
@@ -86,6 +87,7 @@ async function loadChallenge(): Promise<string> {
 }
 
 export function UnclaimedClaimBanner({ slug, accentColor }: { slug: string; accentColor: string }) {
+  const { t: _t } = useLanguage();
   const [placeName, setPlaceName] = useState("");
   const [mapsUrl, setMapsUrl] = useState("");
   const [challenge, setChallenge] = useState("");
@@ -177,14 +179,14 @@ export function UnclaimedClaimBanner({ slug, accentColor }: { slug: string; acce
     <div className="w-full py-3 px-4 bg-amber-500 text-slate-950 text-sm">
       <div className="max-w-7xl mx-auto flex flex-col lg:flex-row gap-3 lg:items-center">
         <div className="flex-1">
-          <p className="font-extrabold">هذه معاينة غير مفهرسة{placeName ? ` لـ ${placeName}` : ""}</p>
+          <p className="font-extrabold">{_t("ui.s2040")}{placeName ? ` لـ ${placeName}` : ""}</p>
           <p className="text-xs opacity-80">
-            المصدر: Google Maps — العرض حي. بعد OTP يفتح ربط Google Business ثم كتالوج واتساب الرسمي.
+            {_t("ui.s0753")}
             {mapsUrl ? (
               <>
                 {" "}
                 <a href={mapsUrl} className="underline" target="_blank" rel="noopener noreferrer">
-                  عرض المصدر على Google Maps
+                  {_t("ui.s1574")}
                 </a>
               </>
             ) : null}
@@ -194,7 +196,7 @@ export function UnclaimedClaimBanner({ slug, accentColor }: { slug: string; acce
           <input
             value={phone}
             onChange={(event) => setPhone(event.target.value)}
-            placeholder="جوال المطالبة"
+            placeholder={_t("ui.s1226")}
             className="px-3 py-2 rounded-lg text-xs bg-white text-slate-900 placeholder:text-slate-500 border border-amber-600/30 outline-none"
             dir="ltr"
           />
@@ -203,14 +205,14 @@ export function UnclaimedClaimBanner({ slug, accentColor }: { slug: string; acce
               href="/admin/settings"
               className="px-3 py-2 rounded-lg text-xs font-bold bg-slate-950 text-white"
             >
-              أكمل ربط Google Business
+              {_t("ui.s0146")}
             </a>
           ) : step === "otp" ? (
             <>
               <input
                 value={otp}
                 onChange={(event) => setOtp(event.target.value)}
-                placeholder="رمز OTP"
+                placeholder={_t("ui.s1427")}
                 className="px-3 py-2 rounded-lg text-xs bg-white text-slate-900 placeholder:text-slate-500 border border-amber-600/30 outline-none w-28"
                 dir="ltr"
               />
@@ -221,7 +223,7 @@ export function UnclaimedClaimBanner({ slug, accentColor }: { slug: string; acce
                 className="px-3 py-2 rounded-lg text-xs font-bold text-white"
                 style={{ backgroundColor: accentColor }}
               >
-                تأكيد وربط Google
+                {_t("ui.s0877")}
               </button>
             </>
           ) : (
@@ -231,7 +233,7 @@ export function UnclaimedClaimBanner({ slug, accentColor }: { slug: string; acce
               disabled={loading}
               className="px-3 py-2 rounded-lg text-xs font-bold bg-slate-950 text-white"
             >
-              طالب بالموقع
+              {_t("ui.s1534")}
             </button>
           )}
         </div>
@@ -242,6 +244,7 @@ export function UnclaimedClaimBanner({ slug, accentColor }: { slug: string; acce
 }
 
 export default function MagicPreviewForm({ compact = false }: { compact?: boolean }) {
+  const { t: _t } = useLanguage();
   const { activeOccasion, occasionDetails } = useOccasion();
   const [mapsUrl, setMapsUrl] = useState("");
   const [phone, setPhone] = useState("");
@@ -307,20 +310,20 @@ export default function MagicPreviewForm({ compact = false }: { compact?: boolea
 
   if (result) {
     return (
-      <div className="space-y-4 text-right">
+      <div className="space-y-4 text-start">
         <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 text-sm font-bold">
           <CheckCircle2 className="w-4 h-4" />
-          <span>المعاينة جاهزة — غير مفهرسة لمدة 7 أيام</span>
+          <span>{_t("ui.s0757")}</span>
         </div>
         <p className="text-slate-900 dark:text-white font-extrabold text-lg">{result.place.name}</p>
         {result.place.address ? <p className="text-xs text-slate-600 dark:text-slate-400">{result.place.address}</p> : null}
-        <p className="text-[11px] text-slate-500">المصدر: Google Maps — العرض حي ولم يُحفظ في قاعدة مكّن.</p>
+        <p className="text-[11px] text-slate-500">{_t("ui.s0752")}</p>
         <a
           href={result.previewUrl}
           className="flex items-center justify-center gap-2 w-full py-3 rounded-xl font-bold text-white shadow-lg shadow-emerald-500/20 transition-all hover:brightness-110 active:scale-95"
           style={{ backgroundColor: activeOccasion === "none" ? "var(--primary-accent)" : occasionDetails.accentColor }}
         >
-          <span>افتح المعاينة</span>
+          <span>{_t("ui.s0436")}</span>
           <ArrowLeft className="w-4 h-4" />
         </a>
       </div>
@@ -328,12 +331,12 @@ export default function MagicPreviewForm({ compact = false }: { compact?: boolea
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 text-right">
+    <form onSubmit={onSubmit} className="space-y-4 text-start">
       {!compact ? (
         <div className="space-y-1">
-          <h3 className="font-bold text-slate-900 dark:text-white text-sm">جهّز معاينة موقعك بنفسك</h3>
+          <h3 className="font-bold text-slate-900 dark:text-white text-sm">{_t("ui.s1225")}</h3>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            الصق رابط خرائط جوجل ورقم جوالك. لا نرسل رسائل باردة ولا ننسخ كتالوج واتساب.
+            {_t("ui.s0653")}
           </p>
         </div>
       ) : null}
@@ -341,14 +344,14 @@ export default function MagicPreviewForm({ compact = false }: { compact?: boolea
       <label className="block space-y-1.5">
         <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
           <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-          رابط خرائط جوجل أو place_id
+          {_t("ui.s1376")}
         </span>
         <input
           value={mapsUrl}
           onChange={(event) => setMapsUrl(event.target.value)}
           required
           dir="ltr"
-          placeholder="https://maps.app.goo.gl/… أو ChIJ…"
+          placeholder={_t("ui.s0054")}
           className="w-full px-3 py-2.5 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 outline-none focus:border-emerald-500 transition-colors"
         />
       </label>
@@ -356,7 +359,7 @@ export default function MagicPreviewForm({ compact = false }: { compact?: boolea
       <label className="block space-y-1.5">
         <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
           <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-          رقم الجوال (سعودي)
+          {_t("ui.s1405")}
         </span>
         <input
           value={phone}
@@ -377,7 +380,7 @@ export default function MagicPreviewForm({ compact = false }: { compact?: boolea
           required
         />
         <span>
-          أؤكد أنني صاحب النشاط وأوافق على معالجة رقم جوالي وplace_id لإنشاء معاينة غير مفهرسة وفق نظام حماية البيانات الشخصية. لن تُحفظ صور أو مراجعات خرائط جوجل.
+          {_t("ui.s0097")}
         </span>
       </label>
 
@@ -407,7 +410,7 @@ export default function MagicPreviewForm({ compact = false }: { compact?: boolea
         style={{ backgroundColor: activeOccasion === "none" ? "var(--primary-accent)" : occasionDetails.accentColor }}
       >
         {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-        <span>إنشاء المعاينة الآمنة</span>
+        <span>{_t("ui.s0296")}</span>
       </button>
     </form>
   );

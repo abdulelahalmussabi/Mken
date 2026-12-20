@@ -8,6 +8,7 @@ import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { writeStoredAdminClient } from "@/lib/mken/admin-client";
 import { CONTACTS_IMPORT_HELP } from "@/lib/mken/contact-format";
+import { useLanguage } from "@/context/LanguageContext";
 
 type CustomerRow = {
   id: string;
@@ -18,6 +19,7 @@ type CustomerRow = {
 };
 
 export default function AdminCustomersPage() {
+  const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients } = useAdmin();
   const { showToast } = useApp();
   const searchParams = useSearchParams();
@@ -68,7 +70,7 @@ export default function AdminCustomersPage() {
         setLastExportAt(data.lastExportAt || null);
       }
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -104,7 +106,7 @@ export default function AdminCustomersPage() {
     if (!tenant) return;
     const name = newName.trim();
     if (!name) {
-      showToast("أدخل اسم العميل", "error");
+      showToast(_t("ui.s0106"), "error");
       return;
     }
     setSavingCustomer(true);
@@ -122,14 +124,14 @@ export default function AdminCustomersPage() {
       }
       setNewName("");
       setNewPhone("");
-      showToast("تم إضافة العميل");
+      showToast(_t("ui.s1011"));
       const params = new URLSearchParams(searchParams.toString());
       params.delete("add");
       const qs = params.toString();
       router.replace((qs ? `/admin/customers?${qs}` : "/admin/customers") as Route);
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setSavingCustomer(false);
     }
@@ -141,7 +143,7 @@ export default function AdminCustomersPage() {
     try {
       await download("vcf", false);
       await download("csv", true);
-      showToast("تم تنزيل ملف vCard وملف CSV");
+      showToast(_t("ui.s1046"));
       await load();
     } catch (err) {
       showToast(err instanceof Error ? err.message : "تعذّر التصدير", "error");
@@ -151,7 +153,7 @@ export default function AdminCustomersPage() {
   }
 
   return (
-    <div className="space-y-6 text-right">
+    <div className="space-y-6 text-start">
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <button
@@ -161,10 +163,10 @@ export default function AdminCustomersPage() {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5" />
-            {busy ? "جارٍ التصدير…" : "تصدير جهات الاتصال"}
+            {busy ? _t("ui.s1196") : _t("ui.s0929")}
           </button>
           <h1 className="text-2xl font-extrabold text-white inline-flex items-center gap-2">
-            سجل العملاء
+            {_t("ui.s1453")}
             <Contact className="w-5 h-5 text-amber-400" />
           </h1>
         </div>
@@ -183,7 +185,7 @@ export default function AdminCustomersPage() {
             }}
             className="px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100"
           >
-            <option value="">اختر المنشأة</option>
+            <option value="">{_t("ui.s0353")}</option>
             {clients.map((client) => (
               <option key={client.slug} value={client.slug}>
                 {client.name} ({client.slug})
@@ -192,25 +194,25 @@ export default function AdminCustomersPage() {
           </select>
         )}
         <label className="block text-xs text-slate-300">
-          نطاق التصدير
+          {_t("ui.s2007")}
           <select
             value={scope}
             onChange={(event) => setScope(event.target.value === "since" ? "since" : "all")}
             className="mt-1 w-full max-w-xs px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm"
           >
-            <option value="all">كل العملاء</option>
-            <option value="since">الجدد منذ آخر تصدير</option>
+            <option value="all">{_t("ui.s1683")}</option>
+            <option value="since">{_t("ui.s0556")}</option>
           </select>
         </label>
         <p className="text-xs leading-6 text-slate-400">{CONTACTS_IMPORT_HELP}</p>
         <p className="text-[11px] text-slate-500">
-          {exportable} رقم قابل للتصدير بصيغة +966
-          {lastExportAt ? ` · آخر تصدير ${new Date(lastExportAt).toLocaleString("ar-SA")}` : " · لم يُصدَّر من قبل"}
+          {exportable} {_t("ui.s1424")}
+          {lastExportAt ? ` · آخر تصدير ${new Date(lastExportAt).toLocaleString("ar-SA")}` : _t("ui.s0077")}
         </p>
         {showAdd && (
-          <form onSubmit={(event) => void createCustomer(event)} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]" aria-label="إضافة عميل">
+          <form onSubmit={(event) => void createCustomer(event)} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]" aria-label={_t("ui.s0248")}>
             <label className="text-xs font-bold text-slate-300" htmlFor="add-customer-name">
-              اسم العميل
+              {_t("ui.s0401")}
               <input
                 id="add-customer-name"
                 value={newName}
@@ -220,7 +222,7 @@ export default function AdminCustomersPage() {
               />
             </label>
             <label className="text-xs font-bold text-slate-300" htmlFor="add-customer-phone">
-              الجوال
+              {_t("ui.s0561")}
               <input
                 id="add-customer-phone"
                 value={newPhone}
@@ -234,7 +236,7 @@ export default function AdminCustomersPage() {
               disabled={savingCustomer}
               className="min-h-12 self-end rounded-xl bg-amber-500 px-4 text-sm font-black text-slate-950 disabled:opacity-50"
             >
-              {savingCustomer ? "جارٍ الحفظ…" : "حفظ العميل"}
+              {savingCustomer ? _t("ui.s1197") : _t("ui.s1283")}
             </button>
           </form>
         )}
@@ -242,25 +244,25 @@ export default function AdminCustomersPage() {
 
       {error && <p className="text-sm text-rose-300">{error}</p>}
       <div className="overflow-x-auto rounded-3xl border border-slate-800">
-        <table className="w-full text-sm text-right">
+        <table className="w-full text-sm text-start">
           <thead className="bg-slate-900 text-slate-400">
             <tr>
-              <th className="p-3">الاسم</th>
-              <th className="p-3">الجوال</th>
-              <th className="p-3">البريد</th>
+              <th className="p-3">{_t("ui.s0480")}</th>
+              <th className="p-3">{_t("ui.s0561")}</th>
+              <th className="p-3">{_t("ui.s0505")}</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
                 <td colSpan={3} className="p-6 text-center text-slate-500">
-                  جارٍ التحميل…
+                  {_t("ui.s1195")}
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={3} className="p-6 text-center text-slate-500">
-                  لا يوجد عملاء مسجلون لهذه المنشأة.
+                  {_t("ui.s1756")}
                 </td>
               </tr>
             ) : (

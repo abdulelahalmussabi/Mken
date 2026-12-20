@@ -638,13 +638,18 @@ async function runUnitTests(engine) {
     path.join(__dirname, '..', 'mkn-theme', 'src', 'app', 'api', 'public', 'payment-config', 'route.ts'),
     'utf8'
   );
-  const bookingPageSrc = fs.readFileSync(
-    path.join(__dirname, '..', 'mkn-theme', 'src', 'app', 'book', '[tenant]', '[resource]', 'page.tsx'),
-    'utf8'
+  const { resolveUiSource } = require('./_i18n-source.cjs');
+  const bookingPageSrc = resolveUiSource(
+    fs.readFileSync(
+      path.join(__dirname, '..', 'mkn-theme', 'src', 'app', 'book', '[tenant]', '[resource]', 'page.tsx'),
+      'utf8'
+    )
   );
-  const adminCalSrc = fs.readFileSync(
-    path.join(__dirname, '..', 'mkn-theme', 'src', 'app', 'admin', 'calendar', 'page.tsx'),
-    'utf8'
+  const adminCalSrc = resolveUiSource(
+    fs.readFileSync(
+      path.join(__dirname, '..', 'mkn-theme', 'src', 'app', 'admin', 'calendar', 'page.tsx'),
+      'utf8'
+    )
   );
   assert.ok(serviceSrc.includes('evaluateLodgingBookingGate'), 'hospitality-service must enforce evaluateLodgingBookingGate');
   assert.ok(serviceSrc.includes('enforcePrivateHospitalityStayLimitsServer'), 'hospitality-service must enforce 29/90 stay limits server-side');

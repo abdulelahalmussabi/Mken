@@ -23,8 +23,10 @@ import {
   Sparkles,
   Smile,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function OrderDetailsPage() {
+  const { t: _t } = useLanguage();
   const params = useParams();
   const orderId = params.id as string;
 
@@ -47,7 +49,7 @@ export default function OrderDetailsPage() {
         <Navbar />
         <main className="flex-1 flex items-center justify-center gap-2 text-sm text-muted">
           <Loader2 className="w-5 h-5 animate-spin" />
-          جاري التحقق من الجلسة…
+          {_t("ui.s1152")}
         </main>
         <Footer />
       </div>
@@ -59,12 +61,12 @@ export default function OrderDetailsPage() {
       <div className="min-h-screen flex flex-col bg-[#090d16] text-slate-100 font-sans">
         <Navbar />
         <main className="flex-1 max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
-          <p className="text-slate-400">يرجى تسجيل الدخول للوصول لتفاصيل الطلب والمحادثة.</p>
+          <p className="text-slate-400">{_t("ui.s2084")}</p>
           <Link
             href="/login"
             className="inline-block px-6 py-2.5 bg-amber-500 text-slate-950 font-bold text-sm rounded-xl"
           >
-            تسجيل الدخول
+            {_t("ui.s0919")}
           </Link>
         </main>
         <Footer />
@@ -77,14 +79,14 @@ export default function OrderDetailsPage() {
       <div className="min-h-screen flex flex-col bg-theme-main text-foreground font-sans">
         <Navbar />
         <main className="flex-1 max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
-          <h1 className="text-2xl font-bold text-foreground">الطلب غير موجود</h1>
-          <p className="text-muted text-sm">لم نتمكن من العثور على الطلب برقم #{orderId}.</p>
+          <h1 className="text-2xl font-bold text-foreground">{_t("ui.s0657")}</h1>
+          <p className="text-muted text-sm">{_t("ui.s1767")}{orderId}.</p>
           <Link
             href="/dashboard"
             className="inline-flex items-center gap-2 px-6 py-2.5 bg-surface text-foreground border border-line font-bold text-sm rounded-xl"
           >
             <ArrowRight className="w-4 h-4" />
-            العودة للوحة التحكم
+            {_t("ui.s0689")}
           </Link>
         </main>
         <Footer />
@@ -114,28 +116,28 @@ export default function OrderDetailsPage() {
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-950/60 border border-amber-800/80 text-amber-300 text-xs font-bold rounded-full">
             <Hourglass className="w-3.5 h-3.5" />
-            قيد الانتظار
+            {_t("ui.s1671")}
           </span>
         );
       case "in_progress":
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-sky-950/60 border border-sky-800/80 text-sky-300 text-xs font-bold rounded-full animate-pulse">
             <Clock className="w-3.5 h-3.5" />
-            قيد التنفيذ
+            {_t("ui.s1672")}
           </span>
         );
       case "completed":
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-950/60 border border-emerald-800/80 text-emerald-300 text-xs font-bold rounded-full">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            مكتمل
+            {_t("ui.s1920")}
           </span>
         );
       case "cancelled":
         return (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-rose-950/60 border border-rose-800/80 text-rose-300 text-xs font-bold rounded-full">
             <XCircle className="w-3.5 h-3.5" />
-            ملغى
+            {_t("ui.s1939")}
           </span>
         );
     }
@@ -152,7 +154,7 @@ export default function OrderDetailsPage() {
           className="inline-flex items-center gap-2 text-xs font-bold text-slate-500 hover:text-amber-500 transition-colors"
         >
           <ArrowRight className="w-4 h-4" />
-          العودة لقائمة الطلبات في لوحة التحكم
+          {_t("ui.s0686")}
         </Link>
 
         {/* Order Info Summary Header */}
@@ -175,31 +177,31 @@ export default function OrderDetailsPage() {
               className="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-amber-500/40 text-amber-600 dark:text-amber-300 text-xs font-bold rounded-xl transition-all dir-ltr"
             >
               <ExternalLink className="w-4 h-4" />
-              <span>فتح خريطة النشاط التجاري</span>
+              <span>{_t("ui.s1621")}</span>
             </a>
           </div>
 
           {/* Details Metadata Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 space-y-1">
-              <span className="text-slate-500 dark:text-slate-400 font-medium">رابط الخريطة المعتمد:</span>
-              <p className="text-slate-700 dark:text-slate-300 font-mono text-[11px] truncate dir-ltr text-right">
+              <span className="text-slate-500 dark:text-slate-400 font-medium">{_t("ui.s1367")}</span>
+              <p className="text-slate-700 dark:text-slate-300 font-mono text-[11px] truncate dir-ltr text-start">
                 {order.maps_url}
               </p>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 space-y-1">
-              <span className="text-slate-500 dark:text-slate-400 font-medium">تاريخ تقديم الطلب:</span>
+              <span className="text-slate-500 dark:text-slate-400 font-medium">{_t("ui.s0887")}</span>
               <p className="text-slate-800 dark:text-slate-200 font-bold">
                 {new Date(order.created_at).toLocaleString("ar-SA")}
               </p>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 space-y-1">
-              <span className="text-slate-500 dark:text-slate-400 font-medium">حالة المعالجة والتحديث:</span>
+              <span className="text-slate-500 dark:text-slate-400 font-medium">{_t("ui.s1231")}</span>
               <p className="text-emerald-500 dark:text-emerald-400 font-bold flex items-center gap-1">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                محمي بسياسات RLS Supabase
+                {_t("ui.s1846")}
               </p>
             </div>
           </div>
@@ -208,7 +210,7 @@ export default function OrderDetailsPage() {
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 space-y-1">
               <span className="font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
                 <FileText className="w-3.5 h-3.5" />
-                ملاحظات ومواصفات العميل:
+                {_t("ui.s1929")}
               </span>
               <p className="leading-relaxed">{order.notes}</p>
             </div>
@@ -220,9 +222,9 @@ export default function OrderDetailsPage() {
           <div className="flex items-center justify-between border-b border-line pb-4">
             <div className="flex items-center gap-2">
               <MessageSquare className="w-5 h-5 text-amber-500 dark:text-amber-400" />
-              <h2 className="font-extrabold text-foreground text-lg">المحادثة والمراسلة المباشرة</h2>
+              <h2 className="font-extrabold text-foreground text-lg">{_t("ui.s0730")}</h2>
             </div>
-            <span className="text-xs text-slate-500 dark:text-slate-400">مرتبطة بالطلب #{order.id}</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">{_t("ui.s1853")}{order.id}</span>
           </div>
 
           {/* Messages Scrollable Container */}
@@ -230,8 +232,8 @@ export default function OrderDetailsPage() {
             {orderMessages.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center space-y-2 text-slate-500">
                 <MessageSquare className="w-10 h-10 text-slate-400 dark:text-slate-700" />
-                <p className="text-sm font-bold text-slate-700 dark:text-slate-300">لا توجد رسائل سابقة</p>
-                <p className="text-xs max-w-xs text-slate-500 dark:text-slate-400">يمكنك كتابة استفسارك أدناه للبدء في المراسلة مع فريق التحسين والدعم.</p>
+                <p className="text-sm font-bold text-slate-700 dark:text-slate-300">{_t("ui.s1719")}</p>
+                <p className="text-xs max-w-xs text-slate-500 dark:text-slate-400">{_t("ui.s2094")}</p>
               </div>
             ) : (
               orderMessages.map((msg) => {
@@ -243,7 +245,7 @@ export default function OrderDetailsPage() {
                   >
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 px-1">
                       <span className="font-bold text-slate-700 dark:text-slate-300">
-                        {isMe ? "أنت (العميل)" : msg.sender_name || "فريق مكّن"}
+                        {isMe ? _t("ui.s0151") : msg.sender_name || _t("ui.s1637")}
                       </span>
                       <span>•</span>
                       <span>
@@ -274,7 +276,7 @@ export default function OrderDetailsPage() {
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs no-scrollbar">
             <span className="text-slate-500 dark:text-slate-400 font-bold text-[11px] shrink-0 flex items-center gap-1">
               <Smile className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
-              <span>ملصقات {occasionDetails.shortName}:</span>
+              <span>{_t("ui.s1935")} {occasionDetails.shortName}:</span>
             </span>
             {occasionDetails.stickers.map((sticker, idx) => (
               <button
@@ -292,7 +294,7 @@ export default function OrderDetailsPage() {
           <form onSubmit={(e) => handleSend(e)} className="pt-2 border-t border-line flex gap-3">
             <input
               type="text"
-              placeholder="اكتب استفسارك أو رسالتك للطلب..."
+              placeholder={_t("ui.s0444")}
               value={newMsg}
               onChange={(e) => setNewMsg(e.target.value)}
               disabled={sending}
@@ -308,7 +310,7 @@ export default function OrderDetailsPage() {
               ) : (
                 <>
                   <Send className="w-4 h-4" />
-                  <span>إرسال</span>
+                  <span>{_t("ui.s0216")}</span>
                 </>
               )}
             </button>

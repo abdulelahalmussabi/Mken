@@ -10,6 +10,12 @@ import { applyAlmahrusaDefaults } from "@/lib/mken/almahrusa-content";
 import { applyRewaqDefaults } from "@/lib/mken/rewaq-content";
 import { applyRewaDefaults } from "@/lib/mken/rewa-content";
 import type { TenantLocationConfig, TenantBranch, LocationMode } from "@/types/database";
+import {
+  normalizeTenantI18n,
+  sanitizeTenantTranslations,
+  type TenantI18nConfig,
+  type TenantTranslations,
+} from "@/lib/i18n";
 
 /**
  * Tenant identity settings stored in `config_data`: brand, phone, social
@@ -78,6 +84,8 @@ export interface TenantSettings {
   emails: Record<string, Toggle>;
   serviceArea: ServiceArea;
   locationConfig: TenantLocationConfig;
+  i18n: TenantI18nConfig;
+  translations?: TenantTranslations;
   updatedAt: string;
 }
 
@@ -278,6 +286,8 @@ export function resolveSettings(config: MkenConfig): TenantSettings {
       config.serviceArea?.city || (typeof (config as Record<string, unknown>).location === "string" ? String((config as Record<string, unknown>).location) : "الرياض"),
       str(brand.name)
     ),
+    i18n: normalizeTenantI18n(config.i18n),
+    translations: sanitizeTenantTranslations(config.translations),
     updatedAt: str(config.updatedAt),
   };
 }
@@ -314,6 +324,8 @@ export interface SettingsUpdate {
     center?: { lat?: number; lng?: number };
   };
   locationConfig?: TenantLocationConfig;
+  i18n?: Partial<TenantI18nConfig>;
+  translations?: TenantTranslations | null;
 }
 
 export function validateSettings(update: SettingsUpdate): string | null {
@@ -449,6 +461,18 @@ export async function updateTenantSettings(
         lng: area.center?.lng ?? current.serviceArea.center.lng,
       },
     };
+  }
+
+  if (update.i18n !== undefined) {
+    config.i18n = normalizeTenantI18n({
+      ...current.i18n,
+      ...update.i18n,
+    });
+  }
+
+  if (update.translations !== undefined) {
+    config.translations =
+      update.translations === null ? undefined : sanitizeTenantTranslations(update.translations);
   }
 
   config.updatedAt = new Date().toISOString();

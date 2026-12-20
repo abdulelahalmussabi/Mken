@@ -6,6 +6,7 @@ import { useOccasion, SAUDI_OCCASIONS, OccasionId } from "@/context/OccasionCont
 import { useAdmin } from "@/context/AdminContext";
 import { Sparkles, Palette, ChevronDown, Check, Info } from "lucide-react";
 import { isAdminPathname } from "@/lib/mken/admin-path";
+import { useLanguage } from "@/context/LanguageContext";
 
 const GROUP_LABEL: Record<string, string> = {
   national: "وطني رسمي",
@@ -15,6 +16,7 @@ const GROUP_LABEL: Record<string, string> = {
 };
 
 export const OccasionThemeSelector: React.FC = () => {
+  const { t: _t } = useLanguage();
   const { activeOccasion, setOccasion, openModal, isMounted, currentSlug } = useOccasion();
   const { isAdmin, session, setClientTheme, setGlobalTheme } = useAdmin();
   const pathname = usePathname();
@@ -54,11 +56,11 @@ export const OccasionThemeSelector: React.FC = () => {
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-2 bg-slate-800/80 hover:bg-slate-700/90 border border-slate-700 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium text-slate-200 hover:text-white transition-all shadow-md active:scale-95"
-        title="اختيار ثيم المناسبة السعودية"
+        title={_t("ui.s0375")}
       >
         <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ backgroundColor: SAUDI_OCCASIONS[activeOccasion]?.accentColor || "#10B981" }} />
         <Palette className="w-4 h-4 text-emerald-400" />
-        <span className="hidden sm:inline font-bold">ثيم المناسبات</span>
+        <span className="hidden sm:inline font-bold">{_t("ui.s1137")}</span>
         <span className="text-slate-400 text-xs hidden md:inline">({SAUDI_OCCASIONS[activeOccasion]?.shortName})</span>
         <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
       </button>
@@ -69,7 +71,7 @@ export const OccasionThemeSelector: React.FC = () => {
           <div className="flex items-center justify-between px-3 py-2 border-b border-white/8 mb-1">
             <div className="flex items-center gap-1.5 text-slate-200 font-bold text-xs">
               <Sparkles className="w-4 h-4 text-emerald-400" />
-              <span>حزمة المناسبات السعودية 🇸🇦</span>
+              <span>{_t("ui.s1256")}</span>
             </div>
             <button
               onClick={() => {
@@ -79,11 +81,11 @@ export const OccasionThemeSelector: React.FC = () => {
               className="text-xs text-emerald-400 hover:text-emerald-300 flex items-center gap-1 font-semibold"
             >
               <Info className="w-3.5 h-3.5" />
-              <span>تفاصيل الدراسة</span>
+              <span>{_t("ui.s0987")}</span>
             </button>
           </div>
 
-          <div className="space-y-1 max-h-80 overflow-y-auto pr-1">
+          <div className="space-y-1 max-h-80 overflow-y-auto ps-1">
             {occasionsList.map((occ) => {
               const isSelected = activeOccasion === occ.id;
               return (
@@ -93,7 +95,7 @@ export const OccasionThemeSelector: React.FC = () => {
                     persistTheme(occ.id as OccasionId);
                     setIsOpen(false);
                   }}
-                  className={`w-full text-right flex items-center justify-between p-2.5 rounded-xl text-xs transition-all ${
+                  className={`w-full text-start flex items-center justify-between p-2.5 rounded-xl text-xs transition-all ${
                     isSelected
                       ? "bg-slate-800/90 border border-emerald-500/40 text-white font-bold shadow-sm"
                       : "hover:bg-white/5 text-slate-300 hover:text-white"

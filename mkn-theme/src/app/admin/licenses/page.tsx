@@ -5,6 +5,7 @@ import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import type { LicenseRow } from "@/lib/mken/licenses";
 import { KeyRound, RefreshCw, Copy, ExternalLink } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 const emptyForm = {
   customerName: "",
@@ -20,6 +21,7 @@ const emptyForm = {
 };
 
 export default function AdminLicensesPage() {
+  const { t: _t } = useLanguage();
   const { isSuperAdmin } = useAdmin();
   const { showToast } = useApp();
   const [licenses, setLicenses] = useState<LicenseRow[]>([]);
@@ -44,7 +46,7 @@ export default function AdminLicensesPage() {
         setLicenses(data.licenses || []);
       }
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setLoading(false);
     }
@@ -108,7 +110,7 @@ export default function AdminLicensesPage() {
       setForm(emptyForm);
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setSaving(false);
     }
@@ -126,17 +128,17 @@ export default function AdminLicensesPage() {
         showToast(data.message || "تعذّر التحديث", "error");
         return;
       }
-      showToast("تم التحديث", "success");
+      showToast(_t("ui.s1021"), "success");
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     }
   };
 
   if (!isSuperAdmin) {
     return (
       <div className="p-6 rounded-3xl bg-rose-950/30 border border-rose-800/50 text-rose-300 text-sm font-bold text-center">
-        إدارة التراخيص للسوبر أدمن فقط
+        {_t("ui.s0202")}
       </div>
     );
   }
@@ -145,7 +147,7 @@ export default function AdminLicensesPage() {
     "w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100";
 
   return (
-    <div className="space-y-6 text-right">
+    <div className="space-y-6 text-start">
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2">
@@ -154,7 +156,7 @@ export default function AdminLicensesPage() {
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-slate-700 text-slate-300 hover:bg-slate-800"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              صفحة باقات Lite
+              {_t("ui.s1510")}
             </a>
             <button
               type="button"
@@ -163,29 +165,29 @@ export default function AdminLicensesPage() {
               className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              تحديث
+              {_t("ui.s0896")}
             </button>
           </div>
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-300 text-xs font-bold">
             <KeyRound className="w-3.5 h-3.5" />
-            تراخيص Mken Lite
+            {_t("ui.s0914")}
           </div>
         </div>
-        <h1 className="text-2xl font-extrabold text-white">إدارة التراخيص</h1>
+        <h1 className="text-2xl font-extrabold text-white">{_t("ui.s0201")}</h1>
         <p className="text-xs text-slate-500">
-          إصدار وإيقاف تراخيص Mken Lite. تفعيل الأجهزة من التطبيق عبر{" "}
-          <code>POST /api/license/activate</code> و<code>verify</code> و<code>deactivate</code>.
+          {_t("ui.s0235")}{" "}
+          <code>POST /api/license/activate</code> {_t("ui.s2049")}<code>verify</code> {_t("ui.s2049")}<code>deactivate</code>.
         </p>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
         {[
-          ["الإجمالي", stats.total],
-          ["فعّالة", stats.active],
-          ["موقوفة", stats.suspended],
-          ["ملغاة", stats.revoked],
-          ["أجهزة", stats.devices],
-          ["تنتهي خلال 30 يوم", stats.expiring],
+          [_t("ui.s0460"), stats.total],
+          [_t("ui.s1641"), stats.active],
+          [_t("ui.s1969"), stats.suspended],
+          [_t("ui.s1937"), stats.revoked],
+          [_t("ui.s0101"), stats.devices],
+          [_t("ui.s1104"), stats.expiring],
         ].map(([label, value]) => (
           <div key={String(label)} className="p-4 rounded-3xl bg-slate-900/60 border border-slate-800">
             <p className="text-2xl font-black text-white">{value}</p>
@@ -198,26 +200,26 @@ export default function AdminLicensesPage() {
         onSubmit={issue}
         className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4"
       >
-        <h2 className="text-sm font-extrabold text-white">إصدار ترخيص جديد</h2>
+        <h2 className="text-sm font-extrabold text-white">{_t("ui.s0234")}</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           <input
             required
             value={form.customerName}
             onChange={(e) => setForm({ ...form, customerName: e.target.value })}
-            placeholder="اسم العميل *"
+            placeholder={_t("ui.s0402")}
             className={inputClass}
           />
           <input
             value={form.phone}
             onChange={(e) => setForm({ ...form, phone: e.target.value })}
-            placeholder="الجوال"
+            placeholder={_t("ui.s0561")}
             dir="ltr"
             className={inputClass}
           />
           <input
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
-            placeholder="البريد"
+            placeholder={_t("ui.s0505")}
             dir="ltr"
             className={inputClass}
           />
@@ -225,14 +227,14 @@ export default function AdminLicensesPage() {
             required
             value={form.crNumber}
             onChange={(e) => setForm({ ...form, crNumber: e.target.value })}
-            placeholder="السجل التجاري / العمل الحر *"
+            placeholder={_t("ui.s0627")}
             dir="ltr"
             className={inputClass}
           />
           <input
             value={form.taxNumber}
             onChange={(e) => setForm({ ...form, taxNumber: e.target.value })}
-            placeholder="الرقم الضريبي (15 رقم)"
+            placeholder={_t("ui.s0612")}
             dir="ltr"
             className={inputClass}
           />
@@ -250,26 +252,26 @@ export default function AdminLicensesPage() {
             onChange={(e) => setForm({ ...form, billingCycle: e.target.value })}
             className={inputClass}
           >
-            <option value="annual">سنوي</option>
-            <option value="perpetual">دائم</option>
-            <option value="trial">تجريبي</option>
+            <option value="annual">{_t("ui.s1470")}</option>
+            <option value="perpetual">{_t("ui.s1339")}</option>
+            <option value="trial">{_t("ui.s0894")}</option>
           </select>
           <input
             value={form.months}
             onChange={(e) => setForm({ ...form, months: e.target.value })}
-            placeholder="الأشهر"
+            placeholder={_t("ui.s0451")}
             className={inputClass}
           />
           <input
             value={form.maxDevices}
             onChange={(e) => setForm({ ...form, maxDevices: e.target.value })}
-            placeholder="أقصى أجهزة"
+            placeholder={_t("ui.s0144")}
             className={inputClass}
           />
           <input
             value={form.notes}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
-            placeholder="ملاحظات"
+            placeholder={_t("ui.s1923")}
             className={`${inputClass} md:col-span-2`}
           />
         </div>
@@ -278,7 +280,7 @@ export default function AdminLicensesPage() {
           disabled={saving}
           className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold disabled:opacity-50"
         >
-          إصدار ونسخ المفتاح
+          {_t("ui.s0236")}
         </button>
       </form>
 
@@ -287,7 +289,7 @@ export default function AdminLicensesPage() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="بحث بالمفتاح أو الاسم أو الجوال"
+            placeholder={_t("ui.s0824")}
             className="flex-1 min-w-[200px] px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs"
           />
           <select
@@ -295,29 +297,29 @@ export default function AdminLicensesPage() {
             onChange={(e) => setStatus(e.target.value)}
             className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs"
           >
-            <option value="">كل الحالات</option>
-            <option value="active">فعّال</option>
-            <option value="suspended">موقوف</option>
-            <option value="revoked">ملغى</option>
+            <option value="">{_t("ui.s1682")}</option>
+            <option value="active">{_t("ui.s1640")}</option>
+            <option value="suspended">{_t("ui.s1967")}</option>
+            <option value="revoked">{_t("ui.s1939")}</option>
           </select>
         </div>
 
         {loading ? (
           <div className="h-32 rounded-2xl bg-slate-950 border border-slate-800 animate-pulse" />
         ) : licenses.length === 0 ? (
-          <p className="text-sm text-slate-500 text-center py-8">لا توجد تراخيص.</p>
+          <p className="text-sm text-slate-500 text-center py-8">{_t("ui.s1712")}</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs text-right">
+            <table className="w-full text-xs text-start">
               <thead className="text-slate-500">
                 <tr>
-                  <th className="p-2">المفتاح</th>
-                  <th className="p-2">العميل</th>
-                  <th className="p-2">الباقة</th>
-                  <th className="p-2">الحالة</th>
-                  <th className="p-2">الأجهزة</th>
-                  <th className="p-2">الانتهاء</th>
-                  <th className="p-2">إجراءات</th>
+                  <th className="p-2">{_t("ui.s0760")}</th>
+                  <th className="p-2">{_t("ui.s0671")}</th>
+                  <th className="p-2">{_t("ui.s0502")}</th>
+                  <th className="p-2">{_t("ui.s0564")}</th>
+                  <th className="p-2">{_t("ui.s0448")}</th>
+                  <th className="p-2">{_t("ui.s0499")}</th>
+                  <th className="p-2">{_t("ui.s0182")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -345,7 +347,7 @@ export default function AdminLicensesPage() {
                         type="button"
                         onClick={() => navigator.clipboard.writeText(row.license_key)}
                         className="p-1.5 text-slate-400 hover:text-white"
-                        title="نسخ"
+                        title={_t("ui.s1979")}
                       >
                         <Copy className="w-3.5 h-3.5" />
                       </button>
@@ -355,7 +357,7 @@ export default function AdminLicensesPage() {
                           onClick={() => setRowStatus(row.license_key, "suspend")}
                           className="text-amber-400"
                         >
-                          إيقاف
+                          {_t("ui.s0304")}
                         </button>
                       )}
                       {row.status === "suspended" && (
@@ -364,7 +366,7 @@ export default function AdminLicensesPage() {
                           onClick={() => setRowStatus(row.license_key, "resume")}
                           className="text-emerald-400"
                         >
-                          تفعيل
+                          {_t("ui.s0993")}
                         </button>
                       )}
                       {row.status !== "revoked" && (
@@ -373,7 +375,7 @@ export default function AdminLicensesPage() {
                           onClick={() => setRowStatus(row.license_key, "revoke")}
                           className="text-rose-400"
                         >
-                          إلغاء
+                          {_t("ui.s0288")}
                         </button>
                       )}
                     </td>

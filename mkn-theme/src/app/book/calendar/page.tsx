@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import type { AvailableSlot } from "@/lib/calendar/types";
 import { riyadhTodayIsoDate } from "@/lib/calendar/riyadh-date";
 import { Calendar, CheckCircle2, Clock, Loader2, Sparkles, User } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface PublicService {
   id: string;
@@ -38,6 +39,7 @@ function computeSecondsRemaining(expiresAtIso: string): number {
 }
 
 function SelfBookingContent() {
+  const { t: _t } = useLanguage();
   const searchParams = useSearchParams();
   const tenant = (
     searchParams.get("tenant") ||
@@ -101,7 +103,7 @@ function SelfBookingContent() {
         }
       })
       .catch(() => {
-        if (!cancelled) setError("تعذّر الاتصال بالخادم");
+        if (!cancelled) setError(_t("ui.s0948"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -230,7 +232,7 @@ function SelfBookingContent() {
         depositAmount: data.appointment.depositAmount,
       });
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setSubmitting(false);
     }
@@ -246,16 +248,16 @@ function SelfBookingContent() {
 
   if (confirmation) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4" dir="rtl">
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
         <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-emerald-500/30 p-6 text-center space-y-4">
           <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
-          <h1 className="text-xl font-bold">تم تأكيد موعدك بنجاح!</h1>
+          <h1 className="text-xl font-bold">{_t("ui.s1028")}</h1>
           <p className="text-sm text-slate-300">
-            تم إرسال رسالة تأكيد عبر واتساب مع تفاصيل الموعد.
+            {_t("ui.s1006")}
           </p>
           {confirmation.depositAmount ? (
             <div className="text-xs bg-amber-500/10 border border-amber-500/30 text-amber-200 rounded-xl p-3">
-              العربون المطلوب: {confirmation.depositAmount} ريال ({confirmation.paymentMethod === "moyasar" ? "بوابة ميسر" : "الدفع عند الحضور"})
+              {_t("ui.s0665")} {confirmation.depositAmount} {_t("ui.s1440")}{confirmation.paymentMethod === "moyasar" ? _t("ui.s0855") : _t("ui.s0598")})
             </div>
           ) : null}
           {confirmation.manageUrl && (
@@ -263,7 +265,7 @@ function SelfBookingContent() {
               href={confirmation.manageUrl}
               className="block w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-sm font-medium"
             >
-              إدارة الموعد (إلغاء / إعادة جدولة)
+              {_t("ui.s0211")}
             </a>
           )}
         </div>
@@ -276,12 +278,12 @@ function SelfBookingContent() {
     : staff;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 py-8 px-4" dir="rtl">
+    <div className="min-h-screen bg-slate-950 text-slate-100 py-8 px-4">
       <div className="max-w-2xl mx-auto space-y-6">
         <header className="text-center space-y-1">
           <div className="inline-flex items-center gap-1.5 text-xs text-sky-400 bg-sky-500/10 px-3 py-1 rounded-full">
             <Sparkles className="w-3.5 h-3.5" />
-            حجز ذاتي مباشر 24/7
+            {_t("ui.s1235")}
           </div>
           <h1 className="text-2xl font-bold">{tenantName}</h1>
         </header>
@@ -296,12 +298,12 @@ function SelfBookingContent() {
         <section className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
           <h2 className="font-semibold text-sm flex items-center gap-2">
             <span className="w-6 h-6 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-xs">1</span>
-            اختر الخدمة
+            {_t("ui.s0345")}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {services.length === 0 ? (
               <div className="col-span-full text-xs text-slate-400 py-3">
-                لم يتم تفعيل خدمات قابلة للحجز لهذه المنشأة بعد.
+                {_t("storefront.booking.noBookableServices")}
               </div>
             ) : (
               services.map((svc) => (
@@ -312,7 +314,7 @@ function SelfBookingContent() {
                     setSelectedService(svc);
                     setSelectedStaffId("any");
                   }}
-                  className={`text-right p-3.5 rounded-xl border transition ${
+                  className={`text-start p-3.5 rounded-xl border transition ${
                     selectedService?.id === svc.id
                       ? "bg-sky-500/15 border-sky-400"
                       : "bg-slate-950 border-slate-800 hover:border-slate-700"
@@ -320,14 +322,14 @@ function SelfBookingContent() {
                 >
                   <div className="font-semibold text-sm">{svc.name}</div>
                   <div className="text-xs text-slate-400 mt-1 flex items-center justify-between">
-                    <span>{svc.durationMinutes} دقيقة</span>
+                    <span>{svc.durationMinutes} {_t("ui.s1357")}</span>
                     <span className="text-sky-300 font-semibold">
                       {svc.price} {svc.currency}
                     </span>
                   </div>
                   {svc.depositAmount > 0 && (
                     <div className="text-[11px] text-amber-300 mt-1">
-                      عربون: {svc.depositAmount} {svc.currency}
+                      {_t("ui.s1569")} {svc.depositAmount} {svc.currency}
                     </div>
                   )}
                 </button>
@@ -341,7 +343,7 @@ function SelfBookingContent() {
           <section className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
             <h2 className="font-semibold text-sm flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-xs">2</span>
-              اختر المختص
+              {_t("ui.s0352")}
             </h2>
             <div className="flex flex-wrap gap-2">
               <button
@@ -353,7 +355,7 @@ function SelfBookingContent() {
                     : "bg-slate-950 border-slate-800 text-slate-300"
                 }`}
               >
-                أي مختص متاح
+                {_t("ui.s0170")}
               </button>
               {eligibleStaff.map((st) => (
                 <button
@@ -379,7 +381,7 @@ function SelfBookingContent() {
           <section className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
             <h2 className="font-semibold text-sm flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-xs">3</span>
-              اختر التاريخ والوقت المتاح
+              {_t("ui.s0342")}
             </h2>
             <div className="flex items-center gap-2">
               <Calendar className="w-4 h-4 text-slate-400" />
@@ -393,10 +395,10 @@ function SelfBookingContent() {
             </div>
 
             {slotsLoading ? (
-              <div className="py-6 text-center text-xs text-slate-400">جاري فحص الأوقات المتاحة...</div>
+              <div className="py-6 text-center text-xs text-slate-400">{_t("ui.s1187")}</div>
             ) : slots.length === 0 ? (
               <div className="py-4 text-xs text-amber-300">
-                لا توجد أوقات متاحة في هذا اليوم، جرّب يوماً آخر.
+                {_t("ui.s1706")}
               </div>
             ) : (
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -420,7 +422,7 @@ function SelfBookingContent() {
 
             {holdExpiresAt && holdSecondsLeft > 0 && (
               <div className="text-[11px] text-emerald-300">
-                تم حجز الفترة مؤقتاً لك — الوقت المتبقي لإتمام البيانات:{" "}
+                {_t("storefront.booking.holdRemaining")}{" "}
                 <span className="font-mono font-bold">
                   {String(Math.floor(holdSecondsLeft / 60)).padStart(2, "0")}:
                   {String(holdSecondsLeft % 60).padStart(2, "0")}
@@ -438,12 +440,12 @@ function SelfBookingContent() {
           >
             <h2 className="font-semibold text-sm flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-xs">4</span>
-              بياناتك وتأكيد الحجز
+              {_t("ui.s0861")}
             </h2>
             <input
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="الاسم الكامل"
+              placeholder={_t("ui.s0485")}
               required
               className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm"
             />
@@ -451,20 +453,20 @@ function SelfBookingContent() {
               type="email"
               value={customerEmail}
               onChange={(e) => setCustomerEmail(e.target.value)}
-              placeholder="البريد الإلكتروني (هويتك في تقويم مواعيدك)"
+              placeholder={_t("ui.s0509")}
               required
               className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm"
             />
             <input
               value={customerPhone}
               onChange={(e) => setCustomerPhone(e.target.value)}
-              placeholder="رقم الجوال للتذكيرات عبر واتساب (اختياري)"
+              placeholder={_t("ui.s1408")}
               className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm"
             />
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="ملاحظات إضافية (اختياري)"
+              placeholder={_t("ui.s1927")}
               rows={2}
               className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm"
             />
@@ -474,14 +476,14 @@ function SelfBookingContent() {
                 checked={whatsappOptIn}
                 onChange={(e) => setWhatsappOptIn(e.target.checked)}
               />
-              أوافق على استلام تأكيد وتذكيرات الموعد عبر واتساب (وفق نظام PDPL، مع إمكانية الإلغاء في أي وقت)
+              {_t("ui.s0166")}
             </label>
             <button
               type="submit"
               disabled={submitting}
               className="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-50 text-slate-950 font-bold text-sm"
             >
-              {submitting ? "جاري تأكيد الحجز..." : "تأكيد الحجز الآن"}
+              {submitting ? _t("ui.s1166") : _t("ui.s0870")}
             </button>
           </form>
         )}
@@ -491,11 +493,12 @@ function SelfBookingContent() {
 }
 
 export default function PublicCalendarBookPage() {
+  const { t: _t } = useLanguage();
   return (
     <Suspense
       fallback={
         <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">
-          جاري التحميل...
+          {_t("ui.s1155")}
         </div>
       }
     >

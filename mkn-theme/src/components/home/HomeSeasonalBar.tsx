@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, Copy, Gift, Sparkles } from "lucide-react";
 import { useOccasion, type OccasionId } from "@/context/OccasionContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 const seasonalTabs: { id: OccasionId; name: string; icon: string }[] = [
   { id: "none", name: "القياسي", icon: "✨" },
@@ -12,6 +13,7 @@ const seasonalTabs: { id: OccasionId; name: string; icon: string }[] = [
 ];
 
 export function HomeSeasonalBar() {
+  const { t: _t } = useLanguage();
   const { activeOccasion, occasionDetails, openModal, copyCoupon, setOccasion } = useOccasion();
   const [copiedCode, setCopiedCode] = useState(false);
 
@@ -32,7 +34,7 @@ export function HomeSeasonalBar() {
                 isActive ? "bg-emerald-600 text-white" : "text-zinc-300 hover:text-white"
               }`}
             >
-              <span className="ml-1">{tab.icon}</span>
+              <span className="me-1">{tab.icon}</span>
               {tab.name}
             </button>
           );
@@ -41,10 +43,10 @@ export function HomeSeasonalBar() {
 
       {activeOccasion !== "none" ? (
         <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row items-center justify-between gap-3 ${occasionDetails.badgeBg}`}>
-          <div className="flex items-center gap-3 text-right">
+          <div className="flex items-center gap-3 text-start">
             <Gift className="w-5 h-5 text-amber-200" />
             <div>
-              <div className="text-xs font-bold text-white">عرض {occasionDetails.shortName}</div>
+              <div className="text-xs font-bold text-white">{_t("ui.s1570")} {occasionDetails.shortName}</div>
               <div className="text-xs text-zinc-100">{occasionDetails.discountText}</div>
             </div>
           </div>
@@ -68,7 +70,7 @@ export function HomeSeasonalBar() {
         className="inline-flex items-center justify-center gap-2 px-6 py-4 bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-2xl text-white text-sm font-bold cursor-pointer"
       >
         <Sparkles className="w-4 h-4 text-emerald-300" />
-        دراسة واجهات المناسبات
+        {_t("ui.s1354")}
       </button>
     </div>
   );

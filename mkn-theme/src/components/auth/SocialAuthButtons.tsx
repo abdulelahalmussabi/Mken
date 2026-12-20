@@ -6,6 +6,7 @@ import {
   startVisitorOAuth,
   type VisitorOAuthProvider,
 } from "@/lib/auth/visitor-oauth";
+import { useLanguage } from "@/context/LanguageContext";
 
 function GoogleMark() {
   return (
@@ -47,6 +48,7 @@ export default function SocialAuthButtons({
   compact?: boolean;
   onError?: (message: string) => void;
 }) {
+  const { t: _t } = useLanguage();
   const [pending, setPending] = useState<VisitorOAuthProvider | null>(null);
   const [error, setError] = useState("");
 
@@ -73,7 +75,7 @@ export default function SocialAuthButtons({
         className={`${btn} bg-white text-slate-900 border-slate-200 hover:bg-slate-50`}
       >
         {pending === "google" ? <Loader2 className="w-4 h-4 animate-spin" /> : <GoogleMark />}
-        {compact ? "جوجل" : "الدخول بحساب جوجل"}
+        {compact ? _t("ui.s1228") : _t("ui.s0595")}
       </button>
       <button
         type="button"
@@ -82,19 +84,19 @@ export default function SocialAuthButtons({
         className={`${btn} bg-black text-white border-black hover:bg-slate-900`}
       >
         {pending === "apple" ? <Loader2 className="w-4 h-4 animate-spin" /> : <AppleMark />}
-        {compact ? "آبل" : "الدخول بحساب آبل"}
+        {compact ? _t("ui.s0086") : _t("ui.s0594")}
       </button>
       {error ? <p className="text-[11px] text-rose-400 font-medium text-center">{error}</p> : null}
       <p className="text-[11px] text-muted text-center leading-relaxed pt-1">
-        بتسجيل الدخول عبر جوجل فإنك توافق على{" "}
+        {_t("ui.s0822")}{" "}
         <a href="https://www.mken.live/privacy" className="text-amber-800 dark:text-amber-200 hover:underline">
-          سياسة الخصوصية
+          {_t("ui.s1475")}
         </a>{" "}
-        و{" "}
+        {_t("ui.s2049")}{" "}
         <a href="https://www.mken.live/terms" className="text-amber-800 dark:text-amber-200 hover:underline">
-          شروط الخدمة
+          {_t("ui.s1492")}
         </a>
-        . نستخدم الاسم والبريد فقط للمصادقة وإنشاء الحساب.
+        {_t("ui.s0013")}
       </p>
     </div>
   );

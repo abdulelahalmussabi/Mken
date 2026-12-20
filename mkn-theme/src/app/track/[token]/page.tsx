@@ -14,6 +14,9 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import type { DeliveryStatus, PodType } from "@/lib/mken/ronaq-delivery-types";
+import { useLanguage } from "@/context/LanguageContext";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { formatDateTime, formatNumber, type Locale, type TranslationKey } from "@/lib/i18n";
 
 interface TrackingResponse {
   merchant: {
@@ -40,36 +43,32 @@ interface TrackingResponse {
   }>;
 }
 
-const ORDERED_STEPS: Array<{ status: DeliveryStatus; label: string }> = [
-  { status: "created", label: "تم إنشاء الطلب" },
-  { status: "rider_assigned", label: "تعيين المندوب" },
-  { status: "picked_up", label: "استلام الطلب من المتجر" },
-  { status: "en_route_dropoff", label: "في الطريق إليك" },
-  { status: "delivered", label: "تم التسليم" },
+const ORDERED_STEPS: Array<{ status: DeliveryStatus; key: TranslationKey }> = [
+  { status: "created", key: "storefront.track.step.created" },
+  { status: "rider_assigned", key: "storefront.track.step.rider_assigned" },
+  { status: "picked_up", key: "storefront.track.step.picked_up" },
+  { status: "en_route_dropoff", key: "storefront.track.step.en_route_dropoff" },
+  { status: "delivered", key: "storefront.track.step.delivered" },
 ];
 
-function formatTime(iso: string | null): string {
+function formatTime(iso: string | null, locale: Locale): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString("ar-SA", {
-    hour: "2-digit",
-    minute: "2-digit",
-    day: "numeric",
-    month: "short",
-  });
+  return formatDateTime(d, locale);
 }
 
-function waHref(raw: string, orderId: string): string {
+function waHref(raw: string, inquiryText: string): string {
   let digits = (raw || "").replace(/\D/g, "");
   if (digits.startsWith("00966")) digits = digits.slice(2);
   else if (digits.startsWith("0")) digits = `966${digits.slice(1)}`;
   else if (digits.length === 9) digits = `966${digits}`;
   if (!digits) return "";
-  return `https://wa.me/${digits}?text=${encodeURIComponent(`مرحباً، أستفسر عن توصيل طلبي #${orderId}`)}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(inquiryText)}`;
 }
 
 export default function CustomerDeliveryTrackingPage() {
+  const { locale, dir, t } = useLanguage();
   const params = useParams<{ token: string }>();
   const token = String(params?.token || "");
 
@@ -91,18 +90,18 @@ export default function CustomerDeliveryTrackingPage() {
       };
       if (!res.ok || !json.success || !json.tracking) {
         setData(null);
-        setError(json.message || "تعذّر العثور على بيانات التتبع");
+        setError(json.message || t("storefront.track.notFound"));
       } else {
         setError("");
         setData(json.tracking);
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
-      setError("تعذّر الاتصال بالخادم");
+      setError(t("storefront.track.serverError"));
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, t]);
 
   const handleManualRefresh = () => {
     setLoading(true);
@@ -122,30 +121,36 @@ export default function CustomerDeliveryTrackingPage() {
 
   if (loading && !data) {
     return (
-      <div dir="rtl" className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center gap-2 p-6">
+      <div dir={dir} className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center gap-2 p-6">
         <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
-        <span className="text-sm font-bold">جاري تحميل حالة التوصيل...</span>
+        <span className="text-sm font-bold">{t("storefront.track.loading")}</span>
       </div>
     );
   }
 
   if (error || !data) {
     return (
-      <div dir="rtl" className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center p-6">
+      <div dir={dir} className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center p-6">
         <div className="max-w-md w-full p-6 rounded-3xl bg-slate-900 border border-slate-800 text-center space-y-3">
+          <div className="flex justify-end">
+            <LanguageSwitcher variant="pill" />
+          </div>
           <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
-          <h1 className="text-lg font-extrabold text-white">تعذّر فتح رابط التتبع</h1>
-          <p className="text-xs text-slate-400">{error || "رابط التتبع غير صالح أو منتهي الصلاحية"}</p>
+          <h1 className="text-lg font-extrabold text-white">{t("storefront.track.errorTitle")}</h1>
+          <p className="text-xs text-slate-400">{error || t("storefront.track.errorFallback")}</p>
         </div>
       </div>
     );
   }
 
-  const merchantWa = waHref(data.merchant.whatsapp || data.merchant.phone, data.orderId);
-  const completedStatuses = new Set(data.timeline.map((t) => t.status));
+  const merchantWa = waHref(
+    data.merchant.whatsapp || data.merchant.phone,
+    t("storefront.track.waInquiry", { orderId: data.orderId })
+  );
+  const completedStatuses = new Set(data.timeline.map((item) => item.status));
 
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-950 text-slate-100 py-8 px-4">
+    <div dir={dir} className="min-h-screen bg-slate-950 text-slate-100 py-8 px-4">
       <div className="max-w-xl mx-auto space-y-5">
         {/* Merchant Identity Header */}
         <header className="p-5 rounded-3xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-4">
@@ -170,14 +175,17 @@ export default function CustomerDeliveryTrackingPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleManualRefresh}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            تحديث
-          </button>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher variant="pill" />
+            <button
+              type="button"
+              onClick={handleManualRefresh}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+              {t("storefront.track.refresh")}
+            </button>
+          </div>
         </header>
 
         {/* Live Status & ETA Card */}
@@ -188,7 +196,7 @@ export default function CustomerDeliveryTrackingPage() {
               {data.statusLabelAr}
             </span>
             <span className="text-[11px] text-slate-400">
-              آخر تحديث: {formatTime(data.updatedAt)}
+              {t("storefront.track.lastUpdated", { time: formatTime(data.updatedAt, locale) })}
             </span>
           </div>
 
@@ -196,24 +204,26 @@ export default function CustomerDeliveryTrackingPage() {
             <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1">
               <div className="flex items-center gap-1.5 text-slate-400">
                 <Clock className="w-3.5 h-3.5 text-amber-400" />
-                <span>الوقت المتوقع للوصول (ETA)</span>
+                <span>{t("storefront.track.etaTitle")}</span>
               </div>
               <p className="text-sm font-extrabold text-white">
                 {data.etaAt
-                  ? formatTime(data.etaAt)
+                  ? formatTime(data.etaAt, locale)
                   : data.estimatedMinutes
-                    ? `خلال ${data.estimatedMinutes} دقيقة`
-                    : "قيد التحديث"}
+                    ? t("storefront.track.withinMinutes", {
+                        minutes: formatNumber(data.estimatedMinutes, locale),
+                      })
+                    : t("storefront.track.updating")}
               </p>
             </div>
 
             <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1">
               <div className="flex items-center gap-1.5 text-slate-400">
                 <PackageCheck className="w-3.5 h-3.5 text-emerald-400" />
-                <span>المندوب</span>
+                <span>{t("storefront.track.riderTitle")}</span>
               </div>
               <p className="text-sm font-extrabold text-white">
-                {data.riderDisplayName || "جاري التعيين"}
+                {data.riderDisplayName || t("storefront.track.assigningRider")}
               </p>
             </div>
           </div>
@@ -222,9 +232,9 @@ export default function CustomerDeliveryTrackingPage() {
             <div className="p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-700/50 flex items-center gap-2 text-xs text-emerald-200 font-bold">
               <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>
-                تم تأكيد التسليم
+                {t("storefront.track.podConfirmed")}
                 {data.podType ? ` (${data.podType.toUpperCase()})` : ""}
-                {data.podCapturedAt ? ` · ${formatTime(data.podCapturedAt)}` : ""}
+                {data.podCapturedAt ? ` · ${formatTime(data.podCapturedAt, locale)}` : ""}
               </span>
             </div>
           )}
@@ -232,11 +242,11 @@ export default function CustomerDeliveryTrackingPage() {
 
         {/* Progress Steps */}
         <section className="p-6 rounded-3xl bg-slate-900/90 border border-slate-800 space-y-4">
-          <h2 className="text-sm font-extrabold text-white">مراحل التوصيل</h2>
+          <h2 className="text-sm font-extrabold text-white">{t("storefront.track.stepsTitle")}</h2>
           <ol className="space-y-3">
             {ORDERED_STEPS.map((step) => {
               const done = completedStatuses.has(step.status) || data.status === step.status;
-              const ev = data.timeline.find((t) => t.status === step.status);
+              const ev = data.timeline.find((item) => item.status === step.status);
               return (
                 <li
                   key={step.status}
@@ -250,9 +260,9 @@ export default function CustomerDeliveryTrackingPage() {
                     <CheckCircle2
                       className={`w-4 h-4 ${done ? "text-emerald-400" : "text-slate-700"}`}
                     />
-                    <span>{step.label}</span>
+                    <span>{t(step.key)}</span>
                   </div>
-                  <span className="text-[11px]">{ev ? formatTime(ev.occurredAt) : "—"}</span>
+                  <span className="text-[11px]">{ev ? formatTime(ev.occurredAt, locale) : "—"}</span>
                 </li>
               );
             })}
@@ -268,7 +278,7 @@ export default function CustomerDeliveryTrackingPage() {
             className="w-full py-3.5 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 transition-colors"
           >
             <MessageCircle className="w-4 h-4" />
-            <span>تواصل مع {data.merchant.name} عبر واتساب</span>
+            <span>{t("storefront.track.contactWhatsapp", { name: data.merchant.name })}</span>
           </a>
         )}
       </div>

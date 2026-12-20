@@ -6,6 +6,7 @@ import { useApp } from "@/context/AppContext";
 import type { InventoryItem } from "@/lib/mken/inventory";
 import type { BomLine, StocktakeSession } from "@/lib/mken/finance";
 import { ClipboardCheck, Layers, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 const UNITS = ["حبة", "لتر", "مل", "عبوة", "جالون", "كجم", "علبة"];
 
@@ -14,6 +15,7 @@ function money(v: number) {
 }
 
 export default function AdminStocktakingPage() {
+  const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients } = useAdmin();
   const { showToast } = useApp();
 
@@ -64,7 +66,7 @@ export default function AdminStocktakingPage() {
         setServices(bomData.services || []);
       }
     } catch {
-      showToast("تعذّر تحميل بيانات الجرد والربط", "error");
+      showToast(_t("ui.s0961"), "error");
     } finally {
       setLoading(false);
     }
@@ -83,7 +85,7 @@ export default function AdminStocktakingPage() {
         reason: reasons[item.id] || "",
       }));
     if (lines.length === 0) {
-      showToast("لا توجد أصناف معدّلة للجرد", "error");
+      showToast(_t("ui.s1705"), "error");
       return;
     }
     setSaving(true);
@@ -98,12 +100,12 @@ export default function AdminStocktakingPage() {
         showToast(data.message || "تعذّر اعتماد الجرد", "error");
         return;
       }
-      showToast("تم اعتماد الجرد وتحديث الأرصدة وتسجيل الفروقات", "success");
+      showToast(_t("ui.s1019"), "success");
       setNotes("");
       setReasons({});
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setSaving(false);
     }
@@ -122,9 +124,9 @@ export default function AdminStocktakingPage() {
         showToast(data.message || "تعذّر حفظ وحدات القياس وربط المواد", "error");
         return;
       }
-      showToast("تم حفظ وحدات القياس وربط المواد الاستهلاكية بالخدمات (BOM)", "success");
+      showToast(_t("ui.s1078"), "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setSaving(false);
     }
@@ -145,7 +147,7 @@ export default function AdminStocktakingPage() {
   }, 0);
 
   return (
-    <div className="space-y-6 text-right">
+    <div className="space-y-6 text-start">
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <button
@@ -155,24 +157,24 @@ export default function AdminStocktakingPage() {
             className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            تحديث
+            {_t("ui.s0896")}
           </button>
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold">
             <ClipboardCheck className="w-3.5 h-3.5" />
-            <span>الجرد وربط المواد الاستهلاكية (BOM)</span>
+            <span>{_t("ui.s0559")}</span>
           </div>
         </div>
 
         <div>
-          <h1 className="text-2xl font-extrabold text-white">الجرد الفعلي وضبط الهدر + وصفات المواد</h1>
+          <h1 className="text-2xl font-extrabold text-white">{_t("ui.s0558")}</h1>
           <p className="text-xs text-slate-400 mt-1">
-            قارن الرصيد الدفتري بالفعلي لكشف أي هدر في الصابون والملمعات، واربط المواد الاستهلاكية بكل خدمة لتُخصم تلقائياً عند البيع.
+            {_t("ui.s1661")}
           </p>
         </div>
 
         {isSuperAdmin && (
           <div className="space-y-1.5">
-            <label className="block text-xs font-bold text-slate-300">المنشأة</label>
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
             <select
               value={selectedTenant}
               onChange={(e) => setSelectedTenant(e.target.value)}
@@ -191,27 +193,27 @@ export default function AdminStocktakingPage() {
       {/* Stocktake Session */}
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-3">
-          <h2 className="text-base font-extrabold text-white">جلسة جرد جديدة</h2>
+          <h2 className="text-base font-extrabold text-white">{_t("ui.s1220")}</h2>
           <div className="flex items-center gap-2 text-xs">
             <button
               type="button"
               onClick={() => setMode("full")}
               className={`px-3 py-1.5 rounded-xl font-bold ${mode === "full" ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-300"}`}
             >
-              جرد دوري كامل
+              {_t("ui.s1213")}
             </button>
             <button
               type="button"
               onClick={() => setMode("partial")}
               className={`px-3 py-1.5 rounded-xl font-bold ${mode === "partial" ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-300"}`}
             >
-              جرد جزئي (المعدّل فقط)
+              {_t("ui.s1212")}
             </button>
           </div>
         </div>
 
         {inventory.length === 0 ? (
-          <p className="text-xs text-slate-400 py-6 text-center">أضف أصنافاً في المخزون أولاً لإجراء الجرد.</p>
+          <p className="text-xs text-slate-400 py-6 text-center">{_t("ui.s0137")}</p>
         ) : (
           <div className="space-y-2.5">
             {inventory.map((item) => {
@@ -222,10 +224,10 @@ export default function AdminStocktakingPage() {
                 <div key={item.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-3 rounded-2xl bg-slate-950/70 border border-slate-800 text-xs">
                   <div className="sm:col-span-3">
                     <p className="font-bold text-white text-sm">{item.name}</p>
-                    <p className="text-slate-400">دفتري: {item.quantity} · تكلفة: {money(item.costPrice)}</p>
+                    <p className="text-slate-400">{_t("ui.s1355")} {item.quantity} {_t("ui.s0070")} {money(item.costPrice)}</p>
                   </div>
                   <select
-                    value={itemUnits[item.id] || "حبة"}
+                    value={itemUnits[item.id] || _t("ui.s1232")}
                     onChange={(e) => setItemUnits((prev) => ({ ...prev, [item.id]: e.target.value }))}
                     className="sm:col-span-2 px-2.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white"
                   >
@@ -240,15 +242,15 @@ export default function AdminStocktakingPage() {
                     value={counts[item.id] ?? String(item.quantity)}
                     onChange={(e) => setCounts((prev) => ({ ...prev, [item.id]: e.target.value }))}
                     className="sm:col-span-2 px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white"
-                    placeholder="الفعلي"
+                    placeholder={_t("ui.s0697")}
                   />
                   <div className={`sm:col-span-2 font-extrabold ${diff < 0 ? "text-rose-400" : diff > 0 ? "text-emerald-400" : "text-slate-400"}`}>
-                    {diff === 0 ? "مطابق" : `${diff > 0 ? "+" : ""}${diff.toFixed(2)} (${money(diffVal)})`}
+                    {diff === 0 ? _t("ui.s1877") : `${diff > 0 ? "+" : ""}${diff.toFixed(2)} (${money(diffVal)})`}
                   </div>
                   <input
                     value={reasons[item.id] || ""}
                     onChange={(e) => setReasons((prev) => ({ ...prev, [item.id]: e.target.value }))}
-                    placeholder="سبب الفرق (هدر، تالف...)"
+                    placeholder={_t("ui.s1450")}
                     className="sm:col-span-3 px-3 py-2 bg-slate-900 border border-slate-800 rounded-xl text-white"
                   />
                 </div>
@@ -259,7 +261,7 @@ export default function AdminStocktakingPage() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
           <p className="text-xs text-slate-300">
-            إجمالي أثر الفروقات المالي:{" "}
+            {_t("ui.s0184")}{" "}
             <strong className={totalPreviewVariance < 0 ? "text-rose-400" : "text-emerald-300"}>
               {money(totalPreviewVariance)}
             </strong>
@@ -268,7 +270,7 @@ export default function AdminStocktakingPage() {
             <input
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="ملاحظة جلسة الجرد..."
+              placeholder={_t("ui.s1932")}
               className="px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
             />
             <button
@@ -277,7 +279,7 @@ export default function AdminStocktakingPage() {
               onClick={submitStocktake}
               className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs disabled:opacity-50"
             >
-              {saving ? "جارٍ الاعتماد..." : "اعتماد الجرد وتحديث الأرصدة"}
+              {saving ? _t("ui.s1193") : _t("ui.s0431")}
             </button>
           </div>
         </div>
@@ -289,10 +291,10 @@ export default function AdminStocktakingPage() {
           <div>
             <h2 className="text-base font-extrabold text-white flex items-center gap-2">
               <Layers className="w-4 h-4 text-amber-400" />
-              ربط المواد الاستهلاكية بالخدمات (BOM — خصم تلقائي مع كل فاتورة)
+              {_t("ui.s1380")}
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              مثال: عند بيع «غسيل كامل»، يُخصم تلقائياً 0.15 لتر شامبو + 0.05 لتر ملمع إطارات من المخزون.
+              {_t("ui.s1824")}
             </p>
           </div>
           <button
@@ -302,7 +304,7 @@ export default function AdminStocktakingPage() {
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs disabled:opacity-50"
           >
             <Save className="w-3.5 h-3.5" />
-            حفظ الوحدات وربط المواد
+            {_t("ui.s1292")}
           </button>
         </div>
 
@@ -319,11 +321,11 @@ export default function AdminStocktakingPage() {
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 text-amber-300 text-xs font-bold"
                   >
                     <Plus className="w-3 h-3" />
-                    ربط مادة
+                    {_t("ui.s1385")}
                   </button>
                 </div>
                 {rows.length === 0 ? (
-                  <p className="text-[11px] text-slate-500">لا توجد مواد مرتبطة بهذه الخدمة بعد.</p>
+                  <p className="text-[11px] text-slate-500">{_t("ui.s1736")}</p>
                 ) : (
                   rows.map((row, idx) => (
                     <div key={idx} className="flex items-center gap-2 flex-wrap">
@@ -341,7 +343,7 @@ export default function AdminStocktakingPage() {
                       >
                         {inventory.map((it) => (
                           <option key={it.id} value={it.id}>
-                            {it.name} ({itemUnits[it.id] || "حبة"})
+                            {it.name} ({itemUnits[it.id] || _t("ui.s1232")})
                           </option>
                         ))}
                       </select>
@@ -359,7 +361,7 @@ export default function AdminStocktakingPage() {
                           }))
                         }
                         className="w-28 px-3 py-1.5 bg-slate-900 border border-slate-800 rounded-xl text-xs text-white"
-                        placeholder="الكمية"
+                        placeholder={_t("ui.s0708")}
                       />
                       <button
                         type="button"
@@ -384,19 +386,19 @@ export default function AdminStocktakingPage() {
 
       {/* Stocktake Audit History */}
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
-        <h2 className="text-base font-extrabold text-white">سجل جلسات الجرد والفروقات</h2>
+        <h2 className="text-base font-extrabold text-white">{_t("ui.s1455")}</h2>
         {stocktakes.length === 0 ? (
-          <p className="text-xs text-slate-400 py-6 text-center">لم تُنفَّذ أي جلسة جرد بعد.</p>
+          <p className="text-xs text-slate-400 py-6 text-center">{_t("ui.s1766")}</p>
         ) : (
           <div className="space-y-2.5">
             {stocktakes.map((st) => (
               <div key={st.id} className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-1.5">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <p className="text-sm font-bold text-white">
-                    جرد {st.mode === "full" ? "كامل" : "جزئي"} · {st.lines.length} أصناف · {st.createdBy}
+                    {_t("ui.s1211")} {st.mode === "full" ? _t("ui.s1680") : _t("ui.s1216")} · {st.lines.length} {_t("ui.s0131")} {st.createdBy}
                   </p>
                   <span className={`text-xs font-extrabold ${st.totalVarianceValue < 0 ? "text-rose-400" : "text-emerald-300"}`}>
-                    أثر الفروقات: {money(st.totalVarianceValue)}
+                    {_t("ui.s0099")} {money(st.totalVarianceValue)}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400">

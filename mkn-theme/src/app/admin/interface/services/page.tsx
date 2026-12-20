@@ -5,6 +5,7 @@ import { LayoutGrid, Save } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { ADMIN_INPUT, useAdminTenant } from "@/components/AdminPageTabs";
 import type { ResolvedActivity, ResolvedService } from "@/lib/mken/catalog";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface CardDraft {
   title: string;
@@ -15,6 +16,7 @@ interface CardDraft {
 }
 
 export default function InterfaceServicesPage() {
+  const { t: _t } = useLanguage();
   const { tenant, query } = useAdminTenant();
   const { showToast } = useApp();
   const [services, setServices] = useState<ResolvedService[]>([]);
@@ -54,7 +56,7 @@ export default function InterfaceServicesPage() {
         )
       );
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -93,9 +95,9 @@ export default function InterfaceServicesPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) showToast(data.message || "تعذّر الحفظ", "error");
-      else showToast("تم حفظ بطاقة الخدمة", "success");
+      else showToast(_t("ui.s1068"), "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setSaving(null);
     }
@@ -106,8 +108,8 @@ export default function InterfaceServicesPage() {
       <div className="flex items-center gap-2">
         <LayoutGrid className="w-5 h-5 text-amber-400" />
         <div>
-          <h1 className="text-lg font-extrabold text-white">بطاقات الخدمات الظاهرة</h1>
-          <p className="text-xs text-slate-400 mt-0.5">تعديل الاسم والصورة والمزايا كما يراها الزائر. التسعير والتفعيل من بند الخدمات والكتالوج.</p>
+          <h1 className="text-lg font-extrabold text-white">{_t("ui.s0838")}</h1>
+          <p className="text-xs text-slate-400 mt-0.5">{_t("ui.s0941")}</p>
         </div>
       </div>
 
@@ -118,7 +120,7 @@ export default function InterfaceServicesPage() {
           {error}
         </div>
       ) : services.length === 0 ? (
-        <p className="text-sm text-slate-400">لا توجد خدمات مفعّلة للعرض.</p>
+        <p className="text-sm text-slate-400">{_t("ui.s1717")}</p>
       ) : (
         <div className="space-y-4">
           {services.map((service) => {
@@ -132,15 +134,15 @@ export default function InterfaceServicesPage() {
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-bold text-slate-300">اسم الخدمة</label>
+                    <label className="block text-xs font-bold text-slate-300">{_t("ui.s0397")}</label>
                     <input className={ADMIN_INPUT} value={draft.title} onChange={(e) => patch(service.id, "title", e.target.value)} />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-bold text-slate-300">الشارة</label>
+                    <label className="block text-xs font-bold text-slate-300">{_t("ui.s0645")}</label>
                     <input className={ADMIN_INPUT} value={draft.shortTitle} onChange={(e) => patch(service.id, "shortTitle", e.target.value)} />
                   </div>
                   <div className="space-y-1.5 md:col-span-2">
-                    <label className="block text-xs font-bold text-slate-300">رابط الصورة</label>
+                    <label className="block text-xs font-bold text-slate-300">{_t("ui.s1370")}</label>
                     <input
                       className={ADMIN_INPUT}
                       dir="ltr"
@@ -150,7 +152,7 @@ export default function InterfaceServicesPage() {
                     />
                   </div>
                   <div className="space-y-1.5 md:col-span-2">
-                    <label className="block text-xs font-bold text-slate-300">المزايا (سطر لكل ميزة)</label>
+                    <label className="block text-xs font-bold text-slate-300">{_t("ui.s0746")}</label>
                     <textarea className={ADMIN_INPUT} rows={3} value={draft.features} onChange={(e) => patch(service.id, "features", e.target.value)} />
                   </div>
                 </div>
@@ -161,7 +163,7 @@ export default function InterfaceServicesPage() {
                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-500 text-slate-950 font-bold text-xs rounded-xl disabled:opacity-50"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  {saving === service.id ? "جاري الحفظ..." : "حفظ البطاقة"}
+                  {saving === service.id ? _t("ui.s1159") : _t("ui.s1272")}
                 </button>
               </section>
             );

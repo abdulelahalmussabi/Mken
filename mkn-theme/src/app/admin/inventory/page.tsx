@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   Save,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 type Filter = "all" | "low";
 
@@ -32,6 +33,7 @@ const emptyForm = {
 };
 
 export default function AdminInventoryPage() {
+  const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients, saas } = useAdmin();
   const { showToast } = useApp();
 
@@ -85,7 +87,7 @@ export default function AdminInventoryPage() {
         );
       }
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -135,9 +137,9 @@ export default function AdminInventoryPage() {
       setQtyDraft((prev) => ({ ...prev, [data.item.id]: String(data.item.quantity) }));
       setForm(emptyForm);
       setShowForm(false);
-      showToast("تم إضافة الصنف", "success");
+      showToast(_t("ui.s1010"), "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setSaving(false);
     }
@@ -146,7 +148,7 @@ export default function AdminInventoryPage() {
   const saveQuantity = async (id: string) => {
     const quantity = Number(qtyDraft[id]);
     if (!Number.isFinite(quantity) || quantity < 0) {
-      showToast("الكمية غير صحيحة", "error");
+      showToast(_t("ui.s0709"), "error");
       return;
     }
 
@@ -165,9 +167,9 @@ export default function AdminInventoryPage() {
       }
 
       setItems((prev) => prev.map((i) => (i.id === id ? data.item : i)));
-      showToast("تم تحديث الكمية", "success");
+      showToast(_t("ui.s1031"), "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setBusyId(null);
     }
@@ -189,7 +191,7 @@ export default function AdminInventoryPage() {
   const importCsv = async () => {
     const valid = csvRows.filter((row) => row.errors.length === 0);
     if (!valid.length) {
-      showToast("لا توجد صفوف صالحة للاستيراد", "error");
+      showToast(_t("ui.s1723"), "error");
       return;
     }
     setImporting(true);
@@ -218,14 +220,14 @@ export default function AdminInventoryPage() {
       setCsvRows([]);
       await load();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setImporting(false);
     }
   };
 
   const remove = async (id: string) => {
-    if (!confirm("هل تريد حذف هذا الصنف؟")) return;
+    if (!confirm(_t("ui.s2044"))) return;
     setBusyId(id);
     try {
       const res = await fetch(`/api/inventory/${id}${query}`, { method: "DELETE" });
@@ -237,9 +239,9 @@ export default function AdminInventoryPage() {
       }
 
       setItems((prev) => prev.filter((i) => i.id !== id));
-      showToast("تم حذف الصنف", "success");
+      showToast(_t("ui.s1056"), "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(_t("ui.s0948"), "error");
     } finally {
       setBusyId(null);
     }
@@ -248,9 +250,9 @@ export default function AdminInventoryPage() {
   return (
     <>
       {!isSuperAdmin && !saas.hasInvoices ? (
-        <SaasUpgradeNotice title="المخزون غير متاح" message={SAAS_FEATURE_MESSAGES.invoices} />
+        <SaasUpgradeNotice title={_t("ui.s0735")} message={SAAS_FEATURE_MESSAGES.invoices} />
       ) : (
-      <div className="space-y-6 text-right">
+      <div className="space-y-6 text-start">
         <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-2">
@@ -261,7 +263,7 @@ export default function AdminInventoryPage() {
                 className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-                تحديث
+                {_t("ui.s0896")}
               </button>
               <button
                 type="button"
@@ -270,20 +272,20 @@ export default function AdminInventoryPage() {
                 className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl transition-all disabled:opacity-50"
               >
                 <Plus className="w-3.5 h-3.5" />
-                إضافة صنف
+                {_t("ui.s0245")}
               </button>
             </div>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-orange-500/10 border border-orange-500/30 text-orange-300 text-xs font-bold">
               <Package className="w-3.5 h-3.5" />
-              <span>المخزون</span>
+              <span>{_t("ui.s0734")}</span>
             </div>
           </div>
 
-          <h1 className="text-2xl font-extrabold text-white">أصناف المستودع</h1>
+          <h1 className="text-2xl font-extrabold text-white">{_t("ui.s0132")}</h1>
 
           {isSuperAdmin && (
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300">المنشأة</label>
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
               <select
                 value={selectedTenant}
                 onChange={(e) => setSelectedTenant(e.target.value)}
@@ -303,16 +305,16 @@ export default function AdminInventoryPage() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="ابحث بالاسم أو SKU أو الباركود"
-                className="w-full px-4 py-2.5 pr-10 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                placeholder={_t("ui.s0312")}
+                className="w-full px-4 py-2.5 ps-10 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-start focus:outline-none focus:border-amber-500"
               />
               <Search className="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2" />
             </div>
             <div className="flex items-center gap-1.5">
               {(
                 [
-                  { id: "all", label: "الكل" },
-                  { id: "low", label: "تنبيه نقص" },
+                  { id: "all", label: _t("ui.s0706") },
+                  { id: "low", label: _t("ui.s1102") },
                 ] as const
               ).map((item) => (
                 <button
@@ -333,10 +335,10 @@ export default function AdminInventoryPage() {
         </div>
 
         {tableMissing && (
-          <div className="p-5 rounded-3xl bg-amber-950/20 border border-amber-800/40 text-amber-200 text-xs font-bold space-y-1 text-right">
-            <p>جدول المخزون غير مُنشأ في قاعدة البيانات لهذا المشروع.</p>
+          <div className="p-5 rounded-3xl bg-amber-950/20 border border-amber-800/40 text-amber-200 text-xs font-bold space-y-1 text-start">
+            <p>{_t("ui.s1206")}</p>
             <p className="font-normal text-amber-300/80">
-              نفّذ القسم الخاص بـ mken_inventory_items من scripts/setup-db.sql لتفعيل المستودع.
+              {_t("ui.s2012")}
             </p>
           </div>
         )}
@@ -344,14 +346,14 @@ export default function AdminInventoryPage() {
         {totals && !tableMissing && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {[
-              { label: "عدد الأصناف", value: String(totals.count) },
-              { label: "تحت حد التنبيه", value: String(totals.lowStock) },
-              { label: "قيمة التكلفة", value: money(totals.stockValueCost) },
-              { label: "قيمة البيع", value: money(totals.stockValueSell) },
+              { label: _t("ui.s1562"), value: String(totals.count) },
+              { label: _t("ui.s0895"), value: String(totals.lowStock) },
+              { label: _t("ui.s1674"), value: money(totals.stockValueCost) },
+              { label: _t("ui.s1673"), value: money(totals.stockValueSell) },
             ].map((card) => (
               <div
                 key={card.label}
-                className="p-4 rounded-3xl bg-slate-900/60 border border-slate-800 text-right"
+                className="p-4 rounded-3xl bg-slate-900/60 border border-slate-800 text-start"
               >
                 <p className="text-lg font-black text-white">{card.value}</p>
                 <p className="text-[11px] font-bold text-slate-400 mt-1">{card.label}</p>
@@ -361,12 +363,12 @@ export default function AdminInventoryPage() {
         )}
 
         <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
-          <h2 className="text-sm font-bold text-white">استيراد CSV</h2>
+          <h2 className="text-sm font-bold text-white">{_t("ui.s0392")}</h2>
           <p className="text-[11px] text-slate-400">
-            الأعمدة: name, sku, barcode, cost, price, qty, low_stock
+            {_t("ui.s0453")}
           </p>
           <label className="block text-xs font-bold text-slate-300">
-            ملف الأصناف
+            {_t("ui.s1942")}
             <input
               type="file"
               accept=".csv,text/csv"
@@ -377,16 +379,16 @@ export default function AdminInventoryPage() {
           {csvError && <p className="text-xs text-rose-300">{csvError}</p>}
           {csvRows.length > 0 && (
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-right">
+              <table className="w-full text-xs text-start">
                 <thead>
                   <tr className="text-slate-400">
-                    <th className="p-2">الاسم</th>
-                    <th className="p-2">رمز الصنف (SKU)</th>
-                    <th className="p-2">الباركود</th>
-                    <th className="p-2">التكلفة</th>
-                    <th className="p-2">السعر</th>
-                    <th className="p-2">الكمية</th>
-                    <th className="p-2">التحقق</th>
+                    <th className="p-2">{_t("ui.s0480")}</th>
+                    <th className="p-2">{_t("ui.s1434")}</th>
+                    <th className="p-2">{_t("ui.s0501")}</th>
+                    <th className="p-2">{_t("ui.s0540")}</th>
+                    <th className="p-2">{_t("ui.s0633")}</th>
+                    <th className="p-2">{_t("ui.s0708")}</th>
+                    <th className="p-2">{_t("ui.s0524")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -399,7 +401,7 @@ export default function AdminInventoryPage() {
                       <td className="p-2">{row.price}</td>
                       <td className="p-2">{row.qty}</td>
                       <td className={`p-2 ${row.errors.length ? "text-rose-300" : "text-emerald-300"}`}>
-                        {row.errors.length ? row.errors.join("، ") : "صالح"}
+                        {row.errors.length ? row.errors.join(_t("ui.s0084")) : _t("ui.s1504")}
                       </td>
                     </tr>
                   ))}
@@ -411,7 +413,7 @@ export default function AdminInventoryPage() {
                 disabled={importing || csvRows.every((row) => row.errors.length > 0)}
                 className="mt-3 px-4 py-2 bg-amber-500 text-slate-950 text-xs font-bold rounded-xl disabled:opacity-50"
               >
-                {importing ? "جارٍ الاستيراد…" : "تأكيد الاستيراد"}
+                {importing ? _t("ui.s1192") : _t("ui.s0867")}
               </button>
             </div>
           )}
@@ -419,75 +421,75 @@ export default function AdminInventoryPage() {
 
         {showForm && (
           <div className="p-6 rounded-3xl bg-slate-900/80 border border-amber-500/30 space-y-4">
-            <h2 className="text-sm font-bold text-amber-300">صنف جديد</h2>
+            <h2 className="text-sm font-bold text-amber-300">{_t("ui.s1516")}</h2>
             <p className="text-[11px] text-slate-400">
-              الوحدة (قطعة / كجم / لتر) غير موجودة في جدول المخزون الحالي، لذلك لا يُحفظ حقل الوحدة.
+              {_t("ui.s0800")}
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               <label className="text-xs font-bold text-slate-300">
-                اسم الصنف
+                {_t("ui.s0399")}
                 <input
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-start focus:outline-none focus:border-amber-500"
                 />
               </label>
               <label className="text-xs font-bold text-slate-300">
-                رمز الصنف (SKU)
+                {_t("ui.s1434")}
                 <input
                   value={form.sku}
                   onChange={(e) => setForm({ ...form, sku: e.target.value })}
                   dir="ltr"
-                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-left focus:outline-none focus:border-amber-500"
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-end focus:outline-none focus:border-amber-500"
                 />
               </label>
               <label className="text-xs font-bold text-slate-300">
-                الباركود
+                {_t("ui.s0501")}
                 <input
                   value={form.barcode}
                   onChange={(e) => setForm({ ...form, barcode: e.target.value })}
                   dir="ltr"
-                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-left focus:outline-none focus:border-amber-500"
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-end focus:outline-none focus:border-amber-500"
                 />
               </label>
               <label className="text-xs font-bold text-slate-300">
-                سعر التكلفة
+                {_t("ui.s1468")}
                 <input
                   value={form.costPrice}
                   onChange={(e) => setForm({ ...form, costPrice: e.target.value })}
                   type="number"
                   min={0}
-                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-start focus:outline-none focus:border-amber-500"
                 />
               </label>
               <label className="text-xs font-bold text-slate-300">
-                سعر البيع
+                {_t("ui.s1467")}
                 <input
                   value={form.sellPrice}
                   onChange={(e) => setForm({ ...form, sellPrice: e.target.value })}
                   type="number"
                   min={0}
-                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-start focus:outline-none focus:border-amber-500"
                 />
               </label>
               <label className="text-xs font-bold text-slate-300">
-                الكمية
+                {_t("ui.s0708")}
                 <input
                   value={form.quantity}
                   onChange={(e) => setForm({ ...form, quantity: e.target.value })}
                   type="number"
                   min={0}
-                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-start focus:outline-none focus:border-amber-500"
                 />
               </label>
               <label className="text-xs font-bold text-slate-300">
-                حد تنبيه النقص
+                {_t("ui.s1244")}
                 <input
                   value={form.minStockAlert}
                   onChange={(e) => setForm({ ...form, minStockAlert: e.target.value })}
                   type="number"
                   min={0}
-                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                  className="mt-1 w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-start focus:outline-none focus:border-amber-500"
                 />
               </label>
             </div>
@@ -500,7 +502,7 @@ export default function AdminInventoryPage() {
                 }}
                 className="px-4 py-2 bg-slate-800 text-slate-300 text-xs font-bold rounded-xl"
               >
-                إلغاء
+                {_t("ui.s0288")}
               </button>
               <button
                 type="button"
@@ -508,7 +510,7 @@ export default function AdminInventoryPage() {
                 disabled={saving || !form.name.trim()}
                 className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold rounded-xl disabled:opacity-50"
               >
-                {saving ? "جارٍ الحفظ…" : "حفظ"}
+                {saving ? _t("ui.s1197") : _t("ui.s1264")}
               </button>
             </div>
           </div>
@@ -531,7 +533,7 @@ export default function AdminInventoryPage() {
           <div className="p-12 rounded-3xl bg-slate-900/60 border border-slate-800 text-center space-y-2">
             <Package className="w-10 h-10 text-slate-600 mx-auto" />
             <p className="text-slate-400 text-sm font-bold">
-              {items.length === 0 ? "لا توجد أصناف بعد" : "لا توجد نتائج مطابقة"}
+              {items.length === 0 ? _t("ui.s1704") : _t("ui.s1742")}
             </p>
           </div>
         ) : (
@@ -552,24 +554,24 @@ export default function AdminInventoryPage() {
                       onClick={() => remove(item.id)}
                       disabled={busyId === item.id}
                       className="p-2 text-slate-500 hover:text-rose-400 transition-colors disabled:opacity-50"
-                      title="حذف"
+                      title={_t("ui.s1249")}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                     {item.lowStock && (
                       <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10px] font-bold">
                         <AlertTriangle className="w-3 h-3" />
-                        نقص مخزون
+                        {_t("ui.s2019")}
                       </span>
                     )}
                   </div>
 
-                  <div className="text-right space-y-1">
+                  <div className="text-start space-y-1">
                     <p className="font-extrabold text-white">{item.name}</p>
                     <div className="flex items-center gap-3 text-xs text-slate-500 justify-end flex-wrap">
                       {item.sku && (
                         <span className="font-mono" dir="ltr">
-                          رمز الصنف (SKU): {item.sku}
+                          {_t("ui.s1435")} {item.sku}
                         </span>
                       )}
                       {item.barcode && (
@@ -588,7 +590,7 @@ export default function AdminInventoryPage() {
                       onClick={() => saveQuantity(item.id)}
                       disabled={busyId === item.id || qtyDraft[item.id] === String(item.quantity)}
                       className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl disabled:opacity-40"
-                      title="حفظ الكمية"
+                      title={_t("ui.s1286")}
                     >
                       <Save className="w-3.5 h-3.5" />
                     </button>
@@ -599,19 +601,19 @@ export default function AdminInventoryPage() {
                       }
                       type="number"
                       min={0}
-                      className="w-24 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-right focus:outline-none focus:border-amber-500"
+                      className="w-24 px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 text-start focus:outline-none focus:border-amber-500"
                     />
                     <span className="text-[11px] text-slate-500">
-                      تنبيه عند ≤ {item.minStockAlert}
+                      {_t("ui.s1100")} {item.minStockAlert}
                     </span>
                   </div>
 
-                  <div className="text-xs text-slate-400 space-y-0.5 text-right">
+                  <div className="text-xs text-slate-400 space-y-0.5 text-start">
                     <p>
-                      التكلفة: <span className="text-slate-200">{money(item.costPrice)}</span>
+                      {_t("ui.s0542")} <span className="text-slate-200">{money(item.costPrice)}</span>
                     </p>
                     <p>
-                      البيع:{" "}
+                      {_t("ui.s0518")}{" "}
                       <span className="text-amber-300 font-bold">{money(item.sellPrice)}</span>
                     </p>
                   </div>

@@ -8,16 +8,16 @@ import { AppProvider } from "@/context/AppContext";
 import { AdminProvider } from "@/context/AdminContext";
 import { ColorSchemeProvider } from "@/context/ColorSchemeContext";
 import { OccasionProvider } from "@/context/OccasionContext";
+import { LanguageProvider } from "@/context/LanguageContext";
 import { OccasionBanner } from "@/components/occasions/OccasionBanner";
 import { DeferredOccasionEffects } from "@/components/occasions/DeferredOccasionEffects";
 import Toast from "@/components/Toast";
 import { hostnameFromHeaders } from "@/lib/mken/bound-host";
 import { boundTenantFromHostname } from "@/lib/mken/tenant-host";
+import { localeMeta, t } from "@/lib/i18n";
+import { getServerI18n } from "@/lib/i18n/server";
 import {
   PLATFORM_ICON,
-  SITE_DEFAULT_DESCRIPTION,
-  SITE_DEFAULT_TITLE,
-  SITE_NAME,
   brandMetadataIcons,
   siteMetadataBase,
 } from "@/lib/mken/seo";
@@ -31,37 +31,54 @@ const cairo = Cairo({
 
 export async function generateMetadata(): Promise<Metadata> {
   const slug = boundTenantFromHostname(hostnameFromHeaders(await headers()));
+  const { locale } = await getServerI18n();
+  const meta = localeMeta(locale);
+  const siteName = t(locale, "brand.name");
+  const titleDefault = t(locale, "brand.platformTitle");
+  const descDefault = t(locale, "brand.platformDesc");
+
   return {
     metadataBase: siteMetadataBase(),
     title: {
-      default: SITE_DEFAULT_TITLE,
-      template: `%s | ${SITE_NAME}`,
+      default: titleDefault,
+      template: `%s | ${siteName}`,
     },
-    description: SITE_DEFAULT_DESCRIPTION,
-    applicationName: SITE_NAME,
+    description: descDefault,
+    applicationName: siteName,
     icons: brandMetadataIcons(slug),
-    keywords: [
-      "مكّن",
-      "Local SEO",
-      "خرائط Google",
-      "الأنشطة التجارية في السعودية",
-      "ظهور محلي",
-      "مناسبات سعودية",
-    ],
-    authors: [{ name: SITE_NAME, url: "https://www.mken.live" }],
+    keywords:
+      locale === "en"
+        ? [
+            "Makkan",
+            "Local SEO",
+            "Google Maps",
+            "Saudi Arabia businesses",
+            "Local visibility",
+            "Saudi occasions",
+          ]
+        : [
+            "مكّن",
+            "Local SEO",
+            "خرائط Google",
+            "الأنشطة التجارية في السعودية",
+            "ظهور محلي",
+            "مناسبات سعودية",
+          ],
+    authors: [{ name: siteName, url: "https://www.mken.live" }],
     openGraph: {
       type: "website",
-      locale: "ar_SA",
-      siteName: SITE_NAME,
-      title: SITE_DEFAULT_TITLE,
-      description: SITE_DEFAULT_DESCRIPTION,
+      locale: meta.ogLocale,
+      alternateLocale: locale === "ar" ? ["en_US"] : ["ar_SA"],
+      siteName,
+      title: titleDefault,
+      description: descDefault,
       url: "https://www.mken.live/",
       images: [{ url: PLATFORM_ICON }],
     },
     twitter: {
       card: "summary_large_image",
-      title: SITE_DEFAULT_TITLE,
-      description: SITE_DEFAULT_DESCRIPTION,
+      title: titleDefault,
+      description: descDefault,
       images: [PLATFORM_ICON],
     },
     robots: {
@@ -71,13 +88,15 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const { locale, dir } = await getServerI18n();
+
   return (
-    <html lang="ar" dir="rtl" data-scheme="dark" suppressHydrationWarning className={`${cairo.variable} h-full antialiased`}>
+    <html lang={locale} dir={dir} data-scheme="dark" suppressHydrationWarning className={`${cairo.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans bg-theme-main text-foreground selection:bg-emerald-500 selection:text-white transition-colors duration-500">
         <Script id="mken-js-flag" strategy="beforeInteractive">
           {`document.documentElement.classList.add("js")`}
@@ -88,20 +107,22 @@ export default function RootLayout({
         <Script id="mken-color-scheme" strategy="beforeInteractive">
           {`(function(){try{var s=localStorage.getItem("mken-color-scheme");if(s!=="dark"&&s!=="light")s="dark";document.documentElement.setAttribute("data-scheme",s);document.documentElement.style.colorScheme=s;}catch(e){document.documentElement.setAttribute("data-scheme","dark");}})();`}
         </Script>
-        <AdminProvider>
-          <AppProvider>
-            <ColorSchemeProvider>
-              <Suspense fallback={null}>
-                <OccasionProvider>
-                  <OccasionBanner />
-                  {children}
-                  <DeferredOccasionEffects />
-                  <Toast />
-                </OccasionProvider>
-              </Suspense>
-            </ColorSchemeProvider>
-          </AppProvider>
-        </AdminProvider>
+        <LanguageProvider initialLocale={locale}>
+          <AdminProvider>
+            <AppProvider>
+              <ColorSchemeProvider>
+                <Suspense fallback={null}>
+                  <OccasionProvider>
+                    <OccasionBanner />
+                    {children}
+                    <DeferredOccasionEffects />
+                    <Toast />
+                  </OccasionProvider>
+                </Suspense>
+              </ColorSchemeProvider>
+            </AppProvider>
+          </AdminProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

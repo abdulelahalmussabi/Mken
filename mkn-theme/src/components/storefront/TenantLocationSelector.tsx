@@ -18,6 +18,7 @@ import {
 import type { TenantLocationConfig, TenantBranch } from "@/types/database";
 import { buildWhatsappClickUrl, openWhatsappClick } from "@/lib/mken/wa-click";
 import { resolveGoogleMapsUrl } from "@/components/storefront/TenantLocationSection";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface TenantLocationSelectorProps {
   locationConfig?: TenantLocationConfig | null;
@@ -39,6 +40,7 @@ export function TenantLocationSelector({
   variant = "navbar",
   className = "",
 }: TenantLocationSelectorProps) {
+  const { t: _t } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -174,14 +176,14 @@ export function TenantLocationSelector({
   };
 
   return (
-    <div ref={containerRef} className={`relative inline-block text-right ${className}`}>
+    <div ref={containerRef} className={`relative inline-block text-start ${className}`}>
       {/* Location Trigger Button / Pill */}
       {variant === "navbar" ? (
         <button
           type="button"
           onClick={() => setIsOpen(!isOpen)}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-[#1E1E24] dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 border border-slate-200 dark:border-white/10 transition-all cursor-pointer shadow-xs group"
-          title="عرض الفروع والمناطق المخدومة"
+          title={_t("ui.s1573")}
           aria-expanded={isOpen}
         >
           <MapPin
@@ -204,7 +206,7 @@ export function TenantLocationSelector({
         >
           <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold">
             <MapPin className="w-3.5 h-3.5" style={{ color: accentColor }} />
-            <span>الموقع:</span>
+            <span>{_t("ui.s0783")}</span>
           </span>
           <span className="truncate font-medium">{pillLabel}</span>
           <ChevronDown
@@ -217,7 +219,7 @@ export function TenantLocationSelector({
 
       {/* Expanded Dropdown Popover */}
       {isOpen && (
-        <div className="absolute right-0 top-full mt-2 w-[calc(100vw-2rem)] sm:w-auto min-w-[320px] sm:min-w-[380px] max-w-[420px] bg-white dark:bg-[#141417] border border-slate-200 dark:border-white/10 rounded-3xl p-5 shadow-2xl z-50 text-right space-y-4 animate-in fade-in zoom-in-95 duration-200">
+        <div className="absolute right-0 top-full mt-2 w-[calc(100vw-2rem)] sm:w-auto min-w-[320px] sm:min-w-[380px] max-w-[420px] bg-white dark:bg-[#141417] border border-slate-200 dark:border-white/10 rounded-3xl p-5 shadow-2xl z-50 text-start space-y-4 animate-in fade-in zoom-in-95 duration-200">
           {/* Popover Header */}
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/10">
             <div className="flex items-center gap-2">
@@ -236,17 +238,17 @@ export function TenantLocationSelector({
               <div>
                 <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
                   {config.mode === "coverage"
-                    ? "المناطق ونطاق التغطية"
+                    ? _t("ui.s0766")
                     : config.mode === "multiple"
-                    ? "فروع المنشأة المعتمدة"
-                    : "موقع المنشأة وبيانات الوصول"}
+                    ? _t("ui.s1634")
+                    : _t("ui.s1964")}
                 </h4>
                 <p className="text-[11px] text-slate-500 dark:text-zinc-400">
                   {config.mode === "coverage"
-                    ? "نصل إلى موقعك في أي من المدن المحددة"
+                    ? _t("ui.s2004")
                     : config.mode === "multiple"
-                    ? "اختر الفرع الأقرب لزيارته أو التواصل معه"
-                    : "استقبال مباشر بدون انتظار"}
+                    ? _t("ui.s0350")
+                    : _t("ui.s0390")}
                 </p>
               </div>
             </div>
@@ -254,7 +256,7 @@ export function TenantLocationSelector({
               type="button"
               onClick={() => setIsOpen(false)}
               className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
-              aria-label="إغلاق"
+              aria-label={_t("ui.s0282")}
             >
               <X className="w-4 h-4" />
             </button>
@@ -268,14 +270,14 @@ export function TenantLocationSelector({
                   <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <Navigation className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     <span>
-                      {(!config.primaryLocation?.name || config.primaryLocation.name === "الفرع الرئيسي")
+                      {(!config.primaryLocation?.name || config.primaryLocation.name === _t("ui.s0695"))
                         ? storeInfo.name
                         : config.primaryLocation.name}
                     </span>
                   </span>
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    {config.primaryLocation?.isOpen !== false ? "مفتوح الآن" : "ساعات العمل"}
+                    {config.primaryLocation?.isOpen !== false ? _t("ui.s1909") : _t("ui.s1446")}
                   </span>
                 </div>
 
@@ -300,7 +302,7 @@ export function TenantLocationSelector({
                   className="flex-1 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md flex items-center justify-center gap-1.5 transition-all"
                 >
                   <Navigation className="w-3.5 h-3.5" />
-                  <span>فتح في خرائط Google</span>
+                  <span>{_t("ui.s1623")}</span>
                   <ExternalLink className="w-3 h-3 opacity-80" />
                 </a>
 
@@ -313,7 +315,7 @@ export function TenantLocationSelector({
                     target="_blank"
                     rel="noopener noreferrer"
                     className="p-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 rounded-xl transition-colors"
-                    title="محادثة واتساب"
+                    title={_t("ui.s1832")}
                   >
                     <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   </a>
@@ -323,7 +325,7 @@ export function TenantLocationSelector({
                   <a
                     href={`tel:${storeInfo.phone}`}
                     className="p-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 rounded-xl transition-colors"
-                    title="اتصال هاتفي"
+                    title={_t("ui.s0326")}
                   >
                     <Phone className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                   </a>
@@ -347,7 +349,7 @@ export function TenantLocationSelector({
                         : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200"
                     }`}
                   >
-                    الكل ({config.branches?.length || 0})
+                    {_t("ui.s0707")}{config.branches?.length || 0})
                   </button>
                   {branchCities.map((city) => (
                     <button
@@ -367,7 +369,7 @@ export function TenantLocationSelector({
               )}
 
               {/* Branch Cards List */}
-              <div className="space-y-2.5 max-h-[260px] overflow-y-auto pr-0.5">
+              <div className="space-y-2.5 max-h-[260px] overflow-y-auto ps-0.5">
                 {filteredBranches.map((branch) => {
                   const isSelected = branch.id === activeBranchId;
                   return (
@@ -409,7 +411,7 @@ export function TenantLocationSelector({
                       <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500 dark:text-zinc-400 border-t border-slate-200/50 dark:border-white/5">
                         <span className="flex items-center gap-1">
                           <Clock className="w-3 h-3 text-amber-500" />
-                          <span>{branch.workingHours || "متاح للزيارة"}</span>
+                          <span>{branch.workingHours || _t("ui.s1805")}</span>
                         </span>
 
                         <a
@@ -419,7 +421,7 @@ export function TenantLocationSelector({
                           onClick={(e) => e.stopPropagation()}
                           className="text-emerald-700 dark:text-emerald-400 font-bold hover:underline flex items-center gap-1"
                         >
-                          <span>الاتجاهات</span>
+                          <span>{_t("ui.s0476")}</span>
                           <ExternalLink className="w-3 h-3" />
                         </a>
                       </div>
@@ -438,7 +440,7 @@ export function TenantLocationSelector({
                     className="flex-1 py-2.5 px-3 bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-bold text-xs rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-transform active:scale-95"
                   >
                     <Navigation className="w-3.5 h-3.5" />
-                    <span>خرائط Google ({activeBranch.city})</span>
+                    <span>{_t("ui.s1322")}{activeBranch.city})</span>
                   </a>
                   {activeBranch.whatsapp || storeInfo.whatsapp ? (
                     <a
@@ -449,7 +451,7 @@ export function TenantLocationSelector({
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-colors"
-                      title="واتساب الفرع المحدد"
+                      title={_t("ui.s2053")}
                     >
                       <MessageCircle className="w-4 h-4" />
                     </a>
@@ -465,9 +467,9 @@ export function TenantLocationSelector({
               <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 text-amber-950 dark:text-amber-200 text-xs leading-relaxed flex items-start gap-2">
                 <Truck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div>
-                  <strong className="block font-bold">خدمة وتغطية ميدانية بدون استقبال فروع:</strong>
+                  <strong className="block font-bold">{_t("ui.s1321")}</strong>
                   <span className="text-[11px] opacity-90">
-                    {config.coverageNote || "نقدم خدماتنا ونصل إلى موقعك أو مشروعك في المدن المعتمدة أدناه."}
+                    {config.coverageNote || _t("ui.s2018")}
                   </span>
                 </div>
               </div>
@@ -475,7 +477,7 @@ export function TenantLocationSelector({
               {/* Regions Pills */}
               <div className="space-y-2">
                 <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300">
-                  اختر مدينتك أو منطقتك لطلب الخدمة:
+                  {_t("ui.s0369")}
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {(config.coverageRegions || []).map((region) => {
@@ -506,7 +508,7 @@ export function TenantLocationSelector({
                 className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 <MessageCircle className="w-4 h-4" />
-                <span>اطلب الخدمة في ({selectedCoverageCity}) عبر واتساب</span>
+                <span>{_t("ui.s0428")}{selectedCoverageCity}{_t("ui.s0005")}</span>
               </button>
             </div>
           )}

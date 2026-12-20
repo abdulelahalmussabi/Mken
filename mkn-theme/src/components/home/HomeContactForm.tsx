@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AlertCircle, Loader2, Send } from "lucide-react";
 import { useApp } from "@/context/AppContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 const contactSchema = z.object({
   name: z.string().min(3, { message: "الاسم يجب أن يتكون من 3 حروف على الأقل" }),
@@ -16,6 +17,7 @@ const contactSchema = z.object({
 type ContactFormValues = z.infer<typeof contactSchema>;
 
 export function HomeContactForm() {
+  const { t: _t } = useLanguage();
   const { addContactMessage } = useApp();
   const [submitting, setSubmitting] = useState(false);
   const {
@@ -45,20 +47,20 @@ export function HomeContactForm() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <div className="space-y-2">
           <label htmlFor="home-contact-name" className="block text-xs font-bold text-slate-800">
-            الاسم الكامل
+            {_t("ui.s0485")}
           </label>
           <input
             id="home-contact-name"
             {...register("name")}
             type="text"
-            placeholder="الاسم"
+            placeholder={_t("ui.s0480")}
             className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm"
           />
           {errors.name ? <p className="text-xs text-rose-700">{errors.name.message}</p> : null}
         </div>
         <div className="space-y-2">
           <label htmlFor="home-contact-email" className="block text-xs font-bold text-slate-800">
-            البريد الإلكتروني
+            {_t("ui.s0507")}
           </label>
           <input
             id="home-contact-email"
@@ -72,7 +74,7 @@ export function HomeContactForm() {
       </div>
       <div className="space-y-2">
         <label htmlFor="home-contact-message" className="block text-xs font-bold text-slate-800">
-          تفاصيل النشاط التجاري أو الاستفسار
+          {_t("ui.s0991")}
         </label>
         <textarea
           id="home-contact-message"
@@ -93,7 +95,7 @@ export function HomeContactForm() {
         className="w-full py-4 font-bold text-white rounded-xl bg-emerald-700 hover:bg-emerald-800 flex items-center justify-center gap-2 disabled:opacity-60"
       >
         {submitting ? <Loader2 className="w-5 h-5 animate-spin" aria-hidden /> : <Send className="w-5 h-5" aria-hidden />}
-        إرسال الرسالة للفريق
+        {_t("ui.s0218")}
       </button>
     </form>
   );

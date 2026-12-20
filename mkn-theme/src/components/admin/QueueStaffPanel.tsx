@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { KeyRound } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 type Channels = { email: boolean; whatsapp: boolean };
 
@@ -36,6 +37,7 @@ const ROLE_LABEL: Record<string, string> = {
 };
 
 export default function QueueStaffPanel() {
+  const { t: _t } = useLanguage();
   const [staff, setStaff] = useState<QueueStaff[]>([]);
   const [channels, setChannels] = useState<Channels>({ email: false, whatsapp: false });
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -70,7 +72,7 @@ export default function QueueStaffPanel() {
       });
       setDrafts(next);
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -95,7 +97,7 @@ export default function QueueStaffPanel() {
       setNotice(data?.message || "تم حفظ بيانات الموظف.");
       await load();
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setBusyId(null);
     }
@@ -113,19 +115,19 @@ export default function QueueStaffPanel() {
       }
       setNotice(data?.message || "أُرسل رمز التحقق إلى الموظف.");
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setBusyId(null);
     }
   };
 
   return (
-    <section dir="rtl" lang="ar" className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4 text-right">
+    <section lang="ar" className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4 text-start">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="space-y-1">
-          <h2 className="text-sm font-black text-white">موظفو الطابور</h2>
+          <h2 className="text-sm font-black text-white">{_t("ui.s1959")}</h2>
           <p className="text-xs text-slate-400 leading-6">
-            البريد والجوال اختياريان. الجوال السعودي يُحفظ بصيغة +9665xxxxxxxx. من هنا يمكن إرسال رمز إعادة تعيين الرقم السري إلى الوسيلة المسجّلة للموظف.
+            {_t("ui.s0512")}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -133,21 +135,21 @@ export default function QueueStaffPanel() {
             href="/admin/queue/staff"
             className="flex items-center gap-1.5 px-4 py-2 bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-xs rounded-xl"
           >
-            إدارة موظفي الطابور
+            {_t("ui.s0212")}
           </Link>
           <Link
             href="/queue/staff/login"
             className="flex items-center gap-1.5 px-4 py-2 bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold text-xs rounded-xl"
           >
             <KeyRound className="w-3.5 h-3.5" />
-            دخول موظفي الطابور
+            {_t("ui.s1350")}
           </Link>
         </div>
       </div>
 
       {!channels.email && !channels.whatsapp && !loading && (
         <p className="text-xs text-amber-200 bg-amber-950/40 border border-amber-900/50 rounded-xl px-3 py-2">
-          إعادة التعيين غير متاحة حالياً لأن قنوات الإرسال غير مهيأة على الخادم.
+          {_t("ui.s0268")}
         </p>
       )}
       {error && <p className="text-xs text-rose-300 bg-rose-950/40 border border-rose-900/50 rounded-xl px-3 py-2">{error}</p>}
@@ -156,7 +158,7 @@ export default function QueueStaffPanel() {
       {loading ? (
         <div className="h-24 rounded-3xl bg-slate-950/60 border border-slate-800 animate-pulse" />
       ) : staff.length === 0 ? (
-        <p className="text-sm text-slate-400">لا يوجد موظفون في طابور هذه المنشأة بعد.</p>
+        <p className="text-sm text-slate-400">{_t("ui.s1760")}</p>
       ) : (
         <div className="space-y-3">
           {staff.map((member) => {
@@ -167,24 +169,24 @@ export default function QueueStaffPanel() {
                   <p className="text-sm font-extrabold text-white">{member.full_name || member.id}</p>
                   <span className="text-[11px] text-slate-400">
                     {ROLE_LABEL[member.role] || member.role}
-                    {member.has_pin ? " · لديه رقم سري" : ""}
+                    {member.has_pin ? _t("ui.s0076") : ""}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                   <input
                     value={draft.username}
                     onChange={(e) => setDrafts({ ...drafts, [member.id]: { ...draft, username: e.target.value } })}
-                    placeholder="اسم المستخدم"
+                    placeholder={_t("ui.s0408")}
                     dir="ltr"
-                    className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-left focus:outline-none focus:border-sky-500"
+                    className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-end focus:outline-none focus:border-sky-500"
                   />
                   <input
                     value={draft.email}
                     onChange={(e) => setDrafts({ ...drafts, [member.id]: { ...draft, email: e.target.value } })}
-                    placeholder="البريد (اختياري)"
+                    placeholder={_t("ui.s0506")}
                     dir="ltr"
                     inputMode="email"
-                    className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-left focus:outline-none focus:border-sky-500"
+                    className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-end focus:outline-none focus:border-sky-500"
                   />
                   <input
                     value={draft.phone}
@@ -192,7 +194,7 @@ export default function QueueStaffPanel() {
                     placeholder="+9665xxxxxxxx"
                     dir="ltr"
                     inputMode="tel"
-                    className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-left focus:outline-none focus:border-sky-500"
+                    className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-end focus:outline-none focus:border-sky-500"
                   />
                 </div>
                 <div className="flex items-center gap-2 justify-end flex-wrap">
@@ -203,7 +205,7 @@ export default function QueueStaffPanel() {
                       onClick={() => sendReset(member.id, "whatsapp")}
                       className="px-3 py-2 rounded-xl border border-slate-700 text-xs font-bold text-slate-200 disabled:opacity-50"
                     >
-                      إرسال رمز عبر واتساب
+                      {_t("ui.s0225")}
                     </button>
                   )}
                   {channels.email && (
@@ -213,7 +215,7 @@ export default function QueueStaffPanel() {
                       onClick={() => sendReset(member.id, "email")}
                       className="px-3 py-2 rounded-xl border border-slate-700 text-xs font-bold text-slate-200 disabled:opacity-50"
                     >
-                      إرسال رمز عبر البريد
+                      {_t("ui.s0224")}
                     </button>
                   )}
                   <button
@@ -222,7 +224,7 @@ export default function QueueStaffPanel() {
                     onClick={() => save(member.id)}
                     className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold disabled:opacity-50"
                   >
-                    حفظ
+                    {_t("ui.s1264")}
                   </button>
                 </div>
               </div>

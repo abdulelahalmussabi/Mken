@@ -559,9 +559,12 @@ async function run() {
     );
 
     // 7. /admin/messages UI contract: never renders saved token, shows status + change button
-    const messagesPage = fs.readFileSync(
-      path.join(ROOT, 'mkn-theme/src/app/admin/messages/page.tsx'),
-      'utf8'
+    const { resolveUiSource } = require('./_i18n-source.cjs');
+    const messagesPage = resolveUiSource(
+      fs.readFileSync(
+        path.join(ROOT, 'mkn-theme/src/app/admin/messages/page.tsx'),
+        'utf8'
+      )
     );
     assert.ok(
       messagesPage.includes('@/lib/mken/whatsapp-shared'),

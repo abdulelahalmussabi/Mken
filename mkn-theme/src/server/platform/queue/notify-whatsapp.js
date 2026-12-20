@@ -22,20 +22,90 @@ const ACTIVE_TICKET_STATUSES = new Set([
 const WHATSAPP_TICKET_CAP = 3;
 
 /**
- * صياغة نص الرسالة بالعربية بحسب نوع الحدث
+ * Build localized WhatsApp message text for queue events (Arabic default, English supported).
  */
 function buildMessageContent(eventType, data) {
   data = data || {};
+  const isEn = String(data.locale || data.lang || '').trim().toLowerCase().startsWith('en');
   const ticketNumber = data.ticket_number || data.ticketNumber || 'A-001';
-  const queueName = data.queue_name || data.queueName || 'الخدمة';
-  const customerName = data.customer_name || data.customerName || 'عميلنا العزيز';
-  const total = data.total ? `${Number(data.total).toFixed(2)} ر.س` : '';
+  const queueName = data.queue_name || data.queueName || (isEn ? 'Service' : 'الخدمة');
+  const customerName = data.customer_name || data.customerName || (isEn ? 'Valued Customer' : 'عميلنا العزيز');
+  const total = data.total
+    ? isEn
+      ? `SAR ${Number(data.total).toFixed(2)}`
+      : `${Number(data.total).toFixed(2)} ر.س`
+    : '';
   const etaMinutes = data.eta_minutes || data.eta || '5';
-  const counterName = data.counter_name || data.counterName || (data.counter_number ? `كاونتر ${data.counter_number}` : 'كاونتر الخدمة');
+  const counterName =
+    data.counter_name ||
+    data.counterName ||
+    (data.counter_number
+      ? isEn
+        ? `Counter ${data.counter_number}`
+        : `كاونتر ${data.counter_number}`
+      : isEn
+        ? 'Service Counter'
+        : 'كاونتر الخدمة');
   const sessionUrl = data.session_url || `https://mken.live/q/${ticketNumber}`;
 
   let title = '';
   let body = '';
+
+  if (isEn) {
+    switch (eventType) {
+      case 'ticket_issued':
+        title = `🎟️ Your ticket is ready: *${ticketNumber}*`;
+        body =
+          `Hello ${customerName},\nYour queue ticket has been confirmed!\n\n` +
+          `• *Ticket:* ${ticketNumber}\n` +
+          `• *Queue:* ${queueName}\n` +
+          (total ? `• *Total:* ${total}\n` : '') +
+          `• *Estimated wait:* ~${etaMinutes} min\n\n` +
+          (data.items_summary ? `📋 *Order details:*\n${data.items_summary}\n\n` : '') +
+          `📲 *Track your live queue status:*\n${sessionUrl}`;
+        break;
+      case 'almost_called': {
+        const ahead = data.ahead_count != null ? data.ahead_count : 1;
+        title = `⚡ You're up next: *${ticketNumber}*`;
+        body =
+          `Heads up: you are next in (*${queueName}*) with only ${ahead} ticket(s) ahead.\n` +
+          `Please stay near the pickup area or display screen.\n` +
+          `Ticket: *${ticketNumber}*`;
+        break;
+      }
+      case 'called':
+        title = `🔔 It's your turn! — *${ticketNumber}*`;
+        body =
+          `Please proceed to: *${counterName}*\n` +
+          `• *Ticket:* ${ticketNumber}\n` +
+          (data.table_number ? `• *Table:* ${data.table_number}\n` : '') +
+          `We're ready to serve you!`;
+        break;
+      case 'order_ready':
+        title = `✅ Your order is ready! — *${ticketNumber}*`;
+        body =
+          `Hello ${customerName},\nYour order *${ticketNumber}* is ready! ` +
+          (data.table_number
+            ? `Being served to table ${data.table_number}.`
+            : `Please collect it from ${counterName}.`);
+        break;
+      case 'prayer_pause': {
+        const prayerName = data.prayer_name || 'Prayer';
+        const resumeMinutes = data.resume_minutes || 20;
+        title = `🕌 Prayer Break — Your spot is saved`;
+        body =
+          `Brief pause for ${prayerName}.\n` +
+          `Your place in line is saved and service resumes in ~${resumeMinutes} minutes.\n` +
+          `Ticket: *${ticketNumber}*`;
+        break;
+      }
+      default:
+        title = `📢 Queue Notification — ${ticketNumber}`;
+        body = data.message || `Update regarding ticket ${ticketNumber}`;
+        break;
+    }
+    return { title, body, fullText: `${title}\n\n${body}` };
+  }
 
   switch (eventType) {
     case 'ticket_issued':

@@ -26,6 +26,7 @@ import {
   BarChart3,
   Gift,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 const TYPE_LABELS: Record<string, string> = {
   hotel: "🏢 فندق / شقق",
@@ -56,6 +57,7 @@ function themePicksForClient(client?: Pick<ClientRecord, "customThemes"> | null)
 }
 
 export default function AdminDashboardPage() {
+  const { t: _t } = useLanguage();
   const {
     session,
     authLoading,
@@ -125,34 +127,34 @@ export default function AdminDashboardPage() {
 
     setNewClient({ type: "hotel", theme: "none", active: true });
     setShowAddForm(false);
-    showToast("تمت إضافة المنشأة بنجاح", "success");
+    showToast(_t("ui.s1094"), "success");
   };
 
   return (
     <>
-      <div className="space-y-10 text-right">
+      <div className="space-y-10 text-start">
         {/* Page Header */}
         <div className="p-6 sm:p-8 rounded-3xl bg-slate-900/80 border border-amber-500/20 shadow-xl space-y-2">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>لوحة التحكم المركزية — منصة مكّن</span>
+            <span>{_t("ui.s1781")}</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-            {isSuperAdmin ? "إدارة الثيمات والعملاء" : "إعدادات حساب العميل"}
+            {isSuperAdmin ? _t("ui.s0204") : _t("ui.s0279")}
           </h1>
           <p className="text-slate-400 text-xs">
             {isSuperAdmin
-              ? "تحكم بالثيم الافتراضي للمنصة وثيمات كل عميل على حدة — يُطبَّق فوراً على جميع صفحات الموقع."
-              : "قم بتخصيص ثيم صفحة عميلك وإعداداتها من هنا."}
+              ? _t("ui.s0907")
+              : _t("ui.s1667")}
           </p>
 
           {/* Stats Row */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
             {[
-              { label: "العملاء المسجلين", value: clients.length, icon: Users, color: "text-blue-400" },
-              { label: "الثيم العالمي", value: SAUDI_OCCASIONS[globalTheme]?.shortName || "—", icon: Globe, color: "text-amber-400" },
-              { label: "العملاء النشطين", value: clients.filter((c) => c.active).length, icon: CheckCircle2, color: "text-emerald-400" },
-              { label: "المناسبات المتاحة", value: occasionsList.length, icon: Sparkles, color: "text-purple-400" },
+              { label: _t("ui.s0668"), value: clients.length, icon: Users, color: "text-blue-400" },
+              { label: _t("ui.s0553"), value: SAUDI_OCCASIONS[globalTheme]?.shortName || "—", icon: Globe, color: "text-amber-400" },
+              { label: _t("ui.s0669"), value: clients.filter((c) => c.active).length, icon: CheckCircle2, color: "text-emerald-400" },
+              { label: _t("ui.s0765"), value: occasionsList.length, icon: Sparkles, color: "text-purple-400" },
             ].map((stat) => (
               <div key={stat.label} className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-1">
                 <stat.icon className={`w-4 h-4 ${stat.color}`} />
@@ -169,17 +171,17 @@ export default function AdminDashboardPage() {
             <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-4">
               <div className="flex items-center gap-3">
                 <Globe className="w-5 h-5 text-amber-400" />
-                <h2 className="text-lg font-extrabold text-white">شعار المنصة</h2>
+                <h2 className="text-lg font-extrabold text-white">{_t("ui.s1494")}</h2>
               </div>
               <p className="text-xs text-slate-400">
-                يظهر في رأس موقع mken.live وتذييله ولوحة التحكم بعد الحفظ مباشرة.
+                {_t("ui.s2090")}
               </p>
               <BrandLogoUploader
                 value={platformLogo}
                 onPersist={async (logo) => {
                   const result = await setPlatformLogo(logo);
-                  if (result.success) showToast(logo ? "تم حفظ شعار المنصة" : "تم إزالة شعار المنصة", "success");
-                  else showToast(result.message || "تعذّر حفظ شعار المنصة", "error");
+                  if (result.success) showToast(logo ? _t("ui.s1070") : _t("ui.s1008"), "success");
+                  else showToast(result.message || _t("ui.s0968"), "error");
                   return result;
                 }}
               />
@@ -187,8 +189,8 @@ export default function AdminDashboardPage() {
 
             <div className="flex items-center gap-3">
               <Globe className="w-5 h-5 text-amber-400" />
-              <h2 className="text-lg font-extrabold text-white">الثيم الافتراضي للمنصة</h2>
-              <span className="text-xs text-slate-500">← يُطبَّق على جميع صفحات مكّن ما لم يكن للعميل ثيم مخصص</span>
+              <h2 className="text-lg font-extrabold text-white">{_t("ui.s0548")}</h2>
+              <span className="text-xs text-slate-500">{_t("ui.s2119")}</span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -202,10 +204,10 @@ export default function AdminDashboardPage() {
                       if (result.success) {
                         showToast(`تم اعتماد ثيم المنصة: ${occ.shortName}`, "success");
                       } else {
-                        showToast(result.message || "تعذّر حفظ الثيم", "error");
+                        showToast(result.message || _t("ui.s0966"), "error");
                       }
                     }}
-                    className={`p-4 rounded-2xl border text-right transition-all relative group ${
+                    className={`p-4 rounded-2xl border text-start transition-all relative group ${
                       isActive
                         ? "bg-slate-900 border-amber-500 shadow-xl ring-2 ring-amber-500/30"
                         : "bg-slate-900/60 border-slate-800 hover:border-slate-600"
@@ -240,7 +242,7 @@ export default function AdminDashboardPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <Users className="w-5 h-5 text-blue-400" />
-              <h2 className="text-lg font-extrabold text-white">ثيمات العملاء</h2>
+              <h2 className="text-lg font-extrabold text-white">{_t("ui.s1140")}</h2>
             </div>
             {isSuperAdmin && (
               <button
@@ -248,7 +250,7 @@ export default function AdminDashboardPage() {
                 className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-md transition-all"
               >
                 <Plus className="w-3.5 h-3.5" />
-                إضافة عميل
+                {_t("ui.s0248")}
               </button>
             )}
           </div>
@@ -258,7 +260,7 @@ export default function AdminDashboardPage() {
             <div className="p-6 rounded-3xl bg-slate-900/90 border border-emerald-500/30 shadow-xl space-y-5">
               <div className="flex items-center justify-between">
                 <h3 className="font-extrabold text-emerald-400 flex items-center gap-2">
-                  <Plus className="w-4 h-4" /> إضافة عميل جديد
+                  <Plus className="w-4 h-4" /> {_t("ui.s0249")}
                 </h3>
                 <button onClick={() => setShowAddForm(false)} className="text-slate-500 hover:text-white">
                   <X className="w-4 h-4" />
@@ -267,14 +269,14 @@ export default function AdminDashboardPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {[
-                  { key: "slug", label: "المعرّف (slug) *", placeholder: "my-client", dir: "ltr" },
-                  { key: "name", label: "اسم المنشأة *", placeholder: "صالون النخبة" },
-                  { key: "tagline", label: "الشعار القصير", placeholder: "احجز وادخل بدون انتظار" },
-                  { key: "phone", label: "رقم الهاتف", placeholder: "05XXXXXXXX / 01XXXXXXXX", dir: "ltr" },
-                  { key: "whatsapp", label: "رقم واتساب", placeholder: "966XXXXXXXXX", dir: "ltr" },
-                  { key: "location", label: "الموقع", placeholder: "الرياض، المملكة العربية السعودية" },
-                  { key: "adminEmail", label: "إيميل الأدمن *", placeholder: "client@mken.live", dir: "ltr" },
-                  { key: "adminPassword", label: "رمز الأدمن *", placeholder: "Client#123", dir: "ltr" },
+                  { key: "slug", label: _t("ui.s0759"), placeholder: "my-client", dir: "ltr" },
+                  { key: "name", label: _t("ui.s0412"), placeholder: _t("ui.s1505") },
+                  { key: "tagline", label: _t("ui.s0648"), placeholder: _t("ui.s0336") },
+                  { key: "phone", label: _t("ui.s1415"), placeholder: "05XXXXXXXX / 01XXXXXXXX", dir: "ltr" },
+                  { key: "whatsapp", label: _t("ui.s1425"), placeholder: "966XXXXXXXXX", dir: "ltr" },
+                  { key: "location", label: _t("ui.s0782"), placeholder: _t("ui.s0621") },
+                  { key: "adminEmail", label: _t("ui.s0309"), placeholder: "client@mken.live", dir: "ltr" },
+                  { key: "adminPassword", label: _t("ui.s1428"), placeholder: "Client#123", dir: "ltr" },
                 ].map((field) => (
                   <div key={field.key} className="space-y-1">
                     <label className="block text-xs font-bold text-slate-300">{field.label}</label>
@@ -293,7 +295,7 @@ export default function AdminDashboardPage() {
 
                 {/* Type Select */}
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-slate-300">نوع المنشأة *</label>
+                  <label className="block text-xs font-bold text-slate-300">{_t("ui.s2027")}</label>
                   <select
                     value={newClient.type || "hotel"}
                     onChange={(e) => setNewClient((prev) => ({ ...prev, type: e.target.value as ClientRecord["type"] }))}
@@ -307,7 +309,7 @@ export default function AdminDashboardPage() {
 
                 {/* Theme Select */}
                 <div className="space-y-1">
-                  <label className="block text-xs font-bold text-slate-300">الثيم الافتراضي</label>
+                  <label className="block text-xs font-bold text-slate-300">{_t("ui.s0547")}</label>
                   <select
                     value={newClient.theme || "none"}
                     onChange={(e) => setNewClient((prev) => ({ ...prev, theme: e.target.value }))}
@@ -326,7 +328,7 @@ export default function AdminDashboardPage() {
                 className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 <Plus className="w-4 h-4" />
-                إضافة العميل الآن
+                {_t("ui.s0240")}
               </button>
             </div>
           )}
@@ -334,14 +336,14 @@ export default function AdminDashboardPage() {
           {/* Clients Table */}
           <div className="overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/90 shadow-xl">
             <div className="overflow-x-auto">
-              <table className="w-full text-right">
+              <table className="w-full text-start">
                 <thead>
                   <tr className="border-b border-slate-800 bg-slate-950/60">
-                    <th className="px-5 py-4 text-xs font-bold text-slate-400">العميل</th>
-                    <th className="px-5 py-4 text-xs font-bold text-slate-400">النوع</th>
-                    <th className="px-5 py-4 text-xs font-bold text-slate-400">إيميل الأدمن</th>
-                    <th className="px-5 py-4 text-xs font-bold text-slate-400">الثيم المخصص</th>
-                    <th className="px-5 py-4 text-xs font-bold text-slate-400">إجراءات</th>
+                    <th className="px-5 py-4 text-xs font-bold text-slate-400">{_t("ui.s0671")}</th>
+                    <th className="px-5 py-4 text-xs font-bold text-slate-400">{_t("ui.s0795")}</th>
+                    <th className="px-5 py-4 text-xs font-bold text-slate-400">{_t("ui.s0308")}</th>
+                    <th className="px-5 py-4 text-xs font-bold text-slate-400">{_t("ui.s0555")}</th>
+                    <th className="px-5 py-4 text-xs font-bold text-slate-400">{_t("ui.s0182")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
@@ -383,7 +385,7 @@ export default function AdminDashboardPage() {
                                 );
                                 setEditingSlug(null);
                                 if (!result.success) {
-                                  showToast(result.message || "تعذّر تغيير الثيم", "error");
+                                  showToast(result.message || _t("ui.s0965"), "error");
                                 }
                               }}
                               className="px-3 py-1.5 bg-slate-950 border border-amber-500/50 rounded-xl text-xs text-slate-100 focus:outline-none"
@@ -409,7 +411,7 @@ export default function AdminDashboardPage() {
                             <button
                               onClick={() => setEditingSlug(isEditing ? null : client.slug)}
                               className="p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 transition-colors"
-                              title="تغيير الثيم"
+                              title={_t("ui.s0982")}
                             >
                               <Palette className="w-3.5 h-3.5" />
                             </button>
@@ -417,7 +419,7 @@ export default function AdminDashboardPage() {
                               href={`/subscriber/${client.slug}`}
                               target="_blank"
                               className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/20 transition-colors"
-                              title="معاينة الصفحة"
+                              title={_t("ui.s1883")}
                             >
                               <ExternalLink className="w-3.5 h-3.5" />
                             </Link>
@@ -425,7 +427,7 @@ export default function AdminDashboardPage() {
                               <button
                                 onClick={() => setConfirmDelete(client.slug)}
                                 className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 transition-colors"
-                                title="حذف العميل"
+                                title={_t("ui.s1254")}
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -443,13 +445,13 @@ export default function AdminDashboardPage() {
           {/* Confirm Delete Modal */}
           {confirmDelete && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
-              <div className="bg-slate-900 border border-rose-800/50 rounded-3xl p-6 max-w-sm w-full text-right space-y-4 shadow-2xl">
+              <div className="bg-slate-900 border border-rose-800/50 rounded-3xl p-6 max-w-sm w-full text-start space-y-4 shadow-2xl">
                 <h3 className="font-extrabold text-white flex items-center gap-2">
                   <Trash2 className="w-5 h-5 text-rose-400" />
-                  تأكيد الحذف
+                  {_t("ui.s0873")}
                 </h3>
                 <p className="text-sm text-slate-400">
-                  هل أنت متأكد من حذف العميل <strong className="text-white">{confirmDelete}</strong>؟ لا يمكن التراجع عن هذا الإجراء.
+                  {_t("ui.s2042")} <strong className="text-white">{confirmDelete}</strong>{_t("ui.s0085")}
                 </p>
                 <div className="flex items-center gap-3 pt-2">
                   <button
@@ -459,13 +461,13 @@ export default function AdminDashboardPage() {
                     }}
                     className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs rounded-xl transition-all"
                   >
-                    نعم، احذف
+                    {_t("ui.s2011")}
                   </button>
                   <button
                     onClick={() => setConfirmDelete(null)}
                     className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs rounded-xl transition-all"
                   >
-                    إلغاء
+                    {_t("ui.s0288")}
                   </button>
                 </div>
               </div>

@@ -12,6 +12,8 @@ import {
   RefreshCw,
   MessageCircleHeart,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
+import { formatDateTime, formatNumber } from "@/lib/i18n";
 import type {
   MerchantLocalVisibilityMetrics,
   VisibilityPeriodKey,
@@ -27,13 +29,6 @@ export interface TenantSeoHeroCardsProps {
   onActionClick?: (actionId: "connect" | "geogrid" | "reviews" | "nap" | "services") => void;
 }
 
-function formatSyncTime(iso: string | null | undefined): string {
-  if (!iso) return "لم تتم المزامنة بعد";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "غير متاح";
-  return d.toLocaleString("ar-SA");
-}
-
 function MetricFooterMeta({
   sourceLabel,
   periodLabel,
@@ -47,21 +42,29 @@ function MetricFooterMeta({
   periodEnd: string;
   lastSync: string | null;
 }) {
+  const { locale, t } = useLanguage();
+  const formattedSync = (() => {
+    if (!lastSync) return t("admin.gbp.neverSynced");
+    const d = new Date(lastSync);
+    if (Number.isNaN(d.getTime())) return t("admin.gbp.unavailable");
+    return formatDateTime(d, locale);
+  })();
+
   return (
     <div className="pt-2 border-t border-slate-800/70 text-[10px] text-slate-400 space-y-0.5 leading-4">
       <p>
-        <span className="text-slate-500">المصدر: </span>
+        <span className="text-slate-500">{t("admin.gbp.sourceLabel")}</span>
         <span className="text-slate-300 font-medium">{sourceLabel}</span>
       </p>
       <p>
-        <span className="text-slate-500">الفترة: </span>
+        <span className="text-slate-500">{t("admin.gbp.periodLabel")}</span>
         <span className="text-slate-300">
           {periodLabel} ({periodStart} → {periodEnd})
         </span>
       </p>
       <p>
-        <span className="text-slate-500">آخر مزامنة: </span>
-        <span className="text-slate-300">{formatSyncTime(lastSync)}</span>
+        <span className="text-slate-500">{t("admin.gbp.lastSyncLabel")}</span>
+        <span className="text-slate-300">{formattedSync}</span>
       </p>
     </div>
   );
@@ -76,6 +79,7 @@ export default function TenantSeoHeroCards({
   onSync,
   onActionClick,
 }: TenantSeoHeroCardsProps) {
+  const { locale, dir, t } = useLanguage();
   const perf = metrics?.performance;
   const rep = metrics?.reputation;
   const comp = metrics?.completeness;
@@ -88,12 +92,12 @@ export default function TenantSeoHeroCards({
     : null;
 
   return (
-    <section className="space-y-4" aria-label="لوحة السيو المحلي والمقاييس الموثقة">
+    <section className="space-y-4" aria-label={t("admin.gbp.heroAria")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5 text-amber-400" />
           <h2 className="text-sm font-extrabold text-white">
-            مقاييس الظهور المحلي المحسوبة من المصادر المربوطة
+            {t("admin.gbp.heroHeading")}
           </h2>
         </div>
 
@@ -111,7 +115,11 @@ export default function TenantSeoHeroCards({
                       : "text-slate-400 hover:text-white"
                   }`}
                 >
-                  {key === "7d" ? "7 أيام" : key === "30d" ? "30 يوماً" : "90 يوماً"}
+                  {key === "7d"
+                    ? t("admin.gbp.period7d")
+                    : key === "30d"
+                      ? t("admin.gbp.period30d")
+                      : t("admin.gbp.period90d")}
                 </button>
               ))}
             </div>
@@ -125,7 +133,7 @@ export default function TenantSeoHeroCards({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold text-slate-100 disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
-              {syncing ? "جاري المزامنة…" : "تحديث المقاييس"}
+              {syncing ? t("admin.gbp.syncing") : t("admin.gbp.refreshMetrics")}
             </button>
           ) : null}
         </div>
@@ -133,12 +141,12 @@ export default function TenantSeoHeroCards({
 
       {metrics && !metrics.tableReady ? (
         <p className="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-2xl px-3.5 py-2">
-          ملاحظة: جدول تخزين مقاييس الظهور المحلي قيد التجهيز في قاعدة البيانات؛ المقاييس التي تتطلب تخزيناً تاريخياً معلّقة حتى تطبيق الهجرة، بينما تعمل المقاييس المحسوبة مباشرة من الجداول المربوطة.
+          {t("admin.gbp.tableNotReadyNote")}
         </p>
       ) : null}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" dir="rtl">
-        {/* ==================== البطاقة 1: أداء الظهور على خرائط وبحث Google ==================== */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" dir={dir}>
+        {/* Card 1: Google Search & Maps Visibility */}
         <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 flex flex-col justify-between space-y-4 shadow-xl">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -146,7 +154,7 @@ export default function TenantSeoHeroCards({
                 <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400">
                   <MapPin className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-bold text-slate-200">الظهور والتفاعل على Google</span>
+                <span className="text-xs font-bold text-slate-200">{t("admin.gbp.card.perfTitle")}</span>
               </div>
               <span
                 className={`text-[10px] font-extrabold px-2 py-0.5 rounded-lg border ${
@@ -155,7 +163,7 @@ export default function TenantSeoHeroCards({
                     : "bg-slate-800 text-slate-300 border-slate-700"
                 }`}
               >
-                {perf?.available ? "متزامن" : "معلّق"}
+                {perf?.available ? t("admin.gbp.synced") : t("admin.gbp.pending")}
               </span>
             </div>
 
@@ -163,44 +171,46 @@ export default function TenantSeoHeroCards({
               <div className="space-y-2">
                 <div className="flex items-baseline gap-2">
                   <span className="text-3xl font-black text-white tabular-nums">
-                    {totalImpressions?.toLocaleString("en-US")}
+                    {totalImpressions != null ? formatNumber(totalImpressions, locale) : "0"}
                   </span>
-                  <span className="text-xs text-slate-400">ظهور (بحث + خرائط)</span>
+                  <span className="text-xs text-slate-400">{t("admin.gbp.card.impressionsUnit")}</span>
                 </div>
                 <div className="grid grid-cols-3 gap-1.5 text-[10px] text-center">
                   <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-1.5">
-                    <p className="text-slate-400">اتصالات</p>
+                    <p className="text-slate-400">{t("admin.gbp.card.calls")}</p>
                     <p className="text-xs font-extrabold text-white tabular-nums">
-                      {perf.value.callClicks.toLocaleString("en-US")}
+                      {formatNumber(perf.value.callClicks, locale)}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-1.5">
-                    <p className="text-slate-400">موقع</p>
+                    <p className="text-slate-400">{t("admin.gbp.card.website")}</p>
                     <p className="text-xs font-extrabold text-white tabular-nums">
-                      {perf.value.websiteClicks.toLocaleString("en-US")}
+                      {formatNumber(perf.value.websiteClicks, locale)}
                     </p>
                   </div>
                   <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-1.5">
-                    <p className="text-slate-400">اتجاهات</p>
+                    <p className="text-slate-400">{t("admin.gbp.card.directions")}</p>
                     <p className="text-xs font-extrabold text-white tabular-nums">
-                      {perf.value.directionRequests.toLocaleString("en-US")}
+                      {formatNumber(perf.value.directionRequests, locale)}
                     </p>
                   </div>
                 </div>
               </div>
             ) : (
               <div className="space-y-1.5">
-                <span className="text-2xl font-black text-slate-400">غير متاح</span>
+                <span className="text-2xl font-black text-slate-400">{t("admin.gbp.unavailable")}</span>
                 <p className="text-[11px] text-slate-400 leading-5">
-                  {perf?.reasonIfUnavailable || "بانتظار ربط Google Business Profile ومزامنة البيانات."}
+                  {perf?.reasonIfUnavailable || t("admin.gbp.card.perfUnavailable")}
                 </p>
               </div>
             )}
 
             {geo?.available && geo.value && geo.value.averageRank != null ? (
               <p className="text-[11px] text-sky-300">
-                آخر فحص Geo-Grid: متوسط #{geo.value.averageRank.toFixed(1)} · الحزمة الثلاثية{" "}
-                {geo.value.top3Percentage != null ? `${geo.value.top3Percentage}%` : "—"}
+                {t("admin.gbp.card.lastGeoGrid", {
+                  rank: geo.value.averageRank.toFixed(1),
+                  top3: geo.value.top3Percentage != null ? `${geo.value.top3Percentage}%` : "—",
+                })}
               </p>
             ) : null}
 
@@ -218,22 +228,22 @@ export default function TenantSeoHeroCards({
           <button
             type="button"
             onClick={() => onActionClick?.(metrics?.gbpConnected || metrics?.mapsBound ? "geogrid" : "connect")}
-            className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-amber-500/40 text-right transition-colors"
+            className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-amber-500/40 text-start transition-colors"
           >
             <TrendingUp className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] text-amber-300 font-bold">الإجراء التالي:</p>
+              <p className="text-[10px] text-amber-300 font-bold">{t("admin.gbp.nextAction")}</p>
               <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
                 {metrics?.gbpConnected || metrics?.mapsBound
-                  ? "افتح فحص الترتيب الجغرافي (Geo-Grid)"
-                  : "اربط حساب Google Business أو رابط الخرائط"}
+                  ? t("admin.gbp.card.openGeoGrid")
+                  : t("admin.gbp.card.connectGbp")}
               </p>
             </div>
             <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-amber-400 shrink-0 mt-0.5" />
           </button>
         </div>
 
-        {/* ==================== البطاقة 2: السمعة والتقييم على خرائط Google ==================== */}
+        {/* Card 2: Reputation & Ratings */}
         <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 flex flex-col justify-between space-y-4 shadow-xl">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -241,7 +251,7 @@ export default function TenantSeoHeroCards({
                 <div className="p-2 rounded-xl bg-sky-500/10 text-sky-400">
                   <Star className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-bold text-slate-200">السمعة والتقييمات</span>
+                <span className="text-xs font-bold text-slate-200">{t("admin.gbp.card.repTitle")}</span>
               </div>
               <span
                 className={`text-[10px] font-extrabold px-2 py-0.5 rounded-lg border ${
@@ -250,7 +260,7 @@ export default function TenantSeoHeroCards({
                     : "bg-slate-800 text-slate-300 border-slate-700"
                 }`}
               >
-                {rep?.available ? "متزامن" : "معلّق"}
+                {rep?.available ? t("admin.gbp.synced") : t("admin.gbp.pending")}
               </span>
             </div>
 
@@ -261,18 +271,20 @@ export default function TenantSeoHeroCards({
                     {rep.value.rating.toFixed(1)} ★
                   </span>
                   <span className="text-xs text-slate-400">
-                    ({rep.value.reviewsCount.toLocaleString("en-US")} تقييم)
+                    {t("admin.gbp.card.reviewsCount", {
+                      count: formatNumber(rep.value.reviewsCount, locale),
+                    })}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-400 mt-1 leading-5">
-                  تقييم فعلي مسحوب من صفحة منشأتك المربوطة على خرائط Google.
+                  {t("admin.gbp.card.repDesc")}
                 </p>
               </div>
             ) : (
               <div className="space-y-1.5">
-                <span className="text-2xl font-black text-slate-400">غير متاح</span>
+                <span className="text-2xl font-black text-slate-400">{t("admin.gbp.unavailable")}</span>
                 <p className="text-[11px] text-slate-400 leading-5">
-                  {rep?.reasonIfUnavailable || "اربط صفحة خرائط Google لمزامنة التقييم الفعلي."}
+                  {rep?.reasonIfUnavailable || t("admin.gbp.card.repUnavailable")}
                 </p>
               </div>
             )}
@@ -291,20 +303,20 @@ export default function TenantSeoHeroCards({
           <button
             type="button"
             onClick={() => onActionClick?.("reviews")}
-            className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-sky-500/40 text-right transition-colors"
+            className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-sky-500/40 text-start transition-colors"
           >
             <CheckCircle2 className="w-4 h-4 text-sky-400 mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] text-sky-300 font-bold">الإجراء التالي:</p>
+              <p className="text-[10px] text-sky-300 font-bold">{t("admin.gbp.nextAction")}</p>
               <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
-                شارك رابط التقييم المباشر مع عملائك بدون تصفية
+                {t("admin.gbp.card.shareReviewLink")}
               </p>
             </div>
             <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-sky-400 shrink-0 mt-0.5" />
           </button>
         </div>
 
-        {/* ==================== البطاقة 3: اكتمال الملف وتطابق NAP ==================== */}
+        {/* Card 3: Profile Completeness & NAP */}
         <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 flex flex-col justify-between space-y-4 shadow-xl">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -312,7 +324,7 @@ export default function TenantSeoHeroCards({
                 <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
                   <AlertTriangle className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-bold text-slate-200">اكتمال الملف وتطابق NAP</span>
+                <span className="text-xs font-bold text-slate-200">{t("ui.s0447")}</span>
               </div>
               <span
                 className={`text-[10px] font-extrabold px-2 py-0.5 rounded-lg border ${
@@ -323,7 +335,7 @@ export default function TenantSeoHeroCards({
               >
                 {comp?.available && comp.value
                   ? `${comp.value.completed}/${comp.value.total}`
-                  : "معلّق"}
+                  : t("admin.gbp.pending")}
               </span>
             </div>
 
@@ -333,7 +345,7 @@ export default function TenantSeoHeroCards({
                   <span className="text-3xl font-black text-white tabular-nums">
                     {comp.value.score}%
                   </span>
-                  <span className="text-xs text-slate-400">اكتمال ملف المنشأة</span>
+                  <span className="text-xs text-slate-400">{t("admin.gbp.card.compUnit")}</span>
                 </div>
                 <div className="w-full bg-slate-950 rounded-full h-1.5 overflow-hidden">
                   <div
@@ -349,15 +361,15 @@ export default function TenantSeoHeroCards({
                 </div>
                 <p className="text-[11px] text-slate-400 leading-5">
                   {napScore != null
-                    ? `نسبة تطابق NAP في آخر فحص: ${napScore}%`
-                    : "تطابق NAP: اضغط «فحص NAP» أدناه لحساب التطابق المباشر مع خرائط Google."}
+                    ? t("admin.gbp.card.napScoreMsg", { score: napScore })
+                    : t("admin.gbp.card.napHint")}
                 </p>
               </div>
             ) : (
               <div className="space-y-1.5">
-                <span className="text-2xl font-black text-slate-400">غير متاح</span>
+                <span className="text-2xl font-black text-slate-400">{t("admin.gbp.unavailable")}</span>
                 <p className="text-[11px] text-slate-400 leading-5">
-                  {comp?.reasonIfUnavailable || "تعذّر حساب اكتمال الملف."}
+                  {comp?.reasonIfUnavailable || t("admin.gbp.card.compUnavailable")}
                 </p>
               </div>
             )}
@@ -376,20 +388,20 @@ export default function TenantSeoHeroCards({
           <button
             type="button"
             onClick={() => onActionClick?.("nap")}
-            className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-emerald-500/40 text-right transition-colors"
+            className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-emerald-500/40 text-start transition-colors"
           >
             <Sparkles className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] text-emerald-300 font-bold">الإجراء التالي:</p>
+              <p className="text-[10px] text-emerald-300 font-bold">{t("admin.gbp.nextAction")}</p>
               <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
-                افحص تطابق الاسم والهاتف والعنوان (NAP)
+                {t("admin.gbp.card.checkNap")}
               </p>
             </div>
             <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400 shrink-0 mt-0.5" />
           </button>
         </div>
 
-        {/* ==================== البطاقة 4: طلبات التقييم المتوافقة ==================== */}
+        {/* Card 4: Compliant Review Requests */}
         <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 flex flex-col justify-between space-y-4 shadow-xl">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -397,7 +409,7 @@ export default function TenantSeoHeroCards({
                 <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
                   <MessageCircleHeart className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-bold text-slate-200">طلبات التقييم المرسلة</span>
+                <span className="text-xs font-bold text-slate-200">{t("admin.gbp.card.funnelTitle")}</span>
               </div>
               <span
                 className={`text-[10px] font-extrabold px-2 py-0.5 rounded-lg border ${
@@ -406,7 +418,7 @@ export default function TenantSeoHeroCards({
                     : "bg-slate-800 text-slate-300 border-slate-700"
                 }`}
               >
-                {funnel?.available ? "متاح" : "معلّق"}
+                {funnel?.available ? t("admin.gbp.available") : t("admin.gbp.pending")}
               </span>
             </div>
 
@@ -414,19 +426,23 @@ export default function TenantSeoHeroCards({
               <div>
                 <div className="flex items-baseline gap-2">
                   <span className="text-3xl font-black text-white tabular-nums">
-                    {funnel.value.sent.toLocaleString("en-US")}
+                    {formatNumber(funnel.value.sent, locale)}
                   </span>
-                  <span className="text-xs text-slate-400">طلب مرسل</span>
+                  <span className="text-xs text-slate-400">{t("admin.gbp.card.sentUnit")}</span>
                 </div>
                 <p className="text-[11px] text-slate-400 mt-1 leading-5">
-                  الإجمالي: {funnel.value.total} · فشل: {funnel.value.failed} · تخطّي: {funnel.value.skipped}
+                  {t("admin.gbp.card.funnelBreakdown", {
+                    total: formatNumber(funnel.value.total, locale),
+                    failed: formatNumber(funnel.value.failed, locale),
+                    skipped: formatNumber(funnel.value.skipped, locale),
+                  })}
                 </p>
               </div>
             ) : (
               <div className="space-y-1.5">
-                <span className="text-2xl font-black text-slate-400">غير متاح</span>
+                <span className="text-2xl font-black text-slate-400">{t("admin.gbp.unavailable")}</span>
                 <p className="text-[11px] text-slate-400 leading-5">
-                  {funnel?.reasonIfUnavailable || "تعذّر قراءة سجل طلبات التقييم."}
+                  {funnel?.reasonIfUnavailable || t("admin.gbp.card.funnelUnavailable")}
                 </p>
               </div>
             )}
@@ -445,13 +461,13 @@ export default function TenantSeoHeroCards({
           <button
             type="button"
             onClick={() => onActionClick?.("reviews")}
-            className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-emerald-500/40 text-right transition-colors"
+            className="w-full group flex items-start gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 hover:border-emerald-500/40 text-start transition-colors"
           >
             <MessageCircleHeart className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] text-emerald-300 font-bold">الإجراء التالي:</p>
+              <p className="text-[10px] text-emerald-300 font-bold">{t("admin.gbp.nextAction")}</p>
               <p className="text-[11px] text-slate-300 group-hover:text-white leading-5 truncate">
-                إدارة وإرسال طلبات التقييم المتوافقة
+                {t("admin.gbp.card.manageReviews")}
               </p>
             </div>
             <ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400 shrink-0 mt-0.5" />

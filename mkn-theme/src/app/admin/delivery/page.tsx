@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
+import { useLanguage } from "@/context/LanguageContext";
+import { formatCurrency, formatDateTime, type Locale } from "@/lib/i18n";
 import {
   CLAIM_STATUS_LABELS_AR,
   CLAIM_STATUSES,
@@ -30,14 +32,15 @@ import {
 
 type TabId = "orders" | "settings" | "ledger" | "claims";
 
-function fmtDate(iso: string | null): string {
+function fmtDate(iso: string | null, locale: Locale): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("ar-SA", { dateStyle: "short", timeStyle: "short" });
+  return formatDateTime(d, locale);
 }
 
 export default function AdminDeliveryPage() {
+  const { locale, dir, t } = useLanguage();
   const { session, isSuperAdmin, clients } = useAdmin();
   const { showToast } = useApp();
 
@@ -134,15 +137,15 @@ export default function AdminDeliveryPage() {
         setTableMissing(tasksJson.tableMissing === true);
       }
     } catch {
-      showToast("تعذّر تحميل بيانات التوصيل", "error");
+      showToast(t("storefront.track.serverError"), "error");
     } finally {
       setLoading(false);
     }
-  }, [tenant, query, showToast]);
+  }, [tenant, query, showToast, t]);
 
   useEffect(() => {
-    const t = setTimeout(() => void loadAll(), 0);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => void loadAll(), 0);
+    return () => clearTimeout(timer);
   }, [loadAll]);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
@@ -191,7 +194,7 @@ export default function AdminDeliveryPage() {
       setWebhookSecretInput("");
       showToast(data.message || "تم حفظ إعدادات التوصيل", "success");
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(t("storefront.track.serverError"), "error");
     } finally {
       setSaving(false);
     }
@@ -233,18 +236,18 @@ export default function AdminDeliveryPage() {
       showToast(data.message || "تم التحديث بنجاح", "success");
       await loadAll();
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(t("storefront.track.serverError"), "error");
     }
   };
 
   return (
-    <div className="space-y-6 text-right" dir="rtl">
+    <div className="space-y-6 text-start" dir={dir}>
       {/* Header */}
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
             <Bike className="w-4 h-4" />
-            <span>تكامل التوصيل — رونق الخيال</span>
+            <span>{t("admin.delivery.badge")}</span>
           </div>
           <button
             type="button"
@@ -253,15 +256,15 @@ export default function AdminDeliveryPage() {
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            تحديث
+            {t("admin.delivery.refresh")}
           </button>
         </div>
 
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div>
-            <h1 className="text-2xl font-extrabold text-white">إدارة التوصيل (رونق الخيال)</h1>
+            <h1 className="text-2xl font-extrabold text-white">{t("admin.delivery.title")}</h1>
             <p className="text-xs text-slate-400 mt-1">
-              مكّن يبقى نظام الطلبات، ورونق الخيال هو مشغّل التوصيل. التفعيل اختياري لكل منشأة (معطّل افتراضياً).
+              {t("admin.delivery.subtitle")}
             </p>
           </div>
           {isSuperAdmin && (
@@ -283,10 +286,10 @@ export default function AdminDeliveryPage() {
         <div className="flex gap-2 flex-wrap pt-2 border-t border-slate-800">
           {(
             [
-              { id: "orders", label: `الطلبات والمقاييس (${tasks.length})` },
-              { id: "settings", label: "الإعدادات والربط" },
-              { id: "ledger", label: `المالية و COD (${ledger.length})` },
-              { id: "claims", label: "التأمين والمطالبات" },
+              { id: "orders", label: t("admin.delivery.tab.orders", { count: tasks.length }) },
+              { id: "settings", label: t("admin.delivery.tab.settings") },
+              { id: "ledger", label: t("admin.delivery.tab.ledger", { count: ledger.length }) },
+              { id: "claims", label: t("admin.delivery.tab.claims") },
             ] as const
           ).map((item) => (
             <button
@@ -308,7 +311,7 @@ export default function AdminDeliveryPage() {
       {tableMissing && (
         <div className="p-4 rounded-2xl bg-amber-950/40 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
-          <span>جداول التوصيل لم تُطبّق بعد على قاعدة البيانات الإنتاجية (الوضع الآمن مفعّل). يمكنك مراجعة الإعدادات، وسيعمل التتبع فور تطبيق الترحيل.</span>
+          <span>{t("admin.delivery.tableMissing")}</span>
         </div>
       )}
 
@@ -316,14 +319,14 @@ export default function AdminDeliveryPage() {
         <div className="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/40 text-rose-200 text-xs flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 font-bold">
             <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-            <span>يوجد {alertsCount} مهمة توصيل تعذّر إرسالها لرونق وتنتظر إعادة المحاولة.</span>
+            <span>{t("admin.delivery.alertsBanner", { count: alertsCount })}</span>
           </div>
           <button
             type="button"
             onClick={() => setTab("orders")}
             className="px-3 py-1.5 rounded-lg bg-rose-500 text-slate-950 font-extrabold text-[11px]"
           >
-            عرض المهام
+            {t("admin.delivery.viewTasks")}
           </button>
         </div>
       )}
@@ -335,15 +338,15 @@ export default function AdminDeliveryPage() {
             <div className="space-y-3">
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                 {[
-                  { label: "مكتملة", value: metrics.completedCount },
-                  { label: "متأخرة", value: metrics.lateCount },
-                  { label: "مرتجعة", value: metrics.returnedCount },
+                  { label: t("admin.delivery.metric.completed"), value: metrics.completedCount },
+                  { label: t("admin.delivery.metric.late"), value: metrics.lateCount },
+                  { label: t("admin.delivery.metric.returned"), value: metrics.returnedCount },
                   {
-                    label: "متوسط الاستلام (دقيقة)",
+                    label: t("admin.delivery.metric.avgPickup"),
                     value: metrics.avgPickupMinutes ?? "—",
                   },
                   {
-                    label: "متوسط التوصيل (دقيقة)",
+                    label: t("admin.delivery.metric.avgDelivery"),
                     value: metrics.avgDeliveryMinutes ?? "—",
                   },
                 ].map((m) => (
@@ -357,16 +360,19 @@ export default function AdminDeliveryPage() {
                 ))}
               </div>
               <p className="text-[11px] text-slate-500">
-                المصدر: <span className="font-mono">{metrics.source}</span> · الفترة:{" "}
-                {fmtDate(metrics.periodStart)} — {fmtDate(metrics.periodEnd)} · آخر مزامنة:{" "}
-                {fmtDate(metrics.lastSyncAt)}
+                {t("admin.delivery.provenance", {
+                  source: metrics.source,
+                  start: fmtDate(metrics.periodStart, locale),
+                  end: fmtDate(metrics.periodEnd, locale),
+                  sync: fmtDate(metrics.lastSyncAt, locale),
+                })}
               </p>
             </div>
           )}
 
           {tasks.length === 0 ? (
             <div className="p-10 rounded-3xl bg-slate-900/60 border border-slate-800 text-center text-xs text-slate-400">
-              لا توجد مهام توصيل عبر رونق الخيال خلال الفترة المحددة.
+              {t("admin.delivery.noTasks")}
             </div>
           ) : (
             <div className="space-y-3">
@@ -387,19 +393,26 @@ export default function AdminDeliveryPage() {
                         </span>
                       )}
                     </div>
-                    <span className="text-[11px] text-slate-400">{fmtDate(task.createdAt)}</span>
+                    <span className="text-[11px] text-slate-400">{fmtDate(task.createdAt, locale)}</span>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-slate-300">
-                    <div>المندوب: {task.riderDisplayName || task.riderId || "—"}</div>
-                    <div>COD: {task.codAmountSar} ر.س</div>
-                    <div>القيمة المصرّحة: {task.declaredValueSar} ر.س</div>
-                    <div>إثبات التسليم: {task.podReference ? `${task.podType || "POD"} (${task.podReference})` : "—"}</div>
+                    <div>{t("admin.delivery.rider", { value: task.riderDisplayName || task.riderId || "—" })}</div>
+                    <div>{t("admin.delivery.cod", { amount: formatCurrency(task.codAmountSar, locale) })}</div>
+                    <div>{t("admin.delivery.declaredValue", { amount: formatCurrency(task.declaredValueSar, locale) })}</div>
+                    <div>
+                      {t("admin.delivery.pod", {
+                        value: task.podReference ? `${task.podType || "POD"} (${task.podReference})` : "—",
+                      })}
+                    </div>
                   </div>
 
                   {task.lastError && (
                     <p className="text-xs text-rose-300 bg-rose-950/40 border border-rose-800/40 rounded-xl p-2.5">
-                      خطأ الإرسال: {task.lastError} (محاولات: {task.retryCount})
+                      {t("admin.delivery.dispatchError", {
+                        error: task.lastError,
+                        count: task.retryCount,
+                      })}
                     </p>
                   )}
 
@@ -410,7 +423,7 @@ export default function AdminDeliveryPage() {
                         onClick={() => void runTaskAction(task.id, { action: "retry_dispatch" })}
                         className="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs"
                       >
-                        إعادة الإرسال لرونق
+                        {t("admin.delivery.retryDispatch")}
                       </button>
                     )}
                     {task.merchantAlertRequired && !task.merchantAlertAckAt && (
@@ -419,7 +432,7 @@ export default function AdminDeliveryPage() {
                         onClick={() => void runTaskAction(task.id, { action: "ack_alert" })}
                         className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-200 font-bold text-xs"
                       >
-                        تأكيد قراءة التنبيه
+                        {t("admin.delivery.ackAlert")}
                       </button>
                     )}
                     {task.status !== "delivered" && task.status !== "cancelled" && task.status !== "returned" && (
@@ -433,7 +446,7 @@ export default function AdminDeliveryPage() {
                         }
                         className="px-3 py-1.5 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-300 font-bold text-xs"
                       >
-                        إلغاء التوصيل
+                        {t("admin.delivery.cancelDelivery")}
                       </button>
                     )}
                   </div>
@@ -452,9 +465,9 @@ export default function AdminDeliveryPage() {
         >
           <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-slate-950/70 border border-slate-800">
             <div>
-              <p className="text-sm font-extrabold text-white">تفعيل التوصيل عبر رونق الخيال</p>
+              <p className="text-sm font-extrabold text-white">{t("admin.delivery.enableTitle")}</p>
               <p className="text-xs text-slate-400">
-                الافتراضي معطّل. عند التفعيل يظهر خيار التوصيل للعميل قبل تأكيد الطلب.
+                {t("admin.delivery.enableDesc")}
               </p>
             </div>
             <input
@@ -470,18 +483,18 @@ export default function AdminDeliveryPage() {
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold text-slate-300 flex items-center gap-1.5">
                   <KeyRound className="w-4 h-4 text-emerald-400" />
-                  رابط Webhook الخاص بمنشأتك (يُزوّد لرونق الخيال):
+                  {t("admin.delivery.webhookLabel")}
                 </span>
                 <button
                   type="button"
                   onClick={() => {
                     void navigator.clipboard.writeText(settings.webhookUrl);
-                    showToast("تم نسخ رابط Webhook", "success");
+                    showToast(t("admin.delivery.copy"), "success");
                   }}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 text-emerald-300 font-bold"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  نسخ
+                  {t("admin.delivery.copy")}
                 </button>
               </div>
               <p className="font-mono text-[11px] text-emerald-300 break-all" dir="ltr">
@@ -492,7 +505,7 @@ export default function AdminDeliveryPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <label className="space-y-1">
-              <span className="font-bold text-slate-300">رابط Ronaq API Base URL</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.apiBaseUrl")}</span>
               <input
                 type="url"
                 dir="ltr"
@@ -504,7 +517,7 @@ export default function AdminDeliveryPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="font-bold text-slate-300">معرّف التاجر لدى رونق</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.merchantExtId")}</span>
               <input
                 type="text"
                 dir="ltr"
@@ -516,23 +529,27 @@ export default function AdminDeliveryPage() {
 
             <label className="space-y-1">
               <span className="font-bold text-slate-300">
-                مفتاح API (مشفر){" "}
-                {settings?.hasApiKey && <span className="text-emerald-400">· محفوظ</span>}
+                {t("admin.delivery.apiKey")}{" "}
+                {settings?.hasApiKey && <span className="text-emerald-400">{t("admin.delivery.savedTag")}</span>}
               </span>
               <input
                 type="password"
                 dir="ltr"
                 value={apiKeyInput}
                 onChange={(e) => setApiKeyInput(e.target.value)}
-                placeholder={settings?.hasApiKey ? "•••••••• (اتركه فارغاً للإبقاء)" : "أدخل مفتاح API"}
+                placeholder={
+                  settings?.hasApiKey
+                    ? t("admin.delivery.apiKeyPlaceholderKeep")
+                    : t("admin.delivery.apiKeyPlaceholderNew")
+                }
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-100"
               />
             </label>
 
             <label className="space-y-1">
               <span className="font-bold text-slate-300">
-                سر توقيع Webhook (مشفر){" "}
-                {settings?.hasWebhookSecret && <span className="text-emerald-400">· محفوظ</span>}
+                {t("admin.delivery.webhookSecret")}{" "}
+                {settings?.hasWebhookSecret && <span className="text-emerald-400">{t("admin.delivery.savedTag")}</span>}
               </span>
               <input
                 type="password"
@@ -540,25 +557,27 @@ export default function AdminDeliveryPage() {
                 value={webhookSecretInput}
                 onChange={(e) => setWebhookSecretInput(e.target.value)}
                 placeholder={
-                  settings?.hasWebhookSecret ? "•••••••• (اتركه فارغاً للإبقاء)" : "أدخل سر Webhook"
+                  settings?.hasWebhookSecret
+                    ? t("admin.delivery.apiKeyPlaceholderKeep")
+                    : t("admin.delivery.webhookSecretPlaceholderNew")
                 }
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-100"
               />
             </label>
 
             <label className="space-y-1 sm:col-span-2">
-              <span className="font-bold text-slate-300">نطاق التغطية (الأحياء/المدن مفصولة بفاصلة)</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.coverageAreas")}</span>
               <input
                 type="text"
                 value={coverageText}
                 onChange={(e) => setCoverageText(e.target.value)}
-                placeholder="العزيزية، شوران، الدفاع، الهجرة"
+                placeholder={t("admin.delivery.coveragePlaceholder")}
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-100"
               />
             </label>
 
             <label className="space-y-1">
-              <span className="font-bold text-slate-300">بداية ساعات التوصيل</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.workStart")}</span>
               <input
                 type="time"
                 value={workStart}
@@ -568,7 +587,7 @@ export default function AdminDeliveryPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="font-bold text-slate-300">نهاية ساعات التوصيل</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.workEnd")}</span>
               <input
                 type="time"
                 value={workEnd}
@@ -578,19 +597,19 @@ export default function AdminDeliveryPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="font-bold text-slate-300">من يتحمّل رسوم التوصيل؟</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.feePayer")}</span>
               <select
                 value={feePayer}
                 onChange={(e) => setFeePayer(e.target.value === "merchant" ? "merchant" : "customer")}
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-100"
               >
-                <option value="customer">العميل</option>
-                <option value="merchant">التاجر (توصيل مجاني للعميل)</option>
+                <option value="customer">{t("admin.delivery.payerCustomer")}</option>
+                <option value="merchant">{t("admin.delivery.payerMerchant")}</option>
               </select>
             </label>
 
             <label className="space-y-1">
-              <span className="font-bold text-slate-300">رسوم التوصيل (ر.س)</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.deliveryFee")}</span>
               <input
                 type="number"
                 min="0"
@@ -602,7 +621,7 @@ export default function AdminDeliveryPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="font-bold text-slate-300">الوقت المتوقع للتوصيل (دقيقة)</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.estimatedMinutes")}</span>
               <input
                 type="number"
                 min="5"
@@ -613,7 +632,7 @@ export default function AdminDeliveryPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="font-bold text-slate-300">الحد الأدنى للطلب (ر.س)</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.minOrder")}</span>
               <input
                 type="number"
                 min="0"
@@ -625,7 +644,7 @@ export default function AdminDeliveryPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="font-bold text-slate-300">الحد الأقصى لقيمة الطرد (ر.س — 0 = بدون حد)</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.maxParcelValue")}</span>
               <input
                 type="number"
                 min="0"
@@ -637,7 +656,7 @@ export default function AdminDeliveryPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="font-bold text-slate-300">الحد الأقصى لوزن الطرد (كجم)</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.maxParcelWeight")}</span>
               <input
                 type="number"
                 min="0"
@@ -655,7 +674,7 @@ export default function AdminDeliveryPage() {
                 onChange={(e) => setCodEnabled(e.target.checked)}
                 className="accent-emerald-500"
               />
-              <span className="font-bold text-slate-200">السماح بالدفع عند الاستلام (COD)</span>
+              <span className="font-bold text-slate-200">{t("admin.delivery.allowCod")}</span>
             </label>
 
             <label className="flex items-center gap-2 p-3 rounded-xl bg-slate-950 border border-slate-800">
@@ -665,11 +684,11 @@ export default function AdminDeliveryPage() {
                 onChange={(e) => setInsuranceEnabled(e.target.checked)}
                 className="accent-emerald-500"
               />
-              <span className="font-bold text-slate-200">إتاحة خيار التأمين / القيمة المصرّح بها</span>
+              <span className="font-bold text-slate-200">{t("admin.delivery.allowInsurance")}</span>
             </label>
 
             <label className="space-y-1">
-              <span className="font-bold text-slate-300">رسوم التأمين الإضافية (ر.س)</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.insuranceFee")}</span>
               <input
                 type="number"
                 min="0"
@@ -681,7 +700,7 @@ export default function AdminDeliveryPage() {
             </label>
 
             <label className="space-y-1">
-              <span className="font-bold text-slate-300">سقف المسؤولية المتفق عليه (ر.س)</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.liabilityCap")}</span>
               <input
                 type="number"
                 min="0"
@@ -694,7 +713,7 @@ export default function AdminDeliveryPage() {
 
             {/* Contract revenue split rates — safe 0 defaults */}
             <label className="space-y-1">
-              <span className="font-bold text-slate-300">عمولة مكّن التعاقدية (نقاط أساس: 100 = 1%، افتراضي 0)</span>
+              <span className="font-bold text-slate-300">{t("admin.delivery.commissionBps")}</span>
               <input
                 type="number"
                 min="0"
@@ -707,7 +726,7 @@ export default function AdminDeliveryPage() {
 
             <div className="grid grid-cols-2 gap-2">
               <label className="space-y-1">
-                <span className="font-bold text-slate-300">نمط حصة رونق</span>
+                <span className="font-bold text-slate-300">{t("admin.delivery.ronaqShareMode")}</span>
                 <select
                   value={ronaqShareMode}
                   onChange={(e) =>
@@ -715,12 +734,12 @@ export default function AdminDeliveryPage() {
                   }
                   className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-slate-100"
                 >
-                  <option value="fixed">مبلغ ثابت (ر.س)</option>
-                  <option value="percentage">نسبة (نقاط أساس)</option>
+                  <option value="fixed">{t("admin.delivery.shareFixed")}</option>
+                  <option value="percentage">{t("admin.delivery.sharePercentage")}</option>
                 </select>
               </label>
               <label className="space-y-1">
-                <span className="font-bold text-slate-300">قيمة حصة رونق (افتراضي 0)</span>
+                <span className="font-bold text-slate-300">{t("admin.delivery.ronaqShareValue")}</span>
                 <input
                   type="number"
                   min="0"
@@ -741,7 +760,7 @@ export default function AdminDeliveryPage() {
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-950/50 border border-rose-800/60 text-rose-300 text-xs font-bold"
             >
               <Trash2 className="w-4 h-4" />
-              مسح المفاتيح وإيقاف التوصيل
+              {t("admin.delivery.clearSecrets")}
             </button>
             <button
               type="submit"
@@ -749,7 +768,7 @@ export default function AdminDeliveryPage() {
               className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold disabled:opacity-50"
             >
               <CheckCircle2 className="w-4 h-4" />
-              {saving ? "جاري الحفظ..." : "حفظ الإعدادات"}
+              {saving ? t("admin.delivery.saving") : t("admin.delivery.saveSettings")}
             </button>
           </div>
         </form>
@@ -760,36 +779,40 @@ export default function AdminDeliveryPage() {
         <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4">
           <div className="flex items-center gap-2 text-sm font-extrabold text-white">
             <Wallet className="w-4 h-4 text-amber-400" />
-            <span>دفتر قيود التوصيل وتسوية COD</span>
+            <span>{t("admin.delivery.ledgerTitle")}</span>
           </div>
           {ledger.length === 0 ? (
-            <p className="text-xs text-slate-400">لا توجد قيود مالية للتوصيل بعد.</p>
+            <p className="text-xs text-slate-400">{t("admin.delivery.noLedger")}</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-right">
+              <table className="w-full text-xs text-start">
                 <thead className="text-slate-400 border-b border-slate-800">
                   <tr>
-                    <th className="py-2 px-2">الطلب</th>
-                    <th className="py-2 px-2">الدافع</th>
-                    <th className="py-2 px-2">الرسوم</th>
-                    <th className="py-2 px-2">عمولة مكّن</th>
-                    <th className="py-2 px-2">حصة رونق</th>
-                    <th className="py-2 px-2">التأمين</th>
-                    <th className="py-2 px-2">COD</th>
-                    <th className="py-2 px-2">تسوية COD</th>
-                    <th className="py-2 px-2">الفوترة</th>
+                    <th className="py-2 px-2">{t("admin.delivery.col.order")}</th>
+                    <th className="py-2 px-2">{t("admin.delivery.col.payer")}</th>
+                    <th className="py-2 px-2">{t("admin.delivery.col.fee")}</th>
+                    <th className="py-2 px-2">{t("admin.delivery.col.commission")}</th>
+                    <th className="py-2 px-2">{t("admin.delivery.col.ronaqShare")}</th>
+                    <th className="py-2 px-2">{t("admin.delivery.col.insurance")}</th>
+                    <th className="py-2 px-2">{t("admin.delivery.col.cod")}</th>
+                    <th className="py-2 px-2">{t("admin.delivery.col.codRecon")}</th>
+                    <th className="py-2 px-2">{t("admin.delivery.col.invoicing")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
                   {ledger.map((row) => (
                     <tr key={row.id}>
                       <td className="py-2.5 px-2 font-mono text-amber-300">#{row.orderId}</td>
-                      <td className="py-2.5 px-2">{row.feePayer === "merchant" ? "التاجر" : "العميل"}</td>
-                      <td className="py-2.5 px-2">{row.deliveryFeeSar} ر.س</td>
-                      <td className="py-2.5 px-2">{row.makkanCommissionSar} ر.س</td>
-                      <td className="py-2.5 px-2">{row.ronaqShareSar} ر.س</td>
-                      <td className="py-2.5 px-2">{row.insuranceFeeSar} ر.س</td>
-                      <td className="py-2.5 px-2">{row.codAmountSar} ر.س</td>
+                      <td className="py-2.5 px-2">
+                        {row.feePayer === "merchant"
+                          ? t("admin.delivery.payerMerchantShort")
+                          : t("admin.delivery.payerCustomer")}
+                      </td>
+                      <td className="py-2.5 px-2">{formatCurrency(row.deliveryFeeSar, locale)}</td>
+                      <td className="py-2.5 px-2">{formatCurrency(row.makkanCommissionSar, locale)}</td>
+                      <td className="py-2.5 px-2">{formatCurrency(row.ronaqShareSar, locale)}</td>
+                      <td className="py-2.5 px-2">{formatCurrency(row.insuranceFeeSar, locale)}</td>
+                      <td className="py-2.5 px-2">{formatCurrency(row.codAmountSar, locale)}</td>
                       <td className="py-2.5 px-2">
                         <select
                           value={row.codReconciliationStatus}
@@ -823,10 +846,10 @@ export default function AdminDeliveryPage() {
         <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4">
           <div className="flex items-center gap-2 text-sm font-extrabold text-white">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>التأمين، القيمة المصرّح بها، وسجل المطالبات</span>
+            <span>{t("admin.delivery.claimsTitle")}</span>
           </div>
           {tasks.length === 0 ? (
-            <p className="text-xs text-slate-400">لا توجد شحنات مسجلة بعد.</p>
+            <p className="text-xs text-slate-400">{t("admin.delivery.noShipments")}</p>
           ) : (
             <div className="space-y-3">
               {tasks.map((task) => (
@@ -836,10 +859,20 @@ export default function AdminDeliveryPage() {
                 >
                   <div className="space-y-1">
                     <p className="font-bold text-white">
-                      طلب #{task.orderId} · القيمة المصرّح بها: {task.declaredValueSar} ر.س
+                      {t("admin.delivery.claimOrderLine", {
+                        orderId: task.orderId,
+                        amount: formatCurrency(task.declaredValueSar, locale),
+                      })}
                     </p>
                     <p className="text-slate-400">
-                      التأمين: {task.insuranceOptedIn ? `مفعّل (${task.insuranceFeeSar} ر.س)` : "غير مفعّل"} · سقف المسؤولية: {task.liabilityCapSar} ر.س
+                      {t("admin.delivery.claimInsuredLine", {
+                        insurance: task.insuranceOptedIn
+                          ? t("admin.delivery.insuredEnabled", {
+                              amount: formatCurrency(task.insuranceFeeSar, locale),
+                            })
+                          : t("admin.delivery.insuredDisabled"),
+                        cap: formatCurrency(task.liabilityCapSar, locale),
+                      })}
                     </p>
                   </div>
                   <select

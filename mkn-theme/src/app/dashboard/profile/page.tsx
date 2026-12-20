@@ -19,6 +19,7 @@ import {
   KeyRound,
   ShieldCheck,
 } from "lucide-react";
+import { useLanguage } from "@/context/LanguageContext";
 
 // Profile Schema
 const profileSchema = z.object({
@@ -47,6 +48,7 @@ type ProfileFormValues = z.infer<typeof profileSchema>;
 type PasswordFormValues = z.infer<typeof passwordSchema>;
 
 export default function ProfilePage() {
+  const { t: _t } = useLanguage();
   const { user, authReady, setUser, showToast } = useApp();
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
@@ -103,7 +105,7 @@ export default function ProfilePage() {
     }
     setUser(profileFromAuthUser(result.user));
     setProfileSuccess("تم تحديث البيانات الشخصية بنجاح!");
-    showToast("تم تحديث ملفك الشخصي بنجاح.", "success");
+    showToast(_t("ui.s1034"), "success");
   };
 
   const onChangePassword = async (data: PasswordFormValues) => {
@@ -123,7 +125,7 @@ export default function ProfilePage() {
     }
     resetPassword();
     setPasswordSuccess("تم تغيير كلمة المرور بنجاح!");
-    showToast("تم تغيير كلمة المرور بنجاح.", "success");
+    showToast(_t("ui.s1040"), "success");
   };
 
   return (
@@ -133,11 +135,11 @@ export default function ProfilePage() {
         <div className="p-6 sm:p-8 rounded-3xl bg-surface border border-line shadow-xl space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-bold text-orange-600 dark:text-orange-400 bg-orange-500/10 dark:bg-orange-950/40 px-3 py-1 rounded-full border border-orange-500/30 dark:border-orange-800/40">
             <User className="w-3.5 h-3.5" />
-            إعدادات الملف الشخصي
+            {_t("ui.s0276")}
           </div>
-          <h1 className="text-2xl font-extrabold text-foreground">إدارة الحساب والأمان</h1>
+          <h1 className="text-2xl font-extrabold text-foreground">{_t("ui.s0205")}</h1>
           <p className="text-muted text-xs">
-            تحديث بياناتك الشخصية وتغيير كلمة المرور الخاصة بحسابك في منصة مكّن.
+            {_t("ui.s0898")}
           </p>
         </div>
 
@@ -146,7 +148,7 @@ export default function ProfilePage() {
           <div className="p-6 sm:p-8 rounded-3xl bg-surface border border-line shadow-xl space-y-6">
             <div className="flex items-center gap-2 border-b border-line pb-4">
               <User className="w-5 h-5 text-orange-500" />
-              <h2 className="font-extrabold text-foreground text-base">البيانات الشخصية</h2>
+              <h2 className="font-extrabold text-foreground text-base">{_t("ui.s0516")}</h2>
             </div>
 
             {profileSuccess && (
@@ -160,7 +162,7 @@ export default function ProfilePage() {
               <div>
                 <label htmlFor="full_name" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                   <User className="w-3.5 h-3.5 text-orange-500" />
-                  الاسم الكامل
+                  {_t("ui.s0485")}
                 </label>
                 <input
                   id="full_name"
@@ -180,7 +182,7 @@ export default function ProfilePage() {
               <div>
                 <label htmlFor="business_name" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                   <User className="w-3.5 h-3.5 text-orange-500" />
-                  اسم النشاط التجاري
+                  {_t("ui.s0417")}
                 </label>
                 <input
                   id="business_name"
@@ -200,7 +202,7 @@ export default function ProfilePage() {
               <div>
                 <label htmlFor="phone" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                   <Phone className="w-3.5 h-3.5 text-orange-500" />
-                  رقم الجوال
+                  {_t("ui.s1402")}
                 </label>
                 <input
                   id="phone"
@@ -208,7 +210,7 @@ export default function ProfilePage() {
                   dir="ltr"
                   {...registerProfile("phone")}
                   disabled={isSubmittingProfile}
-                  className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-sm dir-ltr text-right focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-sm dir-ltr text-start focus:outline-none focus:ring-2 focus:ring-orange-500"
                 />
                 {profileErrors.phone && (
                   <p className="flex items-center gap-1 text-xs text-rose-500 mt-1 font-medium">
@@ -226,12 +228,12 @@ export default function ProfilePage() {
                 {isSubmittingProfile ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    جاري الحفظ...
+                    {_t("ui.s1159")}
                   </>
                 ) : (
                   <>
                     <Save className="w-4 h-4" />
-                    حفظ التغييرات
+                    {_t("ui.s1275")}
                   </>
                 )}
               </button>
@@ -242,7 +244,7 @@ export default function ProfilePage() {
           <div className="p-6 sm:p-8 rounded-3xl bg-surface border border-line shadow-xl space-y-6">
             <div className="flex items-center gap-2 border-b border-line pb-4">
               <KeyRound className="w-5 h-5 text-orange-500" />
-              <h2 className="font-extrabold text-foreground text-base">تغيير كلمة المرور</h2>
+              <h2 className="font-extrabold text-foreground text-base">{_t("ui.s0985")}</h2>
             </div>
 
             {passwordSuccess && (
@@ -263,7 +265,7 @@ export default function ProfilePage() {
               <div>
                 <label htmlFor="current_password" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 text-orange-500" />
-                  كلمة المرور الحالية
+                  {_t("ui.s1691")}
                 </label>
                 <input
                   id="current_password"
@@ -271,7 +273,7 @@ export default function ProfilePage() {
                   placeholder="••••••••"
                   {...registerPassword("current_password")}
                   disabled={isSubmittingPassword}
-                  className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 dir-ltr text-right"
+                  className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 dir-ltr text-start"
                 />
                 {passwordErrors.current_password && (
                   <p className="flex items-center gap-1 text-xs text-rose-500 mt-1 font-medium">
@@ -284,7 +286,7 @@ export default function ProfilePage() {
               <div>
                 <label htmlFor="new_password" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 text-orange-500" />
-                  كلمة المرور الجديدة
+                  {_t("ui.s1690")}
                 </label>
                 <input
                   id="new_password"
@@ -292,7 +294,7 @@ export default function ProfilePage() {
                   placeholder="••••••••"
                   {...registerPassword("new_password")}
                   disabled={isSubmittingPassword}
-                  className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 dir-ltr text-right"
+                  className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 dir-ltr text-start"
                 />
                 {passwordErrors.new_password && (
                   <p className="flex items-center gap-1 text-xs text-rose-500 mt-1 font-medium">
@@ -305,7 +307,7 @@ export default function ProfilePage() {
               <div>
                 <label htmlFor="confirm_password" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 text-orange-500" />
-                  تأكيد كلمة المرور الجديدة
+                  {_t("ui.s0875")}
                 </label>
                 <input
                   id="confirm_password"
@@ -313,7 +315,7 @@ export default function ProfilePage() {
                   placeholder="••••••••"
                   {...registerPassword("confirm_password")}
                   disabled={isSubmittingPassword}
-                  className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 dir-ltr text-right"
+                  className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 dir-ltr text-start"
                 />
                 {passwordErrors.confirm_password && (
                   <p className="flex items-center gap-1 text-xs text-rose-500 mt-1 font-medium">
@@ -331,12 +333,12 @@ export default function ProfilePage() {
                 {isSubmittingPassword ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    جاري التحديث...
+                    {_t("ui.s1150")}
                   </>
                 ) : (
                   <>
                     <ShieldCheck className="w-4 h-4" />
-                    تحديث كلمة المرور
+                    {_t("ui.s0902")}
                   </>
                 )}
               </button>

@@ -120,7 +120,7 @@ async function run() {
   assert.ok(dashboardSrc.includes('ActivityCombobox') && dashboardSrc.includes('includeOther'));
   assert.ok(authSrc.includes('ActivityCombobox') && authSrc.includes('includeOther'));
   assert.ok(comboSrc.includes('role="combobox"'));
-  assert.ok(comboSrc.includes('dir="rtl"'));
+  assert.ok(comboSrc.includes('dir="rtl"') || comboSrc.includes('dir={dir}'));
   assert.ok(comboSrc.includes('filterSignupActivities'));
 
   assert.ok(authSrc.includes('activityId'));
@@ -179,7 +179,8 @@ async function run() {
   assert.ok(aliasAt !== -1 && rewriteAt !== -1 && aliasAt < rewriteAt);
   assert.ok(proxySrc.includes('isReservedSlug(candidateSlug)'));
 
-  const homeSrc = read('mkn-theme/src/app/page.tsx');
+  const { resolveUiSource } = require('./_i18n-source.cjs');
+  const homeSrc = resolveUiSource(read('mkn-theme/src/app/page.tsx'));
   assert.ok(homeSrc.includes('ابدأ التجربة المجانية'));
   assert.ok(homeSrc.includes('href="/register"'));
 

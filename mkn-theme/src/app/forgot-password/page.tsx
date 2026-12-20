@@ -17,6 +17,7 @@ import {
   withTimeout,
   type RecoveryLoginTarget,
 } from "@/lib/auth/password-recovery";
+import { useLanguage } from "@/context/LanguageContext";
 
 const forgotSchema = z.object({
   email: z.string().email({ message: "يرجى إدخال بريد إلكتروني صحيح" }),
@@ -27,6 +28,7 @@ type ForgotFormValues = z.infer<typeof forgotSchema>;
 const subscribeEmpty = () => () => {};
 
 export default function ForgotPasswordPage() {
+  const { t: _t } = useLanguage();
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const loginTarget = useSyncExternalStore<RecoveryLoginTarget>(
@@ -86,7 +88,7 @@ export default function ForgotPasswordPage() {
             className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-orange-400 transition-colors"
           >
             <ArrowRight className="w-4 h-4" />
-            {loginTarget === "/admin/login" ? "العودة لدخول لوحة الإدارة" : "العودة لصفحة تسجيل الدخول"}
+            {loginTarget === "/admin/login" ? _t("ui.s0683") : _t("ui.s0684")}
           </Link>
 
           {/* Header */}
@@ -94,9 +96,9 @@ export default function ForgotPasswordPage() {
             <div className="w-12 h-12 rounded-2xl bg-orange-500/10 border border-orange-500/30 text-orange-400 flex items-center justify-center font-extrabold text-2xl mx-auto shadow-lg">
               <KeyRound className="w-6 h-6" />
             </div>
-            <h1 className="text-2xl font-extrabold text-white">استعادة كلمة المرور</h1>
+            <h1 className="text-2xl font-extrabold text-white">{_t("ui.s0386")}</h1>
             <p className="text-slate-400 text-xs">
-              أدخل بريدك الإلكتروني وسنرسل لك رابطاً لإعادة تعيين كلمة المرور الخاصة بك.
+              {_t("ui.s0114")}
             </p>
           </div>
 
@@ -117,7 +119,7 @@ export default function ForgotPasswordPage() {
                 href={loginTarget}
                 className="block text-center w-full py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl transition-all"
               >
-                {loginTarget === "/admin/login" ? "العودة لدخول لوحة الإدارة" : "العودة لتسجيل الدخول"}
+                {loginTarget === "/admin/login" ? _t("ui.s0683") : _t("ui.s0682")}
               </Link>
             </div>
           ) : (
@@ -125,7 +127,7 @@ export default function ForgotPasswordPage() {
               <div>
                 <label htmlFor="email" className="block text-xs font-bold text-slate-300 mb-1 flex items-center gap-1.5">
                   <Mail className="w-3.5 h-3.5 text-orange-400" />
-                  البريد الإلكتروني المسجل
+                  {_t("ui.s0510")}
                 </label>
                 <input
                   id="email"
@@ -134,7 +136,7 @@ export default function ForgotPasswordPage() {
                   placeholder="example@domain.com"
                   {...register("email")}
                   disabled={isSubmitting}
-                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-right"
+                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-start"
                 />
                 {errors.email && (
                   <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
@@ -152,12 +154,12 @@ export default function ForgotPasswordPage() {
                 {isSubmitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    جاري الإرسال...
+                    {_t("ui.s1146")}
                   </>
                 ) : (
                   <>
                     <Mail className="w-4 h-4" />
-                    إرسال رابط الإعادة
+                    {_t("ui.s0221")}
                   </>
                 )}
               </button>

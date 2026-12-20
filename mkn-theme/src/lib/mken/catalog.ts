@@ -63,6 +63,12 @@ import type {
   StorefrontClient,
   StorefrontKind,
 } from "@/types/database";
+import {
+  normalizeTenantI18n,
+  sanitizeTenantTranslations,
+  type TenantI18nConfig,
+  type TenantTranslations,
+} from "@/lib/i18n";
 
 /**
  * The service catalog is global (exported from js/*-catalog.js via
@@ -714,6 +720,8 @@ export interface PublicStorefront {
   appearance: AppearancePublic;
   pages: StorefrontPagesPublic;
   contactExtras: StorefrontContactPublic;
+  i18n?: TenantI18nConfig;
+  translations?: TenantTranslations;
   source: "database" | "default";
 }
 
@@ -974,6 +982,8 @@ export async function loadPublicStorefrontResult(
     appearance: publicAppearance,
     pages: pagesFromConfig(merged),
     contactExtras,
+    i18n: normalizeTenantI18n(merged.i18n),
+    translations: sanitizeTenantTranslations(merged.translations),
     source: row ? "database" : "default",
   });
   return error ? { storefront, error } : { storefront };

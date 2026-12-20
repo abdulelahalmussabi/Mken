@@ -396,8 +396,8 @@ function testPageAndHelperStructure() {
   const pageSrc = fs.readFileSync(pagePath, 'utf8');
   const helperSrc = fs.readFileSync(helperPath, 'utf8');
 
-  assert.ok(pageSrc.includes('dir="rtl"'), 'admin queue staff page must be RTL');
-  assert.ok(pageSrc.includes('lang="ar"'), 'admin queue staff page must declare Arabic lang');
+  assert.ok(pageSrc.includes('dir="rtl"') || pageSrc.includes('dir={dir}'), 'admin queue staff page must set dynamic or RTL dir');
+  assert.ok(pageSrc.includes('lang="ar"') || pageSrc.includes('lang={locale}'), 'admin queue staff page must declare dynamic or Arabic lang');
   assert.ok(pageSrc.includes('canAccessQueueStaffAdmin'), 'page must enforce admin-only access guard');
   assert.ok(pageSrc.includes('temporaryPin'), 'page must handle one-time temporary PIN');
   assert.ok(pageSrc.includes('تعطيل'), 'page must include disable button');

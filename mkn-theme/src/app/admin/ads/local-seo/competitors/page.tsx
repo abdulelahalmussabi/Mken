@@ -6,6 +6,7 @@ import type { Route } from "next";
 import { Loader2, Users } from "lucide-react";
 import { useAdminTenant } from "@/components/AdminPageTabs";
 import { useApp } from "@/context/AppContext";
+import { useLanguage } from "@/context/LanguageContext";
 
 type Competitor = {
   name: string;
@@ -38,6 +39,7 @@ type RankScan = {
 };
 
 export default function LocalCompetitorsPage() {
+  const { t: _t } = useLanguage();
   const { tenant, query, authLoading } = useAdminTenant();
   const { showToast } = useApp();
   const [audits, setAudits] = useState<Audit[]>([]);
@@ -50,7 +52,7 @@ export default function LocalCompetitorsPage() {
     if (authLoading) return;
     if (!tenant) {
       setLoading(false);
-      setError("اختر المنشأة أولاً");
+      setError(_t("ui.s0354"));
       return;
     }
     setLoading(true);
@@ -70,7 +72,7 @@ export default function LocalCompetitorsPage() {
       }
       setScans(geoRes.ok && geoData.success ? geoData.scans || [] : []);
     } catch {
-      setError("تعذّر الاتصال بالخادم");
+      setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -93,7 +95,7 @@ export default function LocalCompetitorsPage() {
         showToast(data.message || "تعذّر جلب المنافسين", "error");
         return;
       }
-      showToast("حُفظت لقطة المنافسين في الجدول القائم", "success");
+      showToast(_t("ui.s1312"), "success");
       await load();
     } finally {
       setRefreshing(false);
@@ -101,14 +103,14 @@ export default function LocalCompetitorsPage() {
   };
 
   return (
-    <div className="space-y-6" dir="rtl">
+    <div className="space-y-6">
       <section className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
         <div className="flex items-start gap-3">
           <Users className="w-5 h-5 text-amber-400 mt-0.5" />
           <div>
-            <h1 className="text-lg font-extrabold text-white">قائمة المنافسين والرانك</h1>
+            <h1 className="text-lg font-extrabold text-white">{_t("ui.s1657")}</h1>
             <p className="text-xs text-slate-400 mt-1 leading-6">
-              تُحفظ لقطات المنافسين القريبين من خرائط Google وتُقارن مع نتائج ترتيب منشأتك في نطاق الحي لمتابعة تطور الظهور المحلي.
+              {_t("ui.s1135")}
             </p>
           </div>
         </div>
@@ -119,7 +121,7 @@ export default function LocalCompetitorsPage() {
           className="inline-flex items-center gap-2 px-4 py-3 bg-amber-500 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-50"
         >
           {refreshing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Users className="w-4 h-4" />}
-          جلب وحفظ لقطة
+          {_t("ui.s1219")}
         </button>
       </section>
 
@@ -128,25 +130,25 @@ export default function LocalCompetitorsPage() {
       ) : error ? (
         <p className="text-sm text-rose-300 font-bold">{error}</p>
       ) : audits.length === 0 ? (
-        <p className="text-sm text-slate-400">لا لقطات محفوظة بعد. اضغط جلب وحفظ لقطة.</p>
+        <p className="text-sm text-slate-400">{_t("ui.s1748")}</p>
       ) : (
         audits.map((audit) => (
           <article key={audit.id} className="p-5 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
             <p className="text-sm font-extrabold text-white">
-              {audit.city || "بدون مدينة"} · {audit.category || "نشاط"}
+              {audit.city || _t("ui.s0834")} · {audit.category || _t("ui.s1986")}
             </p>
             <p className="text-[11px] text-slate-500">
               {audit.auditedAt ? new Date(audit.auditedAt).toLocaleString("ar-SA") : ""}
-              {audit.source === "google_places" ? " · المصدر: Google Places API" : ""}
+              {audit.source === "google_places" ? _t("admin.gbp.sourceGooglePlaces") : ""}
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-right">
+              <table className="w-full text-xs text-start">
                 <thead>
                   <tr className="text-slate-500">
-                    <th className="p-2">المنشأة</th>
-                    <th className="p-2">التقييم</th>
-                    <th className="p-2">عدد التقييمات</th>
-                    <th className="p-2">الخريطة</th>
+                    <th className="p-2">{_t("ui.s0769")}</th>
+                    <th className="p-2">{_t("ui.s0539")}</th>
+                    <th className="p-2">{_t("ui.s1563")}</th>
+                    <th className="p-2">{_t("ui.s0588")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -155,7 +157,7 @@ export default function LocalCompetitorsPage() {
                       <td className="p-2 text-slate-200">
                         {row.name}
                         {audit.own && index === 0 ? (
-                          <span className="block text-[10px] text-emerald-300">منشأتك</span>
+                          <span className="block text-[10px] text-emerald-300">{_t("ui.s1947")}</span>
                         ) : null}
                       </td>
                       <td className="p-2 text-slate-300">{row.rating ? row.rating.toFixed(1) : "—"}</td>
@@ -163,7 +165,7 @@ export default function LocalCompetitorsPage() {
                       <td className="p-2">
                         {row.mapsUrl ? (
                           <a href={row.mapsUrl} target="_blank" rel="noreferrer" className="text-sky-300 font-bold">
-                            فتح
+                            {_t("ui.s1617")}
                           </a>
                         ) : (
                           "—"
@@ -180,20 +182,20 @@ export default function LocalCompetitorsPage() {
 
       <section className="p-5 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-2">
         <div className="flex items-baseline justify-between gap-2">
-          <p className="text-sm font-extrabold text-white">فحوصات Geo-Grid المحفوظة</p>
+          <p className="text-sm font-extrabold text-white">{_t("ui.s1631")}</p>
           <Link href={`/admin/ads/geo-grid${query}` as Route} className="text-[11px] font-bold text-sky-300">
-            فتح تتبع الرانك
+            {_t("ui.s1620")}
           </Link>
         </div>
         {scans.length === 0 ? (
-          <p className="text-xs text-slate-500">لا فحوصات رانك بعد على الجدول القائم.</p>
+          <p className="text-xs text-slate-500">{_t("ui.s1746")}</p>
         ) : (
           <ul className="text-xs text-slate-300 space-y-1">
             {scans.map((scan) => (
               <li key={scan.id}>
-                {scan.keyword} · {scan.gridSize} · متوسط {scan.averageRank ?? "—"} · الحزمة الثلاثية{" "}
+                {scan.keyword} · {scan.gridSize} {_t("ui.s0078")} {scan.averageRank ?? "—"} {_t("ui.s0064")}{" "}
                 {scan.top3Percentage != null ? `${scan.top3Percentage}%` : "—"}
-                {scan.source === "places_estimate" ? " · تقدير أماكن" : ""}
+                {scan.source === "places_estimate" ? _t("ui.s0068") : ""}
               </li>
             ))}
           </ul>

@@ -30,6 +30,7 @@ import {
   type LocationTarget,
   type LocationMapCoordinates,
 } from "@/lib/mken/location-resolver";
+import { useLanguage } from "@/context/LanguageContext";
 
 export {
   extractCoordinatesFromMapsUrl,
@@ -85,6 +86,7 @@ export interface TenantLocationSectionProps {
 }
 
 export function TenantLocationSection(props: TenantLocationSectionProps) {
+  const { t: _t } = useLanguage();
   // Pull from Storefront Context if props are omitted
   const storefront = useStorefront();
   const storeInfo = props.storeInfo || storefront.storeInfo;
@@ -323,14 +325,13 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
   return (
     <section
       id="tenant-locations"
-      dir="rtl"
       className={`py-16 sm:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full space-y-10 scroll-mt-24 ${props.className || ""}`}
     >
       {/* 1. SECTION HEADER */}
       <Reveal className="text-center space-y-3 max-w-2xl mx-auto">
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 shadow-xs">
           <MapPin className="w-3.5 h-3.5" />
-          <span>مواقعنا ونطاق الخدمة</span>
+          <span>{_t("ui.s1954")}</span>
         </div>
         <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 dark:text-white leading-[1.35]">
           {sectionHeading}
@@ -376,7 +377,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                   </div>
                   <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 shadow-xs">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>مفتوح الآن • يغلق ١١:٠٠ م</span>
+                    <span>{_t("ui.s1911")}</span>
                   </span>
                 </div>
 
@@ -384,7 +385,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                 <div className="flex items-start gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-200/70 dark:border-white/5">
                   <MapPin className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
                   <div className="space-y-0.5">
-                    <p className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm">العنوان والوصول</p>
+                    <p className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm">{_t("ui.s0678")}</p>
                     <p className="text-slate-600 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed">
                       {activeMapLocation.address}
                     </p>
@@ -397,7 +398,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                     <div className="flex items-center gap-3">
                       <Phone className="w-5 h-5 text-emerald-500 shrink-0" />
                       <div>
-                        <p className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm">الاتصال المباشر والاستفسارات</p>
+                        <p className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm">{_t("ui.s0478")}</p>
                         <p className="text-slate-600 dark:text-zinc-400 text-xs font-mono" dir="ltr">
                           {storeInfo.phone}
                         </p>
@@ -407,7 +408,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                       href={`tel:${storeInfo.phone.replace(/[^0-9+]/g, "")}`}
                       className="px-3.5 py-1.5 rounded-xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-zinc-200 hover:border-emerald-500 transition-colors shadow-xs"
                     >
-                      اتصال مباشر
+                      {_t("ui.s0325")}
                     </a>
                   </div>
                 ) : null}
@@ -416,16 +417,16 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-200/70 dark:border-white/5 space-y-3">
                   <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                     <Clock className="w-4 h-4 text-amber-500" />
-                    <span>أوقات العمل واستقبال العملاء</span>
+                    <span>{_t("ui.s0167")}</span>
                   </div>
                   <div className="flex flex-col space-y-2 text-xs text-slate-600 dark:text-zinc-400 pt-1">
                     <div className="flex items-center justify-between border-b border-slate-200/40 dark:border-white/5 pb-2">
-                      <span className="font-medium text-slate-700 dark:text-zinc-300">السبت - الخميس:</span>
-                      <span className="font-bold text-slate-900 dark:text-zinc-100">٩:٠٠ ص - ١١:٠٠ م</span>
+                      <span className="font-medium text-slate-700 dark:text-zinc-300">{_t("ui.s0624")}</span>
+                      <span className="font-bold text-slate-900 dark:text-zinc-100">{_t("ui.s2107")}</span>
                     </div>
                     <div className="flex items-center justify-between pt-0.5">
-                      <span className="font-medium text-slate-700 dark:text-zinc-300">الجمعة:</span>
-                      <span className="font-bold text-slate-900 dark:text-zinc-100">٤:٠٠ م - ١١:٠٠ م</span>
+                      <span className="font-medium text-slate-700 dark:text-zinc-300">{_t("ui.s0560")}</span>
+                      <span className="font-bold text-slate-900 dark:text-zinc-100">{_t("ui.s2106")}</span>
                     </div>
                   </div>
                 </div>
@@ -441,7 +442,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                   style={{ backgroundColor: accentColor }}
                 >
                   <Navigation className="w-4 h-4" />
-                  <span>الاتجاهات عبر خرائط Google</span>
+                  <span>{_t("ui.s0477")}</span>
                 </a>
                 <button
                   type="button"
@@ -453,7 +454,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                   className="w-full py-3.5 px-4 rounded-2xl font-bold text-xs sm:text-sm text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/40 hover:bg-emerald-500/10 flex items-center justify-center gap-2 transition-all cursor-pointer"
                 >
                   <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>تواصل عبر واتساب</span>
+                  <span>{_t("ui.s1110")}</span>
                 </button>
               </div>
             </div>
@@ -475,7 +476,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                           : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700"
                       }`}
                     >
-                      الكل ({config.branches.length})
+                      {_t("ui.s0707")}{config.branches.length})
                     </button>
                     {branchCities.map((city) => (
                       <button
@@ -495,7 +496,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                 ) : null}
 
                 {/* Interactive Branches Stack */}
-                <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+                <div className="space-y-3 max-h-[380px] overflow-y-auto ps-1">
                   {filteredBranches.map((branch) => {
                     const isSelected = branch.id === (activeBranch?.id || "");
                     const branchMapUrl = resolveGoogleMapsUrl(branch, storeInfo.name);
@@ -516,7 +517,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                             </h4>
                             {branch.isMain ? (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
-                                الفرع الرئيسي
+                                {_t("ui.s0695")}
                               </span>
                             ) : null}
                           </div>
@@ -528,7 +529,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                           </p>
                           <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                            <span>مفتوح الآن ({branch.workingHours || "مواعيد عمل مرنة"})</span>
+                            <span>{_t("ui.s1910")}{branch.workingHours || _t("ui.s1950")})</span>
                           </p>
                         </div>
 
@@ -541,14 +542,14 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-zinc-200 hover:border-emerald-500 transition-colors shadow-xs"
                           >
                             <Navigation className="w-3.5 h-3.5 text-emerald-500" />
-                            <span>فتح في الخريطة</span>
+                            <span>{_t("ui.s1622")}</span>
                           </a>
                           {branch.phone ? (
                             <a
                               href={`tel:${branch.phone.replace(/[^0-9+]/g, "")}`}
                               onClick={(e) => e.stopPropagation()}
                               className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300 hover:text-emerald-500 transition-colors shadow-xs"
-                              title="اتصال بالفرع"
+                              title={_t("ui.s0324")}
                             >
                               <Phone className="w-3.5 h-3.5" />
                             </a>
@@ -563,19 +564,19 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
               {/* Multi-branch footer action */}
               <div className="pt-4 border-t border-slate-100 dark:border-white/5 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <p className="text-xs text-slate-500 dark:text-zinc-400">
-                  انقر على أي فرع لتحديث الخريطة والاتجاهات المباشرة فوراً.
+                  {_t("ui.s0819")}
                 </p>
                 <button
                   type="button"
                   onClick={() =>
                     handleWhatsapp(
-                      `السلام عليكم ورحمة الله، أود الاستفسار عن فرع (${activeBranch?.name || "الرئيسي"}) في ${storeInfo.name}.`
+                      `السلام عليكم ورحمة الله، أود الاستفسار عن فرع (${activeBranch?.name || _t("ui.s0603")}) في ${storeInfo.name}.`
                     )
                   }
                   className="w-full sm:w-auto py-2.5 px-5 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/40 hover:bg-emerald-500/10 flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <MessageCircle className="w-4 h-4" />
-                  <span>تواصل بخصوص هذا الفرع</span>
+                  <span>{_t("ui.s1109")}</span>
                 </button>
               </div>
             </div>
@@ -589,7 +590,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                 <div className="flex items-center gap-3 p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/40 text-amber-900 dark:text-amber-200 text-xs sm:text-sm">
                   <Zap className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
                   <p className="leading-relaxed">
-                    {config.coverageNote || "⚡ نصلكم أينما كنتم عبر فرقنا الميدانية المعتمدة مع جاهزية تامة للتنفيذ المباشر."}
+                    {config.coverageNote || _t("ui.s2120")}
                   </p>
                 </div>
 
@@ -643,10 +644,10 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                   style={{ backgroundColor: accentColor }}
                 >
                   <MessageCircle className="w-5 h-5" />
-                  <span>اطلب الخدمة الآن في {selectedCoverageCity} عبر واتساب</span>
+                  <span>{_t("ui.s0427")} {selectedCoverageCity} {_t("ui.s1559")}</span>
                 </button>
                 <p className="text-center text-[11px] text-slate-500 dark:text-zinc-400">
-                  سيتم تجهيز فريق العمل وتحديد موعد الزيارة الميدانية لمدينتك فور إرسال الطلب.
+                  {_t("ui.s1477")}
                 </p>
               </div>
             </div>
@@ -677,11 +678,11 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
           {/* Top Floating Badge */}
           <div className="absolute top-4 right-4 z-20 backdrop-blur-md bg-white/90 dark:bg-[#09090B]/90 px-3 py-1.5 rounded-full border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-zinc-200 shadow-md flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-            <span>خريطة تفاعلية مباشرة</span>
+            <span>{_t("ui.s1325")}</span>
           </div>
 
           {/* Bottom Floating Glassmorphism Overlay Card (PDPL Compliant - No fake review metrics) */}
-          <div className="mt-auto relative z-20 m-3 sm:m-4 p-4 sm:p-5 rounded-2xl backdrop-blur-xl bg-white/92 dark:bg-[#09090B]/92 border border-slate-200/80 dark:border-white/10 shadow-2xl space-y-3 text-right">
+          <div className="mt-auto relative z-20 m-3 sm:m-4 p-4 sm:p-5 rounded-2xl backdrop-blur-xl bg-white/92 dark:bg-[#09090B]/92 border border-slate-200/80 dark:border-white/10 shadow-2xl space-y-3 text-start">
             {/* Real Business / Branch Name + Verified Badge */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -689,7 +690,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                   {activeMapLocation.name}
                 </h4>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/60 shrink-0">
-                  ✓ نشاط موثّق عبر مكّن
+                  {_t("ui.s2121")}
                 </span>
               </div>
             </div>
@@ -708,7 +709,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
               className="w-full py-2.5 px-4 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-black flex items-center justify-center gap-2 hover:opacity-90 active:scale-98 transition-all shadow-md"
             >
               <Navigation className="w-4 h-4 text-emerald-400 dark:text-emerald-600" />
-              <span>احصل على الاتجاهات (Google Maps)</span>
+              <span>{_t("ui.s0337")}</span>
               <ExternalLink className="w-3.5 h-3.5 opacity-60" />
             </a>
           </div>

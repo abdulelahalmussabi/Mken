@@ -7,6 +7,8 @@ import type { Appointment } from "@/lib/mken/appointments";
 import { ACTIVITIES } from "@/lib/mken/catalog";
 import { ROLE_LABELS, type StaffRole } from "@/lib/mken/staff";
 import { LogOut, CalendarDays, Phone, MapPin, Shield, Fingerprint } from "lucide-react";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/context/LanguageContext";
 
 interface StaffView {
   id: string;
@@ -64,7 +66,9 @@ function base64urlToBuffer(value: string): ArrayBuffer {
 }
 
 export default function StaffHomePage() {
+  const { t: _t } = useLanguage();
   const router = useRouter();
+  const { t } = useLanguage();
   const [staff, setStaff] = useState<StaffView | null>(null);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [error, setError] = useState("");
@@ -94,7 +98,7 @@ export default function StaffHomePage() {
         setAppointments(data.appointments || []);
         if (data.message) setError(data.message);
       })
-      .catch(() => setError("تعذّر الاتصال بالخادم"))
+      .catch(() => setError(_t("ui.s0948")))
       .finally(() => setLoading(false));
 
     fetch("/api/staff/me/passkey")
@@ -117,7 +121,7 @@ export default function StaffHomePage() {
 
   const enrollPasskey = async () => {
     if (!passkeyReady) {
-      setPasskeyMessage("الدخول البيومتري غير مدعوم في هذا المتصفح.");
+      setPasskeyMessage(_t("ui.s0593"));
       return;
     }
     setPasskeyBusy(true);
@@ -160,13 +164,13 @@ export default function StaffHomePage() {
       })) as PublicKeyCredential | null;
 
       if (!credential) {
-        setPasskeyMessage("أُلغي تسجيل البصمة");
+        setPasskeyMessage(_t("ui.s0177"));
         return;
       }
 
       const attestation = credential.response as AuthenticatorAttestationResponse;
       if (typeof attestation.getPublicKey !== "function" || !attestation.getPublicKey()) {
-        setPasskeyMessage("المتصفح لا يدعم استخراج المفتاح العام");
+        setPasskeyMessage(_t("ui.s0726"));
         return;
       }
 
@@ -189,7 +193,7 @@ export default function StaffHomePage() {
       }
 
       setPasskeyEnrolled(true);
-      setPasskeyMessage("تم تفعيل الدخول بالبصمة/الوجه على هذا الجهاز.");
+      setPasskeyMessage(_t("ui.s1043"));
       const refresh = await fetch("/api/staff/me/passkey").then((res) => res.json());
       if (refresh.success) setPasskeyDevices(refresh.devices || []);
     } catch (err) {
@@ -202,7 +206,7 @@ export default function StaffHomePage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center text-sm">
-        جاري تحميل بوابة الموظف…
+        {_t("ui.s1171")}
       </div>
     );
   }
@@ -212,17 +216,20 @@ export default function StaffHomePage() {
       <header className="border-b border-slate-800 bg-slate-950/95">
         <div className="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <div>
-            <p className="text-[10px] font-bold text-sky-400">بوابة الموظفين</p>
-            <h1 className="font-extrabold text-white">{staff?.name || "موظف"}</h1>
+            <p className="text-[10px] font-bold text-sky-400">{t("admin.staff.title")}</p>
+            <h1 className="font-extrabold text-white">{staff?.name || t("admin.nav.staff")}</h1>
           </div>
-          <button
-            type="button"
-            onClick={logout}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-400 border border-rose-900/40 hover:bg-rose-950/40"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            خروج
-          </button>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher variant="pill" />
+            <button
+              type="button"
+              onClick={logout}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-400 border border-rose-900/40 hover:bg-rose-950/40 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              {t("nav.logout")}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -232,7 +239,7 @@ export default function StaffHomePage() {
             href="/admin/sales"
             className="flex min-h-14 items-center justify-center rounded-2xl bg-amber-500 text-base font-black text-slate-950"
           >
-            البيع والفواتير
+            {_t("ui.s0517")}
           </a>
         )}
         <section className="p-5 rounded-3xl bg-slate-900 border border-slate-800 space-y-2">
@@ -240,7 +247,7 @@ export default function StaffHomePage() {
             {ROLE_LABELS[(staff?.role as StaffRole) || "technician"] || staff?.role}
             <Shield className="w-3.5 h-3.5 text-sky-400" />
           </p>
-          <p className="text-xs text-slate-500 font-mono text-left" dir="ltr">{staff?.phone}</p>
+          <p className="text-xs text-slate-500 font-mono text-end" dir="ltr">{staff?.phone}</p>
           {staff?.activities?.length ? (
             <div className="flex flex-wrap gap-1.5 justify-end pt-2">
               {staff.activities.map((id) => (
@@ -253,7 +260,7 @@ export default function StaffHomePage() {
               ))}
             </div>
           ) : (
-            <p className="text-[11px] text-slate-500">لم تُربط أنشطة بعد — تظهر المواعيد المسندة لاسمك فقط.</p>
+            <p className="text-[11px] text-slate-500">{_t("ui.s1764")}</p>
           )}
         </section>
 
@@ -267,14 +274,14 @@ export default function StaffHomePage() {
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-sky-300 border border-sky-900/50 hover:bg-sky-950/40 disabled:opacity-60"
               >
                 <Fingerprint className="w-3.5 h-3.5" />
-                {passkeyEnrolled ? "إضافة جهاز آخر" : "تفعيل البصمة على هذا الجهاز"}
+                {passkeyEnrolled ? _t("ui.s0243") : _t("ui.s0995")}
               </button>
-              <div className="text-right">
-                <h2 className="text-sm font-extrabold text-white">الدخول البيومتري</h2>
+              <div className="text-start">
+                <h2 className="text-sm font-extrabold text-white">{_t("ui.s0592")}</h2>
                 <p className="text-[11px] text-slate-500">
                   {passkeyEnrolled
                     ? `${passkeyDevices.length} جهاز مسجّل — بعد التفعيل استخدم «دخول بالبصمة» من صفحة الدخول.`
-                    : "ادخل بالرمز مرة، ثم سجّل البصمة هنا. لا حاجة لـ staff.html."}
+                    : _t("ui.s0379")}
                 </p>
               </div>
             </div>
@@ -288,7 +295,7 @@ export default function StaffHomePage() {
 
         <section className="space-y-3">
           <h2 className="text-sm font-extrabold text-white flex items-center gap-2 justify-end">
-            المواعيد والحجوزات
+            {_t("ui.s0777")}
             <CalendarDays className="w-4 h-4 text-sky-400" />
           </h2>
           {error && (
@@ -297,14 +304,14 @@ export default function StaffHomePage() {
             </p>
           )}
           {!error && appointments.length === 0 && (
-            <p className="text-sm text-slate-500 text-center py-10">لا توجد مواعيد حالياً.</p>
+            <p className="text-sm text-slate-500 text-center py-10">{_t("ui.s1738")}</p>
           )}
           {appointments.map((item) => (
             <article key={item.id} className="p-5 rounded-3xl bg-slate-900 border border-slate-800 space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-slate-400">
                   {statusLabel(item.status)}
-                  {!item.staffId ? " · من الموقع" : ""}
+                  {!item.staffId ? _t("ui.s0082") : ""}
                 </span>
                 <h3 className="font-extrabold text-white text-sm">{serviceLabel(item)}</h3>
               </div>
@@ -329,7 +336,7 @@ export default function StaffHomePage() {
                     href={`https://wa.me/${p}`}
                     className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400"
                   >
-                    واتساب العميل
+                    {_t("ui.s2051")}
                     <Phone className="w-3 h-3" />
                   </a>
                 );
@@ -339,7 +346,7 @@ export default function StaffHomePage() {
         </section>
 
         <Link href="/" className="block text-center text-xs text-slate-500 hover:text-slate-300">
-          العودة للموقع
+          {_t("ui.s0688")}
         </Link>
       </main>
     </div>

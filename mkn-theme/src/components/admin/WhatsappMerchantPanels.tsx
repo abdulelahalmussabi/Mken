@@ -26,6 +26,7 @@ import {
   type WhatsappTemplateRecord,
   type WhatsappUsageSummary,
 } from "@/lib/mken/whatsapp-shared";
+import { useLanguage } from "@/context/LanguageContext";
 
 async function readJson(res: Response): Promise<{ ok: boolean; message?: string; data: Record<string, unknown> }> {
   const text = await res.text();
@@ -195,6 +196,7 @@ export function WhatsappInboxTab({
   templates: WhatsappTemplateRecord[];
   showToast: (msg: string, type?: "success" | "error" | "info") => void;
 }) {
+  const { t: _t } = useLanguage();
   const [threads, setThreads] = useState<WhatsappContactThread[]>([]);
   const [selectedPhone, setSelectedPhone] = useState("");
   const [messages, setMessages] = useState<WhatsappLog[]>([]);
@@ -406,7 +408,7 @@ export function WhatsappInboxTab({
           </button>
         </div>
         {threads.length === 0 ? (
-          <p className="text-xs text-slate-400 p-4 text-center">لا توجد محادثات لهذه المنشأة بعد.</p>
+          <p className="text-xs text-slate-400 p-4 text-center">{_t("admin.whatsapp.inbox.empty")}</p>
         ) : (
           threads.map((t) => (
             <button
@@ -502,7 +504,7 @@ export function WhatsappInboxTab({
                     <div className="text-[10px] opacity-75 mt-1 flex items-center gap-2">
                       <span>{fmtTime(m.createdAt)}</span>
                       {m.deliveryStatus && <span>• {m.deliveryStatus}</span>}
-                      {m.status === "queued" && <span>• في الطابور</span>}
+                      {m.status === "queued" && <span>{_t("admin.whatsapp.inbox.queuedBadge")}</span>}
                     </div>
                   </div>
                 </div>
@@ -516,7 +518,7 @@ export function WhatsappInboxTab({
                   onChange={(e) => setSelectedTemplate(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-amber-500/40 text-xs text-amber-100"
                 >
-                  <option value="">اختر قالباً معتمداً من ميتا (مطلوب خارج نافذة 24 ساعة)...</option>
+                  <option value="">{_t("admin.whatsapp.inbox.selectTemplate")}</option>
                   {approvedTemplates.map((tpl) => (
                     <option key={tpl.id} value={tpl.name}>
                       {tpl.name} ({tpl.language} - {tpl.category})
@@ -558,7 +560,7 @@ export function WhatsappInboxTab({
         {selectedPhone ? (
           <div className="space-y-2.5 text-xs">
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">اسم العميل</label>
+              <label className="block text-[11px] text-slate-400 mb-1">{_t("admin.whatsapp.crm.customerName")}</label>
               <input
                 type="text"
                 value={displayName}
@@ -567,7 +569,7 @@ export function WhatsappInboxTab({
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">البريد الإلكتروني (للبريد البديل عند الفصل)</label>
+              <label className="block text-[11px] text-slate-400 mb-1">{_t("admin.whatsapp.crm.emailFallback")}</label>
               <input
                 type="email"
                 value={contactEmail}
@@ -576,7 +578,7 @@ export function WhatsappInboxTab({
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">الوسوم (مفصولة بفاصلة)</label>
+              <label className="block text-[11px] text-slate-400 mb-1">{_t("admin.whatsapp.crm.tags")}</label>
               <input
                 type="text"
                 value={tagsInput}
@@ -586,7 +588,7 @@ export function WhatsappInboxTab({
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">ملاحظات داخلية</label>
+              <label className="block text-[11px] text-slate-400 mb-1">{_t("admin.whatsapp.crm.internalNotes")}</label>
               <textarea
                 rows={4}
                 value={notesInput}
@@ -604,7 +606,7 @@ export function WhatsappInboxTab({
             </button>
           </div>
         ) : (
-          <p className="text-xs text-slate-400">اختر محادثة لتعديل الوسوم والملاحظات.</p>
+          <p className="text-xs text-slate-400">{_t("admin.whatsapp.crm.selectThreadHint")}</p>
         )}
       </div>
     </div>
@@ -622,6 +624,7 @@ export function WhatsappTemplatesTab({
   onReload: () => void;
   showToast: (msg: string, type?: "success" | "error" | "info") => void;
 }) {
+  const { t: _t } = useLanguage();
   const [name, setName] = useState("");
   const [language, setLanguage] = useState("ar");
   const [category, setCategory] = useState<"UTILITY" | "MARKETING" | "AUTHENTICATION">("UTILITY");
@@ -713,9 +716,9 @@ export function WhatsappTemplatesTab({
           onChange={(e) => setCategory(e.target.value as "UTILITY" | "MARKETING" | "AUTHENTICATION")}
           className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white"
         >
-          <option value="UTILITY">UTILITY (حجوزات وطلبات)</option>
-          <option value="MARKETING">MARKETING (تسويقي)</option>
-          <option value="AUTHENTICATION">AUTHENTICATION (تحقق)</option>
+          <option value="UTILITY">{_t("admin.whatsapp.templates.catUtility")}</option>
+          <option value="MARKETING">{_t("admin.whatsapp.templates.catMarketing")}</option>
+          <option value="AUTHENTICATION">{_t("admin.whatsapp.templates.catAuth")}</option>
         </select>
         <input
           type="text"
@@ -791,6 +794,7 @@ export function WhatsappUsageTab({
 }: {
   tenantQuery: string;
 }) {
+  const { t: _t } = useLanguage();
   const [usage, setUsage] = useState<WhatsappUsageSummary | null>(null);
   const [outbox, setOutbox] = useState<WhatsappOutboxItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -816,7 +820,7 @@ export function WhatsappUsageTab({
   }, [tenantQuery]);
 
   if (loading) {
-    return <div className="text-xs text-slate-400 p-6 text-center">جارٍ حساب الاستهلاك من سجلات النظام...</div>;
+    return <div className="text-xs text-slate-400 p-6 text-center">{_t("admin.whatsapp.usage.loading")}</div>;
   }
 
   return (
@@ -836,19 +840,19 @@ export function WhatsappUsageTab({
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
             <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3">
               <div className="text-lg font-extrabold text-white">{usage.totals.inbound}</div>
-              <div className="text-[11px] text-slate-400">رسائل واردة</div>
+              <div className="text-[11px] text-slate-400">{_t("admin.whatsapp.usage.inbound")}</div>
             </div>
             <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3">
               <div className="text-lg font-extrabold text-white">{usage.totals.outbound}</div>
-              <div className="text-[11px] text-slate-400">رسائل صادرة</div>
+              <div className="text-[11px] text-slate-400">{_t("admin.whatsapp.usage.outbound")}</div>
             </div>
             <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3">
               <div className="text-lg font-extrabold text-emerald-300">{usage.totals.billableConversations}</div>
-              <div className="text-[11px] text-slate-400">محادثات مفوترة من ميتا</div>
+              <div className="text-[11px] text-slate-400">{_t("admin.whatsapp.usage.billable")}</div>
             </div>
             <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3">
               <div className="text-lg font-extrabold text-amber-300">{usage.queuedCount}</div>
-              <div className="text-[11px] text-slate-400">في طابور الانتظار</div>
+              <div className="text-[11px] text-slate-400">{_t("admin.whatsapp.usage.queued")}</div>
             </div>
           </div>
 
@@ -875,7 +879,7 @@ export function WhatsappUsageTab({
       <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-4 space-y-2">
         <h3 className="text-xs font-extrabold text-white">طابور الرسائل المعلّقة عند الفصل أو انتهاء التوكن ({outbox.length})</h3>
         {outbox.length === 0 ? (
-          <p className="text-xs text-slate-400">لا توجد رسائل معلّقة في الطابور.</p>
+          <p className="text-xs text-slate-400">{_t("admin.whatsapp.outbox.empty")}</p>
         ) : (
           <div className="space-y-2 max-h-72 overflow-y-auto">
             {outbox.map((item) => (

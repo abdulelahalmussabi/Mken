@@ -139,9 +139,9 @@ export function AnimatedStatValue({
       className={`tabular-nums inline-flex items-center justify-center font-display ${className}`}
       suppressHydrationWarning
     >
-      {parsed.prefix ? <span className="mr-0.5">{parsed.prefix}</span> : null}
+      {parsed.prefix ? <span className="ms-0.5">{parsed.prefix}</span> : null}
       <span>{formattedNumber}</span>
-      {parsed.suffix ? <span className="ml-0.5">{parsed.suffix}</span> : null}
+      {parsed.suffix ? <span className="me-0.5">{parsed.suffix}</span> : null}
     </span>
   );
 }

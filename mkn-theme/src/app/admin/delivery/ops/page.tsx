@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   DELIVERY_STATUS_LABELS_AR,
   type DeliveryTaskRecord,
@@ -18,7 +19,16 @@ const ALERT_LABELS_AR: Record<StuckTaskAlert["alertType"], string> = {
   dispatch_failed: "فشل إرسال المهمة",
 };
 
+const ALERT_LABELS_EN: Record<StuckTaskAlert["alertType"], string> = {
+  no_rider_assigned: "No courier assigned",
+  overdue_pickup: "Overdue courier pickup",
+  overdue_delivery: "Overdue delivery past ETA",
+  webhook_silence: "Webhook update silence",
+  dispatch_failed: "Task dispatch failed",
+};
+
 export default function AdminDeliveryOpsPage() {
+  const { locale, dir, t } = useLanguage();
   const { isSuperAdmin, clients } = useAdmin();
   const { showToast } = useApp();
 
@@ -29,6 +39,8 @@ export default function AdminDeliveryOpsPage() {
   const [stuckAlerts, setStuckAlerts] = useState<StuckTaskAlert[]>([]);
   const [auditLogs, setAuditLogs] = useState<Record<string, unknown>[]>([]);
   const [reasonByTask, setReasonByTask] = useState<Record<string, string>>({});
+
+  const alertLabels = locale === "en" ? ALERT_LABELS_EN : ALERT_LABELS_AR;
 
   const load = useCallback(async () => {
     if (!isSuperAdmin) return;
@@ -46,15 +58,15 @@ export default function AdminDeliveryOpsPage() {
       setAuditLogs(data.auditLogs || []);
       setTableMissing(data.tableMissing === true);
     } catch {
-      showToast("تعذّر الاتصال بالخادم", "error");
+      showToast(t("storefront.track.serverError"), "error");
     } finally {
       setLoading(false);
     }
-  }, [isSuperAdmin, tenantFilter, showToast]);
+  }, [isSuperAdmin, tenantFilter, showToast, t]);
 
   useEffect(() => {
-    const t = setTimeout(() => void load(), 0);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => void load(), 0);
+    return () => clearTimeout(timer);
   }, [load]);
 
   const executeOpsAction = async (
@@ -63,7 +75,7 @@ export default function AdminDeliveryOpsPage() {
   ) => {
     const reason = (reasonByTask[task.id] || "").trim();
     if (!reason) {
-      showToast("يرجى كتابة سبب الإجراء لتسجيله في سجل التدقيق", "error");
+      showToast(t("admin.delivery.ops.reasonPlaceholder"), "error");
       return;
     }
     const res = await fetch("/api/admin/delivery/ops", {
@@ -89,18 +101,18 @@ export default function AdminDeliveryOpsPage() {
   if (!isSuperAdmin) {
     return (
       <div className="p-8 rounded-3xl bg-rose-950/30 border border-rose-800/50 text-center text-sm font-bold text-rose-300">
-        هذه الصفحة مخصصة لفريق عمليات مكّن (Super Admin) فقط.
+        {t("admin.delivery.ops.superOnly")}
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 text-right" dir="rtl">
+    <div className="space-y-6 text-start" dir={dir}>
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold">
             <ShieldAlert className="w-4 h-4" />
-            <span>عمليات التوصيل المركزية — مكّن</span>
+            <span>{t("admin.delivery.ops.badge")}</span>
           </div>
           <button
             type="button"
@@ -109,15 +121,15 @@ export default function AdminDeliveryOpsPage() {
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            تحديث
+            {t("admin.delivery.refresh")}
           </button>
         </div>
 
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div>
-            <h1 className="text-2xl font-extrabold text-white">متابعة مهام التوصيل والتنبيهات العالقة</h1>
+            <h1 className="text-2xl font-extrabold text-white">{t("admin.delivery.ops.title")}</h1>
             <p className="text-xs text-slate-400 mt-1">
-              رؤية تشغيلية عبر المنشآت مع الحفاظ على عزل بيانات كل تاجر وسجل تدقيق إلزامي لكل إجراء يدوي.
+              {t("admin.delivery.ops.subtitle")}
             </p>
           </div>
           <select
@@ -125,7 +137,7 @@ export default function AdminDeliveryOpsPage() {
             onChange={(e) => setTenantFilter(e.target.value)}
             className="px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100"
           >
-            <option value="">جميع المنشآت</option>
+            <option value="">{t("admin.delivery.ops.allTenants")}</option>
             {clients.map((c) => (
               <option key={c.slug} value={c.slug}>
                 {c.name} ({c.slug})
@@ -137,7 +149,7 @@ export default function AdminDeliveryOpsPage() {
 
       {tableMissing && (
         <div className="p-4 rounded-2xl bg-amber-950/40 border border-amber-500/40 text-amber-200 text-xs">
-          جداول التوصيل غير مطبّقة بعد في قاعدة البيانات (وضع القراءة الآمن).
+          {t("admin.delivery.ops.tableMissing")}
         </div>
       )}
 
@@ -145,10 +157,10 @@ export default function AdminDeliveryOpsPage() {
       <section className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
         <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 text-rose-400" />
-          <span>التنبيهات والمهام العالقة ({stuckAlerts.length})</span>
+          <span>{t("admin.delivery.ops.stuckTitle", { count: stuckAlerts.length })}</span>
         </h2>
         {stuckAlerts.length === 0 ? (
-          <p className="text-xs text-slate-400">لا توجد مهام عالقة حالياً.</p>
+          <p className="text-xs text-slate-400">{t("admin.delivery.ops.noStuck")}</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {stuckAlerts.map((alert) => (
@@ -157,12 +169,14 @@ export default function AdminDeliveryOpsPage() {
                 className="p-4 rounded-2xl bg-rose-950/30 border border-rose-800/50 text-xs space-y-1"
               >
                 <div className="flex items-center justify-between font-bold text-rose-200">
-                  <span>{ALERT_LABELS_AR[alert.alertType]}</span>
-                  <span>منذ {alert.minutesElapsed} دقيقة</span>
+                  <span>{alertLabels[alert.alertType]}</span>
+                  <span>{t("admin.delivery.ops.elapsedMinutes", { minutes: alert.minutesElapsed })}</span>
                 </div>
                 <p className="text-slate-300">
-                  المنشأة: <span className="font-mono">{alert.tenantSlug}</span> · الطلب:{" "}
-                  <span className="font-mono">#{alert.orderId}</span>
+                  {t("admin.delivery.ops.tenantAndOrder", {
+                    tenant: alert.tenantSlug,
+                    orderId: alert.orderId,
+                  })}
                 </p>
                 {alert.lastError && <p className="text-rose-300/90">{alert.lastError}</p>}
               </div>
@@ -173,9 +187,11 @@ export default function AdminDeliveryOpsPage() {
 
       {/* Tasks with Manual Retry / Cancel */}
       <section className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
-        <h2 className="text-sm font-extrabold text-white">جميع المهام ({tasks.length})</h2>
+        <h2 className="text-sm font-extrabold text-white">
+          {t("admin.delivery.ops.allTasks", { count: tasks.length })}
+        </h2>
         {tasks.length === 0 ? (
-          <p className="text-xs text-slate-400">لا توجد مهام توصيل.</p>
+          <p className="text-xs text-slate-400">{t("admin.delivery.ops.noTasks")}</p>
         ) : (
           <div className="space-y-3">
             {tasks.map((task) => (
@@ -193,13 +209,15 @@ export default function AdminDeliveryOpsPage() {
                       {DELIVERY_STATUS_LABELS_AR[task.status]}
                     </span>
                   </div>
-                  <span className="text-slate-400">حالة الإرسال: {task.dispatchState}</span>
+                  <span className="text-slate-400">
+                    {t("admin.delivery.ops.dispatchState", { state: task.dispatchState })}
+                  </span>
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
                   <input
                     type="text"
-                    placeholder="سبب الإجراء (إلزامي لسجل التدقيق)"
+                    placeholder={t("admin.delivery.ops.reasonPlaceholder")}
                     value={reasonByTask[task.id] || ""}
                     onChange={(e) =>
                       setReasonByTask((prev) => ({ ...prev, [task.id]: e.target.value }))
@@ -211,14 +229,14 @@ export default function AdminDeliveryOpsPage() {
                     onClick={() => void executeOpsAction(task, "retry")}
                     className="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-bold"
                   >
-                    إعادة محاولة
+                    {t("admin.delivery.ops.retry")}
                   </button>
                   <button
                     type="button"
                     onClick={() => void executeOpsAction(task, "cancel")}
                     className="px-3 py-1.5 rounded-xl bg-rose-950/60 border border-rose-800 text-rose-300 font-bold"
                   >
-                    إلغاء يدوي
+                    {t("admin.delivery.ops.cancelManual")}
                   </button>
                 </div>
               </div>
@@ -229,9 +247,11 @@ export default function AdminDeliveryOpsPage() {
 
       {/* Audit Log */}
       <section className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
-        <h2 className="text-sm font-extrabold text-white">سجل التدقيق الإداري ({auditLogs.length})</h2>
+        <h2 className="text-sm font-extrabold text-white">
+          {t("admin.delivery.ops.auditTitle", { count: auditLogs.length })}
+        </h2>
         {auditLogs.length === 0 ? (
-          <p className="text-xs text-slate-400">لا توجد إجراءات إدارية مسجلة بعد.</p>
+          <p className="text-xs text-slate-400">{t("admin.delivery.ops.noAudit")}</p>
         ) : (
           <div className="space-y-2 text-xs">
             {auditLogs.map((log, idx) => (

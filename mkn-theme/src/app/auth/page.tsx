@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
 import ActivityCombobox from "@/components/auth/ActivityCombobox";
+import { useLanguage } from "@/context/LanguageContext";
 
 // Login Schema
 const loginSchema = z.object({
@@ -37,6 +38,7 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 type RegisterFormValues = AuthRegisterFormValues;
 
 export default function AuthPage() {
+  const { t: _t } = useLanguage();
   const [activeTab, setActiveTab] = useState<"login" | "register">("login");
   const [authError, setAuthError] = useState<string | null>(null);
   const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
@@ -73,7 +75,7 @@ export default function AuthPage() {
         setAuthError(result.message);
         return;
       }
-      showToast("تم تسجيل الدخول بنجاح.", "success");
+      showToast(_t("ui.s1035"), "success");
       router.push("/dashboard");
     } catch {
       setAuthError("تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.");
@@ -118,7 +120,7 @@ export default function AuthPage() {
         showToast(next.message, "info");
         return;
       }
-      showToast("تم إنشاء حسابك بنجاح! أهلاً بك في منصة مكّن.", "success");
+      showToast(_t("ui.s1017"), "success");
       if (next.kind === "redirect") {
         window.location.assign(next.url);
         return;
@@ -140,11 +142,11 @@ export default function AuthPage() {
           {/* Header */}
           <div className="text-center space-y-2">
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-orange-600 to-amber-500 flex items-center justify-center font-extrabold text-2xl text-white mx-auto shadow-lg shadow-orange-500/20">
-              م
+              {_t("ui.s1792")}
             </div>
-            <h1 className="text-2xl font-extrabold text-white">حساب العميل في منصة مكّن</h1>
+            <h1 className="text-2xl font-extrabold text-white">{_t("ui.s1260")}</h1>
             <p className="text-slate-400 text-xs">
-              ادخل بحساب جوجل أو آبل لمتابعة طلباتك، أو أنشئ حساباً بالبريد
+              {_t("ui.s0380")}
             </p>
           </div>
 
@@ -152,7 +154,7 @@ export default function AuthPage() {
 
           <div className="flex items-center gap-3 text-[11px] text-slate-500">
             <span className="flex-1 h-px bg-slate-800" />
-            أو بالبريد
+            {_t("ui.s0161")}
             <span className="flex-1 h-px bg-slate-800" />
           </div>
 
@@ -170,7 +172,7 @@ export default function AuthPage() {
               }`}
             >
               <LogIn className="w-4 h-4" />
-              تسجيل الدخول
+              {_t("ui.s0919")}
             </button>
 
             <button
@@ -185,7 +187,7 @@ export default function AuthPage() {
               }`}
             >
               <UserPlus className="w-4 h-4" />
-              حساب جديد
+              {_t("ui.s1261")}
             </button>
           </div>
 
@@ -208,7 +210,7 @@ export default function AuthPage() {
             <form onSubmit={handleSubmitLogin(onLoginSubmit)} className="space-y-4">
               <div>
                 <label htmlFor="email" className="block text-xs font-bold text-slate-300 mb-1">
-                  البريد الإلكتروني
+                  {_t("ui.s0507")}
                 </label>
                 <div className="relative">
                   <input
@@ -217,7 +219,7 @@ export default function AuthPage() {
                     placeholder="example@domain.com"
                     {...registerLogin("email")}
                     disabled={submitting}
-                    className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-right"
+                    className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-start"
                   />
                 </div>
                 {loginErrors.email && (
@@ -230,7 +232,7 @@ export default function AuthPage() {
 
               <div>
                 <label htmlFor="password" className="block text-xs font-bold text-slate-300 mb-1">
-                  كلمة المرور
+                  {_t("ui.s1689")}
                 </label>
                 <input
                   id="password"
@@ -238,7 +240,7 @@ export default function AuthPage() {
                   placeholder="••••••••"
                   {...registerLogin("password")}
                   disabled={submitting}
-                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-right"
+                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-start"
                 />
                 {loginErrors.password && (
                   <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
@@ -256,12 +258,12 @@ export default function AuthPage() {
                 {submitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    جاري التحقق...
+                    {_t("ui.s1154")}
                   </>
                 ) : (
                   <>
                     <LogIn className="w-4 h-4" />
-                    تسجيل الدخول الآن
+                    {_t("ui.s0922")}
                   </>
                 )}
               </button>
@@ -273,12 +275,12 @@ export default function AuthPage() {
             <form onSubmit={handleSubmitSignup(onRegisterSubmit)} className="space-y-4">
               <div>
                 <label htmlFor="full_name" className="block text-xs font-bold text-slate-300 mb-1">
-                  الاسم الكامل
+                  {_t("ui.s0485")}
                 </label>
                 <input
                   id="full_name"
                   type="text"
-                  placeholder="مثال: نورة السعد"
+                  placeholder={_t("ui.s1830")}
                   {...registerSignup("full_name")}
                   disabled={submitting}
                   className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm"
@@ -293,12 +295,12 @@ export default function AuthPage() {
 
               <div>
                 <label htmlFor="business_name" className="block text-xs font-bold text-slate-300 mb-1">
-                  اسم النشاط التجاري
+                  {_t("ui.s0417")}
                 </label>
                 <input
                   id="business_name"
                   type="text"
-                  placeholder="مثال: متجر النخبة"
+                  placeholder={_t("ui.s1827")}
                   {...registerSignup("business_name")}
                   disabled={submitting}
                   className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm"
@@ -314,7 +316,7 @@ export default function AuthPage() {
               <div>
                 <label htmlFor="activity_id" className="block text-xs font-bold text-slate-300 mb-1 flex items-center gap-1.5">
                   <Briefcase className="w-3.5 h-3.5 text-orange-400" />
-                  نوع النشاط التجاري
+                  {_t("ui.s2029")}
                 </label>
                 <Controller
                   name="activity_id"
@@ -329,19 +331,19 @@ export default function AuthPage() {
                       disabled={submitting}
                       includeOther
                       allowEmpty
-                      emptyLabel="بدون تحديد الآن"
-                      placeholder="ابحث عن نشاطك أو تخطَّ الاختيار..."
+                      emptyLabel={_t("ui.s0829")}
+                      placeholder={_t("ui.s0319")}
                     />
                   )}
                 />
                 <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-                  اختياري. إن اخترت نشاطاً وبدأ حسابك بجلسة فورية تُفتح التجربة المجانية مباشرة. بدون اختيار، أو عند الدخول بجوجل أو آبل، تكمل لاحقاً من لوحة التحكم.
+                  {_t("ui.s0378")}
                 </p>
               </div>
 
               <div>
                 <label htmlFor="reg_email" className="block text-xs font-bold text-slate-300 mb-1">
-                  البريد الإلكتروني
+                  {_t("ui.s0507")}
                 </label>
                 <input
                   id="reg_email"
@@ -349,7 +351,7 @@ export default function AuthPage() {
                   placeholder="example@domain.com"
                   {...registerSignup("email")}
                   disabled={submitting}
-                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-right"
+                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-start"
                 />
                 {registerErrors.email && (
                   <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
@@ -361,7 +363,7 @@ export default function AuthPage() {
 
               <div>
                 <label htmlFor="phone" className="block text-xs font-bold text-slate-300 mb-1">
-                  رقم الجوال
+                  {_t("ui.s1402")}
                 </label>
                 <input
                   id="phone"
@@ -370,7 +372,7 @@ export default function AuthPage() {
                   placeholder="0551234567"
                   {...registerSignup("phone")}
                   disabled={submitting}
-                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-right"
+                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-start"
                 />
                 {registerErrors.phone && (
                   <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
@@ -382,7 +384,7 @@ export default function AuthPage() {
 
               <div>
                 <label htmlFor="reg_password" className="block text-xs font-bold text-slate-300 mb-1">
-                  كلمة المرور
+                  {_t("ui.s1689")}
                 </label>
                 <input
                   id="reg_password"
@@ -390,7 +392,7 @@ export default function AuthPage() {
                   placeholder="••••••••"
                   {...registerSignup("password")}
                   disabled={submitting}
-                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-right"
+                  className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm dir-ltr text-start"
                 />
                 {registerErrors.password && (
                   <p className="flex items-center gap-1 text-xs text-rose-400 mt-1 font-medium">
@@ -408,12 +410,12 @@ export default function AuthPage() {
                 {submitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    جاري إنشاء الحساب...
+                    {_t("ui.s1144")}
                   </>
                 ) : (
                   <>
                     <UserPlus className="w-4 h-4" />
-                    إنشاء الحساب الآن
+                    {_t("ui.s0295")}
                   </>
                 )}
               </button>
@@ -421,7 +423,7 @@ export default function AuthPage() {
           )}
 
           <div className="pt-4 border-t border-slate-800 text-center text-xs text-slate-500">
-            بتسجيلك فإنك توافق على شروط خدمة وتدابير حماية البيانات في منصة مكّن.
+            {_t("ui.s0823")}
           </div>
         </div>
       </main>

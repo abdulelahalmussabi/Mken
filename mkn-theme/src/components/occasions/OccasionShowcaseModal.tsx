@@ -7,8 +7,10 @@ import { useAdmin } from "@/context/AdminContext";
 import { isAdminPathname } from "@/lib/mken/admin-path";
 import { X, Sparkles, Check, Copy, Layers, Layout, Palette, Calendar, Gift, History, Lightbulb } from "lucide-react";
 import { motion } from "framer-motion";
+import { useLanguage } from "@/context/LanguageContext";
 
 export const OccasionShowcaseModal: React.FC = () => {
+  const { t: _t } = useLanguage();
   const { showModal, closeModal, activeOccasion, setOccasion, copyCoupon, currentSlug } = useOccasion();
   const { isAdmin, session, setClientTheme, setGlobalTheme } = useAdmin();
   const pathname = usePathname();
@@ -58,10 +60,10 @@ export const OccasionShowcaseModal: React.FC = () => {
             </div>
             <div>
               <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-                <span>دراسة حزمة واجهات المناسبات السعودية 🇸🇦</span>
+                <span>{_t("ui.s1353")}</span>
               </h2>
               <p className="text-xs text-slate-400">
-                دليل التصميم، الألوان، الرموز الثقافية، وتفاصيل الواجهات الشاملة للموقع والتطبيق
+                {_t("ui.s1358")}
               </p>
             </div>
           </div>
@@ -126,7 +128,7 @@ export const OccasionShowcaseModal: React.FC = () => {
                   className="bg-white text-slate-950 hover:bg-slate-100 font-bold px-4 py-2 rounded-xl text-xs shadow-md transition-all flex items-center gap-1.5 active:scale-95"
                 >
                   <Palette className="w-4 h-4 text-emerald-600" />
-                  <span>تطبيق هذا الثيم الآن</span>
+                  <span>{_t("ui.s0937")}</span>
                 </button>
               </div>
             </div>
@@ -151,18 +153,18 @@ export const OccasionShowcaseModal: React.FC = () => {
             <div className="p-4 bg-slate-950/60 border border-slate-800 rounded-2xl space-y-3">
               <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
                 <Palette className="w-4 h-4 text-amber-400" />
-                <span>لوحة الألوان والهوية البصرية</span>
+                <span>{_t("ui.s1778")}</span>
               </h3>
               <div className="space-y-2 text-xs">
                 <div className="flex items-center justify-between p-2 bg-slate-900 rounded-xl">
-                  <span className="text-slate-400">اللون الرئيس للتمييز (Accent):</span>
+                  <span className="text-slate-400">{_t("ui.s0712")}</span>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold text-white">{currentDetails.accentColor}</span>
                     <span className="w-4 h-4 rounded-full border border-white/20" style={{ backgroundColor: currentDetails.accentColor }} />
                   </div>
                 </div>
                 <div className="flex items-center justify-between p-2 bg-slate-900 rounded-xl">
-                  <span className="text-slate-400">كود الخصم المتاح:</span>
+                  <span className="text-slate-400">{_t("ui.s1698")}</span>
                   <div className="flex items-center gap-1.5">
                     <code className="font-mono font-bold text-amber-300">{currentDetails.couponCode}</code>
                     <button
@@ -174,7 +176,7 @@ export const OccasionShowcaseModal: React.FC = () => {
                   </div>
                 </div>
                 <div className="p-2 bg-slate-900 rounded-xl">
-                  <span className="text-slate-400 block mb-1">عرض المناسبة:</span>
+                  <span className="text-slate-400 block mb-1">{_t("ui.s1576")}</span>
                   <span className="text-amber-300 font-medium">{currentDetails.discountText}</span>
                 </div>
               </div>
@@ -183,13 +185,13 @@ export const OccasionShowcaseModal: React.FC = () => {
             <div className="p-4 bg-slate-950/60 border border-slate-800 rounded-2xl space-y-3">
               <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
                 <History className="w-4 h-4 text-emerald-400" />
-                <span>البعد التراثي والثقافي</span>
+                <span>{_t("ui.s0514")}</span>
               </h3>
               <p className="text-xs leading-relaxed text-slate-300 bg-slate-900 p-3 rounded-xl border border-slate-800">
                 {currentDetails.historicNote}
               </p>
               <div className="space-y-1">
-                <span className="text-[11px] text-slate-400 font-bold block">ملصقات التهاني والتواصل الفوري:</span>
+                <span className="text-[11px] text-slate-400 font-bold block">{_t("ui.s1936")}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {currentDetails.stickers.map((stk, i) => (
                     <span key={i} className="px-2.5 py-1 bg-slate-800 text-amber-300 rounded-lg text-xs font-medium border border-slate-700">
@@ -205,50 +207,50 @@ export const OccasionShowcaseModal: React.FC = () => {
           <div className="space-y-3">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <Layout className="w-4 h-4 text-amber-400" />
-              <span>تطبيق الثيم عبر كافة صفحات الموقع والتطبيق:</span>
+              <span>{_t("ui.s0936")}</span>
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
               <div className="p-3 bg-slate-950/40 border border-slate-800 rounded-xl space-y-1">
                 <div className="font-bold text-amber-400 flex items-center gap-1">
-                  <span>1. الصفحة الرئيسية (Landing)</span>
+                  <span>{_t("ui.s0027")}</span>
                 </div>
-                <p className="text-slate-300">هيرو تفاعلي بمشهد خلفية {currentDetails.shortName} وشريط عروض الخصم المضيء.</p>
+                <p className="text-slate-300">{_t("ui.s2048")} {currentDetails.shortName} {_t("ui.s2064")}</p>
               </div>
 
               <div className="p-3 bg-slate-950/40 border border-slate-800 rounded-xl space-y-1">
                 <div className="font-bold text-amber-400 flex items-center gap-1">
-                  <span>2. لوحة التحكم (Dashboard)</span>
+                  <span>{_t("ui.s0033")}</span>
                 </div>
-                <p className="text-slate-300">ترحيب مخصص باسم العميل وحالة العداد التنازلي وإحصائيات الثيم الملونة.</p>
+                <p className="text-slate-300">{_t("ui.s0915")}</p>
               </div>
 
               <div className="p-3 bg-slate-950/40 border border-slate-800 rounded-xl space-y-1">
                 <div className="font-bold text-amber-400 flex items-center gap-1">
-                  <span>3. تسجيل الدخول والمصادقة</span>
+                  <span>{_t("ui.s0038")}</span>
                 </div>
-                <p className="text-slate-300">خلفية زخرفية تراثية وشارات ترحيبية احتفالية بالألوان الموسمية.</p>
+                <p className="text-slate-300">{_t("ui.s1334")}</p>
               </div>
 
               <div className="p-3 bg-slate-950/40 border border-slate-800 rounded-xl space-y-1">
                 <div className="font-bold text-amber-400 flex items-center gap-1">
-                  <span>4. إدارة الطلبات والخدمات</span>
+                  <span>{_t("ui.s0040")}</span>
                 </div>
-                <p className="text-slate-300">شارات حالة الطلب الموسومة بختم {currentDetails.shortName} وحقل إدخال الكوبون.</p>
+                <p className="text-slate-300">{_t("ui.s1485")} {currentDetails.shortName} {_t("ui.s2059")}</p>
               </div>
 
               <div className="p-3 bg-slate-950/40 border border-slate-800 rounded-xl space-y-1">
                 <div className="font-bold text-amber-400 flex items-center gap-1">
-                  <span>5. المحادثات المباشرة</span>
+                  <span>{_t("ui.s0041")}</span>
                 </div>
-                <p className="text-slate-300">أزرار ملصقات سريعة لإرسال تهنئة {currentDetails.shortName} داخل الشات.</p>
+                <p className="text-slate-300">{_t("ui.s0127")} {currentDetails.shortName} {_t("ui.s1341")}</p>
               </div>
 
               <div className="p-3 bg-slate-950/40 border border-slate-800 rounded-xl space-y-1">
                 <div className="font-bold text-amber-400 flex items-center gap-1">
-                  <span>6. جزيئات الخلفية الحية</span>
+                  <span>{_t("ui.s0042")}</span>
                 </div>
-                <p className="text-slate-300">تساقط جزيئات وتأثيرات ضوئية مخصصة عبر شاشات الموقع دون الإضرار بالأداء.</p>
+                <p className="text-slate-300">{_t("ui.s0916")}</p>
               </div>
             </div>
           </div>
@@ -257,20 +259,20 @@ export const OccasionShowcaseModal: React.FC = () => {
         {/* Footer Actions */}
         <div className="p-4 bg-slate-950 border-t border-slate-800 flex items-center justify-between">
           <div className="text-xs text-slate-400">
-            تم إعداد هذه الدراسة وتفعيل الواجهات وفقاً لأعلى معايير تجربة المستخدم (UI/UX).
+            {_t("ui.s1013")}
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={closeModal}
               className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition-colors"
             >
-              إغلاق
+              {_t("ui.s0282")}
             </button>
             <button
               onClick={handleApplyTheme}
               className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl text-xs transition-all shadow-lg hover:scale-105 active:scale-95"
             >
-              تطبيق الثيم ({currentDetails.shortName})
+              {_t("ui.s0935")}{currentDetails.shortName})
             </button>
           </div>
         </div>

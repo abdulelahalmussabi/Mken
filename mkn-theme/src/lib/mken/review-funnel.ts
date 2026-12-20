@@ -1,6 +1,20 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { canonicalTenantSlug, getServiceRoleDb, fetchTenantRow } from "@/lib/mken/tenant";
 import { fetchOptedOutPhones, sendOutboundWhatsapp, normalizeWaPhone } from "@/lib/mken/whatsapp";
+import type { Locale } from "@/lib/i18n/config";
+
+function resolveTenantLocaleFromConfig(configData: unknown): Locale {
+  if (configData && typeof configData === "object") {
+    const i18n = (configData as { i18n?: { defaultLocale?: unknown } }).i18n;
+    if (i18n?.defaultLocale === "en") return "en";
+  }
+  return "ar";
+}
+
+export async function tenantDefaultLocale(slug: string): Promise<Locale> {
+  const row = await fetchTenantRow(slug);
+  return resolveTenantLocaleFromConfig(row?.config_data);
+}
 
 const DELAY_MS = 30 * 60 * 1000;
 const MAX_PER_RUN = 20;
@@ -49,7 +63,19 @@ export function buildCompliantReviewMessage(input: {
   businessName: string;
   customerName?: string;
   reviewUrl: string;
+  locale?: Locale;
 }): string {
+  if (input.locale === "en") {
+    const greeting = input.customerName?.trim()
+      ? `Hello ${input.customerName.trim()},`
+      : "Hello,";
+    return [
+      `${greeting} thank you for visiting ${input.businessName}.`,
+      "We would appreciate your honest review of your experience on Google Maps via this direct link:",
+      input.reviewUrl,
+      "To opt out of follow-up messages, reply: STOP",
+    ].join("\n");
+  }
   const greeting = input.customerName?.trim()
     ? `مرحباً ${input.customerName.trim()}،`
     : "مرحباً بك،";
@@ -61,8 +87,14 @@ export function buildCompliantReviewMessage(input: {
   ].join("\n");
 }
 
-function neutralReplyWithReviewLink(name: string, url: string, stars: number): string {
+function neutralReplyWithReviewLink(name: string, url: string, stars: number, locale: Locale = "ar"): string {
   const person = name ? ` ${name}` : "";
+  if (locale === "en") {
+    if (stars <= 3) {
+      return `Thank you for your feedback${person}. We take your experience seriously and our team will follow up to improve.\nYou are also welcome to share your honest review directly on Google Maps here:\n${url}`;
+    }
+    return `Thank you for sharing your feedback${person}. We would appreciate your review directly on Google Maps here:\n${url}`;
+  }
   if (stars <= 3) {
     return `شكراً لملاحظتك${person}. نأخذ تجربتك على محمل الجد وسيتابعها الفريق لتحسين الخدمة.\nكما نرحب بمشاركة تقييمك الصادق على خرائط Google مباشرة من هنا:\n${url}`;
   }
@@ -169,6 +201,7 @@ export async function sendCompliantReviewRequest(input: {
     businessName: brand,
     customerName,
     reviewUrl,
+    locale: resolveTenantLocaleFromConfig(tenant?.config_data),
   });
 
   const send = await sendOutboundWhatsapp(slug, phone, message, "review_request");
@@ -292,6 +325,7 @@ export async function dispatchDueReviewRequests(): Promise<{
       businessName: brand,
       customerName: row.customer_name || "",
       reviewUrl,
+      locale: resolveTenantLocaleFromConfig(tenant?.config_data),
     });
     const send = await sendOutboundWhatsapp(slug, phone, message, "review_request");
     if (send.error) {
@@ -348,9 +382,10 @@ export async function handleReviewRatingReply(
     })
     .eq("id", data.id);
 
+  const locale = await tenantDefaultLocale(tenantSlug);
   return {
     handled: true,
-    reply: neutralReplyWithReviewLink(data.customer_name || "", url, stars),
+    reply: neutralReplyWithReviewLink(data.customer_name || "", url, stars, locale),
   };
 }
 

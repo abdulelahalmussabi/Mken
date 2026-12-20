@@ -60,9 +60,9 @@ export default function NeonSocialRow({
 
   const alignmentClasses = {
     center: "justify-center text-center",
-    right: "justify-start text-right",
-    left: "justify-end text-left",
-    between: "justify-between text-right",
+    right: "justify-start text-start",
+    left: "justify-end text-end",
+    between: "justify-between text-start",
   }[align];
 
   const content = (

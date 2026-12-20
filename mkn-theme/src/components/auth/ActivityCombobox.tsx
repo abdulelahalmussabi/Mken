@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useId, useMemo, useState } from "react";
+import { useLanguage } from "@/context/LanguageContext";
 import {
   filterSignupActivities,
   signupActivityLabel,
@@ -53,6 +54,8 @@ export default function ActivityCombobox({
   placeholder?: string;
   tone?: Tone;
 }) {
+  const { t: _t } = useLanguage();
+  const { dir } = useLanguage();
   const listId = useId();
   const styles = TONE[tone];
   const [open, setOpen] = useState(false);
@@ -85,7 +88,6 @@ export default function ActivityCombobox({
   return (
     <div
       className="relative"
-      dir="rtl"
       onBlur={(event) => {
         const next = event.relatedTarget;
         if (next instanceof Node && event.currentTarget.contains(next)) return;
@@ -94,9 +96,9 @@ export default function ActivityCombobox({
     >
       <input
         id={id}
+        dir={dir}
         type="text"
         role="combobox"
-        dir="rtl"
         aria-autocomplete="list"
         aria-expanded={open}
         aria-controls={listId}
@@ -134,17 +136,16 @@ export default function ActivityCombobox({
             setQuery("");
           }
         }}
-        className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm text-right ${styles.input}`}
+        className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all text-sm text-start ${styles.input}`}
       />
       {open && !disabled && (
         <ul
           id={listId}
           role="listbox"
-          dir="rtl"
           className={`absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border py-1 ${styles.list}`}
         >
           {filtered.length === 0 ? (
-            <li className={`px-4 py-3 text-xs ${styles.hint}`}>لا توجد نتائج مطابقة</li>
+            <li className={`px-4 py-3 text-xs ${styles.hint}`}>{_t("ui.s1742")}</li>
           ) : (
             filtered.map((option, index) => {
               const selectedOption = option.id === value;
@@ -158,7 +159,7 @@ export default function ActivityCombobox({
                     data-activity-id={option.id || "empty"}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => choose(option)}
-                    className={`flex w-full flex-col items-start gap-0.5 px-4 py-2.5 text-right text-sm ${styles.option} ${
+                    className={`flex w-full flex-col items-start gap-0.5 px-4 py-2.5 text-start text-sm ${styles.option} ${
                       index === activeIndex || selectedOption ? styles.active : ""
                     }`}
                   >

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { ADMIN_INPUT, useAppearanceEditor } from "@/components/AdminPageTabs";
 import { riyadhTodayYmd, type SecondaryAd } from "@/lib/mken/appearance";
+import { useLanguage } from "@/context/LanguageContext";
 
 function emptyAd(): SecondaryAd {
   return {
@@ -44,6 +45,7 @@ function scheduleStatus(ad: SecondaryAd): string {
 }
 
 export default function AdsSecondaryPage() {
+  const { t: _t } = useLanguage();
   const { appearance, loading, saving, error, save } = useAppearanceEditor();
   const [ads, setAds] = useState<SecondaryAd[]>([]);
   const [scheduleOn, setScheduleOn] = useState<Record<string, boolean>>({});
@@ -81,9 +83,9 @@ export default function AdsSecondaryPage() {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-extrabold text-white">الإعلانات الثانوية</h1>
+          <h1 className="text-lg font-extrabold text-white">{_t("ui.s0473")}</h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            بطاقات حجز على صفحة الزائر. يمكن ترك التاريخ فارغاً ليبقى الإعلان ظاهراً، أو تحديد نهاية ليختفي تلقائياً.
+            {_t("ui.s0839")}
           </p>
         </div>
         <button
@@ -97,7 +99,7 @@ export default function AdsSecondaryPage() {
           className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-800 text-slate-100 font-bold text-xs rounded-xl disabled:opacity-50"
         >
           <Plus className="w-3.5 h-3.5" />
-          إضافة إعلان
+          {_t("ui.s0238")}
         </button>
       </div>
 
@@ -106,7 +108,7 @@ export default function AdsSecondaryPage() {
       ) : error ? (
         <p className="text-sm text-rose-300 font-bold">{error}</p>
       ) : ads.length === 0 ? (
-        <p className="text-sm text-slate-400">لا توجد إعلانات ثانوية.</p>
+        <p className="text-sm text-slate-400">{_t("ui.s1710")}</p>
       ) : (
         <div className="space-y-4">
           {ads.map((ad, index) => (
@@ -119,7 +121,7 @@ export default function AdsSecondaryPage() {
                     onChange={(e) => patch(index, { enabled: e.target.checked })}
                     className="w-4 h-4 rounded border-slate-700 text-amber-500 bg-slate-950"
                   />
-                  ظاهر للزوار
+                  {_t("ui.s1553")}
                 </label>
                 <div className="flex items-center gap-3">
                   <span className="text-[11px] text-slate-500">{scheduleStatus(ad)}</span>
@@ -135,46 +137,46 @@ export default function AdsSecondaryPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <input
                   className={ADMIN_INPUT}
-                  placeholder="العنوان"
+                  placeholder={_t("ui.s0673")}
                   value={ad.title}
                   onChange={(e) => patch(index, { title: e.target.value })}
                 />
                 <input
                   className={ADMIN_INPUT}
-                  placeholder="الفئة أو الشريحة (مثال: عروض، باقات، خدمات مميزة)"
+                  placeholder={_t("ui.s0691")}
                   value={ad.badge}
                   onChange={(e) => patch(index, { badge: e.target.value })}
                 />
                 <input
                   className={ADMIN_INPUT}
-                  placeholder="السعر"
+                  placeholder={_t("ui.s0633")}
                   value={ad.price}
                   onChange={(e) => patch(index, { price: e.target.value })}
                 />
                 <input
                   className={ADMIN_INPUT}
-                  placeholder="نص زر الحجز"
+                  placeholder={_t("ui.s2001")}
                   value={ad.ctaLabel}
                   onChange={(e) => patch(index, { ctaLabel: e.target.value })}
                 />
                 <input
                   className={`${ADMIN_INPUT} md:col-span-2`}
                   dir="ltr"
-                  placeholder="رابط الصورة"
+                  placeholder={_t("ui.s1370")}
                   value={ad.image}
                   onChange={(e) => patch(index, { image: e.target.value })}
                 />
                 <textarea
                   className={`${ADMIN_INPUT} md:col-span-2`}
                   rows={2}
-                  placeholder="النص"
+                  placeholder={_t("ui.s0791")}
                   value={ad.text}
                   onChange={(e) => patch(index, { text: e.target.value })}
                 />
                 <textarea
                   className={`${ADMIN_INPUT} md:col-span-2`}
                   rows={4}
-                  placeholder="بنود الإعلان — بند في كل سطر"
+                  placeholder={_t("ui.s0848")}
                   value={featuresText(ad)}
                   onChange={(e) => patch(index, { features: parseFeatures(e.target.value) })}
                 />
@@ -186,12 +188,12 @@ export default function AdsSecondaryPage() {
                   onChange={(e) => toggleSchedule(index, e.target.checked)}
                   className="w-4 h-4 rounded border-slate-700 text-amber-500 bg-slate-950"
                 />
-                تحديد مدة للإعلان
+                {_t("ui.s0904")}
               </label>
               {scheduleOn[ad.id] ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <label className="space-y-1.5">
-                    <span className="block text-[11px] text-slate-500">تاريخ البداية (اختياري)</span>
+                    <span className="block text-[11px] text-slate-500">{_t("ui.s0881")}</span>
                     <input
                       className={ADMIN_INPUT}
                       type="date"
@@ -201,7 +203,7 @@ export default function AdsSecondaryPage() {
                     />
                   </label>
                   <label className="space-y-1.5">
-                    <span className="block text-[11px] text-slate-500">تاريخ النهاية (يختفي بعده)</span>
+                    <span className="block text-[11px] text-slate-500">{_t("ui.s0884")}</span>
                     <input
                       className={ADMIN_INPUT}
                       type="date"
@@ -212,7 +214,7 @@ export default function AdsSecondaryPage() {
                   </label>
                 </div>
               ) : (
-                <p className="text-[11px] text-slate-500">بدون تاريخ: يبقى ظاهراً ما دام مفعّلاً.</p>
+                <p className="text-[11px] text-slate-500">{_t("ui.s0828")}</p>
               )}
             </section>
           ))}
@@ -223,7 +225,7 @@ export default function AdsSecondaryPage() {
             className="inline-flex items-center gap-1.5 px-5 py-3 bg-amber-500 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
-            {saving ? "جاري الحفظ..." : "حفظ الإعلانات الثانوية"}
+            {saving ? _t("ui.s1159") : _t("ui.s1271")}
           </button>
         </div>
       )}

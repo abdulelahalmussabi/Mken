@@ -40,12 +40,15 @@ import {
   Bike,
 } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/context/LanguageContext";
 import { applyDocumentIcon, brandIconPath } from "@/lib/mken/logo-crop";
 import { salesScopedPageAllowed } from "@/lib/mken/admin-landing";
 import { clientAdminHome } from "@/lib/mken/saas";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { session, authLoading, isSuperAdmin, logoutAdmin, saas, subscriptionNotice, clients } = useAdmin();
+  const { t } = useLanguage();
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -81,36 +84,36 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (authLoading || !session) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center text-sm">
-        جاري فتح لوحة التحكم...
+        {t("admin.opening")}
       </div>
     );
   }
 
   const operationsLinks = [
-    { name: "البيع والفواتير", href: "/admin/sales" as Route, icon: ShoppingCart, feature: "invoices" as const },
-    { name: "اليوم", href: "/admin/home" as Route, icon: Sun },
-    { name: "سجل العملاء", href: "/admin/customers" as Route, icon: Contact },
-    { name: "التقويم الموحد", href: "/admin/calendar" as Route, icon: CalendarDays },
-    { name: "المواعيد والتقويم", href: "/admin/appointments" as Route, icon: CalendarDays },
+    { name: t("admin.nav.sales"), href: "/admin/sales" as Route, icon: ShoppingCart, feature: "invoices" as const },
+    { name: t("admin.nav.today"), href: "/admin/home" as Route, icon: Sun },
+    { name: t("admin.nav.customers"), href: "/admin/customers" as Route, icon: Contact },
+    { name: t("admin.nav.calendar"), href: "/admin/calendar" as Route, icon: CalendarDays },
+    { name: t("admin.nav.appointments"), href: "/admin/appointments" as Route, icon: CalendarDays },
     ...(activeClient
       ? [{
-          name: "الطابور",
+          name: t("admin.nav.queue"),
           href: `/queue.html?tenant=${encodeURIComponent(activeClient)}` as Route,
           icon: UsersRound,
         }]
       : []),
-    { name: "موظفو الطابور", href: "/admin/queue/staff" as Route, icon: KeyRound },
-    { name: "الطلبات الواردة", href: "/admin/orders" as Route, icon: Inbox },
-    { name: "التوصيل (رونق)", href: "/admin/delivery" as Route, icon: Bike },
-    { name: "الخدمات والكتالوج", href: "/admin/services" as Route, icon: LayoutGrid },
-    { name: "الرسائل والواتساب", href: "/admin/messages" as Route, icon: MessageCircle, feature: "whatsapp" as const },
-    { name: "الفواتير", href: "/admin/invoices" as Route, icon: Receipt, feature: "invoices" as const },
-    { name: "الموظفون والمناوبات", href: "/admin/staff" as Route, icon: UsersRound },
-    { name: "المخزون", href: "/admin/inventory" as Route, icon: Package, feature: "invoices" as const },
-    { name: "المشتريات والموردون", href: "/admin/purchases" as Route, icon: ShoppingBag, feature: "invoices" as const },
-    { name: "الصندوق والمصروفات", href: "/admin/cash" as Route, icon: Wallet, feature: "invoices" as const },
-    { name: "الجرد وربط المواد", href: "/admin/stocktaking" as Route, icon: ClipboardCheck, feature: "invoices" as const },
-    { name: "التقارير المالية", href: "/admin/reports" as Route, icon: BarChart3, feature: "invoices" as const },
+    { name: t("admin.nav.queueStaff"), href: "/admin/queue/staff" as Route, icon: KeyRound },
+    { name: t("admin.nav.orders"), href: "/admin/orders" as Route, icon: Inbox },
+    { name: t("admin.nav.delivery"), href: "/admin/delivery" as Route, icon: Bike },
+    { name: t("admin.nav.services"), href: "/admin/services" as Route, icon: LayoutGrid },
+    { name: t("admin.nav.messages"), href: "/admin/messages" as Route, icon: MessageCircle, feature: "whatsapp" as const },
+    { name: t("admin.nav.invoices"), href: "/admin/invoices" as Route, icon: Receipt, feature: "invoices" as const },
+    { name: t("admin.nav.staff"), href: "/admin/staff" as Route, icon: UsersRound },
+    { name: t("admin.nav.inventory"), href: "/admin/inventory" as Route, icon: Package, feature: "invoices" as const },
+    { name: t("admin.nav.purchases"), href: "/admin/purchases" as Route, icon: ShoppingBag, feature: "invoices" as const },
+    { name: t("admin.nav.cash"), href: "/admin/cash" as Route, icon: Wallet, feature: "invoices" as const },
+    { name: t("admin.nav.stocktaking"), href: "/admin/stocktaking" as Route, icon: ClipboardCheck, feature: "invoices" as const },
+    { name: t("admin.nav.reports"), href: "/admin/reports" as Route, icon: BarChart3, feature: "invoices" as const },
   ].filter((link) => {
     if (isSuperAdmin || !link.feature) return true;
     if (link.feature === "whatsapp") return saas.hasWhatsApp;
@@ -124,58 +127,58 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   const superAdminGroups = [
     {
-      title: "الإدارة المركزية",
+      title: t("admin.superAdmin"),
       links: [
-        { name: "لوحة التحكم", href: "/admin" as Route, icon: LayoutDashboard },
-        { name: "ثيمات العملاء", href: "/admin#clients" as Route, icon: Palette },
-        { name: "إدارة العملاء", href: "/admin#manage" as Route, icon: Users },
-        { name: "تراخيص Mken Lite", href: "/admin/licenses" as Route, icon: KeyRound },
-        { name: "عمليات التوصيل (مكّن)", href: "/admin/delivery/ops" as Route, icon: Bike },
-        { name: "إعدادات النظام", href: "/admin#settings" as Route, icon: Settings },
+        { name: t("admin.title"), href: "/admin" as Route, icon: LayoutDashboard },
+        { name: t("admin.nav.theme"), href: "/admin#clients" as Route, icon: Palette },
+        { name: t("admin.nav.clients"), href: "/admin#manage" as Route, icon: Users },
+        { name: t("admin.nav.licenses"), href: "/admin/licenses" as Route, icon: KeyRound },
+        { name: t("admin.nav.deliveryOps"), href: "/admin/delivery/ops" as Route, icon: Bike },
+        { name: t("admin.nav.settings"), href: "/admin#settings" as Route, icon: Settings },
       ],
     },
     {
-      title: "العمليات التشغيلية",
+      title: t("admin.section.operations"),
       links: operationsLinks,
     },
     {
-      title: "المظهر والمحتوى",
+      title: t("admin.section.catalog"),
       links: [
-        { name: "الثيم", href: "/admin/theme" as Route, icon: Palette },
-        { name: "عناصر الواجهة", href: "/admin/interface" as Route, icon: Type },
-        { name: "الإعلانات", href: "/admin/ads" as Route, icon: Megaphone },
+        { name: t("admin.nav.theme"), href: "/admin/theme" as Route, icon: Palette },
+        { name: t("admin.nav.interface"), href: "/admin/interface" as Route, icon: Type },
+        { name: t("admin.nav.ads"), href: "/admin/ads" as Route, icon: Megaphone },
       ],
     },
     {
-      title: "الإعدادات والتهيئة",
+      title: t("admin.section.settings"),
       links: [
-        { name: "إعدادات المنشأة", href: "/admin/settings" as Route, icon: Building2 },
-        { name: "بوابة الدفع (ميسر)", href: "/admin/payments" as Route, icon: KeyRound },
-        { name: "الاشتراك والفوترة", href: "/admin/billing" as Route, icon: CreditCard },
+        { name: t("admin.settings.title"), href: "/admin/settings" as Route, icon: Building2 },
+        { name: t("admin.nav.payments"), href: "/admin/payments" as Route, icon: KeyRound },
+        { name: t("admin.nav.billing"), href: "/admin/billing" as Route, icon: CreditCard },
       ],
     },
   ];
 
   const clientAdminGroups = [
     {
-      title: "العمليات التشغيلية",
+      title: t("admin.section.operations"),
       links: operationsLinks,
     },
     {
-      title: "المظهر والمحتوى",
+      title: t("admin.section.catalog"),
       links: [
-        { name: "الثيم", href: "/admin/theme" as Route, icon: Palette },
-        { name: "عناصر الواجهة", href: "/admin/interface" as Route, icon: Type },
-        { name: "الإعلانات", href: "/admin/ads" as Route, icon: Megaphone },
+        { name: t("admin.nav.theme"), href: "/admin/theme" as Route, icon: Palette },
+        { name: t("admin.nav.interface"), href: "/admin/interface" as Route, icon: Type },
+        { name: t("admin.nav.ads"), href: "/admin/ads" as Route, icon: Megaphone },
       ],
     },
     {
-      title: "الإعدادات والتهيئة",
+      title: t("admin.section.settings"),
       links: [
-        { name: "الهوية والتواصل", href: "/admin/settings" as Route, icon: Building2 },
-        { name: "إعدادات المنشأة", href: "/admin/client" as Route, icon: LayoutDashboard },
-        { name: "بوابة الدفع (ميسر)", href: "/admin/payments" as Route, icon: KeyRound },
-        { name: "الاشتراك والفوترة", href: "/admin/billing" as Route, icon: CreditCard },
+        { name: t("admin.settings.title"), href: "/admin/settings" as Route, icon: Building2 },
+        { name: t("admin.nav.clients"), href: "/admin/client" as Route, icon: LayoutDashboard },
+        { name: t("admin.nav.payments"), href: "/admin/payments" as Route, icon: KeyRound },
+        { name: t("admin.nav.billing"), href: "/admin/billing" as Route, icon: CreditCard },
       ],
     },
   ];
@@ -185,13 +188,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const visibleGroups = salesOnly
     ? [
         {
-          title: "البيع",
+          title: t("admin.nav.sales"),
           links: [
             ...operationsLinks.filter((link) => {
               const href = String(link.href);
               return href === "/admin/sales" || href === "/admin/home" || href === "/admin/invoices";
             }),
-            { name: "الاشتراك والفوترة", href: "/admin/billing" as Route, icon: CreditCard },
+            { name: t("admin.nav.billing"), href: "/admin/billing" as Route, icon: CreditCard },
           ],
         },
       ]
@@ -202,10 +205,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   ) as Route;
   const showNewInvoice = pathname !== "/admin/sales";
   const mobileLinks = [
-    { name: "البيع والفواتير", href: withAdminClientHref("/admin/sales", activeClient) as Route },
-    { name: "اليوم", href: withAdminClientHref("/admin/home", activeClient) as Route },
-    { name: "الفواتير", href: withAdminClientHref("/admin/invoices", activeClient) as Route },
-    { name: "الاشتراك", href: withAdminClientHref("/admin/billing", activeClient) as Route },
+    { name: t("admin.nav.sales"), href: withAdminClientHref("/admin/sales", activeClient) as Route },
+    { name: t("admin.nav.today"), href: withAdminClientHref("/admin/home", activeClient) as Route },
+    { name: t("admin.nav.invoices"), href: withAdminClientHref("/admin/invoices", activeClient) as Route },
+    { name: t("admin.nav.billing"), href: withAdminClientHref("/admin/billing", activeClient) as Route },
   ];
 
   const handleLogout = async () => {
@@ -236,8 +239,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 }
               />
               <div>
-                <span className="font-extrabold text-lg text-white">مكّن</span>
-                <span className="text-xs text-emerald-400 font-bold mr-1.5">/ Admin</span>
+                <span className="font-extrabold text-lg text-white">{t("brand.name")}</span>
+                <span className="text-xs text-emerald-400 font-bold ms-1.5">/ {t("admin.title")}</span>
               </div>
             </Link>
           </div>
@@ -246,23 +249,24 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-bold
             bg-emerald-500/10 border-emerald-500/30 text-emerald-300">
             {isSuperAdmin ? (
-              <><ShieldCheck className="w-3.5 h-3.5" /> سوبر أدمن</>
+              <><ShieldCheck className="w-3.5 h-3.5" /> {t("admin.superAdmin")}</>
             ) : (
-              <><Shield className="w-3.5 h-3.5" /> أدمن عميل: {session.clientSlug}</>
+              <><Shield className="w-3.5 h-3.5" /> {t("admin.merchantAdmin")}: {session.clientSlug}</>
             )}
           </div>
 
-          {/* User + Logout */}
-          <div className="flex items-center gap-3">
+          {/* User + Language Switcher + Logout */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            <LanguageSwitcher variant="pill" />
             <span className="hidden sm:block text-xs text-slate-400 truncate max-w-[180px]">
               {session.email}
             </span>
             <button
               onClick={handleLogout}
-              className="flex items-center gap-1.5 px-3 py-2 bg-rose-950/40 border border-rose-800/50 hover:bg-rose-900/50 text-rose-400 rounded-xl text-xs font-bold transition-all"
+              className="flex items-center gap-1.5 px-3 py-2 bg-rose-950/40 border border-rose-800/50 hover:bg-rose-900/50 text-rose-400 rounded-xl text-xs font-bold transition-all cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">خروج</span>
+              <span className="hidden sm:inline">{t("nav.logout")}</span>
             </button>
           </div>
         </div>
