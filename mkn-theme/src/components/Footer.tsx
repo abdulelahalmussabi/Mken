@@ -6,6 +6,7 @@ import { useOccasion } from "@/context/OccasionContext";
 import { useLanguage } from "@/context/LanguageContext";
 import NeonSocialRow from "@/components/social/NeonSocialRow";
 import { PlatformMark } from "@/components/PlatformMark";
+import { FREELANCE_DOCUMENT_NUMBER } from "@/lib/mken/platform-identity";
 
 export default function Footer() {
   const { t } = useLanguage();
@@ -165,10 +166,19 @@ export default function Footer() {
 
         {/* Bottom Bar */}
         <div className="pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-300">
-          <p className="flex items-center gap-1">
-            <span>© {new Date().getFullYear()} {t("footer.rights")}</span>
-            <Heart className="w-3.5 h-3.5 text-rose-500 inline fill-rose-500" />
-          </p>
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
+            <p className="flex items-center gap-1">
+              <span>© {new Date().getFullYear()} {t("footer.rights")}</span>
+              <Heart className="w-3.5 h-3.5 text-rose-500 inline fill-rose-500" />
+            </p>
+            <span className="hidden sm:inline" aria-hidden>•</span>
+            <p data-testid="platform-freelance-doc">
+              {t("public.footer.freelanceDocLabel")}{" "}
+              <span dir="ltr" className="font-mono">
+                {FREELANCE_DOCUMENT_NUMBER}
+              </span>
+            </p>
+          </div>
           <div className="flex items-center gap-4 flex-wrap justify-center">
             <a href="https://www.mken.live/privacy" className="hover:text-emerald-300 transition-colors">
               {t("nav.privacy")}
