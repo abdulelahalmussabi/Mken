@@ -1,10 +1,12 @@
+import { FREELANCE_DOCUMENT_NUMBER } from "@/lib/mken/platform-identity";
+
 export const privacyHtml = `
 <article id="ar" lang="ar" dir="rtl">
   <p class="lp-legal__kicker">سياسة الخصوصية · آخر تحديث: 4 سبتمبر 2026</p>
   <h1>سياسة الخصوصية لمنصة مكّن</h1>
   <p>تحترم منصة <strong>مكّن</strong> (الموقع: <a href="https://mken.live">https://mken.live</a> والنطاقات الفرعية مثل <span dir="ltr">*.mken.live</span>) خصوصيتك. توضّح هذه الصفحة البيانات التي نجمعها — بما في ذلك بيانات Google عند تسجيل الدخول أو ربط الخدمات — وكيف نستخدمها، ونحفظها، ونحذفها. نلتزم بنظام حماية البيانات الشخصية السعودي (PDPL) الصادر عن سدايا، وبسياسة بيانات مستخدمي خدمات Google APIs بما في ذلك متطلبات الاستخدام المحدود (Limited Use).</p>
   <h2>1. من نحن</h2>
-  <p>مكّن منصة سعودية متعددة المستأجرين تقدّم مواقع للأعمال، فوترة، واتساب CRM، وتحسين الظهور على خرائط Google. المسؤول عن معالجة البيانات هو مشغّل المنصة على النطاق mken.live. للتواصل: <a href="mailto:info@mken.live">info@mken.live</a> أو واتساب <a href="https://wa.me/966543530333" dir="ltr">+966 54 353 0333</a>.</p>
+  <p>مكّن منصة سعودية متعددة المستأجرين تقدّم مواقع للأعمال، فوترة، واتساب CRM، وتحسين الظهور على خرائط Google. المسؤول عن معالجة البيانات هو مشغّل المنصة على النطاق mken.live (وثيقة عمل حر رقم: <span dir="ltr">${FREELANCE_DOCUMENT_NUMBER}</span>). للتواصل: <a href="mailto:info@mken.live">info@mken.live</a> أو واتساب <a href="https://wa.me/966543530333" dir="ltr">+966 54 353 0333</a>.</p>
   <h2>2. بيانات Google التي نصل إليها</h2>
   <p>عند استخدام حساب Google معنا، نطلب فقط الصلاحيات اللازمة للخدمة التي اخترتها:</p>
   <h3>أ) تسجيل الدخول بحساب Google (المصادقة)</h3>
@@ -83,7 +85,7 @@ export const privacyHtml = `
   <h1>Mken Privacy Policy</h1>
   <p><strong>Mken</strong> (website: <a href="https://mken.live">https://mken.live</a> and subdomains such as *.mken.live) explains here what data we collect — including Google user data when you sign in or connect Google services — how we use it, how we store it, and how you can request deletion. We comply with the Saudi Personal Data Protection Law (PDPL / SDAIA) and the Google API Services User Data Policy, including the Limited Use requirements.</p>
   <h2>1. Who we are</h2>
-  <p>Mken is a Saudi multi-tenant platform for business websites, invoicing, WhatsApp CRM, and Google Maps / Business Profile tools. The data controller is the operator of mken.live. Contact: <a href="mailto:info@mken.live">info@mken.live</a> or WhatsApp <a href="https://wa.me/966543530333">+966 54 353 0333</a>.</p>
+  <p>Mken is a Saudi multi-tenant platform for business websites, invoicing, WhatsApp CRM, and Google Maps / Business Profile tools. The data controller is the operator of mken.live (Freelance Work Document No. <span dir="ltr">${FREELANCE_DOCUMENT_NUMBER}</span>). Contact: <a href="mailto:info@mken.live">info@mken.live</a> or WhatsApp <a href="https://wa.me/966543530333">+966 54 353 0333</a>.</p>
   <h2>2. Google user data we access</h2>
   <p>We request only the Google scopes needed for the feature you choose:</p>
   <h3>A) Google Sign-In (authentication)</h3>
@@ -183,7 +185,7 @@ export const termsHtml = `
   <h2>7. إخلاء المسؤولية وحدود الضمان</h2>
   <p>تُقدَّم الخدمة «كما هي». لا نضمن تصديراً دائماً على خرائط Google أو نتائج إعلانية معيّنة أو خلو الخدمة من الانقطاع؛ ذلك يعتمد على أطراف ثالثة (Google، واتساب، شبكة الاتصال) وعلى اكتمال بياناتك. إلى أقصى حد يسمح به نظام المملكة، لا تتحمل مكّن مسؤولية أضرار غير مباشرة أو فوات منفعة ناشئة عن استخدام المنصة أو توقفها.</p>
   <h2>8. الملكية الفكرية</h2>
-  <p>اسم مكّن وشعاره وواجهة المنصة والكود ملك لمشغّل المنصة. لا يجوز نسخ المنصة أو إعادة بيعها كخدمة منافسة دون إذن مكتوب.</p>
+  <p>اسم مكّن وشعاره وواجهة المنصة والكود ملك لمشغّل المنصة (وثيقة عمل حر رقم: <span dir="ltr">${FREELANCE_DOCUMENT_NUMBER}</span>). لا يجوز نسخ المنصة أو إعادة بيعها كخدمة منافسة دون إذن مكتوب.</p>
   <h2>9. إنهاء الخدمة</h2>
   <p>يمكنك التوقف عن الاستخدام وحذف الحساب وفق سياسة الخصوصية. يجوز لنا إنهاء الوصول عند الإخلال الجوهري بهذه الشروط أو عند عدم سداد المستحقات. بعد الإنهاء نتوقف عن استخدام رموز Google ونحذف البيانات التشغيلية وفق سياسة الخصوصية والالتزامات النظامية.</p>
   <h2>10. القانون والاختصاص</h2>
@@ -216,7 +218,7 @@ export const termsHtml = `
   <h2>7. Disclaimers</h2>
   <p>The service is provided “as is”. We do not guarantee permanent ranking on Google Maps, specific ad results, or uninterrupted availability; those depend on third parties (Google, WhatsApp, networks) and on the completeness of your data. To the maximum extent permitted under Saudi law, Mken is not liable for indirect damages or lost profits arising from use or interruption of the platform.</p>
   <h2>8. Intellectual property</h2>
-  <p>The Mken name, logo, interface, and software are owned by the platform operator. You may not copy or resell the platform as a competing service without written permission.</p>
+  <p>The Mken name, logo, interface, and software are owned by the platform operator (Freelance Work Document No. <span dir="ltr">${FREELANCE_DOCUMENT_NUMBER}</span>). You may not copy or resell the platform as a competing service without written permission.</p>
   <h2>9. Termination</h2>
   <p>You may stop using the service and request account deletion under the Privacy Policy. We may terminate access for material breach or non-payment. After termination we stop using Google tokens and delete operational data as described in the Privacy Policy and legal retention duties.</p>
   <h2>10. Governing law</h2>

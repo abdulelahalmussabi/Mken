@@ -79,6 +79,7 @@ export const publicEn: Record<PublicKey, string> = {
   "public.footer.followSocial": "Follow Makkan on official social channels",
   "public.footer.activeTheme": "Active theme:",
   "public.footer.countryFlag": "Saudi Arabia 🇸🇦",
+  "public.footer.freelanceDocLabel": "Freelance Work Document No.",
   "public.auth.loginTitle": "Sign in",
   "public.auth.loginSubtitle": "Access your store portal or merchant account",
   "public.auth.registerTitle": "Create account & start trial",

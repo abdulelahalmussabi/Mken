@@ -77,6 +77,7 @@ export const publicAr = {
   "public.footer.followSocial": "تابع منصة مكّن على القنوات الرسمية",
   "public.footer.activeTheme": "المظهر النشط:",
   "public.footer.countryFlag": "السعودية 🇸🇦",
+  "public.footer.freelanceDocLabel": "وثيقة عمل حر رقم:",
   "public.auth.loginTitle": "تسجيل الدخول",
   "public.auth.loginSubtitle": "ادخل إلى لوحة متجرك أو حساب التاجر",
   "public.auth.registerTitle": "إنشاء حساب وبدء التجربة",
