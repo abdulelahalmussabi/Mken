@@ -14,6 +14,13 @@ import {
 import { loadPublicStorefrontResult } from "@/lib/mken/catalog";
 import { platformAliasRedirect } from "@/lib/mken/platform-aliases";
 import { isReservedSlug, isValidTenantSlugPattern } from "@/lib/mken/reserved-slugs";
+import { verifySessionToken } from "@/lib/auth/session";
+import {
+  OPERATOR_FORBIDDEN_MESSAGE,
+  OPERATOR_HOME_PATH,
+  operatorScopedPageAllowed,
+  operatorScopedRequestAllowed,
+} from "@/lib/auth/operator-scope";
 import {
   DIR_HEADER,
   LOCALE_COOKIE,
@@ -55,6 +62,8 @@ const SKIP_NESTED_WWW = new Set(["www", "admin", "mken", "license", "licenses", 
 const PLATFORM_ADMIN_PATHS = new Set([
   "/admin",
   "/admin/",
+  "/admin/requests",
+  "/admin/requests/",
   "/admin/licenses",
   "/admin/delivery/ops",
   "/admin/delivery/ops/",
@@ -138,10 +147,6 @@ function nestedWwwTenant(hostname: string): string | null {
   const slug = match[1];
   if (SKIP_NESTED_WWW.has(slug)) return null;
   return slug;
-}
-
-function hasAdminCookie(request: NextRequest): boolean {
-  return Boolean(request.cookies.get(ADMIN_COOKIE)?.value);
 }
 
 /** A bound host (custom domain or tenant subdomain) must never render another tenant. */
@@ -351,7 +356,8 @@ export async function proxy(request: NextRequest) {
   const isAdminApi = pathname === "/api/admin" || pathname.startsWith("/api/admin/");
 
   if ((isAdminPage && !isAdminLogin) || (isAdminApi && !isAdminApiLogin && !isAdminSessionRead)) {
-    if (!hasAdminCookie(request)) {
+    const rawAdminCookie = request.cookies.get(ADMIN_COOKIE)?.value;
+    if (!rawAdminCookie) {
       if (isAdminApi) {
         return NextResponse.json(
           { success: false, message: t(resolvedLocale, "error.sessionExpired") },
@@ -365,6 +371,28 @@ export async function proxy(request: NextRequest) {
       });
       if (tenant) loginUrl.searchParams.set("client", tenant);
       return NextResponse.redirect(loginUrl);
+    }
+
+    const adminSession = await verifySessionToken(rawAdminCookie);
+    if (adminSession?.role === "operator") {
+      if (tenant) {
+        if (isAdminApi) {
+          return NextResponse.json(
+            { success: false, message: OPERATOR_FORBIDDEN_MESSAGE },
+            { status: 403 }
+          );
+        }
+        return NextResponse.redirect(new URL("/admin/login", request.url));
+      }
+      if (isAdminApi && !operatorScopedRequestAllowed(pathname, request.method)) {
+        return NextResponse.json(
+          { success: false, message: OPERATOR_FORBIDDEN_MESSAGE },
+          { status: 403 }
+        );
+      }
+      if (isAdminPage && !operatorScopedPageAllowed(pathname)) {
+        return NextResponse.redirect(new URL(OPERATOR_HOME_PATH, request.url));
+      }
     }
   }
 
