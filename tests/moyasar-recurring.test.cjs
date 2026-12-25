@@ -386,7 +386,7 @@ async function run() {
     moyasarPayments.set('pay_3ds_1', {
       id: 'pay_3ds_1',
       status: 'paid',
-      amount: 8900,
+      amount: 59800,
       currency: 'SAR',
       source: {
         type: 'creditcard',
@@ -394,7 +394,7 @@ async function run() {
         number: '4000-00XX-XXXX-0002',
         token: 'tok_3ds_saved_0002',
       },
-      metadata: { type: 'saas_billing', tenant_slug: 'demo', months: 1 },
+      metadata: { type: 'saas_billing', tenant_slug: 'demo', plan_id: 'saver', billing_cycle: 'annual', months: 12 },
     });
 
     const paidWebhookRes = await webhookRoute.POST(
@@ -443,7 +443,7 @@ async function run() {
 
     // 7. Token renewal executes server-side charge using stored token and extends subscription again.
     nextChargeStatus = 'paid';
-    const renewOk = await billingMod.chargeSavedCardTokenForTenant(db, db, 'demo', 1, 'https://www.mken.live');
+    const renewOk = await billingMod.chargeSavedCardTokenForTenant(db, db, 'demo', 12, 'https://www.mken.live');
     assert.strictEqual(renewOk.ok, true);
     assert.strictEqual(chargeCallBody.source.type, 'token');
     assert.strictEqual(chargeCallBody.source.token, 'tok_3ds_saved_0002');
@@ -453,7 +453,7 @@ async function run() {
     // 8. Failed renewal records error and does NOT extend subscription or add paid invoice.
     const beforeFailEnd = state.tenants.get('demo').subscription_end;
     nextChargeStatus = 'failed';
-    const renewFail = await billingMod.chargeSavedCardTokenForTenant(db, db, 'demo', 1, 'https://www.mken.live');
+    const renewFail = await billingMod.chargeSavedCardTokenForTenant(db, db, 'demo', 12, 'https://www.mken.live');
     assert.strictEqual(renewFail.ok, false);
     assert.strictEqual(renewFail.statusCode, 402);
     assert.strictEqual(state.invoices.length, 2);
@@ -486,7 +486,7 @@ async function run() {
       tenantHasCustomDomain: true,
     });
     assert.strictEqual(saverAnnualDomainQuote.customDomainPriceSar, 550);
-    assert.strictEqual(saverAnnualDomainQuote.totalSar, 799 + 550);
+    assert.strictEqual(saverAnnualDomainQuote.totalSar, 598 + 550);
 
     const ultimateAnnualDomainQuote = billingMod.resolveRecurringRenewalQuote({
       planId: 'ultimate',

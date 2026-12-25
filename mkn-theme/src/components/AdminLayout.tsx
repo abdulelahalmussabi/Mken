@@ -99,26 +99,29 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
+  const isPageOnlySaver = !isSuperAdmin && !isOperator && saas.pageOnly;
+
   const operationsLinks = [
     { name: t("admin.nav.sales"), href: "/admin/sales" as Route, icon: ShoppingCart, feature: "invoices" as const },
-    { name: t("admin.nav.today"), href: "/admin/home" as Route, icon: Sun },
-    { name: t("admin.nav.customers"), href: "/admin/customers" as Route, icon: Contact },
-    { name: t("admin.nav.calendar"), href: "/admin/calendar" as Route, icon: CalendarDays },
-    { name: t("admin.nav.appointments"), href: "/admin/appointments" as Route, icon: CalendarDays },
+    { name: t("admin.nav.today"), href: "/admin/home" as Route, icon: Sun, feature: "booking" as const },
+    { name: t("admin.nav.customers"), href: "/admin/customers" as Route, icon: Contact, feature: "crm" as const },
+    { name: t("admin.nav.calendar"), href: "/admin/calendar" as Route, icon: CalendarDays, feature: "booking" as const },
+    { name: t("admin.nav.appointments"), href: "/admin/appointments" as Route, icon: CalendarDays, feature: "booking" as const },
     ...(activeClient
       ? [{
           name: t("admin.nav.queue"),
           href: `/queue.html?tenant=${encodeURIComponent(activeClient)}` as Route,
           icon: UsersRound,
+          feature: "queue" as const,
         }]
       : []),
-    { name: t("admin.nav.queueStaff"), href: "/admin/queue/staff" as Route, icon: KeyRound },
-    { name: t("admin.nav.orders"), href: "/admin/orders" as Route, icon: Inbox },
-    { name: t("admin.nav.delivery"), href: "/admin/delivery" as Route, icon: Bike },
+    { name: t("admin.nav.queueStaff"), href: "/admin/queue/staff" as Route, icon: KeyRound, feature: "queue" as const },
+    { name: t("admin.nav.orders"), href: "/admin/orders" as Route, icon: Inbox, feature: "orders" as const },
+    { name: t("admin.nav.delivery"), href: "/admin/delivery" as Route, icon: Bike, feature: "orders" as const },
     { name: t("admin.nav.services"), href: "/admin/services" as Route, icon: LayoutGrid },
     { name: t("admin.nav.messages"), href: "/admin/messages" as Route, icon: MessageCircle, feature: "whatsapp" as const },
     { name: t("admin.nav.invoices"), href: "/admin/invoices" as Route, icon: Receipt, feature: "invoices" as const },
-    { name: t("admin.nav.staff"), href: "/admin/staff" as Route, icon: UsersRound },
+    { name: t("admin.nav.staff"), href: "/admin/staff" as Route, icon: UsersRound, feature: "staff" as const },
     { name: t("admin.nav.inventory"), href: "/admin/inventory" as Route, icon: Package, feature: "invoices" as const },
     { name: t("admin.nav.purchases"), href: "/admin/purchases" as Route, icon: ShoppingBag, feature: "invoices" as const },
     { name: t("admin.nav.cash"), href: "/admin/cash" as Route, icon: Wallet, feature: "invoices" as const },
@@ -126,7 +129,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { name: t("admin.nav.reports"), href: "/admin/reports" as Route, icon: BarChart3, feature: "invoices" as const },
   ].filter((link) => {
     if (isSuperAdmin || !link.feature) return true;
+    if (isPageOnlySaver) return false;
     if (link.feature === "whatsapp") return saas.hasWhatsApp;
+    if (link.feature === "booking") return saas.hasBooking;
+    if (link.feature === "queue") return saas.hasQueue;
+    if (link.feature === "orders") return saas.hasOrders;
+    if (link.feature === "crm") return saas.hasCrm;
+    if (link.feature === "staff") return saas.hasStaffPortal;
     if (link.feature === "invoices") {
       const href = String(link.href);
       if (href === "/admin/sales" || href === "/admin/invoices") return true;
@@ -171,16 +180,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   ];
 
   const clientAdminGroups = [
-    {
-      title: t("admin.section.operations"),
-      links: operationsLinks,
-    },
+    ...(operationsLinks.length > 0
+      ? [
+          {
+            title: t("admin.section.operations"),
+            links: operationsLinks,
+          },
+        ]
+      : []),
     {
       title: t("admin.section.catalog"),
       links: [
         { name: t("admin.nav.theme"), href: "/admin/theme" as Route, icon: Palette },
         { name: t("admin.nav.interface"), href: "/admin/interface" as Route, icon: Type },
-        { name: t("admin.nav.ads"), href: "/admin/ads" as Route, icon: Megaphone },
+        ...(!isPageOnlySaver
+          ? [{ name: t("admin.nav.ads"), href: "/admin/ads" as Route, icon: Megaphone }]
+          : []),
       ],
     },
     {
@@ -188,7 +203,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       links: [
         { name: t("admin.settings.title"), href: "/admin/settings" as Route, icon: Building2 },
         { name: t("admin.nav.clients"), href: "/admin/client" as Route, icon: LayoutDashboard },
-        { name: t("admin.nav.payments"), href: "/admin/payments" as Route, icon: KeyRound },
+        ...(!isPageOnlySaver
+          ? [{ name: t("admin.nav.payments"), href: "/admin/payments" as Route, icon: KeyRound }]
+          : []),
         { name: t("admin.nav.billing"), href: "/admin/billing" as Route, icon: CreditCard },
       ],
     },
@@ -238,13 +255,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const newInvoiceHref = (
     invoicesLocked ? "/admin/billing" : withAdminClientHref("/admin/sales", activeClient)
   ) as Route;
-  const showNewInvoice = !isOperator && pathname !== "/admin/sales";
-  const mobileLinks = [
-    { name: t("admin.nav.sales"), href: withAdminClientHref("/admin/sales", activeClient) as Route },
-    { name: t("admin.nav.today"), href: withAdminClientHref("/admin/home", activeClient) as Route },
-    { name: t("admin.nav.invoices"), href: withAdminClientHref("/admin/invoices", activeClient) as Route },
-    { name: t("admin.nav.billing"), href: withAdminClientHref("/admin/billing", activeClient) as Route },
-  ];
+  const showNewInvoice = !isOperator && !isPageOnlySaver && pathname !== "/admin/sales";
+  const mobileLinks = isPageOnlySaver
+    ? [
+        { name: t("admin.nav.interface"), href: withAdminClientHref("/admin/interface", activeClient) as Route },
+        { name: t("admin.nav.theme"), href: withAdminClientHref("/admin/theme", activeClient) as Route },
+        { name: t("admin.settings.title"), href: withAdminClientHref("/admin/settings", activeClient) as Route },
+        { name: t("admin.nav.billing"), href: withAdminClientHref("/admin/billing", activeClient) as Route },
+      ]
+    : [
+        { name: t("admin.nav.sales"), href: withAdminClientHref("/admin/sales", activeClient) as Route },
+        { name: t("admin.nav.today"), href: withAdminClientHref("/admin/home", activeClient) as Route },
+        { name: t("admin.nav.invoices"), href: withAdminClientHref("/admin/invoices", activeClient) as Route },
+        { name: t("admin.nav.billing"), href: withAdminClientHref("/admin/billing", activeClient) as Route },
+      ];
 
   const handleLogout = async () => {
     await logoutAdmin();
@@ -270,7 +294,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   ? "/admin"
                   : isOperator
                     ? (OPERATOR_HOME_PATH as Route)
-                    : clientAdminHome(saas.hasInvoices)
+                    : clientAdminHome(saas)
               }
               className="flex items-center gap-2"
             >
@@ -406,6 +430,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
           {/* Main Content */}
           <section className="lg:col-span-9 space-y-6 pb-36 lg:pb-0">
+            {isPageOnlySaver && (
+              <div className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-950/30 text-emerald-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="space-y-0.5 text-xs">
+                  <p className="font-extrabold text-emerald-300">{t("public.admin.saverBannerTitle")}</p>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">{t("public.admin.saverBannerBody")}</p>
+                </div>
+                <Link
+                  href={withAdminClientHref("/admin/billing?plan=pro", activeClient) as Route}
+                  className="shrink-0 px-4 py-2 rounded-xl text-xs font-extrabold text-center bg-amber-500 hover:bg-amber-400 text-slate-950 transition-colors"
+                >
+                  {t("public.admin.upgradeNow")}
+                </Link>
+              </div>
+            )}
             {!isSuperAdmin &&
               !isOperator &&
               subscriptionNotice &&

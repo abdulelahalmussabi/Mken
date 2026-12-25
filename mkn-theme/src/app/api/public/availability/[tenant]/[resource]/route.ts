@@ -4,6 +4,7 @@ import {
   queryPublicUnitAvailability,
   resolvePublicTenantFailClosed,
 } from "@/lib/calendar/hospitality-service";
+import { gatedPublicTenantFeature } from "@/lib/mken/saas-guard";
 
 /**
  * GET /api/public/availability/[tenant]/[resource]?checkin=YYYY-MM-DD&checkout=YYYY-MM-DD&guests=N
@@ -34,6 +35,14 @@ export async function GET(
   const tenantId = await resolvePublicTenantFailClosed(request, tenant);
   if (!tenantId) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
+
+  const gate = await gatedPublicTenantFeature(tenantId, "booking");
+  if (!gate.ok) {
+    return NextResponse.json(
+      { error: "feature_not_included", message: gate.message, upgradeRequired: true },
+      { status: gate.status }
+    );
   }
 
   const url = new URL(request.url);

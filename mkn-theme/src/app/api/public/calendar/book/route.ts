@@ -3,6 +3,7 @@ import { bookAppointment } from "@/lib/calendar/service";
 import { checkPublicRateLimit } from "@/lib/calendar/hospitality-service";
 import { fetchTenantRow, isPlatformSlug } from "@/lib/mken/tenant";
 import { resolveBoundTenant } from "@/lib/mken/bound-host";
+import { gatedPublicTenantFeature } from "@/lib/mken/saas-guard";
 
 /** Public 24/7 customer self-booking confirmation endpoint. */
 export async function POST(request: Request) {
@@ -35,6 +36,14 @@ export async function POST(request: Request) {
   const tenant = await fetchTenantRow(slug);
   if (!tenant) {
     return NextResponse.json({ success: false, message: "المنشأة غير موجودة" }, { status: 404 });
+  }
+
+  const gate = await gatedPublicTenantFeature(slug, "booking");
+  if (!gate.ok) {
+    return NextResponse.json(
+      { success: false, message: gate.message, upgradeRequired: true },
+      { status: gate.status }
+    );
   }
 
   const idempotencyKey =

@@ -13,6 +13,7 @@ type TrialModule = {
     phone?: string;
     activityId?: string;
     trialEndsAt?: string;
+    planId?: string;
   }) => Record<string, unknown>;
 };
 
@@ -78,10 +79,14 @@ export async function startTrialForCurrentUser(request: Request): Promise<StartT
   }
 
   let bodyActivityId = "";
+  let bodyPlanId = "";
   try {
     const cloned = await request.clone().json().catch(() => null);
     if (cloned && typeof cloned.activityId === "string") {
       bodyActivityId = cloned.activityId.trim();
+    }
+    if (cloned && typeof cloned.planId === "string") {
+      bodyPlanId = cloned.planId.trim().toLowerCase();
     }
   } catch {
     // Empty body is fine.
@@ -97,10 +102,17 @@ export async function startTrialForCurrentUser(request: Request): Promise<StartT
     return { ok: false, status: 500, message: existing.error.message };
   }
 
+  const meta = (user.user_metadata || {}) as Record<string, unknown>;
+  const requestedPlanId = (bodyPlanId || metaString(meta, "plan_id")).trim().toLowerCase();
+  const isSaverSignup =
+    requestedPlanId === "saver" ||
+    requestedPlanId === "lite" ||
+    requestedPlanId === "basic" ||
+    requestedPlanId === "starter";
+
   let slug = (existing.data as { tenant_slug?: string } | null)?.tenant_slug || "";
   let created = false;
   if (!slug) {
-    const meta = (user.user_metadata || {}) as Record<string, unknown>;
     const businessName = metaString(meta, "business_name") || metaString(meta, "full_name") || "منشأتي";
     const phone = metaString(meta, "phone") || "966500000000";
     const activityId = bodyActivityId || metaString(meta, "activity_id") || "tech-digital";
@@ -127,6 +139,7 @@ export async function startTrialForCurrentUser(request: Request): Promise<StartT
       phone,
       activityId,
       trialEndsAt: trialEnd.toISOString(),
+      planId: isSaverSignup ? "saver" : undefined,
     });
     const insertObj = {
       tenant_slug: slug,
@@ -138,7 +151,7 @@ export async function startTrialForCurrentUser(request: Request): Promise<StartT
       subscription_end: trialEnd.toISOString(),
       config_data: configData,
       subscription_status: "trial",
-      subscription_tier: "growth",
+      subscription_tier: isSaverSignup ? "saver" : "growth",
     };
     let inserted = await db.from(TENANT_TABLE).insert(insertObj).select("tenant_slug").maybeSingle();
     if (inserted.error && (inserted.error.code === "42703" || /column/i.test(inserted.error.message || ""))) {
@@ -161,7 +174,8 @@ export async function startTrialForCurrentUser(request: Request): Promise<StartT
   const session: AdminSession = { email: user.email.trim().toLowerCase(), role: "client", clientSlug: slug };
   const bound = await resolveBoundTenant(request);
   const pinned = pinAdminSessionToBoundHost(session, bound);
-  const loginRedirect = "/admin/login?from=/admin/sales";
+  const targetAdminPath = isSaverSignup ? "/admin/interface" : "/admin/sales";
+  const loginRedirect = `/admin/login?from=${targetAdminPath}`;
   if (!pinned) {
     return {
       ok: true,
@@ -170,7 +184,9 @@ export async function startTrialForCurrentUser(request: Request): Promise<StartT
       created,
       adminSession: false,
       redirect: loginRedirect,
-      message: "تم تجهيز المتجر. سجّل الدخول للوحة المبيعات.",
+      message: isSaverSignup
+        ? "تم تجهيز صفحتك التعريفية (باقة «صفحة ويب»). سجّل الدخول لتعديل المحتوى."
+        : "تم تجهيز المتجر. سجّل الدخول للوحة المبيعات.",
     };
   }
   const token = await createSessionToken(pinned);
@@ -181,7 +197,11 @@ export async function startTrialForCurrentUser(request: Request): Promise<StartT
     created,
     adminSession: Boolean(token),
     token,
-    redirect: token ? "/admin/sales" : loginRedirect,
-    message: created ? "بدأت تجربتك المجانية لمدة 14 يوماً" : "متجرك جاهز",
+    redirect: token ? targetAdminPath : loginRedirect,
+    message: isSaverSignup
+      ? "تم تجهيز صفحتك التعريفية في باقة «صفحة ويب» (صفحة تعريفية دون أي خدمات إضافية)"
+      : created
+        ? "بدأت تجربتك المجانية لمدة 14 يوماً"
+        : "متجرك جاهز",
   };
 }

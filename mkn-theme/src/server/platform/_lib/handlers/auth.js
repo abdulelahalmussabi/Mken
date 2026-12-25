@@ -925,10 +925,10 @@ async function handleAdminOperations(req, res) {
     currentEnd.setMonth(currentEnd.getMonth() + mInt);
 
     const PLAN_PRICES = {
-      saver: { monthly: 89, annual: 799 },
-      pro: { monthly: 169, annual: 1599 },
-      ultra: { monthly: 219, annual: 1999 },
-      ultimate: { monthly: 259, annual: 2399 }
+      saver: { monthly: null, annual: 598, annualOnly: true },
+      pro: { monthly: 169, annual: 1599, annualOnly: false },
+      ultra: { monthly: 219, annual: 1999, annualOnly: false },
+      ultimate: { monthly: 259, annual: 2399, annualOnly: false }
     };
     const LEGACY_MAP = {
       lite: 'saver', basic: 'saver', starter: 'saver',
@@ -940,11 +940,13 @@ async function handleAdminOperations(req, res) {
     const canonicalPlan = PLAN_PRICES[rawPlan] ? rawPlan : (LEGACY_MAP[rawPlan] || 'saver');
     const getSaaSPrice = (m) => {
       const p = PLAN_PRICES[canonicalPlan];
+      if (p.annualOnly) return p.annual;
       if (m === 1) return p.monthly;
       if (m === 12) return p.annual;
       return Math.ceil(m * p.annual / 12);
     };
-    const amount = getSaaSPrice(mInt);
+    const effectiveMonths = PLAN_PRICES[canonicalPlan].annualOnly ? 12 : mInt;
+    const amount = getSaaSPrice(effectiveMonths);
 
     const { error: updateErr } = await supabase
       .from('mken_saas_clients')

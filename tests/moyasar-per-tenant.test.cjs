@@ -714,6 +714,7 @@ async function runTests() {
     {
       'next/server': nextServerStub,
       '@/lib/auth/scope': { resolveTenantScope: async () => currentScope },
+      '@/lib/mken/saas-guard': { gatedTenantScope: async () => currentScope },
       '@/lib/mken/queue-staff': queueStaffMod,
       '@/lib/mken/moyasar-tenant': moyasarTenant,
     },
@@ -766,6 +767,7 @@ async function runTests() {
             getServiceRoleDb: () => mockDb,
           },
           '@/lib/mken/moyasar-tenant': moyasarTenant,
+          '@/lib/mken/saas-guard': { gatedPublicTenantFeature: async () => ({ ok: true }) },
         },
         new Map()
       );
@@ -954,6 +956,7 @@ async function runTests() {
             fetchTenantRow: async (slug) => tenantRows.get(slug) || null,
           },
           '@/lib/mken/moyasar-tenant': moyasarTenant,
+          '@/lib/mken/saas-guard': { gatedPublicTenantFeature: async () => ({ ok: true }) },
         },
         new Map()
       );

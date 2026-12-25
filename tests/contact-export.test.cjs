@@ -180,7 +180,7 @@ function run() {
   assert.equal(fmt.backfillOutcome({ contacts: 4, failures: 0, synced: 1, timedOut: true }), 'partial');
 
   const exportRoute = read('mkn-theme/src/app/api/contacts/export/route.ts');
-  assert.ok(exportRoute.includes('resolveTenantScope'));
+  assert.ok(exportRoute.includes('gatedTenantScope') || exportRoute.includes('resolveTenantScope'));
   assert.ok(exportRoute.includes('.eq("tenant_slug", slug)') || exportRoute.includes('scope.slug'));
   assert.ok(exportRoute.includes('backfillCustomersFromAppointments(scope.slug)'));
   assert.ok(exportRoute.indexOf('backfillCustomersFromAppointments') < exportRoute.indexOf('listTenantCustomerRows'));
@@ -194,7 +194,7 @@ function run() {
   assert.ok(directory.includes('onlyTenant'));
 
   const contactsRoute = read('mkn-theme/src/app/api/google-contacts/route.ts');
-  assert.ok(contactsRoute.includes('resolveTenantScope'));
+  assert.ok(contactsRoute.includes('gatedTenantScope') || contactsRoute.includes('resolveTenantScope'));
   assert.ok(contactsRoute.includes('export const maxDuration = 300'));
   assert.ok(contactsRoute.includes('requestContactsBackfill'));
   assert.ok(!contactsRoute.includes('refresh_token'));

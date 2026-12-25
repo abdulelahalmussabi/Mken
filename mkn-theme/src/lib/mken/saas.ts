@@ -7,6 +7,7 @@
 import {
   PLANS_BY_ID,
   DEFAULT_BILLING_CYCLE,
+  getEffectiveBillingCycle,
   parseBillingCycle,
   resolvePlan,
   type BillingCycle,
@@ -29,6 +30,8 @@ export interface SaasFeatures extends PlanCapabilities {
   billingCycle: BillingCycle;
   isTrial: boolean;
   hasCustomDomain: boolean;
+  /** True when an existing Saver tenant has grandfathered legacy services enabled. */
+  legacySaverGrandfathered?: boolean;
 }
 
 function toSaasFeatures(
@@ -39,10 +42,11 @@ function toSaasFeatures(
     billingCycle?: BillingCycle;
     isTrial?: boolean;
     hasCustomDomain?: boolean;
+    legacySaverGrandfathered?: boolean;
   } = {}
 ): SaasFeatures {
   const def = PLANS_BY_ID[planId];
-  const billingCycle = opts.billingCycle || DEFAULT_BILLING_CYCLE;
+  const billingCycle = getEffectiveBillingCycle(planId, opts.billingCycle || DEFAULT_BILLING_CYCLE);
   return {
     tier,
     planId,
@@ -51,8 +55,18 @@ function toSaasFeatures(
     isTrial: Boolean(opts.isTrial),
     ...def.capabilities,
     hasCustomDomain: Boolean(opts.hasCustomDomain),
+    legacySaverGrandfathered: Boolean(opts.legacySaverGrandfathered),
   };
 }
+
+/** Legacy Saver capabilities preserved ONLY for explicitly grandfathered existing Saver tenants. */
+const LEGACY_SAVER_GRANDFATHERED_OVERRIDES: Partial<PlanCapabilities> = {
+  pageOnly: false,
+  hasBooking: true,
+  hasQueue: true,
+  hasInvoices: true,
+  hasIntegrations: true,
+};
 
 /** Legacy tier lookup table backed by canonical plans.ts capabilities. */
 export const SAAS_TIERS: Record<"basic" | "growth" | "unlimited", SaasFeatures> = {
@@ -68,11 +82,16 @@ export const SAAS_FEATURES_UNLIMITED: SaasFeatures = {
   }),
 };
 
-export const SAAS_FEATURES_LOCKED: SaasFeatures = toSaasFeatures("saver", "saver");
+/** Most restrictive feature set (page-only, zero operational services). Used for fail-closed defaults. */
+export const SAAS_FEATURES_LOCKED: SaasFeatures = toSaasFeatures("saver", "saver", {
+  billingCycle: "annual",
+});
 
 const PLATFORM_SLUGS = new Set(["admin", "mken", "default"]);
 
 export interface SaasConfigSlice {
+  /** Set by prepared migration only on legacy tenants created before subscription tracking existed. */
+  legacyPreSubscriptionGrandfathered?: boolean;
   subscription?: {
     tier?: string;
     plan?: string;
@@ -80,11 +99,23 @@ export interface SaasConfigSlice {
     billingCycle?: string;
     billing_cycle?: string;
     status?: string;
+    /** Set by prepared migration on existing Saver tenants so their services are not silently stripped. */
+    legacySaverGrandfathered?: boolean;
     /** ISO end of a trial. Column `subscription_end` wins when the caller passes it. */
     trialEndsAt?: string | null;
     endsAt?: string | null;
     customFeatures?: {
       hasBooking?: boolean;
+      hasQueue?: boolean;
+      hasOrders?: boolean;
+      hasPayments?: boolean;
+      hasCrm?: boolean;
+      hasSurveys?: boolean;
+      hasOffers?: boolean;
+      hasStaffPortal?: boolean;
+      hasKds?: boolean;
+      hasReports?: boolean;
+      hasGoogleMapsTools?: boolean;
       hasWhatsApp?: boolean;
       hasWhatsapp?: boolean;
       hasCommerce?: boolean;
@@ -131,6 +162,21 @@ function withExplicitFlags(
         : base.hasWhatsapp;
   return {
     ...base,
+    hasBooking: typeof custom.hasBooking === "boolean" ? custom.hasBooking : base.hasBooking,
+    hasQueue: typeof custom.hasQueue === "boolean" ? custom.hasQueue : base.hasQueue,
+    hasOrders: typeof custom.hasOrders === "boolean" ? custom.hasOrders : base.hasOrders,
+    hasPayments: typeof custom.hasPayments === "boolean" ? custom.hasPayments : base.hasPayments,
+    hasCrm: typeof custom.hasCrm === "boolean" ? custom.hasCrm : base.hasCrm,
+    hasSurveys: typeof custom.hasSurveys === "boolean" ? custom.hasSurveys : base.hasSurveys,
+    hasOffers: typeof custom.hasOffers === "boolean" ? custom.hasOffers : base.hasOffers,
+    hasStaffPortal:
+      typeof custom.hasStaffPortal === "boolean" ? custom.hasStaffPortal : base.hasStaffPortal,
+    hasKds: typeof custom.hasKds === "boolean" ? custom.hasKds : base.hasKds,
+    hasReports: typeof custom.hasReports === "boolean" ? custom.hasReports : base.hasReports,
+    hasGoogleMapsTools:
+      typeof custom.hasGoogleMapsTools === "boolean"
+        ? custom.hasGoogleMapsTools
+        : base.hasGoogleMapsTools,
     hasWhatsapp: whatsappOverride,
     hasWhatsApp: whatsappOverride,
     hasCommerce: typeof custom.hasCommerce === "boolean" ? custom.hasCommerce : base.hasCommerce,
@@ -159,11 +205,9 @@ const HARD_STOP_STATUSES = new Set([
 export const INVOICE_RENEW_MESSAGE = "انتهى اشتراكك، جدّده لإصدار الفواتير";
 
 /**
- * Invoices stay on for every tier, including `custom`, while the subscription
- * phase is not `expired` and the status is not a hard stop. After the grace
- * period, or when status is suspended, cancelled, expired, disabled, or
- * inactive, `hasInvoices` is false. WhatsApp, commerce, and custom domain are
- * not opened by this rule.
+ * Invoices stay on for plans that include invoicing (Pro/Ultra/Ultimate, custom,
+ * and explicitly grandfathered legacy Saver) while the subscription phase is not
+ * `expired` and the status is not a hard stop. Page-only Saver does NOT include invoices.
  */
 export function invoicesOpenForSubscription(
   status: string | null | undefined,
@@ -175,9 +219,15 @@ export function invoicesOpenForSubscription(
   return evaluateSubscriptionState(normalized || "active", end || null).phase !== "expired";
 }
 
-/** Client landing: sales while invoices are open, billing when the subscription blocks them. */
-export function clientAdminHome(invoicesOpen: boolean): "/admin/sales" | "/admin/billing" {
-  return invoicesOpen ? "/admin/sales" : "/admin/billing";
+/** Client landing: page editor for page-only Saver, sales while invoices are open, billing when expired. */
+export function clientAdminHome(
+  invoicesOpenOrFeatures: boolean | SaasFeatures
+): "/admin/sales" | "/admin/billing" | "/admin/interface" {
+  if (typeof invoicesOpenOrFeatures === "object" && invoicesOpenOrFeatures !== null) {
+    if (invoicesOpenOrFeatures.pageOnly) return "/admin/interface";
+    return invoicesOpenOrFeatures.hasInvoices ? "/admin/sales" : "/admin/billing";
+  }
+  return invoicesOpenOrFeatures ? "/admin/sales" : "/admin/billing";
 }
 
 function preserveLegacyTierId(raw: string, canonical: PlanId): SaasTierId {
@@ -199,8 +249,13 @@ export function saasFeaturesFromConfig(
   const end = (opts.subscriptionEnd ?? sub?.trialEndsAt ?? sub?.endsAt ?? "") || null;
   const invoicesOpen = invoicesOpenForSubscription(status, end);
 
+  // Fail closed when subscription metadata is completely missing, EXCEPT for explicitly
+  // grandfathered pre-subscription tenants marked by the prepared migration.
   if (!sub && !opts.subscriptionTier) {
-    return { ...SAAS_FEATURES_UNLIMITED, hasInvoices: invoicesOpen };
+    if (config?.legacyPreSubscriptionGrandfathered === true) {
+      return { ...SAAS_FEATURES_UNLIMITED, hasInvoices: invoicesOpen };
+    }
+    return { ...SAAS_FEATURES_LOCKED };
   }
 
   const rawTier = (
@@ -213,11 +268,13 @@ export function saasFeaturesFromConfig(
     .trim()
     .toLowerCase();
 
-  const billingCycle = opts.billingCycle
-    ? opts.billingCycle
-    : parseBillingCycle(sub?.billingCycle ?? sub?.billing_cycle, "monthly");
-
   const resolved = resolvePlan(rawTier);
+  const billingCycle = getEffectiveBillingCycle(
+    resolved.planId,
+    opts.billingCycle
+      ? opts.billingCycle
+      : parseBillingCycle(sub?.billingCycle ?? sub?.billing_cycle, DEFAULT_BILLING_CYCLE)
+  );
   const tier = preserveLegacyTierId(rawTier, resolved.planId);
   const normalizedStatus = status.toLowerCase();
   const phase =
@@ -251,18 +308,43 @@ export function saasFeaturesFromConfig(
     };
   }
 
-  const base = toSaasFeatures(resolved.planId, tier, {
+  const legacySaverGrandfathered =
+    resolved.planId === "saver" && sub?.legacySaverGrandfathered === true;
+
+  let base = toSaasFeatures(resolved.planId, tier, {
     billingCycle,
     isTrial: trialStatus,
     hasCustomDomain,
+    legacySaverGrandfathered,
   });
+
+  if (legacySaverGrandfathered && !isHardStopped) {
+    base = {
+      ...base,
+      ...LEGACY_SAVER_GRANDFATHERED_OVERRIDES,
+      hasInvoices: invoicesOpen,
+    };
+  }
+
+  // Strictly page-only Saver (non-grandfathered) never unlocks operational services,
+  // even if trialStatus is true (Saver trials are page-only too).
+  if (resolved.planId === "saver" && !legacySaverGrandfathered) {
+    return {
+      ...base,
+      hasInvoices: false,
+      pageOnly: true,
+    };
+  }
 
   const honorExtras =
     !isHardStopped &&
     resolved.planId !== "ultimate" &&
-    (resolved.planId === "pro" || trialStatus);
+    (resolved.planId === "pro" || legacySaverGrandfathered || trialStatus);
   const withExtras = honorExtras ? withExplicitFlags(base, sub?.customFeatures) : base;
-  return { ...withExtras, hasInvoices: invoicesOpen };
+  return {
+    ...withExtras,
+    hasInvoices: withExtras.hasInvoices ? invoicesOpen : false,
+  };
 }
 
 export function geoGridMonthlyCredits(tier: SaasTierId | string): number {
@@ -270,7 +352,7 @@ export function geoGridMonthlyCredits(tier: SaasTierId | string): number {
   if (planId === "ultimate") return 40;
   if (planId === "ultra") return 20;
   if (planId === "pro") return 8;
-  return 2;
+  return 0;
 }
 
 export function geoGridCreditCost(gridSize: "3x3" | "5x5" | "7x7"): number {
@@ -283,7 +365,7 @@ export function geoGridAllowedSizes(tier: SaasTierId | string): Array<"3x3" | "5
   const planId = resolvePlan(tier).planId;
   if (planId === "ultimate" || planId === "ultra") return ["3x3", "5x5", "7x7"];
   if (planId === "pro") return ["3x3", "5x5"];
-  return ["3x3"];
+  return [];
 }
 
 export function adGenerateDailyLimit(tier: SaasTierId | string): number {
@@ -291,17 +373,50 @@ export function adGenerateDailyLimit(tier: SaasTierId | string): number {
   if (planId === "ultimate") return 40;
   if (planId === "ultra") return 25;
   if (planId === "pro") return 12;
-  return 3;
+  return 0;
 }
 
 export const SAAS_FEATURE_MESSAGES = {
-  whatsapp: "سجل وتأكيدات واتساب غير متاحة في باقتك الحالية. يتطلب باقة برو أو أعلى.",
-  commerce: "المتجر والطلبات الإلكترونية تتطلب باقة برو أو أعلى.",
-  salesPos: "المبيعات ونقطة البيع الداخلية (POS) تتطلب باقة ألترا أو أعلى.",
-  inventory: "المخزون والمشتريات والتقارير المالية تتطلب باقة ألترا أو أعلى.",
-  aiAssistant: "مساعد مبيعات واتساب بالذكاء الاصطناعي يتطلب باقة ألتيميت.",
-  invoices: INVOICE_RENEW_MESSAGE,
-  customDomain: "الدومين الخاص إضافة سنوية بقيمة 550 ر.س (أو مجاناً مع باقة ألتيميت السنوية).",
-  geoGrid: "نفدت أرصدة فحص الرانك لهذا الشهر. رقِّ الباقة أو انتظر بداية الشهر التالي.",
-  adGenerate: "بلغت حد توليد الإعلانات لهذا اليوم. رقِّ الباقة أو عُد غداً.",
+  booking:
+    "الحجز الإلكتروني والتقويم غير متاحين في باقة «صفحة ويب» (صفحة تعريفية دون أي خدمات إضافية). رقِّ إلى باقة برو أو أعلى لتفعيل الحجز. / Online booking & calendar are not included in the Web Page (Profile page, no additional services) plan. Upgrade to Pro or higher.",
+  queue:
+    "نظام الطابور والتذاكر غير متاح في باقة «صفحة ويب» (صفحة تعريفية دون أي خدمات إضافية). رقِّ إلى باقة برو أو أعلى. / Queue & e-ticketing are not included in the Web Page (Profile page, no additional services) plan. Upgrade to Pro or higher.",
+  orders:
+    "الطلبات الإلكترونية والمتجر غير متاحة في باقة «صفحة ويب» (صفحة تعريفية دون أي خدمات إضافية). رقِّ إلى باقة برو أو أعلى. / Online orders & storefront are not included in the Web Page (Profile page, no additional services) plan. Upgrade to Pro or higher.",
+  payments:
+    "تحصيل المدفوعات الإلكترونية غير متاح في باقة «صفحة ويب» (صفحة تعريفية دون أي خدمات إضافية). رقِّ إلى باقة برو أو أعلى. / Online payment collection is not included in the Web Page (Profile page, no additional services) plan. Upgrade to Pro or higher.",
+  crm:
+    "إدارة العملاء (CRM) غير متاحة في باقة «صفحة ويب» (صفحة تعريفية دون أي خدمات إضافية). رقِّ إلى باقة برو أو أعلى. / CRM & customer management are not included in the Web Page (Profile page, no additional services) plan. Upgrade to Pro or higher.",
+  surveys:
+    "استبيانات رضا العملاء غير متاحة في باقة «صفحة ويب». رقِّ إلى باقة برو أو أعلى. / Customer surveys are not included in the Web Page plan. Upgrade to Pro or higher.",
+  offers:
+    "العروض والكوبونات غير متاحة في باقة «صفحة ويب». رقِّ إلى باقة برو أو أعلى. / Offers & coupons are not included in the Web Page plan. Upgrade to Pro or higher.",
+  staff:
+    "بوابة الموظفين غير متاحة في باقة «صفحة ويب» (صفحة تعريفية دون أي خدمات إضافية). رقِّ إلى باقة برو أو أعلى. / Staff portal is not included in the Web Page (Profile page, no additional services) plan. Upgrade to Pro or higher.",
+  kds:
+    "شاشة المطبخ (KDS) تتطلب باقة ألترا أو أعلى. / Kitchen Display System (KDS) requires Ultra or higher.",
+  reports:
+    "التقارير المالية والتشغيلية تتطلب باقة ألترا أو أعلى. / Financial & operational reports require Ultra or higher.",
+  integrations:
+    "الربط البرمجي (API) والاستيراد غير متاحين في باقة «صفحة ويب». رقِّ إلى باقة برو أو أعلى. / API access & integrations require Pro or higher.",
+  googleMaps:
+    "أدوات إدارة خرائط Google والحملات غير متاحة في باقة «صفحة ويب» (صفحة تعريفية دون أي خدمات إضافية). رقِّ إلى باقة برو أو أعلى. / Google Maps management tools are not included in the Web Page plan. Upgrade to Pro or higher.",
+  whatsapp:
+    "سجل وأتمتة واتساب غير متاحة في باقتك الحالية. يتطلب باقة برو أو أعلى. / WhatsApp automation requires Pro or higher.",
+  commerce:
+    "المتجر والطلبات الإلكترونية تتطلب باقة برو أو أعلى. / Online store & orders require Pro or higher.",
+  salesPos:
+    "المبيعات ونقطة البيع الداخلية (POS) تتطلب باقة ألترا أو أعلى. / In-store POS & sales require Ultra or higher.",
+  inventory:
+    "المخزون والمشتريات والتقارير المالية تتطلب باقة ألترا أو أعلى. / Inventory, purchases & reports require Ultra or higher.",
+  aiAssistant:
+    "مساعد مبيعات واتساب بالذكاء الاصطناعي يتطلب باقة ألتيميت. / AI WhatsApp assistant requires Ultimate.",
+  invoices:
+    "الفواتير الإلكترونية غير متاحة في باقة «صفحة ويب» (صفحة تعريفية دون أي خدمات إضافية) أو أن اشتراكك منتهٍ. رقِّ إلى باقة برو أو أعلى أو جدّد اشتراكك. / Invoicing requires Pro or higher (or an active subscription).",
+  customDomain:
+    "الدومين الخاص إضافة سنوية بقيمة 550 ر.س (أو مجاناً مع باقة ألتيميت السنوية). / Custom domain is a 550 SAR/year add-on (or free with Ultimate Annual).",
+  geoGrid:
+    "فحص الترتيب على الخرائط (Geo-Grid) غير متاح في باقة «صفحة ويب» أو نفدت أرصدتك لهذا الشهر. رقِّ الباقة للمتابعة. / Geo-Grid rank tracking requires Pro or higher.",
+  adGenerate:
+    "توليد وإدارة الإعلانات غير متاح في باقة «صفحة ويب» أو بلغت الحد اليومي. رقِّ الباقة للمتابعة. / Ad generation requires Pro or higher.",
 } as const;

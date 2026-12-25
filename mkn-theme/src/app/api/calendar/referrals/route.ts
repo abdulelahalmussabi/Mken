@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import { getServiceRoleDb } from "@/lib/mken/tenant";
 import { normalizeReferralCode } from "@/lib/calendar/hospitality-engine";
 import { getMerchantReferralAndSyncSummary } from "@/lib/calendar/hospitality-service";
@@ -11,7 +11,7 @@ import { getMerchantReferralAndSyncSummary } from "@/lib/calendar/hospitality-se
  * DELETE /api/calendar/referrals         — revoke referral code within merchant tenant
  */
 export async function GET(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "booking");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "booking");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },
@@ -110,7 +110,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "booking");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },

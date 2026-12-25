@@ -164,7 +164,7 @@ export const termsHtml = `
   <h1>شروط خدمة منصة مكّن</h1>
   <p>باستخدامك موقع <a href="https://mken.live">https://mken.live</a> أو أي نطاق فرعي (مثل <span dir="ltr">*.mken.live</span>) أو بتسجيل الدخول — بما في ذلك عبر حساب Google — فإنك توافق على هذه الشروط وعلى <a href="/privacy">سياسة الخصوصية</a>. إذا كنت تستخدم المنصة نيابةً عن منشأة، فإنك تقرّ بأنك مخوّل بإلزام تلك المنشأة.</p>
   <h2>1. الخدمة</h2>
-  <p>مكّن منصة تقنية لتقديم مواقع للأعمال، إدارة الحجوزات والطلبات، الفوترة الإلكترونية، واتساب CRM، وربط أدوات Google (مثل الملف التجاري والإعلانات) حسب الباقة المفعّلة. قد تتغيّر الميزات أو تُضاف حدود استخدام حسب الاشتراك.</p>
+  <p>مكّن منصة تقنية لتقديم صفحات تعريفية ومواقع للأعمال، وخدمات الحجز والطلبات والفوترة الإلكترونية وواتساب CRM وربط أدوات Google حسب الباقة المفعّلة. باقة «صفحة ويب» مخصصة لصفحة تعريفية عامة فقط دون أي خدمات إضافية على نطاق فرعي mken.live ولا تشمل الخدمات التشغيلية (مثل الحجز أو الطابور أو الفواتير أو المتجر أو أتمتة واتساب). قد تتغيّر الميزات أو تُضاف حدود استخدام حسب الاشتراك.</p>
   <h2>2. الحساب والمصادقة</h2>
   <ul>
     <li>يجب أن تكون البيانات صحيحة ومحدّثة، وأن يكون عمرك 18 عاماً فأكثر.</li>
@@ -176,8 +176,8 @@ export const termsHtml = `
   <p>ربط Google Business Profile أو Google Ads اختياري ويتطلب موافقتك الصريحة في شاشة موافقة Google. أنت تصرّح لمكّن بالوصول إلى البيانات ضمن الصلاحيات التي وافقت عليها فقط، لإدارة ملفك أو حملاتك نيابةً عنك. تبقى مالكاً لحساب Google ولبيانات نشاطك. يمكنك إلغاء الربط في أي وقت من لوحة مكّن أو من إعدادات حساب Google. مكّن ليست شركة Google ولا تمثّل Google.</p>
   <h2>4. محتوى العميل ومواقع المستأجرين</h2>
   <p>تبقى مالكاً للمحتوى الذي ترفعه (نصوص، صور، بيانات نشاط). تمنح مكّن ترخيصاً غير حصري لعرض هذا المحتوى وتشغيل الخدمة (بما في ذلك النطاقات الفرعية والنطاقات المخصصة). تلتزم بعدم رفع محتوى غير نظامي أو منتهك لحقوق الغير، وبأنك مخوّل بنشر بيانات النشاط التجاري التي تدخلها.</p>
-  <h2>5. التجربة والاشتراك والمدفوعات</h2>
-  <p>قد تُتاح فترة تجربة محدودة. بعد انتهائها قد تُقيَّد ميزات مدفوعة أو يتحول الحساب حسب الباقة. الأسعار تُعرض بالريال السعودي ما لم يُذكر خلاف ذلك، وقد تشمل ضريبة القيمة المضافة وفق الأنظمة. تُعالَج المدفوعات عبر مزوّد دفع مرخّص. الرسوم المدفوعة غير قابلة للاسترداد إلا إذا نصّ عرض مكتوب على خلاف ذلك أو ألزم النظام بذلك.</p>
+  <h2>5. التجربة والاشتراك والمدفوعات وسياسة الاسترداد</h2>
+  <p>قد تُتاح فترة تجربة محدودة حسب الباقة المختارة. بعد انتهائها قد تُقيَّد ميزات مدفوعة أو يتحول الحساب حسب الباقة. الأسعار تُعرض بالريال السعودي ما لم يُذكر خلاف ذلك؛ باقة «صفحة ويب» بسعر 598 ر.س / سنوياً شامل الضريبة، وتُعرض تفاصيل الضريبة لبقية الباقات في صفحة الأسعار. تُعالَج المدفوعات عبر مزوّد دفع مرخّص. سياسة الاسترداد: يحق للمشترك استرداد كامل المبلغ خلال 7 أيام من الاشتراك الأول في حال عدم الاستخدام، باستثناء الدومين الخاص المُفعّل أو الطلبات المخصصة.</p>
   <h2>6. الاستخدام المقبول</h2>
   <p>يُحظر: إساءة استخدام واجهات البرمجة، محاولة اختراق المنصة، إرسال رسائل عشوائية عبر واتساب أو البريد، انتحال صفة الغير، أو استخدام بيانات Google أو بيانات العملاء بما يخالف موافقة المستخدم أو أنظمة المملكة. أنت المسؤول عن امتثال رسائلك لأنظمة الاتصالات والتجارة الإلكترونية.</p>
   <h2>7. إخلاء المسؤولية وحدود الضمان</h2>
@@ -197,7 +197,7 @@ export const termsHtml = `
   <h1>Mken Terms of Service</h1>
   <p>By using <a href="https://mken.live">https://mken.live</a>, any subdomain (such as *.mken.live), or by signing in — including with Google — you agree to these Terms and to the <a href="/privacy">Privacy Policy</a>. If you use the platform on behalf of a business, you represent that you are authorized to bind that business.</p>
   <h2>1. The service</h2>
-  <p>Mken provides business websites, booking and orders, e-invoicing, WhatsApp CRM, and optional Google tools (Business Profile and Ads) according to the active plan. Features and usage limits may change with the plan.</p>
+  <p>Mken provides business profile pages and websites, plus booking, orders, e-invoicing, WhatsApp CRM, and optional Google tools according to the active plan. The Web Page plan provides a public profile page only on a mken.live subdomain with no additional services and does not include operational services (such as booking, queue, invoicing, online orders, or WhatsApp automation). Features and usage limits depend on the active plan.</p>
   <h2>2. Accounts and authentication</h2>
   <ul>
     <li>You must provide accurate information and be at least 18 years old.</li>
@@ -209,8 +209,8 @@ export const termsHtml = `
   <p>Connecting Google Business Profile or Google Ads is optional and requires your explicit consent on Google’s OAuth screen. You authorize Mken to access data only within the scopes you approve, to manage your listing or campaigns on your behalf. You remain the owner of your Google account and business data. You may disconnect at any time in Mken or in your Google Account settings. Mken is not Google and does not represent Google.</p>
   <h2>4. Customer content and tenant sites</h2>
   <p>You retain ownership of content you upload (text, images, business data). You grant Mken a non-exclusive licence to host and display that content to operate the service (including subdomains and custom domains). You must not upload unlawful content or content that infringes others’ rights, and you must be authorized to publish the business information you enter.</p>
-  <h2>5. Trials, subscriptions, and payments</h2>
-  <p>A limited trial may be offered. After it ends, paid features may be restricted or the account may convert according to the plan. Prices are in Saudi riyals unless stated otherwise and may include VAT. Payments are processed by a licensed payment provider. Fees are non-refundable unless a written offer states otherwise or applicable law requires a refund.</p>
+  <h2>5. Trials, subscriptions, payments, and refund policy</h2>
+  <p>A limited trial may be offered depending on the selected plan. After it ends, paid features may be restricted or the account may convert according to the plan. Prices are in Saudi riyals unless stated otherwise; the Web Page plan is SAR 598 / year, VAT included, and VAT details for other plans are shown on the Pricing page. Payments are processed by a licensed payment provider. Refund policy: full refund within 7 days of first subscription if unused, except activated custom domain or custom request.</p>
   <h2>6. Acceptable use</h2>
   <p>You must not abuse APIs, attempt to compromise the platform, send spam via WhatsApp or email, impersonate others, or use Google or customer data beyond user consent or Saudi law. You are responsible for the legality of your own messages under communications and e-commerce rules.</p>
   <h2>7. Disclaimers</h2>
