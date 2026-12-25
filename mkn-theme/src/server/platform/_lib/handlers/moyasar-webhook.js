@@ -380,10 +380,10 @@ module.exports = async function handler(req, res) {
 
       // Price verification for SaaS renewal (mirrors src/lib/mken/plans.ts):
       const PLAN_PRICES = {
-        saver: { monthly: 89, annual: 799 },
-        pro: { monthly: 169, annual: 1599 },
-        ultra: { monthly: 219, annual: 1999 },
-        ultimate: { monthly: 259, annual: 2399 }
+        saver: { monthly: null, annual: 598, annualOnly: true },
+        pro: { monthly: 169, annual: 1599, annualOnly: false },
+        ultra: { monthly: 219, annual: 1999, annualOnly: false },
+        ultimate: { monthly: 259, annual: 2399, annualOnly: false }
       };
       const LEGACY_MAP = {
         lite: 'saver', basic: 'saver', starter: 'saver',
@@ -393,11 +393,16 @@ module.exports = async function handler(req, res) {
       };
       const rawPlan = String((metadata && (metadata.plan_id || metadata.plan)) || 'saver').trim().toLowerCase();
       const canonicalPlan = PLAN_PRICES[rawPlan] ? rawPlan : (LEGACY_MAP[rawPlan] || 'saver');
+      const planSpec = PLAN_PRICES[canonicalPlan];
       const cycleRaw = String((metadata && (metadata.billing_cycle || metadata.billingCycle)) || '').trim().toLowerCase();
       const isAnnual = cycleRaw ? (cycleRaw === 'annual' || cycleRaw === 'yearly' || cycleRaw === '12') : (renewMonths >= 12);
+      if (planSpec.annualOnly && !isAnnual) {
+        console.error(`Rejected monthly SaaS payment for annual-only plan ${canonicalPlan} (tenant ${slug})`);
+        return res.status(400).json({ error: 'Web Page plan is annual-only (598 SAR/year, VAT included)' });
+      }
       const includeDomain = Boolean(metadata && (metadata.include_custom_domain === true || metadata.include_custom_domain === 'true'));
       const domainFee = includeDomain && !(canonicalPlan === 'ultimate' && isAnnual) ? 550 : 0;
-      const expectedSaaSPrice = (isAnnual ? PLAN_PRICES[canonicalPlan].annual : PLAN_PRICES[canonicalPlan].monthly) + domainFee;
+      const expectedSaaSPrice = (isAnnual ? planSpec.annual : planSpec.monthly) + domainFee;
       if (Math.abs(paymentAmount - expectedSaaSPrice) > 0.01) {
         console.error(`Price discrepancy for SaaS billing for tenant ${slug}: paid ${paymentAmount}, expected ${expectedSaaSPrice}`);
         return res.status(400).json({ error: 'Payment amount mismatch for SaaS subscription' });

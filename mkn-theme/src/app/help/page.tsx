@@ -5,16 +5,30 @@ import Footer from "@/components/Footer";
 import { marketingPageMeta } from "@/lib/mken/seo";
 import { getServerI18n } from "@/lib/i18n/server";
 
-export const metadata: Metadata = marketingPageMeta(
-  "/help",
-  "المساعدة",
-  "كيفية إنشاء حساب تاجر، تأكيد البريد، استعادة كلمة المرور، والتواصل مع مكّن عبر الهاتف وواتساب وinfo@mken.live."
-);
+export async function generateMetadata(): Promise<Metadata> {
+  const { locale } = await getServerI18n();
+  return marketingPageMeta(
+    "/help",
+    locale === "en" ? "Help Center" : "المساعدة",
+    locale === "en"
+      ? "How to create a merchant account, choose a plan, confirm your email, reset your password, and contact Makkan."
+      : "كيفية إنشاء حساب تاجر، اختيار الباقة المناسبة، تأكيد البريد، استعادة كلمة المرور، والتواصل مع مكّن عبر الهاتف وواتساب وinfo@mken.live.",
+    locale
+  );
+}
 
-const QUESTIONS = [
+const QUESTIONS_AR = [
   {
     q: "كيف أنشئ حساب تاجر؟",
     a: "من صفحة إنشاء الحساب تدخل الاسم الكامل، اسم النشاط، البريد، كلمة المرور، ورقم الجوال. بعد نجاح التسجيل تنتقل لتسجيل الدخول إذا أصبحت الجلسة جاهزة.",
+  },
+  {
+    q: "ما هي باقة «صفحة ويب» وماذا تشمل؟",
+    a: "باقة «صفحة ويب» بسعر 598 ر.س / سنوياً شامل الضريبة، وهي صفحة تعريفية دون أي خدمات إضافية على نطاق فرعي mken.live (اسم النشاط، الشعار، الغلاف، النبذة، معرض الصور، قائمة خدمات/منتجات للعرض فقط، ساعات العمل، رابط خرائط Google، وأزرار تواصل كروابط مباشرة). لا تشمل الحجز الإلكتروني أو الطابور أو الفواتير أو المتجر أو أتمتة واتساب، ويمكنك الترقية في أي وقت مع الاحتفاظ بكامل محتوى صفحتك.",
+  },
+  {
+    q: "ما هي سياسة الاسترداد؟",
+    a: "استرداد كامل خلال 7 أيام من الاشتراك الأول في حال عدم الاستخدام، باستثناء الدومين الخاص المُفعّل أو الطلبات المخصصة.",
   },
   {
     q: "كيف أؤكد البريد الإلكتروني؟",
@@ -26,14 +40,43 @@ const QUESTIONS = [
   },
   {
     q: "أين أجد الأسعار؟",
-    a: "صفحة الأسعار تعرض باقات اشتراك منصة مكّن (التوفيرية، برو، ألترا، وألتيميت) بالريال السعودي مع خيار الاشتراك الشهري والسنوي وإضافة الدومين الخاص.",
+    a: "صفحة الأسعار تعرض باقات اشتراك منصة مكّن: باقة «صفحة ويب» (صفحة تعريفية دون أي خدمات إضافية — 598 ر.س / سنوياً شامل الضريبة)، وبرو، وألترا، وألتيميت بالريال السعودي مع إضافة الدومين الخاص.",
+  },
+];
+
+const QUESTIONS_EN = [
+  {
+    q: "How do I create a merchant account?",
+    a: "On the registration page, enter your full name, business name, business type, email, password, and mobile number. Once registered, you can sign in to your dashboard.",
+  },
+  {
+    q: "What does the Web Page plan include?",
+    a: "The Web Page plan is SAR 598 / year, VAT included, and provides a public profile page with no additional services on a mken.live subdomain (business name, logo, cover media, about text, photo gallery, display-only services/products list with optional prices, working hours, Google Maps link, and plain contact links). It does not include booking, queue, invoicing, online orders/POS, or WhatsApp automation. You can upgrade anytime while keeping all your page content.",
+  },
+  {
+    q: "What is the refund policy?",
+    a: "Full refund within 7 days of first subscription if unused, except activated custom domain or custom request.",
+  },
+  {
+    q: "How do I confirm my email address?",
+    a: "If confirmation is required, check your inbox for the verification link, open it, and then sign in.",
+  },
+  {
+    q: "Forgot your password?",
+    a: "Enter your email on the forgot-password page. If registered, you will receive a reset link in your inbox or spam folder.",
+  },
+  {
+    q: "Where can I view plans and pricing?",
+    a: "The Pricing page lists all Mken plans: Web Page (Profile page, no additional services — SAR 598 / year, VAT included), Pro, Ultra, and Ultimate in SAR, plus the optional custom domain add-on.",
   },
 ];
 
 export default async function HelpPage() {
-  const { t: _t } = await getServerI18n();
+  const { locale, dir, t: _t } = await getServerI18n();
+  const questions = locale === "en" ? QUESTIONS_EN : QUESTIONS_AR;
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#09090B]">
+    <div dir={dir} className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#09090B]">
       <Navbar />
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-16 space-y-10">
         <div className="space-y-3">
@@ -44,7 +87,7 @@ export default async function HelpPage() {
         </div>
 
         <div className="space-y-4">
-          {QUESTIONS.map((item) => (
+          {questions.map((item) => (
             <article key={item.q} className="rounded-3xl border border-slate-200 bg-white p-6 space-y-2">
               <h2 className="text-lg font-extrabold">{item.q}</h2>
               <p className="text-sm text-slate-700 leading-relaxed">{item.a}</p>

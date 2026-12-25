@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import {
   APPOINTMENT_STATUSES,
   PAYMENT_STATUSES,
@@ -14,7 +14,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "booking");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },

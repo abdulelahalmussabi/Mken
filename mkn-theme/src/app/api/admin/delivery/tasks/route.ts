@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import { fetchMerchantDeliveryOverview } from "@/lib/mken/ronaq-delivery-service";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "orders");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message || "يلزم تسجيل الدخول" },

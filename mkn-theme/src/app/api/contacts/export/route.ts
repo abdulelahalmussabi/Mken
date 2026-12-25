@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import { toGoogleContactsCsv, toVCard } from "@/lib/mken/contact-format";
 import {
   backfillCustomersFromAppointments,
@@ -26,7 +26,7 @@ function fileResponse(body: string, filename: string, mime: string, count: numbe
 }
 
 export async function GET(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "crm");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },

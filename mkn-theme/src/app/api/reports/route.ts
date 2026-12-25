@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import { buildFinancialReport, type ReportPeriod } from "@/lib/mken/finance";
 
 const VALID_PERIODS: ReportPeriod[] = ["today", "7d", "month", "all"];
 
 export async function GET(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "invoices");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },

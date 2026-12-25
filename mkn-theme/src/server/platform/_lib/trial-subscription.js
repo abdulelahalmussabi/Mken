@@ -131,6 +131,48 @@ function buildTrialTenantConfig(opts) {
   const services = preset.services;
   const featuredActivity = activities[0];
   const featured = services[0];
+  const rawPlan = String(opts.planId || '').trim().toLowerCase();
+  const isSaverPageOnly = rawPlan === 'saver' || rawPlan === 'lite' || rawPlan === 'basic' || rawPlan === 'starter';
+
+  if (isSaverPageOnly) {
+    return {
+      enabledActivities: activities,
+      enabled: services,
+      featuredActivity: featuredActivity,
+      featured: featured,
+      heroFocus: featured,
+      theme: 'slate',
+      phone: opts.phone || '966500000000',
+      brand: {
+        name: opts.businessName || 'منشأتي',
+        tagline: 'مرحباً بك — صفحتك التعريفية جاهزة',
+        logo: '',
+      },
+      activities: {},
+      services: {},
+      booking: { enabled: false, mode: 'none', requirePayment: false },
+      serviceArea: { enabled: false, city: 'الرياض', radiusKm: 15 },
+      push: { enabled: false },
+      supabase: { enabled: false },
+      saas: { baseDomain: 'mken.live', useSubdomains: true },
+      whatsappApi: { enabled: false },
+      payment: { enabled: false },
+      subscription: {
+        tier: 'saver',
+        planId: 'saver',
+        billingCycle: 'annual',
+        status: 'trial',
+        trialDays: TRIAL_DAYS,
+        trialEndsAt: opts.trialEndsAt || null,
+      },
+      onboarding: {
+        catalogVersion: 1,
+        activityId: opts.activityId || 'tech-digital',
+        planId: 'saver',
+        completedSteps: ['signed_up'],
+      },
+    };
+  }
 
   return {
     enabledActivities: activities,

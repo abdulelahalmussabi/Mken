@@ -12,6 +12,7 @@ import {
   VAT_NOTE_AR,
   billingCycleFromMonths,
   getCheckoutQuote,
+  getEffectiveBillingCycle,
   getPlanById,
   monthsForBillingCycle,
   parseBillingCycle,
@@ -128,9 +129,9 @@ function extractTenantPlanInfo(tenant: Record<string, unknown> | null | undefine
     str(tenant?.subscription_tier) ||
     "saver";
   const resolved = resolvePlan(rawSlug);
-  const billingCycle = parseBillingCycle(
-    sub.billingCycle ?? sub.billing_cycle,
-    DEFAULT_BILLING_CYCLE
+  const billingCycle = getEffectiveBillingCycle(
+    resolved.planId,
+    parseBillingCycle(sub.billingCycle ?? sub.billing_cycle, DEFAULT_BILLING_CYCLE)
   );
   const hasCustomDomain =
     Boolean(customFeatures.hasCustomDomain) ||
@@ -151,11 +152,12 @@ export function resolveRecurringRenewalQuote(params: {
   includeCustomDomainOverride?: boolean;
 }): CheckoutQuote {
   const resolvedPlanId = resolvePlan(params.planId).planId;
+  const effectiveCycle = getEffectiveBillingCycle(resolvedPlanId, params.cycle);
   const includeCustomDomain =
     typeof params.includeCustomDomainOverride === "boolean"
       ? params.includeCustomDomainOverride
-      : params.cycle === "annual" && params.tenantHasCustomDomain;
-  return getCheckoutQuote(resolvedPlanId, params.cycle, includeCustomDomain);
+      : effectiveCycle === "annual" && params.tenantHasCustomDomain;
+  return getCheckoutQuote(resolvedPlanId, effectiveCycle, includeCustomDomain);
 }
 
 export function getMoyasarPublishableKey(): string {

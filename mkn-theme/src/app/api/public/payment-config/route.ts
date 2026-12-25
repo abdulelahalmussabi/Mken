@@ -6,6 +6,7 @@ import {
 } from "@/lib/mken/moyasar-tenant";
 import { getPublicNightlyUnitGate } from "@/lib/calendar/hospitality-service";
 import { evaluatePaymentConfigForNightlyContext } from "@/lib/calendar/hospitality-engine";
+import { gatedPublicTenantFeature } from "@/lib/mken/saas-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,24 @@ export async function GET(request: Request) {
   const resourceKey = (url.searchParams.get("resource") || "").trim();
 
   const tenant = await fetchTenantRow(slug);
+  const payGate = await gatedPublicTenantFeature(slug, "payments");
+  if (!payGate.ok) {
+    return NextResponse.json(
+      {
+        success: true,
+        payment: {
+          enabled: false,
+          publishableKey: "",
+          currency: "SAR",
+          source: "none",
+          hasTenantMoyasar: false,
+          disabledReason: "plan_not_included",
+          disabledMessage: payGate.message,
+        },
+      },
+      { status: 200 }
+    );
+  }
   const payment =
     (tenant?.config_data as { payment?: Record<string, unknown> } | null)?.payment || {};
   const stored = readStoredTenantMoyasar(tenant?.config_data);

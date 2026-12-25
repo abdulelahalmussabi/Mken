@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
 import { gatedTenantScope, tenantSaasFeatures } from "@/lib/mken/saas-guard";
 import {
   LIVE_AD_PLATFORM,
@@ -26,7 +25,7 @@ import { metaCapiConfiguredForSlug } from "@/lib/mken/meta-ads";
 import { buildGoogleAdsAuthUrl } from "@/lib/mken/google-ads";
 
 export async function GET(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "googleMaps");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },

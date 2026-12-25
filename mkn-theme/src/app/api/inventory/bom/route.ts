@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import { fetchTenantCatalog } from "@/lib/mken/catalog";
 import {
   loadTenantFinance,
@@ -10,7 +10,7 @@ import {
 import { fetchInventory } from "@/lib/mken/inventory";
 
 export async function GET(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "invoices");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },
@@ -46,7 +46,7 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "invoices");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },
