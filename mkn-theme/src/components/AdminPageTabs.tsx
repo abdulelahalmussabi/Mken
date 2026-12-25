@@ -20,18 +20,19 @@ export interface AdminTab {
 }
 
 export function useAdminTenant() {
-  const { isSuperAdmin, clients, session, authLoading } = useAdmin();
+  const { isSuperAdmin, isOperator, clients, session, authLoading } = useAdmin();
+  const canPickAnyClient = isSuperAdmin || isOperator;
   const searchParams = useSearchParams();
   const param = searchParams.get("client") || "";
   const slugs = clients.map((client) => client.slug);
-  const tenant = isSuperAdmin
+  const tenant = canPickAnyClient
     ? resolveAdminClient(param, slugs)
     : canonicalTenantSlug(session?.clientSlug || "");
-  const query = isSuperAdmin && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
+  const query = canPickAnyClient && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
   useEffect(() => {
-    if (isSuperAdmin && tenant) writeStoredAdminClient(tenant);
-  }, [isSuperAdmin, tenant]);
-  return { tenant, query, isSuperAdmin, clients, authLoading };
+    if (canPickAnyClient && tenant) writeStoredAdminClient(tenant);
+  }, [canPickAnyClient, tenant]);
+  return { tenant, query, isSuperAdmin, isOperator, canPickAnyClient, clients, authLoading };
 }
 
 export function useAppearanceEditor() {
@@ -137,12 +138,12 @@ export function AdminSectionLayout({
   children: React.ReactNode;
 }) {
   const { t: _t } = useLanguage();
-  const { tenant, query, isSuperAdmin, clients } = useAdminTenant();
+  const { tenant, query, canPickAnyClient, clients } = useAdminTenant();
   const pathname = usePathname();
   const router = useRouter();
 
   useEffect(() => {
-    if (!isSuperAdmin || !clients.length) return;
+    if (!canPickAnyClient || !clients.length) return;
     const params = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
     if (params.get("client")) return;
     const stored = resolveAdminClient("", clients.map((client) => client.slug));
@@ -150,11 +151,11 @@ export function AdminSectionLayout({
     params.set("client", stored);
     const qs = params.toString();
     router.replace((qs ? `${pathname}?${qs}` : pathname) as Route);
-  }, [isSuperAdmin, clients, query, pathname, router]);
+  }, [canPickAnyClient, clients, query, pathname, router]);
 
   return (
     <div className="space-y-6 text-start">
-      {isSuperAdmin && (
+      {canPickAnyClient && (
         <div className="space-y-1.5">
           <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
           <select
