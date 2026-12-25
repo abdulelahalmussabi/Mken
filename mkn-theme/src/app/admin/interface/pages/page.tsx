@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { EyeOff, FileText, Pencil, Save } from "lucide-react";
 import { ADMIN_INPUT, useAdminTenant } from "@/components/AdminPageTabs";
+import { MediaUploadButton } from "@/components/admin/MediaUploadButton";
 import { useApp } from "@/context/AppContext";
 import {
   STOREFRONT_PAGE_IDS,
@@ -312,11 +313,56 @@ export default function InterfacePagesPage() {
               <option value="fullbleed">{_t("ui.s1335")}</option>
             </select>
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s1378")}</label>
-            <input className={ADMIN_INPUT} value={heroVideoUrl} onChange={(e) => setHeroVideoUrl(e.target.value)} placeholder={_t("ui.s0052")} />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className={`${ADMIN_INPUT} flex-1 min-w-[220px]`}
+                dir="ltr"
+                value={heroVideoUrl}
+                onChange={(e) => setHeroVideoUrl(e.target.value)}
+                placeholder={_t("ui.s0052")}
+              />
+              <MediaUploadButton
+                tenantSlug={tenant}
+                accept="video"
+                slot="hero-video"
+                disabled={saving === "home"}
+                onUploaded={(url) => setHeroVideoUrl(url)}
+              />
+            </div>
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s1526")}</label>
-            <input className={ADMIN_INPUT} value={heroPosterUrl} onChange={(e) => setHeroPosterUrl(e.target.value)} placeholder={_t("ui.s0053")} />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className={`${ADMIN_INPUT} flex-1 min-w-[220px]`}
+                dir="ltr"
+                value={heroPosterUrl}
+                onChange={(e) => setHeroPosterUrl(e.target.value)}
+                placeholder={_t("ui.s0053")}
+              />
+              <MediaUploadButton
+                tenantSlug={tenant}
+                accept="image"
+                slot="hero-poster"
+                disabled={saving === "home"}
+                onUploaded={(url) => setHeroPosterUrl(url)}
+              />
+            </div>
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s1651")}</label>
-            <input className={ADMIN_INPUT} value={heroVideoMobileUrl} onChange={(e) => setHeroVideoMobileUrl(e.target.value)} placeholder={_t("ui.s0051")} />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className={`${ADMIN_INPUT} flex-1 min-w-[220px]`}
+                dir="ltr"
+                value={heroVideoMobileUrl}
+                onChange={(e) => setHeroVideoMobileUrl(e.target.value)}
+                placeholder={_t("ui.s0051")}
+              />
+              <MediaUploadButton
+                tenantSlug={tenant}
+                accept="video"
+                slot="hero-video-mobile"
+                disabled={saving === "home"}
+                onUploaded={(url) => setHeroVideoMobileUrl(url)}
+              />
+            </div>
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s2002")}</label>
             <input className={ADMIN_INPUT} value={ctaLabel} onChange={(e) => setCtaLabel(e.target.value)} placeholder={_t("ui.s0329")} />
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s1369")}</label>
@@ -439,7 +485,20 @@ export default function InterfacePagesPage() {
             className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-4"
           >
             <h2 className="text-sm font-extrabold text-white">{_t("ui.s1835")}</h2>
-            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0758")}</label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s0758")}</label>
+              <MediaUploadButton
+                tenantSlug={tenant}
+                accept="image"
+                slot="gallery"
+                disabled={saving === "work"}
+                onUploaded={(url) =>
+                  setGalleryText((prev) =>
+                    prev.trim() ? `${prev.trim()}\n${url} | ` : `${url} | `
+                  )
+                }
+              />
+            </div>
             <textarea className={ADMIN_INPUT} rows={3} value={galleryText} onChange={(e) => setGalleryText(e.target.value)} />
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s1351")}</label>
             <textarea className={ADMIN_INPUT} rows={4} value={casesText} onChange={(e) => setCasesText(e.target.value)} />

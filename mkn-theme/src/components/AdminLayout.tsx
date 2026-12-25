@@ -45,23 +45,27 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useLanguage } from "@/context/LanguageContext";
 import { applyDocumentIcon, brandIconPath } from "@/lib/mken/logo-crop";
 import { salesScopedPageAllowed } from "@/lib/mken/admin-landing";
+import { OPERATOR_HOME_PATH, operatorScopedPageAllowed } from "@/lib/auth/operator-scope";
 import { clientAdminHome } from "@/lib/mken/saas";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { session, authLoading, isSuperAdmin, logoutAdmin, saas, subscriptionNotice, clients } = useAdmin();
+  const { session, authLoading, isSuperAdmin, isOperator, logoutAdmin, saas, subscriptionNotice, clients } = useAdmin();
   const { t } = useLanguage();
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const isLogin = pathname === "/admin/login" || pathname.startsWith("/admin/login/");
-  const activeClient = isSuperAdmin
-    ? resolveAdminClient(searchParams.get("client") || "", clients.map((client) => client.slug))
+  const canPickAnyClient = isSuperAdmin || isOperator;
+  const routeClientMatch = pathname.match(/^\/admin\/client\/([^/]+)/);
+  const urlClient = searchParams.get("client") || routeClientMatch?.[1] || "";
+  const activeClient = canPickAnyClient
+    ? resolveAdminClient(urlClient, clients.map((client) => client.slug))
     : session?.clientSlug || "";
 
   React.useEffect(() => {
-    if (isSuperAdmin && activeClient) writeStoredAdminClient(activeClient);
-  }, [isSuperAdmin, activeClient]);
+    if (canPickAnyClient && activeClient) writeStoredAdminClient(activeClient);
+  }, [canPickAnyClient, activeClient]);
 
   React.useEffect(() => {
     applyDocumentIcon(brandIconPath(activeClient || undefined));
@@ -81,6 +85,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (!salesScopedPageAllowed(pathname)) router.replace("/admin/sales");
   }, [authLoading, session, pathname, router]);
 
+  React.useEffect(() => {
+    if (authLoading || !session || session.role !== "operator") return;
+    if (!operatorScopedPageAllowed(pathname)) router.replace(OPERATOR_HOME_PATH as Route);
+  }, [authLoading, session, pathname, router]);
+
   if (isLogin) return <>{children}</>;
   if (authLoading || !session) {
     return (
@@ -90,7 +99,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
   }
 
-  const isPageOnlySaver = !isSuperAdmin && saas.pageOnly;
+  const isPageOnlySaver = !isSuperAdmin && !isOperator && saas.pageOnly;
 
   const operationsLinks = [
     { name: t("admin.nav.sales"), href: "/admin/sales" as Route, icon: ShoppingCart, feature: "invoices" as const },
@@ -140,6 +149,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       title: t("admin.superAdmin"),
       links: [
         { name: t("admin.title"), href: "/admin" as Route, icon: LayoutDashboard },
+        { name: t("admin.nav.requests"), href: "/admin/requests" as Route, icon: Inbox },
         { name: t("admin.nav.theme"), href: "/admin#clients" as Route, icon: Palette },
         { name: t("admin.nav.clients"), href: "/admin#manage" as Route, icon: Users },
         { name: t("admin.nav.licenses"), href: "/admin/licenses" as Route, icon: KeyRound },
@@ -201,7 +211,31 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     },
   ];
 
-  const groups = isSuperAdmin ? superAdminGroups : clientAdminGroups;
+  const operatorAdminGroups = [
+    {
+      title: t("admin.section.onboarding"),
+      links: [
+        { name: t("admin.nav.requests"), href: "/admin/requests" as Route, icon: Inbox },
+      ],
+    },
+    {
+      title: t("admin.section.catalog"),
+      links: [
+        ...(activeClient
+          ? [{ name: t("admin.nav.businessProfile"), href: `/admin/client/${encodeURIComponent(activeClient)}` as Route, icon: LayoutDashboard }]
+          : []),
+        { name: t("admin.settings.title"), href: "/admin/settings" as Route, icon: Building2 },
+        { name: t("admin.nav.pages"), href: "/admin/interface/pages" as Route, icon: Type },
+        { name: t("admin.nav.services"), href: "/admin/interface/services" as Route, icon: LayoutGrid },
+      ],
+    },
+  ];
+
+  const groups = isSuperAdmin
+    ? superAdminGroups
+    : isOperator
+      ? operatorAdminGroups
+      : clientAdminGroups;
   const salesOnly = session.access === "sales";
   const visibleGroups = salesOnly
     ? [
@@ -221,7 +255,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const newInvoiceHref = (
     invoicesLocked ? "/admin/billing" : withAdminClientHref("/admin/sales", activeClient)
   ) as Route;
-  const showNewInvoice = !isPageOnlySaver && pathname !== "/admin/sales";
+  const showNewInvoice = !isOperator && !isPageOnlySaver && pathname !== "/admin/sales";
   const mobileLinks = isPageOnlySaver
     ? [
         { name: t("admin.nav.interface"), href: withAdminClientHref("/admin/interface", activeClient) as Route },
@@ -254,7 +288,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             >
               {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <Link href={isSuperAdmin ? "/admin" : clientAdminHome(saas)} className="flex items-center gap-2">
+            <Link
+              href={
+                isSuperAdmin
+                  ? "/admin"
+                  : isOperator
+                    ? (OPERATOR_HOME_PATH as Route)
+                    : clientAdminHome(saas)
+              }
+              className="flex items-center gap-2"
+            >
               <PlatformMark
                 className="w-9 h-9"
                 fallback={
@@ -275,6 +318,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             bg-emerald-500/10 border-emerald-500/30 text-emerald-300">
             {isSuperAdmin ? (
               <><ShieldCheck className="w-3.5 h-3.5" /> {t("admin.superAdmin")}</>
+            ) : isOperator ? (
+              <><Shield className="w-3.5 h-3.5" /> {t("admin.operatorRole")}</>
             ) : (
               <><Shield className="w-3.5 h-3.5" /> {t("admin.merchantAdmin")}: {session.clientSlug}</>
             )}
@@ -310,7 +355,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 </div>
                 <div className="flex-1 truncate">
                   <p className="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
-                    {isSuperAdmin ? t("admin.superAdmin") : t("admin.merchantAdmin")}
+                    {isSuperAdmin
+                      ? t("admin.superAdmin")
+                      : isOperator
+                        ? t("admin.operatorRole")
+                        : t("admin.merchantAdmin")}
                   </p>
                   <p className="text-xs font-bold text-slate-200 truncate">{session.email}</p>
                 </div>
@@ -396,6 +445,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               </div>
             )}
             {!isSuperAdmin &&
+              !isOperator &&
               subscriptionNotice &&
               (subscriptionNotice.phase === "grace" || subscriptionNotice.phase === "pre_expiry") && (
                 <div
@@ -451,26 +501,28 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </Link>
       )}
 
-      <nav
-        aria-label={t("admin.mobileSalesNav")}
-        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-800 bg-slate-950/95 backdrop-blur lg:hidden"
-      >
-        {mobileLinks.map((item) => {
-          const path = String(item.href).split("?")[0];
-          const active = pathname === path;
-          return (
-            <Link
-              key={item.name}
-              href={item.href}
-              className={`flex min-h-16 flex-1 items-center justify-center px-2 text-center text-xs font-black ${
-                active ? "text-amber-300" : "text-slate-400"
-              }`}
-            >
-              {item.name}
-            </Link>
-          );
-        })}
-      </nav>
+      {!isOperator && (
+        <nav
+          aria-label={t("admin.mobileSalesNav")}
+          className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-800 bg-slate-950/95 backdrop-blur lg:hidden"
+        >
+          {mobileLinks.map((item) => {
+            const path = String(item.href).split("?")[0];
+            const active = pathname === path;
+            return (
+              <Link
+                key={item.name}
+                href={item.href}
+                className={`flex min-h-16 flex-1 items-center justify-center px-2 text-center text-xs font-black ${
+                  active ? "text-amber-300" : "text-slate-400"
+                }`}
+              >
+                {item.name}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }
