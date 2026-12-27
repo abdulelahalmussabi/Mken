@@ -37,6 +37,7 @@ type TrialFetch = (
 export async function continueAfterMerchantSignup(input: {
   result: MerchantSignupResult;
   activityId?: string | null;
+  planId?: string | null;
   fetchImpl?: TrialFetch;
   getAccessToken?: () => Promise<string>;
 }): Promise<SignupContinuation> {
@@ -46,6 +47,7 @@ export async function continueAfterMerchantSignup(input: {
 
   const activityId = (input.activityId || "").trim();
   if (!activityId) return { kind: "dashboard" };
+  const planId = (input.planId || "").trim().toLowerCase();
 
   const fetchImpl = (input.fetchImpl || fetch) as TrialFetch;
   try {
@@ -63,7 +65,7 @@ export async function continueAfterMerchantSignup(input: {
       method: "POST",
       headers,
       credentials: "same-origin",
-      body: JSON.stringify({ activityId }),
+      body: JSON.stringify({ activityId, ...(planId ? { planId } : {}) }),
     });
     const data = await response.json().catch(() => null);
     const redirect = data && typeof data.redirect === "string" ? data.redirect : "";

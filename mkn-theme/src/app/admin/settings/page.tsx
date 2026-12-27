@@ -14,6 +14,7 @@ import {
   type TenantSettings,
 } from "@/lib/mken/settings";
 import { BrandLogoUploader } from "@/components/BrandLogoUploader";
+import { MediaUploadButton } from "@/components/admin/MediaUploadButton";
 import {
   Building2,
   Save,
@@ -125,14 +126,15 @@ function Section({
 
 export default function AdminSettingsPage() {
   const { t: _t } = useLanguage();
-  const { session, isSuperAdmin, clients } = useAdmin();
+  const { session, isSuperAdmin, isOperator, clients } = useAdmin();
   const { showToast } = useApp();
   const searchParams = useSearchParams();
   const router = useRouter();
   const urlClient = (searchParams.get("client") || "").trim().toLowerCase();
 
-  const tenant = isSuperAdmin ? urlClient : session?.clientSlug || "";
-  const query = isSuperAdmin && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
+  const canPickAnyClient = isSuperAdmin || isOperator;
+  const tenant = canPickAnyClient ? urlClient : session?.clientSlug || "";
+  const query = canPickAnyClient && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
   const [settings, setSettings] = useState<TenantSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -144,11 +146,15 @@ export default function AdminSettingsPage() {
   const [domainBusy, setDomainBusy] = useState(false);
 
   useEffect(() => {
-    if (isSuperAdmin && tenant) writeStoredAdminClient(tenant);
-  }, [isSuperAdmin, tenant]);
+    if (canPickAnyClient && tenant) writeStoredAdminClient(tenant);
+  }, [canPickAnyClient, tenant]);
 
   const load = useCallback(async () => {
-    if (!tenant) return;
+    if (!tenant) {
+      setSettings(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
 
@@ -163,23 +169,29 @@ export default function AdminSettingsPage() {
         setSettings(data.settings);
       }
 
-      const domainRes = await fetch(`/api/admin/domains${query}`);
-      const domainData = await domainRes.json();
-      if (domainRes.ok && domainData.success) {
-        setDomains(domainData.domains || []);
-        setDomainEntitled(Boolean(domainData.entitled));
-        setDomainMessage(domainData.entitledMessage || "");
+      if (!isOperator) {
+        const domainRes = await fetch(`/api/admin/domains${query}`);
+        const domainData = await domainRes.json();
+        if (domainRes.ok && domainData.success) {
+          setDomains(domainData.domains || []);
+          setDomainEntitled(Boolean(domainData.entitled));
+          setDomainMessage(domainData.entitledMessage || "");
+        } else {
+          setDomains([]);
+          setDomainEntitled(false);
+          setDomainMessage(domainData.message || "");
+        }
       } else {
         setDomains([]);
         setDomainEntitled(false);
-        setDomainMessage(domainData.message || "");
+        setDomainMessage("");
       }
     } catch {
       setError(_t("ui.s0948"));
     } finally {
       setLoading(false);
     }
-  }, [tenant, query]);
+  }, [tenant, query, isOperator]);
 
   useEffect(() => {
     load();
@@ -385,7 +397,7 @@ export default function AdminSettingsPage() {
             )}
           </div>
 
-          {isSuperAdmin && (
+          {canPickAnyClient && (
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
               <select
@@ -412,7 +424,7 @@ export default function AdminSettingsPage() {
           )}
         </div>
 
-        <GoogleContactsSettings tenant={tenant} query={query} />
+        {!isOperator && <GoogleContactsSettings tenant={tenant} query={query} />}
 
         {loading ? (
           <div className="space-y-4">
@@ -496,108 +508,131 @@ export default function AdminSettingsPage() {
                   {_t("ui.s2088")}
                   <FileBadge className="w-3.5 h-3.5" />
                 </p>
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 md:col-span-2">
                   <label className="block text-xs font-bold text-slate-300">
                     {_t("ui.s1524")}
                   </label>
-                  <input
-                    value={settings.heroImage}
-                    onChange={(e) => patch({ heroImage: e.target.value })}
-                    placeholder="assets/hero.png"
-                    dir="ltr"
-                    className={`${inputClass} text-end`}
-                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      value={settings.heroImage}
+                      onChange={(e) => patch({ heroImage: e.target.value })}
+                      placeholder="https://... أو assets/hero.png"
+                      dir="ltr"
+                      className={`${inputClass} text-end flex-1 min-w-[220px]`}
+                    />
+                    <MediaUploadButton
+                      tenantSlug={tenant}
+                      accept="image"
+                      slot="hero"
+                      disabled={saving}
+                      onUploaded={(url) => patch({ heroImage: url })}
+                    />
+                  </div>
+                  {settings.heroImage && (
+                    <div className="pt-1">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={settings.heroImage.startsWith("assets/") ? `/${settings.heroImage}` : settings.heroImage}
+                        alt="Hero preview"
+                        className="h-24 w-40 object-cover rounded-xl border border-slate-800 bg-slate-950"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             </Section>
 
-            <Section title={_t("ui.s0601")} icon={Globe}>
-              <p className="text-xs text-slate-400">
-                {_t("ui.s0383")} {tenant}{_t("ui.s0014")}
-              </p>
-              {!domainEntitled ? (
-                <p className="text-xs text-amber-400 font-bold">
-                  {domainMessage || _t("ui.s1642")}
+            {!isOperator && (
+              <Section title={_t("ui.s0601")} icon={Globe}>
+                <p className="text-xs text-slate-400">
+                  {_t("ui.s0383")} {tenant}{_t("ui.s0014")}
                 </p>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    value={domainInput}
-                    onChange={(e) => setDomainInput(e.target.value)}
-                    placeholder="www.example.com"
-                    dir="ltr"
-                    className={`${inputClass} text-end flex-1 min-w-[200px]`}
-                    disabled={domainBusy}
-                  />
-                  <button
-                    type="button"
-                    onClick={addCustomDomain}
-                    disabled={domainBusy}
-                    className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-50"
-                  >
-                    {domainBusy ? _t("ui.s1202") : _t("ui.s0241")}
-                  </button>
-                </div>
-              )}
-              {domains.length > 0 && (
-                <div className="space-y-3">
-                  {domains.map((row) => (
-                    <div
-                      key={row.id}
-                      className="p-3 rounded-2xl border border-slate-800 bg-slate-950/50 space-y-2"
+                {!domainEntitled ? (
+                  <p className="text-xs text-amber-400 font-bold">
+                    {domainMessage || _t("ui.s1642")}
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      value={domainInput}
+                      onChange={(e) => setDomainInput(e.target.value)}
+                      placeholder="www.example.com"
+                      dir="ltr"
+                      className={`${inputClass} text-end flex-1 min-w-[200px]`}
+                      disabled={domainBusy}
+                    />
+                    <button
+                      type="button"
+                      onClick={addCustomDomain}
+                      disabled={domainBusy}
+                      className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-50"
                     >
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="text-sm font-bold text-slate-100" dir="ltr">
-                          {row.hostname}
-                        </span>
-                        <span className="text-[11px] text-slate-400">
-                          {DOMAIN_STATUS[row.status] || row.status}
-                          {row.ssl_ready ? _t("ui.s0063") : ""}
-                        </span>
-                      </div>
-                      {(row.dns_records || []).map((rec) => (
-                        <p key={`${rec.type}-${rec.name}`} className="text-[11px] text-slate-500" dir="ltr">
-                          {rec.type} {rec.name} → {rec.value}
-                        </p>
-                      ))}
-                      <div className="flex gap-2">
-                        {row.status !== "suspended" && (
+                      {domainBusy ? _t("ui.s1202") : _t("ui.s0241")}
+                    </button>
+                  </div>
+                )}
+                {domains.length > 0 && (
+                  <div className="space-y-3">
+                    {domains.map((row) => (
+                      <div
+                        key={row.id}
+                        className="p-3 rounded-2xl border border-slate-800 bg-slate-950/50 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-sm font-bold text-slate-100" dir="ltr">
+                            {row.hostname}
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            {DOMAIN_STATUS[row.status] || row.status}
+                            {row.ssl_ready ? _t("ui.s0063") : ""}
+                          </span>
+                        </div>
+                        {(row.dns_records || []).map((rec) => (
+                          <p key={`${rec.type}-${rec.name}`} className="text-[11px] text-slate-500" dir="ltr">
+                            {rec.type} {rec.name} → {rec.value}
+                          </p>
+                        ))}
+                        <div className="flex gap-2">
+                          {row.status !== "suspended" && (
+                            <button
+                              type="button"
+                              onClick={() => verifyCustomDomain(row.id)}
+                              disabled={domainBusy}
+                              className="px-3 py-1.5 rounded-lg text-[11px] font-bold border border-slate-700 text-slate-200 hover:bg-slate-900 disabled:opacity-50"
+                            >
+                              {_t("ui.s0906")}
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => verifyCustomDomain(row.id)}
+                            onClick={() => removeCustomDomain(row.id, row.hostname)}
                             disabled={domainBusy}
-                            className="px-3 py-1.5 rounded-lg text-[11px] font-bold border border-slate-700 text-slate-200 hover:bg-slate-900 disabled:opacity-50"
+                            className="px-3 py-1.5 rounded-lg text-[11px] font-bold border border-rose-900/50 text-rose-300 hover:bg-rose-950/40 disabled:opacity-50"
                           >
-                            {_t("ui.s0906")}
+                            {_t("ui.s0227")}
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => removeCustomDomain(row.id, row.hostname)}
-                          disabled={domainBusy}
-                          className="px-3 py-1.5 rounded-lg text-[11px] font-bold border border-rose-900/50 text-rose-300 hover:bg-rose-950/40 disabled:opacity-50"
-                        >
-                          {_t("ui.s0227")}
-                        </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Section>
+                    ))}
+                  </div>
+                )}
+              </Section>
+            )}
 
-            <Section title={_t("ui.s0543")} icon={MapPin}>
-              <p className="text-xs text-slate-400 leading-relaxed">
-                {_t("ui.s1626")}
-              </p>
-              <Link
-                href={`/admin/ads/local-seo${query}` as Route}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white"
-              >
-                {_t("ui.s1618")}
-                <ExternalLink className="w-3.5 h-3.5" />
-              </Link>
-            </Section>
+            {!isOperator && (
+              <Section title={_t("ui.s0543")} icon={MapPin}>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  {_t("ui.s1626")}
+                </p>
+                <Link
+                  href={`/admin/ads/local-seo${query}` as Route}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white"
+                >
+                  {_t("ui.s1618")}
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
+              </Section>
+            )}
 
             <Section title={_t("ui.s1262")} icon={Share2}>
               <p className="text-[11px] text-slate-500 mb-2">

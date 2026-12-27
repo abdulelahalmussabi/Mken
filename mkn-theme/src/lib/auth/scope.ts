@@ -1,4 +1,8 @@
 import { readAdminSession, type AdminSession } from "@/lib/auth/session";
+import {
+  OPERATOR_FORBIDDEN_MESSAGE,
+  operatorScopedRequestAllowed,
+} from "@/lib/auth/operator-scope";
 import { salesScopedRequestAllowed } from "@/lib/mken/admin-landing";
 import { CROSS_TENANT_HOST, resolveBoundTenant } from "@/lib/mken/bound-host";
 import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
@@ -14,6 +18,13 @@ export async function resolveTenantScope(
   const session = await readAdminSession();
   if (!session) return { status: 401, message: "الجلسة منتهية، يرجى تسجيل الدخول" };
 
+  if (session.role === "operator") {
+    const url = new URL(request.url);
+    if (!operatorScopedRequestAllowed(url.pathname, request.method)) {
+      return { status: 403, message: OPERATOR_FORBIDDEN_MESSAGE };
+    }
+  }
+
   if (session.access === "sales") {
     const url = new URL(request.url);
     if (!salesScopedRequestAllowed(url.pathname, request.method)) {
@@ -23,6 +34,9 @@ export async function resolveTenantScope(
 
   const bound = await resolveBoundTenant(request);
   if (bound) {
+    if (session.role === "operator") {
+      return { status: 403, message: OPERATOR_FORBIDDEN_MESSAGE };
+    }
     const slug = canonicalTenantSlug(bound);
     if (session.role === "client" && session.clientSlug && canonicalTenantSlug(session.clientSlug) !== slug) {
       return { status: 403, message: CROSS_TENANT_HOST };

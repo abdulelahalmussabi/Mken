@@ -74,36 +74,42 @@ function run() {
   assert.ok(plans.VAT_NOTE_AR.includes('ضريبة القيمة المضافة'), 'VAT note must be clear in Arabic');
 
   const expectedPrices = [
-    { id: 'saver', monthly: 89, annual: 799, savingsSar: 269, savingsPct: 25 },
-    { id: 'pro', monthly: 169, annual: 1599, savingsSar: 429, savingsPct: 21 },
-    { id: 'ultra', monthly: 219, annual: 1999, savingsSar: 629, savingsPct: 24 },
-    { id: 'ultimate', monthly: 259, annual: 2399, savingsSar: 709, savingsPct: 23 },
+    { id: 'saver', annualOnly: true, vatIncluded: true, monthly: null, annual: 598, savingsSar: 0, savingsPct: 0 },
+    { id: 'pro', annualOnly: false, vatIncluded: false, monthly: 169, annual: 1599, savingsSar: 429, savingsPct: 21 },
+    { id: 'ultra', annualOnly: false, vatIncluded: false, monthly: 219, annual: 1999, savingsSar: 629, savingsPct: 24 },
+    { id: 'ultimate', annualOnly: false, vatIncluded: false, monthly: 259, annual: 2399, savingsSar: 709, savingsPct: 23 },
   ];
 
   for (const exp of expectedPrices) {
     const def = plans.PLANS_BY_ID[exp.id];
     assert.ok(def, `plan ${exp.id} must exist`);
+    assert.strictEqual(def.annualOnly, exp.annualOnly, `${exp.id} annualOnly`);
+    assert.strictEqual(def.vatIncluded, exp.vatIncluded, `${exp.id} vatIncluded`);
     assert.strictEqual(def.monthlyPriceSar, exp.monthly, `${exp.id} monthly price`);
     assert.strictEqual(def.annualPriceSar, exp.annual, `${exp.id} annual price`);
-    assert.strictEqual(plans.getPlanPriceSar(exp.id, 'monthly'), exp.monthly);
     assert.strictEqual(plans.getPlanPriceSar(exp.id, 'annual'), exp.annual);
+    if (exp.annualOnly) {
+      assert.strictEqual(plans.getPlanPriceSar(exp.id, 'monthly'), exp.annual, `${exp.id} annualOnly forces annual price`);
+      assert.strictEqual(def.effectiveMonthlyOnAnnualSar, null, `${exp.id} must not compute monthly equivalent`);
+    } else {
+      assert.strictEqual(plans.getPlanPriceSar(exp.id, 'monthly'), exp.monthly);
+      assert.strictEqual(
+        def.monthlyPriceSar * 12 - def.annualPriceSar,
+        def.annualSavingsSar,
+        `${exp.id} savings identity`
+      );
+    }
     assert.strictEqual(def.annualSavingsSar, exp.savingsSar, `${exp.id} exact annual savings SAR`);
     assert.strictEqual(plans.getAnnualSavingsSar(exp.id), exp.savingsSar);
     assert.strictEqual(def.annualSavingsPercent, exp.savingsPct, `${exp.id} annual savings %`);
     assert.strictEqual(plans.getAnnualSavingsPercent(exp.id), exp.savingsPct);
-    assert.strictEqual(
-      def.monthlyPriceSar * 12 - def.annualPriceSar,
-      def.annualSavingsSar,
-      `${exp.id} savings identity`
-    );
   }
 
-  // public-prices re-exports unified saver billing intervals without old 99/249/449
+  // public-prices re-exports unified saver billing interval (annual-only 598 SAR) without old 89/99/249/449/799
   assert.deepStrictEqual(
     publicPrices.SAAS_BILLING_PLANS.map((p) => ({ months: p.months, priceSar: p.priceSar })),
     [
-      { months: 1, priceSar: 89 },
-      { months: 12, priceSar: 799 },
+      { months: 12, priceSar: 598 },
     ]
   );
 
@@ -149,14 +155,26 @@ function run() {
   assert.strictEqual(expiredFreeSlug.isTrial, true);
   assert.strictEqual(expiredFreeSlug.hasInvoices, false);
 
-  // Legacy tenant rows keep working through saasFeaturesFromConfig
+  // Legacy tenant rows: non-grandfathered lite maps to page-only Saver; grandfathered lite keeps legacy services
   const legacyLite = saas.saasFeaturesFromConfig(
     { subscription: { tier: 'lite', status: 'active' } },
     { slug: 'legacy-lite' }
   );
   assert.strictEqual(legacyLite.planId, 'saver');
-  assert.strictEqual(legacyLite.hasInvoices, true);
+  assert.strictEqual(legacyLite.pageOnly, true);
+  assert.strictEqual(legacyLite.hasInvoices, false);
+  assert.strictEqual(legacyLite.hasBooking, false);
   assert.strictEqual(legacyLite.hasSalesPos, false);
+
+  const grandfatheredLite = saas.saasFeaturesFromConfig(
+    { subscription: { tier: 'lite', status: 'active', legacySaverGrandfathered: true } },
+    { slug: 'legacy-lite-grandfathered' }
+  );
+  assert.strictEqual(grandfatheredLite.planId, 'saver');
+  assert.strictEqual(grandfatheredLite.pageOnly, false);
+  assert.strictEqual(grandfatheredLite.hasInvoices, true);
+  assert.strictEqual(grandfatheredLite.hasBooking, true);
+  assert.strictEqual(grandfatheredLite.hasSalesPos, false);
 
   const legacyBusiness = saas.saasFeaturesFromConfig(
     { subscription: { tier: 'business', status: 'active' } },
@@ -178,15 +196,30 @@ function run() {
 
   // 3. Centralized capability flags across all 4 plans
   const saverCaps = plans.getPlanCapabilities('saver');
+  assert.strictEqual(saverCaps.pageOnly, true);
+  assert.strictEqual(saverCaps.hasPublicPage, true);
+  assert.strictEqual(saverCaps.hasBasicPageEditor, true);
+  assert.strictEqual(saverCaps.hasBooking, false);
+  assert.strictEqual(saverCaps.hasQueue, false);
+  assert.strictEqual(saverCaps.hasOrders, false);
+  assert.strictEqual(saverCaps.hasPayments, false);
+  assert.strictEqual(saverCaps.hasCrm, false);
+  assert.strictEqual(saverCaps.hasSurveys, false);
+  assert.strictEqual(saverCaps.hasOffers, false);
+  assert.strictEqual(saverCaps.hasStaffPortal, false);
+  assert.strictEqual(saverCaps.hasKds, false);
+  assert.strictEqual(saverCaps.hasReports, false);
+  assert.strictEqual(saverCaps.hasGoogleMapsTools, false);
   assert.strictEqual(saverCaps.hasSalesPos, false);
   assert.strictEqual(saverCaps.hasInventory, false);
   assert.strictEqual(saverCaps.hasWhatsapp, false);
   assert.strictEqual(saverCaps.hasWhatsApp, false);
+  assert.strictEqual(saverCaps.hasCommerce, false);
   assert.strictEqual(saverCaps.hasAiAssistant, false);
-  assert.strictEqual(saverCaps.hasIntegrations, true);
+  assert.strictEqual(saverCaps.hasIntegrations, false);
   assert.strictEqual(saverCaps.maxBranches, 1);
   assert.strictEqual(saverCaps.freeCustomDomainOnAnnual, false);
-  assert.strictEqual(saverCaps.hasInvoices, true);
+  assert.strictEqual(saverCaps.hasInvoices, false);
 
   const proCaps = plans.getPlanCapabilities('pro');
   assert.strictEqual(proCaps.hasSalesPos, false);
@@ -246,9 +279,11 @@ function run() {
   assert.strictEqual(plans.getCustomDomainPriceSar('custom', 'annual'), 0, 'legacy custom -> ultimate annual free domain');
 
   const saverAnnualWithDomain = plans.getCheckoutQuote('saver', 'annual', true);
-  assert.strictEqual(saverAnnualWithDomain.planPriceSar, 799);
+  assert.strictEqual(saverAnnualWithDomain.planPriceSar, 598);
+  assert.strictEqual(saverAnnualWithDomain.vatIncluded, true);
+  assert.strictEqual(saverAnnualWithDomain.annualOnly, true);
   assert.strictEqual(saverAnnualWithDomain.customDomainPriceSar, 550);
-  assert.strictEqual(saverAnnualWithDomain.totalSar, 1349);
+  assert.strictEqual(saverAnnualWithDomain.totalSar, 1148);
   assert.strictEqual(saverAnnualWithDomain.freeCustomDomainApplied, false);
 
   const ultimateAnnualQuote = plans.getCheckoutQuote('ultimate', 'annual', false);
@@ -262,10 +297,24 @@ function run() {
   assert.strictEqual(ultimateMonthlyWithDomain.totalSar, 259 + 550);
   assert.strictEqual(ultimateMonthlyWithDomain.freeCustomDomainApplied, false);
 
-  // Payment amount verification
+  // Payment amount verification: Saver is annual-only 598 SAR VAT included; monthly must be rejected
+  assert.strictEqual(
+    plans.verifySaasPaymentAmount({ amountSar: 598, planSlug: 'saver', billingCycle: 'annual' }).ok,
+    true
+  );
+  assert.strictEqual(
+    plans.verifySaasPaymentAmount({ amountSar: 598 + 550, planSlug: 'saver', billingCycle: 'annual', includeCustomDomain: true }).ok,
+    true
+  );
   assert.strictEqual(
     plans.verifySaasPaymentAmount({ amountSar: 89, planSlug: 'saver', billingCycle: 'monthly' }).ok,
-    true
+    false,
+    'Saver monthly billing must be rejected'
+  );
+  assert.strictEqual(
+    plans.verifySaasPaymentAmount({ amountSar: 799, planSlug: 'saver', billingCycle: 'annual' }).ok,
+    false,
+    'Old 799 SAR Saver price must be rejected'
   );
   assert.strictEqual(
     plans.verifySaasPaymentAmount({ amountSar: 1999, planSlug: 'business', billingCycle: 'annual' }).ok,

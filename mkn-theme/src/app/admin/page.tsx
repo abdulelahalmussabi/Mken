@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
@@ -96,11 +97,12 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     if (authLoading) return;
+    if (session?.role === "operator") router.replace("/admin/requests" as Route);
     if (session?.role === "client") router.replace(clientAdminHome(saas.hasInvoices));
   }, [authLoading, session, saas.hasInvoices, router]);
 
   useEffect(() => {
-    if (authLoading || session?.role === "client" || typeof window === "undefined") return;
+    if (authLoading || session?.role === "client" || session?.role === "operator" || typeof window === "undefined") return;
     const scrollToHash = () => {
       const hash = window.location.hash.replace(/^#/, "");
       if (!hash) return;
@@ -117,7 +119,7 @@ export default function AdminDashboardPage() {
     };
   }, [authLoading, session]);
 
-  if (session?.role === "client") return null;
+  if (session?.role === "client" || session?.role === "operator") return null;
 
   const handleAddClient = async () => {
     if (!newClient.slug || !newClient.name || !newClient.adminEmail || !newClient.adminPassword) {

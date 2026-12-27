@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { LayoutGrid, Save } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { ADMIN_INPUT, useAdminTenant } from "@/components/AdminPageTabs";
+import { MediaUploadButton } from "@/components/admin/MediaUploadButton";
 import type { ResolvedActivity, ResolvedService } from "@/lib/mken/catalog";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -143,13 +144,22 @@ export default function InterfaceServicesPage() {
                   </div>
                   <div className="space-y-1.5 md:col-span-2">
                     <label className="block text-xs font-bold text-slate-300">{_t("ui.s1370")}</label>
-                    <input
-                      className={ADMIN_INPUT}
-                      dir="ltr"
-                      value={draft.heroImage}
-                      onChange={(e) => patch(service.id, "heroImage", e.target.value)}
-                      placeholder="https://..."
-                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        className={`${ADMIN_INPUT} flex-1 min-w-[220px]`}
+                        dir="ltr"
+                        value={draft.heroImage}
+                        onChange={(e) => patch(service.id, "heroImage", e.target.value)}
+                        placeholder="https://..."
+                      />
+                      <MediaUploadButton
+                        tenantSlug={tenant}
+                        accept="image"
+                        slot="service"
+                        disabled={saving === service.id}
+                        onUploaded={(url) => patch(service.id, "heroImage", url)}
+                      />
+                    </div>
                   </div>
                   <div className="space-y-1.5 md:col-span-2">
                     <label className="block text-xs font-bold text-slate-300">{_t("ui.s0746")}</label>

@@ -16,7 +16,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { normalizeLocale } from "@/lib/i18n";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
-export type AdminRole = "super" | "client" | null;
+export type AdminRole = "super" | "operator" | "client" | null;
 
 export interface AdminSession {
   email: string;
@@ -32,6 +32,7 @@ interface AdminContextType {
   authLoading: boolean;
   isAdmin: boolean;
   isSuperAdmin: boolean;
+  isOperator: boolean;
   loginAdmin: (
     email: string,
     password: string
@@ -302,6 +303,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     async (slug: string, updates: Partial<ClientRecord>): Promise<SaveResult> => {
       const canEdit =
         session?.role === "super" ||
+        session?.role === "operator" ||
         (session?.role === "client" && session.clientSlug === slug);
       if (!canEdit) return { success: false, message: "غير مصرح بتعديل هذه المنشأة" };
 
@@ -335,7 +337,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const addClient = useCallback(
     async (client: ClientRecord): Promise<SaveResult> => {
-      if (session?.role !== "super") return { success: false, message: "غير مصرح" };
+      if (session?.role !== "super" && session?.role !== "operator") {
+        return { success: false, message: "غير مصرح" };
+      }
 
       try {
         const res = await fetch("/api/clients", {
@@ -371,6 +375,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const scopedSession = React.useMemo<AdminSession | null>(() => {
     if (!session) return null;
     if (!hostBound) return session;
+    if (session.role === "operator") return null;
     if (session.role === "client" && session.clientSlug && session.clientSlug !== hostBound) {
       return null;
     }
@@ -379,6 +384,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const isAdmin = !!scopedSession;
   const isSuperAdmin = scopedSession?.role === "super";
+  const isOperator = scopedSession?.role === "operator";
   const saasFeatures = saas ?? (isSuperAdmin ? SAAS_FEATURES_UNLIMITED : SAAS_FEATURES_LOCKED);
 
   return (
@@ -388,6 +394,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         authLoading: authLoadingForPath,
         isAdmin,
         isSuperAdmin,
+        isOperator,
         loginAdmin,
         logoutAdmin,
         saas: saasFeatures,

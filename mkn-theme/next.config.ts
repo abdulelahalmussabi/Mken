@@ -30,6 +30,10 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: false,
   },
   images: {
+    localPatterns: [
+      { pathname: "/brand/**" },
+      { pathname: "/assets/**" },
+    ],
     remotePatterns: [
       { protocol: "https", hostname: "images.unsplash.com" },
     ],

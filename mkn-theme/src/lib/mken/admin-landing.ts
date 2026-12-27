@@ -1,4 +1,5 @@
 import { clientAdminHome } from "@/lib/mken/saas";
+import { OPERATOR_HOME_PATH, operatorScopedPageAllowed } from "@/lib/auth/operator-scope";
 
 /** Stored on `mken_staff_activities.activity_id`. Not a catalog service. */
 export const SALES_PERMISSION = "sales";
@@ -18,14 +19,33 @@ export function staffHomePath(activities: readonly string[] | null | undefined):
  * return path is kept. Google connect still wins when there is no deep link.
  */
 export function adminReturnPath(
-  role: "super" | "client" | null | undefined,
+  role: "super" | "operator" | "client" | null | undefined,
   invoicesOpen: boolean,
   search: string
 ): string {
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
-  const home = role === "client" ? clientAdminHome(invoicesOpen) : "/admin";
+  const home =
+    role === "operator"
+      ? OPERATOR_HOME_PATH
+      : role === "client"
+        ? clientAdminHome(invoicesOpen)
+        : "/admin";
   const from = params.get("from") || "";
   const fromPath = from.split("?")[0];
+
+  if (role === "operator") {
+    if (
+      from &&
+      from.startsWith("/admin") &&
+      !from.startsWith("/admin/login") &&
+      operatorScopedPageAllowed(fromPath)
+    ) {
+      params.delete("from");
+      const query = params.toString();
+      return query ? `${from}?${query}` : from;
+    }
+    return OPERATOR_HOME_PATH;
+  }
 
   if (
     role === "client" &&

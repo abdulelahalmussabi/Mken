@@ -1,23 +1,39 @@
 import type { MetadataRoute } from "next";
 import { headers } from "next/headers";
-import { DEFAULT_CLIENTS } from "@/data/default-clients";
 import { siteOrigin } from "@/lib/mken/seo";
-import { fetchTenants, fetchTenantRow } from "@/lib/mken/tenant";
-import { tenantWebsiteUrl } from "@/lib/mken/custom-domain";
-import { hostnameFromHeaders } from "@/lib/mken/tenant-host";
+import { fetchSitemapTenantRows, fetchTenantRow } from "@/lib/mken/tenant";
+import { listVerifiedCustomDomainMap } from "@/lib/mken/custom-domain";
+import { hostnameFromHeaders, sanitizeRequestHostname } from "@/lib/mken/tenant-host";
 import { resolveBoundTenantFromHostname } from "@/lib/mken/bound-host";
 import { loadPublicStorefront } from "@/lib/mken/catalog";
+import { pagesFromConfig } from "@/lib/mken/pages";
+import { isIndexableSitemapTenant } from "@/lib/mken/sitemap-filter";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 3600;
 
+function normalizeUrlKey(url: string): string {
+  return url.trim().replace(/\/+$/, "").toLowerCase();
+}
+
+function pushUnique(
+  list: MetadataRoute.Sitemap,
+  seen: Set<string>,
+  entry: MetadataRoute.Sitemap[number]
+): void {
+  const key = normalizeUrlKey(entry.url);
+  if (seen.has(key)) return;
+  seen.add(key);
+  list.push(entry);
+}
+
 /**
  * Multi-level dynamic sitemap generator:
- * 1. Per-Tenant Domain Isolation: If requested on a custom domain (e.g., clinic.sa)
- *    or dedicated subdomain, returns a scoped, high-priority sitemap for that tenant.
- * 2. Canonical SEO Hierarchy: Automatically points to active custom domains
- *    rather than hardcoded /subscriber/ URLs.
- * 3. Bilingual Support: Includes hreflang alternates (ar/en) for Saudi multi-language SEO.
+ * 1. Per-Tenant Domain Isolation: If requested on a custom domain (e.g., www.rewa.care, www.ronaq.store)
+ *    or dedicated subdomain (e.g., saj.mken.live), returns a scoped sitemap for that tenant.
+ * 2. Canonical SEO Hierarchy: Prefers each tenant's verified custom domain over <slug>.mken.live
+ *    and omits redundant /subscriber/<slug> URLs so every canonical page appears cleanly once.
+ * 3. Active-Only Filtering: Excludes inactive/deleted/test/unverified clients and dead subdomains.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   let boundTenant: string | null = null;
@@ -25,7 +41,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     const h = await headers();
-    requestHost = hostnameFromHeaders(h);
+    const rawHost = hostnameFromHeaders(h);
+    requestHost = sanitizeRequestHostname(rawHost) || "";
     if (requestHost) {
       boundTenant = await resolveBoundTenantFromHostname(requestHost);
     }
@@ -34,31 +51,36 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   const now = new Date();
+  const seen = new Set<string>();
 
-  // 1. إذا كان الطلب قادماً من دومين خاص بمنشأة معينة (e.g. dr-sami.sa or rewa.mken.live)
+  // 1. Per-tenant sitemap when requested on a tenant host (custom domain or <slug>.mken.live)
   if (boundTenant && requestHost) {
     const baseUrl = `https://${requestHost}`.replace(/\/$/, "");
     const tenantRow = await fetchTenantRow(boundTenant);
     const lastMod = tenantRow?.created_at ? new Date(tenantRow.created_at) : now;
+    const pagesCfg = pagesFromConfig(tenantRow?.config_data || {});
 
     const tenantRoutes: Array<{
       path: string;
+      enabled: boolean;
       changeFrequency: "always" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "never";
       priority: number;
     }> = [
-      { path: "", changeFrequency: "daily", priority: 1.0 },
-      { path: "/services", changeFrequency: "weekly", priority: 0.9 },
-      { path: "/book", changeFrequency: "daily", priority: 0.9 },
-      { path: "/about", changeFrequency: "monthly", priority: 0.7 },
-      { path: "/contact", changeFrequency: "monthly", priority: 0.7 },
-      { path: "/work", changeFrequency: "weekly", priority: 0.6 },
-      { path: "/privacy", changeFrequency: "yearly", priority: 0.3 },
-      { path: "/terms", changeFrequency: "yearly", priority: 0.3 },
+      { path: "", enabled: true, changeFrequency: "daily", priority: 1.0 },
+      { path: "/services", enabled: pagesCfg.enabled.services, changeFrequency: "weekly", priority: 0.9 },
+      { path: "/book", enabled: true, changeFrequency: "daily", priority: 0.9 },
+      { path: "/about", enabled: pagesCfg.enabled.about, changeFrequency: "monthly", priority: 0.7 },
+      { path: "/contact", enabled: pagesCfg.enabled.contact, changeFrequency: "monthly", priority: 0.7 },
+      { path: "/work", enabled: pagesCfg.enabled.work, changeFrequency: "weekly", priority: 0.6 },
+      { path: "/privacy", enabled: true, changeFrequency: "yearly", priority: 0.3 },
+      { path: "/terms", enabled: true, changeFrequency: "yearly", priority: 0.3 },
     ];
 
-    const tenantPages: MetadataRoute.Sitemap = tenantRoutes.map((route) => {
+    const tenantPages: MetadataRoute.Sitemap = [];
+    for (const route of tenantRoutes) {
+      if (!route.enabled) continue;
       const pageUrl = `${baseUrl}${route.path}`;
-      return {
+      pushUnique(tenantPages, seen, {
         url: pageUrl,
         lastModified: lastMod,
         changeFrequency: route.changeFrequency,
@@ -69,17 +91,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             en: route.path ? `${pageUrl}?lang=en` : `${baseUrl}?lang=en`,
           },
         },
-      };
-    });
+      });
+    }
 
-    // إضافة صفحات الخدمات الذكية المستوفية لشروط الجودة ومكافحة Doorway Pages
+    // Quality-gated smart service landing pages (Doorway Pages protection)
     try {
       const storefront = await loadPublicStorefront(boundTenant);
       for (const service of storefront?.catalog?.services || []) {
         const hasValidPrice = Boolean(service.price && /\d/.test(service.price));
-        const hasValidImage = Boolean(service.image && service.image.trim().length > 5);
+        const hasValidImage = Boolean(service.image && service.image.trim().length > 5 && !service.image.startsWith("data:"));
         if (hasValidPrice && hasValidImage) {
-          tenantPages.push({
+          pushUnique(tenantPages, seen, {
             url: `${baseUrl}/services/${service.id}`,
             lastModified: lastMod,
             changeFrequency: "weekly",
@@ -100,119 +122,102 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return tenantPages;
   }
 
-  // 2. إذا كان الطلب على منصة مكّن الرئيسية (mken.live)
+  // 2. Platform sitemap (www.mken.live)
   const origin = siteOrigin();
-  const tenants = (await fetchTenants()) ?? DEFAULT_CLIENTS;
+  const [tenantRows, verifiedCustomDomains] = await Promise.all([
+    fetchSitemapTenantRows(),
+    listVerifiedCustomDomainMap(),
+  ]);
 
-  const pages: MetadataRoute.Sitemap = [
-    {
-      url: origin,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 1.0,
-      alternates: {
-        languages: {
-          ar: origin,
-          en: `${origin}?lang=en`,
-        },
-      },
-    },
-    {
-      url: `${origin}/pricing`,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.8,
-    },
-    {
-      url: `${origin}/help`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.6,
-    },
-    {
-      url: `${origin}/privacy`,
-      lastModified: now,
-      changeFrequency: "yearly",
-      priority: 0.4,
-    },
-    {
-      url: `${origin}/terms`,
-      lastModified: now,
-      changeFrequency: "yearly",
-      priority: 0.4,
-    },
+  const pages: MetadataRoute.Sitemap = [];
+  const marketingRoutes: Array<{
+    path: string;
+    changeFrequency: "weekly" | "monthly" | "yearly";
+    priority: number;
+  }> = [
+    { path: "", changeFrequency: "weekly", priority: 1.0 },
+    { path: "/pricing", changeFrequency: "weekly", priority: 0.8 },
+    { path: "/help", changeFrequency: "monthly", priority: 0.6 },
+    { path: "/privacy", changeFrequency: "yearly", priority: 0.4 },
+    { path: "/terms", changeFrequency: "yearly", priority: 0.4 },
   ];
 
-  for (const tenant of tenants) {
-    if (tenant.claimStatus === "unclaimed" || tenant.claimStatus === "pending") continue;
-
-    // استخراج الدومين الكنسي المخصص للمنشأة
-    let canonicalBase = "";
-    try {
-      canonicalBase = (await tenantWebsiteUrl(tenant.slug)).replace(/\/$/, "");
-    } catch {
-      canonicalBase = `${origin}/subscriber/${tenant.slug}`;
-    }
-
-    // إذا كان للمنشأة دومين خاص، ندرجه بالصيغة الكنسية الكاملة
-    if (canonicalBase && !canonicalBase.includes("/subscriber/")) {
-      pages.push({
-        url: canonicalBase,
-        lastModified: now,
-        changeFrequency: "daily",
-        priority: 0.9,
-        alternates: {
-          languages: {
-            ar: canonicalBase,
-            en: `${canonicalBase}?lang=en`,
-          },
-        },
-      });
-
-      for (const sub of ["services", "about", "contact", "book"] as const) {
-        pages.push({
-          url: `${canonicalBase}/${sub}`,
-          lastModified: now,
-          changeFrequency: "weekly",
-          priority: 0.7,
-        });
-      }
-
-      // إدراج صفحات الخدمات ذات المحتوى المكتمل والمطابقة لمعايير الجودة
-      try {
-        const storefront = await loadPublicStorefront(tenant.slug);
-        for (const service of storefront?.catalog?.services || []) {
-          const hasValidPrice = Boolean(service.price && /\d/.test(service.price));
-          const hasValidImage = Boolean(service.image && service.image.trim().length > 5);
-          if (hasValidPrice && hasValidImage) {
-            pages.push({
-              url: `${canonicalBase}/services/${service.id}`,
-              lastModified: now,
-              changeFrequency: "weekly",
-              priority: 0.8,
-            });
-          }
-        }
-      } catch {
-        // non-fatal
-      }
-    }
-
-    // إدراج مسار المنصة المرجعي (Platform Fallback)
-    pages.push({
-      url: `${origin}/subscriber/${tenant.slug}`,
+  for (const route of marketingRoutes) {
+    const pageUrl = `${origin}${route.path}`;
+    pushUnique(pages, seen, {
+      url: pageUrl,
       lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.6,
+      changeFrequency: route.changeFrequency,
+      priority: route.priority,
+      alternates: {
+        languages: {
+          ar: pageUrl,
+          en: `${pageUrl}?lang=en`,
+        },
+      },
+    });
+  }
+
+  for (const row of tenantRows) {
+    const slug = (row.tenant_slug || "").trim().toLowerCase();
+    const customHost = verifiedCustomDomains.get(slug) || null;
+    if (!isIndexableSitemapTenant(row, customHost)) continue;
+
+    // Prefer verified custom domain (e.g. https://www.ronaq.store, https://www.rewa.care)
+    // over <slug>.mken.live, and never emit redundant /subscriber/<slug> duplicates.
+    const canonicalBase = customHost ? `https://${customHost}` : `https://${slug}.mken.live`;
+    const lastMod = row.updated_at
+      ? new Date(row.updated_at)
+      : row.created_at
+        ? new Date(row.created_at)
+        : now;
+    const pagesCfg = pagesFromConfig(row.config_data || {});
+
+    pushUnique(pages, seen, {
+      url: canonicalBase,
+      lastModified: lastMod,
+      changeFrequency: "daily",
+      priority: 0.9,
+      alternates: {
+        languages: {
+          ar: canonicalBase,
+          en: `${canonicalBase}?lang=en`,
+        },
+      },
     });
 
-    for (const path of ["about", "services", "work", "contact"] as const) {
-      pages.push({
-        url: `${origin}/subscriber/${tenant.slug}/${path}`,
-        lastModified: now,
+    const subpages: Array<{ path: string; enabled: boolean }> = [
+      { path: "services", enabled: pagesCfg.enabled.services },
+      { path: "about", enabled: pagesCfg.enabled.about },
+      { path: "contact", enabled: pagesCfg.enabled.contact },
+      { path: "book", enabled: true },
+    ];
+    for (const sub of subpages) {
+      if (!sub.enabled) continue;
+      pushUnique(pages, seen, {
+        url: `${canonicalBase}/${sub.path}`,
+        lastModified: lastMod,
         changeFrequency: "weekly",
-        priority: 0.5,
+        priority: 0.7,
       });
+    }
+
+    try {
+      const storefront = await loadPublicStorefront(slug);
+      for (const service of storefront?.catalog?.services || []) {
+        const hasValidPrice = Boolean(service.price && /\d/.test(service.price));
+        const hasValidImage = Boolean(service.image && service.image.trim().length > 5 && !service.image.startsWith("data:"));
+        if (hasValidPrice && hasValidImage) {
+          pushUnique(pages, seen, {
+            url: `${canonicalBase}/services/${service.id}`,
+            lastModified: lastMod,
+            changeFrequency: "weekly",
+            priority: 0.8,
+          });
+        }
+      }
+    } catch {
+      // non-fatal
     }
   }
 

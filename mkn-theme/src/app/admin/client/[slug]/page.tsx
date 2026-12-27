@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import type { Route } from "next";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { SAUDI_OCCASIONS, VISITOR_PROMO_HINT } from "@/context/OccasionContext";
@@ -23,6 +24,7 @@ import {
   FileBadge,
 } from "lucide-react";
 import { BrandLogoUploader } from "@/components/BrandLogoUploader";
+import { MediaUploadButton } from "@/components/admin/MediaUploadButton";
 import { useLanguage } from "@/context/LanguageContext";
 
 const occasionsList = Object.values(SAUDI_OCCASIONS);
@@ -74,6 +76,7 @@ export default function ClientDetailPage() {
   const [phone, setPhone] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [location, setLocation] = useState("");
+  const [heroImage, setHeroImage] = useState("");
   const [couponCode, setCouponCode] = useState("");
   const [discountText, setDiscountText] = useState("");
   const [promoTitle, setPromoTitle] = useState("");
@@ -90,6 +93,7 @@ export default function ClientDetailPage() {
       setPhone(targetClient.phone || "");
       setWhatsapp(targetClient.whatsapp || "");
       setLocation(targetClient.location || "");
+      setHeroImage(targetClient.heroImage || "");
       setCouponCode(targetClient.couponCode || "");
       setDiscountText(targetClient.discountText || "");
       setPromoTitle(targetClient.promoTitle || "");
@@ -114,7 +118,13 @@ export default function ClientDetailPage() {
           <Info className="w-12 h-12 text-slate-500 mx-auto" />
           <p className="text-slate-300 font-bold">{_t("ui.s1769")}{slug})</p>
           <Link
-            href={session?.role === "client" ? "/admin/client" : "/admin"}
+            href={
+              (session?.role === "client"
+                ? "/admin/client"
+                : session?.role === "operator"
+                  ? "/admin/requests"
+                  : "/admin") as Route
+            }
             className="inline-flex items-center gap-2 px-6 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-2xl transition-all"
           >
             <ArrowRight className="w-4 h-4" />
@@ -136,6 +146,7 @@ export default function ClientDetailPage() {
       phone,
       whatsapp,
       location,
+      heroImage,
       couponCode,
       discountText,
       promoTitle,
@@ -270,6 +281,27 @@ export default function ClientDetailPage() {
                 placeholder={_t("ui.s1308")}
                 className="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-amber-500"
               />
+            </div>
+
+            <div className="md:col-span-2 space-y-1.5">
+              <label className="block text-xs font-bold text-slate-300">{_t("ui.s1524")}</label>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={heroImage}
+                  onChange={(e) => setHeroImage(e.target.value)}
+                  placeholder="https://..."
+                  dir="ltr"
+                  className="flex-1 min-w-[220px] px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-amber-500 font-mono"
+                />
+                <MediaUploadButton
+                  tenantSlug={targetClient.slug}
+                  accept="image"
+                  slot="hero"
+                  disabled={isSaving}
+                  onUploaded={(url) => setHeroImage(url)}
+                />
+              </div>
             </div>
           </div>
 

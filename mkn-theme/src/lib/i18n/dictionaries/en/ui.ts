@@ -2852,7 +2852,7 @@ export const uiEn: Record<UiKey, string> = {
   "ui.s2849": "Purchase Price (Cost) *",
   "ui.s2850": "Purchase Price (SAR) *",
   "ui.s2851": "Unit Price",
-  "ui.s2852": "Full Year — 799 SAR (Save 33%)",
+  "ui.s2852": "Full Year — SAR 598, VAT included",
   "ui.s2853": "The counter will be handed over and the queue resumed immediately without interruption",
   "ui.s2854": "Legacy Workflow",
   "ui.s2855": "15% VAT will be added automatically. When ZATCA integration is enabled for the business, the invoice will be reported to ZATCA automatically.",

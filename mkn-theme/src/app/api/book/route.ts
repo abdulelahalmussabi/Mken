@@ -4,6 +4,7 @@ import { fetchTenantRow, isPlatformSlug } from "@/lib/mken/tenant";
 import { boundTenantFromHostname, hostnameFromHeaders } from "@/lib/mken/tenant-host";
 import { capiIdsFromRequest, sendMetaCapiEvent } from "@/lib/mken/meta-ads";
 import { tenantWebsiteUrl } from "@/lib/mken/custom-domain";
+import { gatedPublicTenantFeature } from "@/lib/mken/saas-guard";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -83,6 +84,14 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { success: false, message: "المنشأة غير موجودة" },
       { status: 404, headers: CORS }
+    );
+  }
+
+  const gate = await gatedPublicTenantFeature(slug, "booking");
+  if (!gate.ok) {
+    return NextResponse.json(
+      { success: false, message: gate.message, upgradeRequired: true },
+      { status: gate.status, headers: CORS }
     );
   }
 

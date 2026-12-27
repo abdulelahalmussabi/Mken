@@ -122,9 +122,18 @@ function run() {
     { subscription: { tier: 'basic', status: 'active' } },
     { slug: 'almahrusa', subscriptionStatus: 'active' }
   );
-  assert.equal(paidBasic.hasInvoices, true, 'basic tier includes invoices');
+  assert.equal(paidBasic.hasInvoices, false, 'new basic/saver tier is page-only (no invoices)');
+  assert.equal(paidBasic.pageOnly, true);
   assert.equal(paidBasic.hasWhatsApp, false);
   assert.equal(paidBasic.hasCommerce, false);
+
+  const grandfatheredBasic = saas.saasFeaturesFromConfig(
+    { subscription: { tier: 'basic', status: 'active', legacySaverGrandfathered: true } },
+    { slug: 'almahrusa', subscriptionStatus: 'active' }
+  );
+  assert.equal(grandfatheredBasic.hasInvoices, true, 'grandfathered legacy saver keeps invoices');
+  assert.equal(grandfatheredBasic.hasWhatsApp, false);
+  assert.equal(grandfatheredBasic.hasCommerce, false);
 
   const paidGrowth = saas.saasFeaturesFromConfig(
     { subscription: { tier: 'growth', status: 'active' } },
@@ -303,7 +312,7 @@ function run() {
   const loginPage = read('mkn-theme/src/app/admin/login/page.tsx');
   assert.ok(loginPage.includes('adminReturnPath'));
   assert.ok(read('mkn-theme/src/app/admin/page.tsx').includes('clientAdminHome(saas.hasInvoices)'));
-  assert.ok(read('mkn-theme/src/components/AdminLayout.tsx').includes('clientAdminHome(saas.hasInvoices)'));
+  assert.ok(read('mkn-theme/src/components/AdminLayout.tsx').includes('clientAdminHome(saas)'));
   assert.ok(read('mkn-theme/src/app/api/invoices/route.ts').includes('read: true'));
   assert.ok(read('mkn-theme/src/app/admin/sales/page.tsx').includes('INVOICE_RENEW_MESSAGE'));
   assert.ok(!read('mkn-theme/src/app/admin/sales/page.tsx').includes('router.replace'));

@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import { deleteStaff, parseStaffBody, updateStaff, validateStaff } from "@/lib/mken/staff";
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "staff");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },
@@ -52,7 +52,7 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "staff");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },

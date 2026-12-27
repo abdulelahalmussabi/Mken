@@ -17,6 +17,7 @@ import {
   sha256Hex,
   type AdminSession,
 } from "@/lib/auth/session";
+import { verifyOperatorPasswordHash } from "@/lib/auth/password-hash";
 import { CROSS_TENANT_HOST, pinAdminSessionToBoundHost, resolveBoundTenant } from "@/lib/mken/bound-host";
 
 const INVALID = "البريد الإلكتروني أو كلمة المرور غير صحيحة";
@@ -64,6 +65,70 @@ function loginRateLimit(ip: string, increment: boolean): { limited: boolean; ret
 
 function superAdminEmail(): string {
   return (process.env.ADMIN_SUPER_EMAIL || "admin@mken.live").toLowerCase();
+}
+
+function envOperatorCredentials(): { email: string; passwordHash: string } | null {
+  const email = (process.env.ADMIN_OPERATOR_EMAIL || "").trim().toLowerCase();
+  const passwordHash = (process.env.ADMIN_OPERATOR_PASSWORD_HASH || "").trim();
+  if (!email || !passwordHash) return null;
+  return { email, passwordHash };
+}
+
+interface PlatformOperatorRow {
+  id: string;
+  email: string;
+  password_hash: string;
+  display_name?: string | null;
+  role?: string | null;
+  active?: boolean | null;
+}
+
+async function authenticateOperator(
+  normalizedEmail: string,
+  cleanPassword: string
+): Promise<{ email: string; displayName?: string } | null> {
+  const envOp = envOperatorCredentials();
+  if (envOp && safeEqual(normalizedEmail, envOp.email)) {
+    if (verifyOperatorPasswordHash(cleanPassword, envOp.passwordHash)) {
+      return { email: normalizedEmail };
+    }
+  }
+
+  const db = getServiceRoleDb();
+  if (!db) return null;
+
+  try {
+    const res = await withTimeout(
+      db
+        .from("platform_operators")
+        .select("id, email, password_hash, display_name, role, active")
+        .eq("email", normalizedEmail)
+        .eq("active", true)
+        .limit(1)
+        .maybeSingle(),
+      4_000
+    );
+
+    if (!res || res.error || !res.data) return null;
+    const row = res.data as PlatformOperatorRow;
+    if (row.role && row.role !== "operator") return null;
+    if (!verifyOperatorPasswordHash(cleanPassword, row.password_hash)) return null;
+
+    void withTimeout(
+      db
+        .from("platform_operators")
+        .update({ last_login_at: new Date().toISOString() })
+        .eq("id", row.id),
+      2_000
+    );
+
+    return {
+      email: (row.email || normalizedEmail).trim().toLowerCase(),
+      displayName: row.display_name || undefined,
+    };
+  } catch {
+    return null;
+  }
 }
 
 function tenantAllowsLogin(row: TenantRow): boolean {
@@ -221,6 +286,17 @@ export async function POST(request: Request) {
           request,
           { email: normalizedEmail, role: "super" },
           "مرحباً بك في لوحة التحكم المركزية!"
+        );
+      }
+    }
+
+    if (!isSuper) {
+      const operator = await authenticateOperator(normalizedEmail, cleanPassword);
+      if (operator) {
+        return issue(
+          request,
+          { email: operator.email, role: "operator" },
+          "مرحباً بك في بوابة التأهيل والطلبات!"
         );
       }
     }

@@ -9,6 +9,7 @@ import {
   DEFAULT_BILLING_CYCLE,
   PLANS_CATALOG,
   getCustomDomainPriceSar,
+  getEffectiveBillingCycle,
   getPlanPriceSar,
   type BillingCycle,
   type PlanDefinition,
@@ -28,31 +29,36 @@ const PLAN_COPY_EN: Record<
   }
 > = {
   saver: {
-    name: "Saver",
-    tagline: "Complete digital launch for booking, queue management, and simplified invoicing.",
+    name: "Web Page",
+    tagline: "Public merchant profile page on a mken.live subdomain — no operational services.",
+    badge: "Profile page, no additional services",
     features: [
-      "Business website on a mken.live subdomain",
-      "Online booking & unified calendar",
-      "Digital queue & e-ticketing system",
-      "Simplified tax invoices with Phase 1 ZATCA QR code",
-      "CSV/Excel import + API integration readiness with POS & accounting",
-      "1 branch",
+      "Public merchant page on a mken.live subdomain",
+      "Business name, logo, cover/hero media, and about text",
+      "Photo gallery and display-only services/products list with optional display prices",
+      "Working hours, location with Google Maps link, and plain contact links (call, WhatsApp link, directions)",
+      "Arabic & English page display",
+      "Basic page content & media editing from the merchant dashboard",
     ],
     exclusions: [
-      "Does not include in-store POS sales, purchases, or inventory",
+      "No online booking, calendar, or queue/tickets",
+      "No invoicing, POS, orders/store, or payment collection",
+      "No WhatsApp automation, confirmations, reminders, or AI assistant",
+      "No CRM, surveys, offers/coupons, staff portal, KDS, inventory, reports, API access, or Google Maps management tools",
+      "No custom domain (available as a paid add-on or free with Ultimate Annual)",
     ],
   },
   pro: {
     name: "Pro",
-    tagline: "For growing businesses with WhatsApp automation, online store, and promos.",
+    tagline: "For growing businesses with booking, invoicing, WhatsApp automation, online store, and promos.",
     features: [
-      "Everything in Saver",
+      "Everything in the Web Page plan",
+      "Online booking, unified calendar & digital queue/tickets",
+      "Simplified tax invoices with Phase 1 ZATCA QR code",
       "Automated WhatsApp confirmations & reminders",
-      "Online orders & e-commerce storefront",
-      "Staff portal & live display screen",
-      "Promotions & discount coupons",
-      "Customer satisfaction survey",
-      "Core Google Maps visibility tools",
+      "Online orders, e-commerce storefront & payment collection",
+      "Staff portal & live display, offers/coupons & customer surveys",
+      "Core Google Maps tools + CSV/Excel import & API readiness",
     ],
   },
   ultra: {
@@ -111,7 +117,9 @@ export function PlanPrices({ heading = "h2" }: { heading?: "h1" | "h2" }) {
   const Title = heading;
   const CardTitle = heading === "h1" ? "h2" : "h3";
 
-  const maxSavingsPercent = Math.max(...PLANS_CATALOG.map((p) => p.annualSavingsPercent));
+  const maxSavingsPercent = Math.max(
+    ...PLANS_CATALOG.filter((p) => !p.annualOnly).map((p) => p.annualSavingsPercent)
+  );
 
   const formatBranches = (maxBranches: number | null): string => {
     if (maxBranches === null) return t("public.pricing.branchesUnlimited");
@@ -180,14 +188,19 @@ export function PlanPrices({ heading = "h2" }: { heading?: "h1" | "h2" }) {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">
           {PLANS_CATALOG.map((plan) => {
             const copy = localizedPlanCopy(plan, locale);
-            const priceSar = getPlanPriceSar(plan.id, cycle);
-            const fullYearAtMonthly = plan.monthlyPriceSar * 12;
-            const domainPriceOnPlan = getCustomDomainPriceSar(plan.id, cycle);
-            const ctaHref = `/register?plan=${plan.id}&cycle=${cycle}` as Route;
+            const effectiveCycle = getEffectiveBillingCycle(plan.id, cycle);
+            const priceSar = getPlanPriceSar(plan.id, effectiveCycle);
+            const fullYearAtMonthly =
+              !plan.annualOnly && typeof plan.monthlyPriceSar === "number"
+                ? plan.monthlyPriceSar * 12
+                : 0;
+            const domainPriceOnPlan = getCustomDomainPriceSar(plan.id, effectiveCycle);
+            const ctaHref = `/register?plan=${plan.id}&cycle=${effectiveCycle}` as Route;
 
             return (
               <article
                 key={plan.id}
+                data-plan-id={plan.id}
                 className={`rounded-3xl p-6 flex flex-col justify-between transition-all ${
                   plan.highlighted
                     ? "bg-[#09090B] text-white border-2 border-emerald-500 shadow-xl"
@@ -195,9 +208,9 @@ export function PlanPrices({ heading = "h2" }: { heading?: "h1" | "h2" }) {
                 }`}
               >
                 <div className="space-y-5">
-                  <div className="flex items-start justify-between gap-2">
+                  <div className={plan.capabilities.pageOnly ? "space-y-2.5" : "flex items-start justify-between gap-2"}>
                     <div>
-                      <CardTitle className="text-xl font-extrabold flex items-center gap-2">
+                      <CardTitle className="text-xl font-extrabold flex items-center flex-wrap gap-2">
                         <span>{copy.name}</span>
                         {locale === "ar" && (
                           <span
@@ -210,6 +223,13 @@ export function PlanPrices({ heading = "h2" }: { heading?: "h1" | "h2" }) {
                           </span>
                         )}
                       </CardTitle>
+                      {copy.badge && plan.capabilities.pageOnly && (
+                        <div className="mt-2">
+                          <span className="inline-block px-2.5 py-1 rounded-xl text-[11px] font-extrabold leading-snug bg-slate-100 text-slate-800 border border-slate-300">
+                            {copy.badge}
+                          </span>
+                        </div>
+                      )}
                       <p
                         className={`text-xs mt-1.5 leading-relaxed ${
                           plan.highlighted ? "text-zinc-300" : "text-slate-600"
@@ -218,7 +238,7 @@ export function PlanPrices({ heading = "h2" }: { heading?: "h1" | "h2" }) {
                         {copy.tagline}
                       </p>
                     </div>
-                    {copy.badge && (
+                    {copy.badge && !plan.capabilities.pageOnly && (
                       <span
                         className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-extrabold ${
                           plan.highlighted
@@ -237,52 +257,67 @@ export function PlanPrices({ heading = "h2" }: { heading?: "h1" | "h2" }) {
                       plan.highlighted ? "bg-white/5 border-white/10" : "bg-slate-50 border-slate-200/80"
                     }`}
                   >
-                    <div className="flex items-baseline gap-1.5 flex-wrap">
-                      <span
-                        className={`text-3xl font-black tabular-nums ${
-                          plan.highlighted ? "text-emerald-300" : "text-emerald-800"
-                        }`}
-                      >
-                        {formatCurrency(priceSar, locale)}
-                      </span>
-                      <span className={`text-xs font-bold ${plan.highlighted ? "text-zinc-200" : "text-slate-700"}`}>
-                        / {isAnnual ? t("public.pricing.perYear") : t("public.pricing.perMonth")}
-                      </span>
-                    </div>
-
-                    {isAnnual ? (
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
+                    {plan.annualOnly ? (
+                      <>
+                        <p className="text-xl sm:text-2xl font-black tabular-nums text-emerald-800 leading-snug">
+                          {t("public.pricing.saverPrice")}
+                        </p>
+                        <p className="text-[11px] font-semibold text-slate-600">
+                          {t("public.pricing.annualOnlyNote")}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
-                              plan.highlighted
-                                ? "bg-emerald-500/20 text-emerald-200"
-                                : "bg-emerald-100 text-emerald-800"
+                            className={`text-3xl font-black tabular-nums ${
+                              plan.highlighted ? "text-emerald-300" : "text-emerald-800"
                             }`}
                           >
-                            {t("public.pricing.saveYearly", {
-                              amount: formatCurrency(plan.annualSavingsSar, locale),
-                              percent: formatNumber(plan.annualSavingsPercent, locale),
-                            })}
+                            {formatCurrency(priceSar, locale)}
+                          </span>
+                          <span className={`text-xs font-bold ${plan.highlighted ? "text-zinc-200" : "text-slate-700"}`}>
+                            / {isAnnual ? t("public.pricing.perYear") : t("public.pricing.perMonth")}
                           </span>
                         </div>
-                        <p className={`text-[11px] tabular-nums ${plan.highlighted ? "text-zinc-400" : "text-slate-500"}`}>
-                          {t("public.pricing.insteadOf")}{" "}
-                          <span className="line-through">
-                            {formatCurrency(fullYearAtMonthly, locale)}
-                          </span>{" "}
-                          {t("public.pricing.effectiveMonthly", {
-                            amount: formatCurrency(plan.effectiveMonthlyOnAnnualSar, locale),
-                          })}
-                        </p>
-                      </div>
-                    ) : (
-                      <p className={`text-[11px] tabular-nums ${plan.highlighted ? "text-zinc-400" : "text-slate-500"}`}>
-                        {t("public.pricing.orAnnual", {
-                          annual: formatCurrency(plan.annualPriceSar, locale),
-                          savings: formatCurrency(plan.annualSavingsSar, locale),
-                        })}
-                      </p>
+
+                        {isAnnual ? (
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
+                                  plan.highlighted
+                                    ? "bg-emerald-500/20 text-emerald-200"
+                                    : "bg-emerald-100 text-emerald-800"
+                                }`}
+                              >
+                                {t("public.pricing.saveYearly", {
+                                  amount: formatCurrency(plan.annualSavingsSar, locale),
+                                  percent: formatNumber(plan.annualSavingsPercent, locale),
+                                })}
+                              </span>
+                            </div>
+                            {plan.effectiveMonthlyOnAnnualSar !== null && (
+                              <p className={`text-[11px] tabular-nums ${plan.highlighted ? "text-zinc-400" : "text-slate-500"}`}>
+                                {t("public.pricing.insteadOf")}{" "}
+                                <span className="line-through">
+                                  {formatCurrency(fullYearAtMonthly, locale)}
+                                </span>{" "}
+                                {t("public.pricing.effectiveMonthly", {
+                                  amount: formatCurrency(plan.effectiveMonthlyOnAnnualSar, locale),
+                                })}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <p className={`text-[11px] tabular-nums ${plan.highlighted ? "text-zinc-400" : "text-slate-500"}`}>
+                            {t("public.pricing.orAnnual", {
+                              annual: formatCurrency(plan.annualPriceSar, locale),
+                              savings: formatCurrency(plan.annualSavingsSar, locale),
+                            })}
+                          </p>
+                        )}
+                      </>
                     )}
 
                     <div className="pt-1 flex flex-wrap gap-1.5">
@@ -314,18 +349,26 @@ export function PlanPrices({ heading = "h2" }: { heading?: "h1" | "h2" }) {
                         <span className={plan.highlighted ? "text-zinc-100" : "text-slate-700"}>{feat}</span>
                       </li>
                     ))}
-                    {copy.exclusions?.map((excl) => (
-                      <li key={excl} className="flex items-start gap-2 pt-1">
-                        <MinusCircle
-                          className={`w-4 h-4 shrink-0 mt-0.5 ${
-                            plan.highlighted ? "text-zinc-400" : "text-slate-400"
-                          }`}
-                          aria-hidden
-                        />
-                        <span className={plan.highlighted ? "text-zinc-400" : "text-slate-500"}>{excl}</span>
-                      </li>
-                    ))}
                   </ul>
+
+                  {copy.exclusions && copy.exclusions.length > 0 && (
+                    <div className="pt-3 border-t border-slate-200/80 space-y-2">
+                      <p className="text-[11px] font-extrabold text-slate-600">
+                        {t("public.pricing.notIncludedHeading")}
+                      </p>
+                      <ul className="space-y-1.5 text-xs leading-relaxed">
+                        {copy.exclusions.map((excl) => (
+                          <li key={excl} className="flex items-start gap-2">
+                            <MinusCircle
+                              className="w-4 h-4 shrink-0 mt-0.5 text-slate-400"
+                              aria-hidden
+                            />
+                            <span className="text-slate-500">{excl}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-6">
@@ -372,8 +415,11 @@ export function PlanPrices({ heading = "h2" }: { heading?: "h1" | "h2" }) {
           </div>
         </div>
 
-        {/* VAT Note */}
-        <p className="text-center text-xs text-slate-600 font-medium">{t("public.pricing.vatNote")}</p>
+        {/* VAT & Refund Policy Notes */}
+        <div className="text-center space-y-1.5">
+          <p className="text-xs text-slate-600 font-medium">{t("public.pricing.vatNote")}</p>
+          <p className="text-xs text-slate-500">{t("public.pricing.refundNote")}</p>
+        </div>
       </div>
     </section>
   );

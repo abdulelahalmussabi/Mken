@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import { updateMerchantDeliveryTaskAction } from "@/lib/mken/ronaq-delivery-service";
 import type { ClaimStatus, CodReconciliationStatus } from "@/lib/mken/ronaq-delivery-types";
 
@@ -13,7 +13,7 @@ async function handleAction(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "orders");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message || "يلزم تسجيل الدخول" },

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminClientView } from "@/data/default-clients";
 import { canEditClient, readAdminSession, sha256Hex } from "@/lib/auth/session";
+import { OPERATOR_FORBIDDEN_MESSAGE } from "@/lib/auth/operator-scope";
 import { loadPublicStorefront } from "@/lib/mken/catalog";
 import { ALMAHRUSA_LOCATION, almahrusaStorefrontMap } from "@/lib/mken/almahrusa-content";
 import { REWAQ_LOCATION, rewaqStorefrontMap } from "@/lib/mken/rewaq-content";
@@ -139,7 +140,28 @@ export async function PUT(
   }
 
   try {
-    const body: Partial<ClientRecord> = await request.json();
+    const body = (await request.json()) as Partial<ClientRecord> & {
+      adminPasswordHash?: unknown;
+      subscription?: unknown;
+      subscription_tier?: unknown;
+      whatsapp?: string;
+    };
+
+    if (session!.role === "operator") {
+      if (
+        "adminPassword" in body ||
+        "adminPasswordHash" in body ||
+        "subscription" in body ||
+        "subscription_tier" in body ||
+        "active" in body
+      ) {
+        return NextResponse.json(
+          { success: false, message: OPERATOR_FORBIDDEN_MESSAGE },
+          { status: 403 }
+        );
+      }
+    }
+
     const updates: Partial<ClientRecord> = {};
 
     if (session!.role === "super") {
@@ -154,7 +176,7 @@ export async function PUT(
       }
     }
 
-    if (Object.keys(updates).length === 0 && !body.adminPassword) {
+    if (Object.keys(updates).length === 0 && !(body.adminPassword && session!.role === "super")) {
       return NextResponse.json(
         { success: false, message: "لا توجد حقول للتحديث" },
         { status: 400 }
@@ -191,4 +213,8 @@ export async function PUT(
   } catch {
     return NextResponse.json({ success: false, message: "فشل تحديث البيانات" }, { status: 500 });
   }
+}
+
+export async function DELETE() {
+  return NextResponse.json({ success: false, message: "غير مصرح بحذف المنشآت" }, { status: 403 });
 }

@@ -84,6 +84,7 @@ export type SignUpInput = {
   phone: string;
   businessName?: string;
   activityId?: string;
+  planId?: string;
   origin: string;
 };
 
@@ -101,6 +102,7 @@ export async function signUpMerchant(input: SignUpInput): Promise<SignUpResult> 
   const phone = input.phone.trim();
   const businessName = (input.businessName || "").trim();
   const activityId = (input.activityId || "").trim();
+  const planId = (input.planId || "").trim().toLowerCase();
   const origin = (input.origin || "").replace(/\/+$/, "");
   const redirectTo = origin
     ? `${origin}/auth/callback?next=${encodeURIComponent("/dashboard")}`
@@ -117,6 +119,7 @@ export async function signUpMerchant(input: SignUpInput): Promise<SignUpResult> 
           phone,
           ...(businessName ? { business_name: businessName } : {}),
           ...(activityId ? { activity_id: activityId } : {}),
+          ...(planId ? { plan_id: planId } : {}),
         },
         emailRedirectTo: redirectTo,
       },

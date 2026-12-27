@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import servicesJson from "@/data/catalog/services.json";
 import { DEFAULT_CLIENTS, storefrontClient } from "@/data/default-clients";
 import { tenantWebsiteUrl, normalizeHostname } from "@/lib/mken/custom-domain";
 import { hasVerifiedRating, resolveSafeOgImage } from "@/lib/mken/tenant-health";
@@ -8,6 +9,7 @@ import { applyRewaDefaults } from "@/lib/mken/rewa-content";
 import { brandIconPath, publicBrandSrc } from "@/lib/mken/logo-crop";
 import { publicStoreName } from "@/lib/mken/public-name";
 import { fetchTenantRow, isPlatformSlug, toClientRecord } from "@/lib/mken/tenant";
+import { sanitizeRequestHostname } from "@/lib/mken/tenant-host";
 import type { StorefrontClient } from "@/types/database";
 import { localeMeta, type Locale } from "@/lib/i18n";
 
@@ -35,6 +37,45 @@ export function siteOrigin(): string {
   } catch {
     return CANONICAL_WWW;
   }
+}
+
+/** Resolve a sanitized https:// origin from incoming Host / X-Forwarded-Host headers, falling back to siteOrigin(). */
+export function originFromRequestHeaders(
+  hdrs: { get(name: string): string | null } | null | undefined
+): string {
+  if (!hdrs) return siteOrigin();
+  const raw = hdrs.get("x-forwarded-host") || hdrs.get("host") || "";
+  const host = sanitizeRequestHostname(raw);
+  return host ? `https://${host}` : siteOrigin();
+}
+
+/**
+ * Only returns valid https:// image URLs for JSON-LD `image` / `logo` fields.
+ * Strips/skips any `data:image/...` base64 data URIs, `blob:`, `http://`, or malformed values.
+ */
+export function toHttpsSchemaImageUrl(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (/^(?:data:|blob:|javascript:)/i.test(trimmed)) return undefined;
+  if (/^https:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === "https:") return parsed.toString();
+    } catch {
+      return undefined;
+    }
+    return undefined;
+  }
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    try {
+      const parsed = new URL(trimmed, `${siteOrigin()}/`);
+      if (parsed.protocol === "https:") return parsed.toString();
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
 }
 
 export function resolveCanonicalOrigin(
@@ -77,26 +118,95 @@ export function marketingPageMeta(
   description: string,
   locale: Locale = "ar"
 ): Metadata {
-  const url = `${siteOrigin()}${path === "/" ? "" : path}`;
+  const baseUrl = `${siteOrigin()}${path === "/" ? "" : path}`;
+  const canonicalUrl =
+    locale === "en"
+      ? `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}lang=en`
+      : baseUrl;
   const meta = localeMeta(locale);
   const siteName = locale === "en" ? "Makkan" : SITE_NAME;
   return {
     title,
     description,
     alternates: {
-      canonical: url,
-      languages: buildHreflangAlternates(url),
+      canonical: canonicalUrl,
+      languages: buildHreflangAlternates(baseUrl),
     },
     openGraph: {
       title,
       description,
-      url,
+      url: canonicalUrl,
       locale: meta.ogLocale,
       alternateLocale: locale === "ar" ? ["en_US"] : ["ar_SA"],
       type: "website",
       siteName,
     },
     twitter: { card: "summary", title, description },
+  };
+}
+
+/**
+ * Clean Organization + SoftwareApplication JSON-LD for the main mken.live marketing homepage.
+ * Valid JSON-LD with HTTPS asset URLs only (no base64 data URIs).
+ */
+export function platformHomeJsonLd(locale: Locale = "ar") {
+  const origin = siteOrigin();
+  const logoUrl = toHttpsSchemaImageUrl(PLATFORM_ICON) || `${origin}/brand/mken.png`;
+  const isEn = locale === "en";
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": `${origin}/#organization`,
+        name: isEn ? "Makkan" : "منصة مكّن",
+        alternateName: isEn ? ["Mken", "منصة مكّن"] : ["Makkan", "Mken"],
+        url: origin,
+        logo: {
+          "@type": "ImageObject",
+          url: logoUrl,
+        },
+        email: "info@mken.live",
+        telephone: "+966543530333",
+        address: {
+          "@type": "PostalAddress",
+          addressCountry: "SA",
+        },
+        contactPoint: [
+          {
+            "@type": "ContactPoint",
+            telephone: "+966543530333",
+            email: "info@mken.live",
+            contactType: "customer support",
+            areaServed: "SA",
+            availableLanguage: ["ar", "en"],
+          },
+        ],
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": `${origin}/#software`,
+        name: isEn ? "Makkan Platform" : "منصة مكّن",
+        applicationCategory: "BusinessApplication",
+        operatingSystem: "Web",
+        url: origin,
+        image: logoUrl,
+        description: isEn
+          ? "Local SEO, Google Maps visibility, online booking, storefronts, and Saudi occasion themes for businesses in Saudi Arabia."
+          : SITE_DEFAULT_DESCRIPTION,
+        inLanguage: ["ar", "en"],
+        publisher: {
+          "@id": `${origin}/#organization`,
+        },
+        offers: {
+          "@type": "Offer",
+          price: "598",
+          priceCurrency: "SAR",
+          url: `${origin}/pricing`,
+        },
+      },
+    ],
   };
 }
 
@@ -334,46 +444,229 @@ function resolveSchemaType(client: StorefrontClient, config: Record<string, unkn
   return "LocalBusiness";
 }
 
-function buildSaudiOpeningHours(workingHours?: {
+interface WorkingHoursInput {
   start?: unknown;
   end?: unknown;
+  shifts?: Array<{ start?: unknown; end?: unknown }>;
   friday?: { start?: unknown; end?: unknown; closed?: boolean };
-}) {
-  if (!workingHours) return undefined;
-  const opens = parseHour(workingHours.start);
-  const closes = parseHour(workingHours.end);
-  if (!opens || !closes) return undefined;
+  days?: Record<
+    string,
+    | Array<{ start?: unknown; end?: unknown }>
+    | { closed?: boolean; shifts?: Array<{ start?: unknown; end?: unknown }>; start?: unknown; end?: unknown }
+  >;
+}
 
-  const specifications: Array<{
-    "@type": "OpeningHoursSpecification";
-    dayOfWeek: string[];
-    opens: string;
-    closes: string;
-  }> = [];
+interface OpeningHoursSpec {
+  "@type": "OpeningHoursSpecification";
+  dayOfWeek: string[];
+  opens: string;
+  closes: string;
+}
 
-  // السبت إلى الخميس: مواعيد العمل القياسية
-  specifications.push({
+const SCHEMA_DAY_ORDER: ReadonlyArray<{ key: string; schemaDay: string }> = [
+  { key: "saturday", schemaDay: "Saturday" },
+  { key: "sunday", schemaDay: "Sunday" },
+  { key: "monday", schemaDay: "Monday" },
+  { key: "tuesday", schemaDay: "Tuesday" },
+  { key: "wednesday", schemaDay: "Wednesday" },
+  { key: "thursday", schemaDay: "Thursday" },
+  { key: "friday", schemaDay: "Friday" },
+];
+
+const ARABIC_DIGITS_MAP: Record<string, string> = {
+  "٠": "0",
+  "١": "1",
+  "٢": "2",
+  "٣": "3",
+  "٤": "4",
+  "٥": "5",
+  "٦": "6",
+  "٧": "7",
+  "٨": "8",
+  "٩": "9",
+};
+
+function toLatinDigits(text: string): string {
+  return text.replace(/[٠-٩]/g, (d) => ARABIC_DIGITS_MAP[d] ?? d);
+}
+
+function parseFlexibleTime(raw: string): string | null {
+  const cleaned = toLatinDigits(raw).trim().toLowerCase();
+  const match = cleaned.match(/^(\d{1,2})(?::(\d{2}))?\s*(ص|م|صباحا|صباحاً|مساء|مساءً|ليلا|ليلاً|am|pm)?$/i);
+  if (!match) return null;
+  let hours = Number(match[1]);
+  const minutes = Number(match[2] ?? "0");
+  const meridiem = (match[3] || "").toLowerCase();
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes) || minutes > 59) return null;
+  if (meridiem === "م" || meridiem === "مساء" || meridiem === "مساءً" || meridiem === "ليلا" || meridiem === "ليلاً" || meridiem === "pm") {
+    if (hours < 12) hours += 12;
+    else if (hours === 12 && (meridiem === "ليلا" || meridiem === "ليلاً")) hours = 23;
+  } else if (meridiem === "ص" || meridiem === "صباحا" || meridiem === "صباحاً" || meridiem === "am") {
+    if (hours === 12) hours = 0;
+  }
+  if (hours === 24 && minutes === 0) return "23:59";
+  if (hours < 0 || hours > 23) return null;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+function groupDayShifts(entries: Array<{ day: string; opens: string; closes: string }>): OpeningHoursSpec[] {
+  const byRange = new Map<string, { days: string[]; opens: string; closes: string }>();
+  for (const item of entries) {
+    const key = `${item.opens}-${item.closes}`;
+    const bucket = byRange.get(key);
+    if (bucket) {
+      if (!bucket.days.includes(item.day)) bucket.days.push(item.day);
+    } else {
+      byRange.set(key, { days: [item.day], opens: item.opens, closes: item.closes });
+    }
+  }
+  return Array.from(byRange.values()).map((entry) => ({
     "@type": "OpeningHoursSpecification",
-    dayOfWeek: ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"],
-    opens,
-    closes,
-  });
+    dayOfWeek: entry.days,
+    opens: entry.opens,
+    closes: entry.closes,
+  }));
+}
 
-  // الجمعة: يراعى فيها خصوصية ساعات العمل في المملكة (غالباً بعد الصلاة أو حسب تخصيص التاجر)
-  if (workingHours.friday && workingHours.friday.closed) {
-    // يوم الجمعة مغلق — لا يدرج له وقت فتح
-  } else {
-    const friOpens = parseHour(workingHours.friday?.start) || opens;
-    const friCloses = parseHour(workingHours.friday?.end) || closes;
-    specifications.push({
-      "@type": "OpeningHoursSpecification",
-      dayOfWeek: ["Friday"],
-      opens: friOpens,
-      closes: friCloses,
-    });
+function parseTextOpeningHours(rawText?: unknown): OpeningHoursSpec[] | undefined {
+  if (typeof rawText !== "string" || !rawText.trim()) return undefined;
+  const text = toLatinDigits(rawText).trim();
+  const allDays = SCHEMA_DAY_ORDER.map((d) => d.schemaDay);
+
+  if (/24\s*(?:ساعة|hours|hrs|\/7)/i.test(text)) {
+    return [{ "@type": "OpeningHoursSpecification", dayOfWeek: allDays, opens: "00:00", closes: "23:59" }];
   }
 
-  return specifications;
+  const fridayClosed = /(?:الجمعة|جمعة|friday)\s*[:\-]?\s*(?:مغلق|closed)/i.test(text);
+  const satToThu = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"];
+  const rangeRe = /(\d{1,2}(?::\d{2})?\s*(?:ص|م|صباحاً|صباحا|مساءً|مساء|ليلاً|ليلا|am|pm)?)\s*(?:-|–|—|إلى|الى|to)\s*(\d{1,2}(?::\d{2})?\s*(?:ص|م|صباحاً|صباحا|مساءً|مساء|ليلاً|ليلا|am|pm)?)/gi;
+
+  const segments = text.split("|").map((s) => s.trim()).filter(Boolean);
+  const dayPairs: Array<{ day: string; opens: string; closes: string }> = [];
+
+  for (const seg of segments) {
+    if (/(?:مغلق|closed)/i.test(seg) && !rangeRe.test(seg)) {
+      rangeRe.lastIndex = 0;
+      continue;
+    }
+    rangeRe.lastIndex = 0;
+    const ranges: Array<{ opens: string; closes: string }> = [];
+    let m: RegExpExecArray | null;
+    while ((m = rangeRe.exec(seg)) !== null) {
+      const opens = parseFlexibleTime(m[1]);
+      const closes = parseFlexibleTime(m[2]);
+      if (opens && closes) ranges.push({ opens, closes });
+    }
+    if (!ranges.length) continue;
+
+    let segDays: string[] = [];
+    if (/السبت\s*[-–]\s*الأربعاء|السبت\s*[-–]\s*الاربعاء/i.test(seg)) {
+      segDays = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"];
+    } else if (/السبت\s*[-–]\s*الخميس/i.test(seg)) {
+      segDays = satToThu;
+    } else if (/الخميس/i.test(seg)) {
+      segDays = ["Thursday"];
+    } else if (/الجمعة/i.test(seg)) {
+      segDays = ["Friday"];
+    } else if (/يومياً|يوميا|daily|every\s*day/i.test(seg)) {
+      segDays = fridayClosed ? satToThu : allDays;
+    } else {
+      segDays = fridayClosed ? satToThu : allDays;
+    }
+
+    for (const day of segDays) {
+      for (const r of ranges) {
+        dayPairs.push({ day, opens: r.opens, closes: r.closes });
+      }
+    }
+  }
+
+  const grouped = groupDayShifts(dayPairs);
+  return grouped.length > 0 ? grouped : undefined;
+}
+
+function buildSaudiOpeningHours(
+  workingHours?: WorkingHoursInput,
+  fallbackTextHours?: unknown
+): OpeningHoursSpec[] | undefined {
+  // 1. Per-day structured schedule (e.g., Rewa split shifts & Friday closed)
+  if (workingHours?.days && typeof workingHours.days === "object" && Object.keys(workingHours.days).length > 0) {
+    const entries: Array<{ day: string; opens: string; closes: string }> = [];
+    for (const { key, schemaDay } of SCHEMA_DAY_ORDER) {
+      const dayEntry = workingHours.days[key];
+      if (!dayEntry) continue;
+      if (Array.isArray(dayEntry)) {
+        for (const shift of dayEntry) {
+          const opens = parseHour(shift?.start);
+          const closes = parseHour(shift?.end);
+          if (opens && closes) entries.push({ day: schemaDay, opens, closes });
+        }
+      } else if (typeof dayEntry === "object" && dayEntry.closed !== true) {
+        const shifts = Array.isArray(dayEntry.shifts)
+          ? dayEntry.shifts
+          : dayEntry.start && dayEntry.end
+            ? [{ start: dayEntry.start, end: dayEntry.end }]
+            : [];
+        for (const shift of shifts) {
+          const opens = parseHour(shift?.start);
+          const closes = parseHour(shift?.end);
+          if (opens && closes) entries.push({ day: schemaDay, opens, closes });
+        }
+      }
+    }
+    const grouped = groupDayShifts(entries);
+    if (grouped.length > 0) return grouped;
+  }
+
+  // 2. Shared shifts array
+  if (Array.isArray(workingHours?.shifts) && workingHours.shifts.length > 0) {
+    const satToThu = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"];
+    const specs: OpeningHoursSpec[] = [];
+    for (const shift of workingHours.shifts) {
+      const opens = parseHour(shift?.start);
+      const closes = parseHour(shift?.end);
+      if (!opens || !closes) continue;
+      specs.push({
+        "@type": "OpeningHoursSpecification",
+        dayOfWeek: workingHours.friday?.closed ? satToThu : [...satToThu, "Friday"],
+        opens,
+        closes,
+      });
+    }
+    if (specs.length > 0) return specs;
+  }
+
+  // 3. Simple start/end with optional Friday override
+  if (workingHours) {
+    const opens = parseHour(workingHours.start);
+    const closes = parseHour(workingHours.end);
+    if (opens && closes) {
+      const specifications: OpeningHoursSpec[] = [
+        {
+          "@type": "OpeningHoursSpecification",
+          dayOfWeek: ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"],
+          opens,
+          closes,
+        },
+      ];
+
+      if (!workingHours.friday?.closed) {
+        const friOpens = parseHour(workingHours.friday?.start) || opens;
+        const friCloses = parseHour(workingHours.friday?.end) || closes;
+        specifications.push({
+          "@type": "OpeningHoursSpecification",
+          dayOfWeek: ["Friday"],
+          opens: friOpens,
+          closes: friCloses,
+        });
+      }
+
+      return specifications;
+    }
+  }
+
+  // 4. Fallback: parse human-readable workingHours string (locationConfig / pages.contact.hoursNote)
+  return parseTextOpeningHours(fallbackTextHours);
 }
 
 interface ExtractedOffer {
@@ -497,7 +790,128 @@ function extractTenantOffers(
     }
   }
 
+  // Also include enabled global catalog services that have no per-tenant override object in config.services
+  if (enabledList && enabledList.length > 0) {
+    const servicesRecord = servicesObj as Record<string, unknown>;
+    const globalCatalog = Array.isArray(servicesJson)
+      ? (servicesJson as Array<{
+          id?: string;
+          title?: string;
+          description?: string;
+          category?: string;
+          price?: string;
+          priceLabel?: string;
+        }>)
+      : [];
+    const byId = new Map(globalCatalog.map((item) => [String(item.id || "").trim(), item]));
+    for (const id of enabledList) {
+      if (!id || seenIds.has(id)) continue;
+      const override = servicesRecord[id];
+      if (
+        override &&
+        typeof override === "object" &&
+        ((override as Record<string, unknown>).enabled === false ||
+          (override as Record<string, unknown>).hidden === true)
+      ) {
+        continue;
+      }
+      const catalogSvc = byId.get(id);
+      if (!catalogSvc?.title) continue;
+      seenIds.add(id);
+      offers.push({
+        "@type": "Offer",
+        itemOffered: {
+          "@type": "Service",
+          name: catalogSvc.title.trim(),
+          description: catalogSvc.description?.trim() || undefined,
+          category: catalogSvc.category?.trim() || undefined,
+          provider: {
+            "@type": schemaType,
+            name: client.name,
+          },
+        },
+        price: extractNumericPrice(catalogSvc.price ?? catalogSvc.priceLabel),
+        priceCurrency: "SAR",
+        url: `${bookUrl}#service-${id}`,
+      });
+    }
+  }
+
+  // Also include explicit menu / menuItems arrays when present on restaurant/cafe configs
+  const rawMenu = Array.isArray(config.menu)
+    ? config.menu
+    : Array.isArray(config.menuItems)
+      ? config.menuItems
+      : [];
+  for (let idx = 0; idx < rawMenu.length; idx++) {
+    const rawItem = rawMenu[idx];
+    if (!rawItem || typeof rawItem !== "object") continue;
+    const item = rawItem as Record<string, unknown>;
+    if (item.enabled === false || item.hidden === true) continue;
+    const id = String(item.id || `menu-${idx + 1}`).trim();
+    if (seenIds.has(id)) continue;
+    const title =
+      typeof item.title === "string" && item.title.trim()
+        ? item.title.trim()
+        : typeof item.name === "string"
+          ? item.name.trim()
+          : "";
+    if (!title) continue;
+    seenIds.add(id);
+    offers.push({
+      "@type": "Offer",
+      itemOffered: {
+        "@type": "Service",
+        name: title,
+        description:
+          typeof item.description === "string" && item.description.trim()
+            ? item.description.trim()
+            : undefined,
+        category:
+          typeof item.category === "string" && item.category.trim()
+            ? item.category.trim()
+            : undefined,
+        provider: {
+          "@type": schemaType,
+          name: client.name,
+        },
+      },
+      price: extractNumericPrice(item.price ?? item.priceLabel),
+      priceCurrency: "SAR",
+      url: `${bookUrl}#service-${id}`,
+    });
+  }
+
   return offers;
+}
+
+function buildFoodMenuSchema(clientName: string, offers: ExtractedOffer[]) {
+  if (!offers.length) return undefined;
+  const sections = new Map<string, ExtractedOffer[]>();
+  for (const offer of offers) {
+    const cat = offer.itemOffered.category?.trim() || "القائمة";
+    const list = sections.get(cat) || [];
+    list.push(offer);
+    sections.set(cat, list);
+  }
+  return {
+    "@type": "Menu",
+    name: `قائمة ${clientName}`,
+    hasMenuSection: Array.from(sections.entries()).map(([sectionName, items]) => ({
+      "@type": "MenuSection",
+      name: sectionName,
+      hasMenuItem: items.map((offer) => ({
+        "@type": "MenuItem",
+        name: offer.itemOffered.name,
+        description: offer.itemOffered.description,
+        offers: {
+          "@type": "Offer",
+          price: offer.price,
+          priceCurrency: offer.priceCurrency,
+        },
+      })),
+    })),
+  };
 }
 
 interface FaqQuestion {
@@ -616,7 +1030,10 @@ function extractTenantReviews(config: Record<string, unknown>): ExtractedReview[
   return reviews;
 }
 
-export async function localBusinessJsonLd(client: StorefrontClient) {
+export async function localBusinessJsonLd(
+  client: StorefrontClient,
+  opts?: { requestHost?: string | null }
+) {
   const key = client.slug.trim().toLowerCase();
   const row = await fetchTenantRow(key);
   const baseConfig = row?.config_data || {};
@@ -629,7 +1046,8 @@ export async function localBusinessJsonLd(client: StorefrontClient) {
           ? applyRewaqDefaults(baseConfig)
           : baseConfig;
 
-  const website = await tenantWebsiteUrl(client.slug);
+  const canonicalOrigin = await tenantCanonicalOrigin(client.slug, opts?.requestHost);
+  const website = `${canonicalOrigin.replace(/\/$/, "")}/`;
   const area = (config.serviceArea && typeof config.serviceArea === "object" ? config.serviceArea : {}) as {
     center?: { lat?: unknown; lng?: unknown };
   };
@@ -637,18 +1055,18 @@ export async function localBusinessJsonLd(client: StorefrontClient) {
   const lng = Number(area.center?.lng);
   const booking =
     config.booking && typeof config.booking === "object"
-      ? (config.booking as {
-          workingHours?: {
-            start?: unknown;
-            end?: unknown;
-            friday?: { start?: unknown; end?: unknown; closed?: boolean };
-          };
-        })
+      ? (config.booking as { workingHours?: WorkingHoursInput })
       : {};
 
-  const bookUrl = website.replace(/\/$/, "");
+  const bookUrl = canonicalOrigin.replace(/\/$/, "");
   const schemaType = resolveSchemaType(client, config);
   const locationConfig = client.locationConfig || (config.locationConfig as import("@/types/database").TenantLocationConfig | undefined);
+  const pagesObj = config.pages && typeof config.pages === "object" ? (config.pages as Record<string, unknown>) : {};
+  const contactPage = pagesObj.contact && typeof pagesObj.contact === "object" ? (pagesObj.contact as Record<string, unknown>) : {};
+  const fallbackHoursText = locationConfig?.primaryLocation?.workingHours || contactPage.hoursNote;
+
+  const safeLogo = toHttpsSchemaImageUrl(client.logo);
+  const safeHero = toHttpsSchemaImageUrl(client.heroImage);
 
   // 1. الكيان الأساسي لنشاط العمل المحلي (LocalBusiness Schema)
   const localBusinessEntity: Record<string, unknown> = {
@@ -656,7 +1074,8 @@ export async function localBusinessJsonLd(client: StorefrontClient) {
     name: client.name,
     description: client.subtitle || client.tagline || undefined,
     url: website,
-    image: client.logo || client.heroImage || undefined,
+    image: safeHero || safeLogo || undefined,
+    logo: safeLogo || undefined,
     telephone: client.phone || undefined,
     priceRange: "$$",
     address: locationConfig?.primaryLocation
@@ -678,7 +1097,7 @@ export async function localBusinessJsonLd(client: StorefrontClient) {
         ? { "@type": "GeoCoordinates", latitude: lat, longitude: lng }
         : undefined,
     hasMap: locationConfig?.primaryLocation?.googleMapsUrl || undefined,
-    openingHoursSpecification: buildSaudiOpeningHours(booking.workingHours),
+    openingHoursSpecification: buildSaudiOpeningHours(booking.workingHours, fallbackHoursText),
     potentialAction: {
       "@type": "ReserveAction",
       target: {
@@ -739,7 +1158,7 @@ export async function localBusinessJsonLd(client: StorefrontClient) {
     localBusinessEntity.review = reviews;
   }
 
-  // 4. إدراج كتالوج الخدمات والأسعار والعروض (OfferCatalog & Service Schema)
+  // 4. إدراج كتالوج الخدمات والأسعار والعروض (OfferCatalog / Menu Schema)
   const offers = extractTenantOffers(config, client, schemaType, bookUrl);
   if (offers.length > 0) {
     localBusinessEntity.hasOfferCatalog = {
@@ -747,6 +1166,9 @@ export async function localBusinessJsonLd(client: StorefrontClient) {
       name: `خدمات وعروض ${client.name}`,
       itemListElement: offers,
     };
+    if (schemaType === "Restaurant" || schemaType === "CafeOrCoffeeShop") {
+      localBusinessEntity.hasMenu = buildFoodMenuSchema(client.name, offers);
+    }
   }
 
   // 5. استخراج الأسئلة الشائعة والأجوبة (FAQPage Schema)

@@ -605,7 +605,7 @@ function BillingPageInner() {
           <p className="text-xs text-slate-400">
             {_t("admin.billing.currentPlan")}{" "}
             <span className="text-amber-300 font-bold">
-              {snapshot.currentPlanName || (locale === "en" ? "Saver" : "التوفيرية")}
+              {snapshot.currentPlanName || (locale === "en" ? "Web Page" : "صفحة ويب")}
               {snapshot.currentBillingCycle
                 ? ` (${snapshot.currentBillingCycle === "annual" ? _t("admin.billing.annualShort") : _t("admin.billing.monthlyShort")})`
                 : ""}
@@ -721,8 +721,11 @@ function BillingPageInner() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {catalog.map((plan) => {
             const active = plan.id === selectedPlanId;
-            const isAnnual = selectedCycle === "annual";
-            const displayPrice = isAnnual ? plan.annualPriceSar : plan.monthlyPriceSar;
+            const isAnnual = plan.annualOnly || selectedCycle === "annual";
+            const displayPrice =
+              plan.annualOnly || isAnnual
+                ? plan.annualPriceSar
+                : plan.monthlyPriceSar ?? plan.annualPriceSar;
             const branchesLabel =
               locale === "en"
                 ? plan.capabilities.maxBranches === null
@@ -735,7 +738,10 @@ function BillingPageInner() {
               <button
                 key={plan.id}
                 type="button"
-                onClick={() => setSelectedPlanId(plan.id)}
+                onClick={() => {
+                  setSelectedPlanId(plan.id);
+                  if (plan.annualOnly) setSelectedCycle("annual");
+                }}
                 className={`p-4 rounded-2xl border text-start transition-all flex flex-col justify-between gap-2 ${
                   active
                     ? "bg-amber-500/15 border-amber-500 text-white shadow-lg"
@@ -754,29 +760,42 @@ function BillingPageInner() {
                     </span>
                     {plan.badgeAr && (
                       <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
-                        {plan.badgeAr}
+                        {plan.capabilities.pageOnly ? _t("public.pricing.saverBadge") : plan.badgeAr}
                       </span>
                     )}
                   </div>
-                  <div className="text-2xl font-black tabular-nums">
-                    {formatCurrency(displayPrice, locale)}{" "}
-                    <span className="text-xs font-bold text-slate-400">
-                      / {isAnnual ? _t("public.pricing.perYear") : _t("public.pricing.perMonth")}
-                    </span>
-                  </div>
-                  {isAnnual ? (
-                    <div className="text-[11px] text-emerald-300 font-bold">
-                      {_t("public.pricing.saveYearly", {
-                        amount: formatCurrency(plan.annualSavingsSar, locale),
-                        percent: formatNumber(plan.annualSavingsPercent, locale),
-                      })}
-                    </div>
+                  {plan.annualOnly ? (
+                    <>
+                      <div className="text-base font-black tabular-nums text-emerald-300 leading-snug">
+                        {_t("public.pricing.saverPrice")}
+                      </div>
+                      <div className="text-[11px] text-slate-400 font-semibold">
+                        {_t("public.pricing.annualOnlyNote")}
+                      </div>
+                    </>
                   ) : (
-                    <div className="text-[11px] text-slate-400">
-                      {_t("admin.billing.annualPriceLabel", {
-                        price: formatCurrency(plan.annualPriceSar, locale),
-                      })}
-                    </div>
+                    <>
+                      <div className="text-2xl font-black tabular-nums">
+                        {formatCurrency(displayPrice, locale)}{" "}
+                        <span className="text-xs font-bold text-slate-400">
+                          / {isAnnual ? _t("public.pricing.perYear") : _t("public.pricing.perMonth")}
+                        </span>
+                      </div>
+                      {isAnnual ? (
+                        <div className="text-[11px] text-emerald-300 font-bold">
+                          {_t("public.pricing.saveYearly", {
+                            amount: formatCurrency(plan.annualSavingsSar, locale),
+                            percent: formatNumber(plan.annualSavingsPercent, locale),
+                          })}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-slate-400">
+                          {_t("admin.billing.annualPriceLabel", {
+                            price: formatCurrency(plan.annualPriceSar, locale),
+                          })}
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
                 <div className="text-[11px] text-slate-400 pt-1 border-t border-slate-800/80 flex items-center justify-between">

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import {
   cancelOrDeleteAppointment,
   createInvoiceForAppointment,
@@ -25,7 +25,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "booking");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },
@@ -147,7 +147,7 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "booking");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },

@@ -13,7 +13,7 @@ import {
  * localStorage; future Supabase Auth). See docs/PERMISSIONS-WORK-TABLE.md P-07.
  */
 
-export type AdminRole = "super" | "client";
+export type AdminRole = "super" | "operator" | "client";
 
 export type QueueSessionRole = "admin" | "receptionist" | "counter_agent";
 
@@ -120,7 +120,7 @@ export async function verifySessionToken(token: string): Promise<AdminSession | 
   try {
     const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(body))) as SessionPayload;
     if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
-    if (payload.role !== "super" && payload.role !== "client") return null;
+    if (payload.role !== "super" && payload.role !== "operator" && payload.role !== "client") return null;
     if (!payload.email) return null;
     const queueRole =
       payload.queueRole === "admin" ||
@@ -196,7 +196,7 @@ export async function clearSessionCookie(response: NextResponse): Promise<void> 
 
 export function canEditClient(session: AdminSession | null, slug: string): boolean {
   if (!session) return false;
-  if (session.role === "super") return true;
+  if (session.role === "super" || session.role === "operator") return true;
   return session.role === "client" && session.clientSlug === slug;
 }
 

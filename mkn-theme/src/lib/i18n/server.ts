@@ -18,11 +18,12 @@ export async function getServerLocale(opts?: {
   const hdrs = await headers();
   const cookieStore = await cookies();
   const headerLocale = hdrs.get(LOCALE_HEADER);
+  const queryHeaderLocale = hdrs.get("x-mken-query-locale");
   const cookieLocale = cookieStore.get(LOCALE_COOKIE)?.value ?? null;
   const acceptLanguage = hdrs.get("accept-language");
 
   return resolveLocale({
-    queryLocale: opts?.queryLocale ?? null,
+    queryLocale: opts?.queryLocale ?? queryHeaderLocale ?? null,
     accountLocale: opts?.accountLocale ?? null,
     cookieLocale: cookieLocale ?? headerLocale,
     merchantDefaultLocale: opts?.tenantI18n?.defaultLocale ?? null,

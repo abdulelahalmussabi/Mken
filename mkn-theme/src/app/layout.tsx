@@ -20,6 +20,7 @@ import {
   PLATFORM_ICON,
   brandMetadataIcons,
   siteMetadataBase,
+  siteOrigin,
 } from "@/lib/mken/seo";
 
 const cairo = Cairo({
@@ -72,7 +73,7 @@ export async function generateMetadata(): Promise<Metadata> {
       siteName,
       title: titleDefault,
       description: descDefault,
-      url: "https://www.mken.live/",
+      url: locale === "en" ? `${siteOrigin()}?lang=en` : `${siteOrigin()}/`,
       images: [{ url: PLATFORM_ICON }],
     },
     twitter: {

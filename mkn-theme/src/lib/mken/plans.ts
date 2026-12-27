@@ -17,13 +17,44 @@ export const DEFAULT_BILLING_CYCLE: BillingCycle = "annual";
 export const PLAN_CURRENCY = "SAR" as const;
 export const PLAN_CURRENCY_AR = "ر.س" as const;
 
+export const SAVER_PRICE_DISPLAY_AR = "598 ر.س / سنوياً شامل الضريبة";
+export const SAVER_PRICE_DISPLAY_EN = "SAR 598 / year, VAT included";
+
 export const VAT_NOTE_AR =
-  "جميع الأسعار بالريال السعودي (ر.س) ولا تشمل ضريبة القيمة المضافة عند تطبيقها.";
+  "باقة «صفحة ويب» بسعر 598 ر.س / سنوياً شامل الضريبة. أسعار الباقات الأخرى (برو، ألترا، ألتيميت) وإضافة الدومين الخاص بالريال السعودي (ر.س) ولا تشمل ضريبة القيمة المضافة عند تطبيقها.";
 
 export const ZATCA_PHASE1_QR_LABEL_AR =
   "رمز QR للفاتورة الضريبية المبسطة (المرحلة الأولى)";
 
 export interface PlanCapabilities {
+  /** Public merchant page on *.mken.live (business info, gallery, display-only services/prices, hours, Maps link, plain contact links). */
+  hasPublicPage: boolean;
+  /** Basic page content & media editing from merchant dashboard. */
+  hasBasicPageEditor: boolean;
+  /** True when the plan is strictly a public profile page with no operational services. */
+  pageOnly: boolean;
+  /** Online booking & unified calendar. */
+  hasBooking: boolean;
+  /** Digital queue & e-ticketing system. */
+  hasQueue: boolean;
+  /** Online orders & delivery workflows. */
+  hasOrders: boolean;
+  /** Online payment collection & payment gateway config. */
+  hasPayments: boolean;
+  /** Customer directory / CRM & contact sync. */
+  hasCrm: boolean;
+  /** Customer satisfaction surveys & review funnel. */
+  hasSurveys: boolean;
+  /** Promotional offers & discount coupons. */
+  hasOffers: boolean;
+  /** Staff portal & staff accounts. */
+  hasStaffPortal: boolean;
+  /** Kitchen Display System (KDS). */
+  hasKds: boolean;
+  /** Financial & operational reports. */
+  hasReports: boolean;
+  /** Google Maps / GBP management, Geo-Grid & Ads tools. */
+  hasGoogleMapsTools: boolean;
   hasSalesPos: boolean;
   hasInventory: boolean;
   hasWhatsapp: boolean;
@@ -45,13 +76,18 @@ export interface PlanDefinition {
   taglineAr: string;
   badgeAr?: string;
   highlighted?: boolean;
-  monthlyPriceSar: number;
+  /** True when the plan is billed annually only (no monthly billing option). */
+  annualOnly: boolean;
+  /** True when the displayed price already includes VAT. */
+  vatIncluded: boolean;
+  /** Null for annual-only plans (e.g. Saver). */
+  monthlyPriceSar: number | null;
   annualPriceSar: number;
-  /** Monthly equivalent when billed annually (rounded to nearest riyal). */
-  effectiveMonthlyOnAnnualSar: number;
-  /** Exact SAR saved per year compared to 12 monthly payments. */
+  /** Monthly equivalent when billed annually (null for annual-only plans). */
+  effectiveMonthlyOnAnnualSar: number | null;
+  /** Exact SAR saved per year compared to 12 monthly payments (0 for annual-only plans). */
   annualSavingsSar: number;
-  /** Rounded percentage saved per year compared to 12 monthly payments. */
+  /** Rounded percentage saved per year compared to 12 monthly payments (0 for annual-only plans). */
   annualSavingsPercent: number;
   capabilities: PlanCapabilities;
   featuresAr: readonly string[];
@@ -84,17 +120,24 @@ function buildPlan(input: {
   taglineAr: string;
   badgeAr?: string;
   highlighted?: boolean;
-  monthlyPriceSar: number;
+  annualOnly?: boolean;
+  vatIncluded?: boolean;
+  monthlyPriceSar: number | null;
   annualPriceSar: number;
   capabilities: Omit<PlanCapabilities, "hasWhatsApp">;
   featuresAr: readonly string[];
   exclusionsAr?: readonly string[];
 }): PlanDefinition {
-  const fullYearAtMonthly = input.monthlyPriceSar * 12;
-  const annualSavingsSar = Math.max(0, fullYearAtMonthly - input.annualPriceSar);
+  const annualOnly = Boolean(input.annualOnly) || input.monthlyPriceSar === null;
+  const fullYearAtMonthly =
+    !annualOnly && typeof input.monthlyPriceSar === "number" ? input.monthlyPriceSar * 12 : 0;
+  const annualSavingsSar =
+    !annualOnly && fullYearAtMonthly > 0 ? Math.max(0, fullYearAtMonthly - input.annualPriceSar) : 0;
   const annualSavingsPercent =
-    fullYearAtMonthly > 0 ? Math.round((annualSavingsSar / fullYearAtMonthly) * 100) : 0;
-  const effectiveMonthlyOnAnnualSar = Math.round(input.annualPriceSar / 12);
+    !annualOnly && fullYearAtMonthly > 0
+      ? Math.round((annualSavingsSar / fullYearAtMonthly) * 100)
+      : 0;
+  const effectiveMonthlyOnAnnualSar = annualOnly ? null : Math.round(input.annualPriceSar / 12);
 
   return {
     id: input.id,
@@ -103,7 +146,9 @@ function buildPlan(input: {
     taglineAr: input.taglineAr,
     badgeAr: input.badgeAr,
     highlighted: input.highlighted,
-    monthlyPriceSar: input.monthlyPriceSar,
+    annualOnly,
+    vatIncluded: Boolean(input.vatIncluded),
+    monthlyPriceSar: annualOnly ? null : input.monthlyPriceSar,
     annualPriceSar: input.annualPriceSar,
     effectiveMonthlyOnAnnualSar,
     annualSavingsSar,
@@ -120,42 +165,77 @@ function buildPlan(input: {
 export const PLANS_BY_ID: Record<PlanId, PlanDefinition> = {
   saver: buildPlan({
     id: "saver",
-    nameAr: "التوفيرية",
-    englishLabel: "Saver",
-    taglineAr: "انطلاقة رقمية متكاملة للحجز والطابور والفواتير المبسطة.",
-    monthlyPriceSar: 89,
-    annualPriceSar: 799,
+    nameAr: "صفحة ويب",
+    englishLabel: "Web Page",
+    taglineAr: "صفحة تعريفية عامة لنشاطك على نطاق فرعي mken.live — بدون خدمات تشغيلية.",
+    badgeAr: "صفحة تعريفية دون أي خدمات إضافية",
+    annualOnly: true,
+    vatIncluded: true,
+    monthlyPriceSar: null,
+    annualPriceSar: 598,
     capabilities: {
+      hasPublicPage: true,
+      hasBasicPageEditor: true,
+      pageOnly: true,
+      hasBooking: false,
+      hasQueue: false,
+      hasOrders: false,
+      hasPayments: false,
+      hasCrm: false,
+      hasSurveys: false,
+      hasOffers: false,
+      hasStaffPortal: false,
+      hasKds: false,
+      hasReports: false,
+      hasGoogleMapsTools: false,
       hasSalesPos: false,
       hasInventory: false,
       hasWhatsapp: false,
       hasCommerce: false,
       hasAiAssistant: false,
-      hasIntegrations: true,
+      hasIntegrations: false,
       maxBranches: 1,
       freeCustomDomainOnAnnual: false,
-      hasInvoices: true,
+      hasInvoices: false,
     },
     featuresAr: [
-      "موقع إلكتروني لنشاطك على نطاق فرعي mken.live",
-      "الحجز الإلكتروني والتقويم الموحد",
-      "نظام الطابور والتذاكر الإلكترونية",
-      `فواتير ضريبية مبسطة مع ${ZATCA_PHASE1_QR_LABEL_AR}`,
-      "استيراد CSV/Excel + جاهزية الربط البرمجي (API) مع أنظمة الكاشير والمحاسبة",
-      "فرع واحد",
+      "صفحة تعريفية عامة لنشاطك على نطاق فرعي mken.live",
+      "اسم النشاط، الشعار، صورة أو فيديو الغلاف، ونبذة تعريفية",
+      "معرض صور وقائمة خدمات أو منتجات للعرض فقط مع أسعار اختيارية",
+      "ساعات العمل، الموقع مع رابط خرائط Google، وأزرار تواصل (اتصال، رابط واتساب، اتجاهات) كروابط مباشرة فقط",
+      "عرض الصفحة باللغتين العربية والإنجليزية",
+      "تعديل أساسي لمحتوى ووسائط الصفحة من لوحة التاجر",
     ],
     exclusionsAr: [
-      "لا تشمل نقطة البيع والمبيعات الداخلية أو المشتريات أو المخزون",
+      "لا تشمل الحجز الإلكتروني أو التقويم أو نظام الطابور والتذاكر",
+      "لا تشمل الفواتير أو نقطة البيع (POS) أو الطلبات والمتجر أو تحصيل المدفوعات",
+      "لا تشمل أتمتة واتساب أو التذكيرات أو المساعد الذكي (AI)",
+      "لا تشمل CRM أو الاستبيانات أو العروض والكوبونات أو بوابة الموظفين أو KDS أو المخزون أو التقارير أو API أو أدوات إدارة خرائط Google",
+      "لا تشمل الدومين الخاص (متاح كإضافة سنوية مستقلة أو مجاناً مع ألتيميت السنوية)",
     ],
   }),
   pro: buildPlan({
     id: "pro",
     nameAr: "برو",
     englishLabel: "Pro",
-    taglineAr: "للمنشآت النامية مع واتساب، المتجر الإلكتروني، والعروض.",
+    taglineAr: "للمنشآت النامية مع الحجز والفواتير وواتساب والمتجر الإلكتروني والعروض.",
     monthlyPriceSar: 169,
     annualPriceSar: 1599,
     capabilities: {
+      hasPublicPage: true,
+      hasBasicPageEditor: true,
+      pageOnly: false,
+      hasBooking: true,
+      hasQueue: true,
+      hasOrders: true,
+      hasPayments: true,
+      hasCrm: true,
+      hasSurveys: true,
+      hasOffers: true,
+      hasStaffPortal: true,
+      hasKds: false,
+      hasReports: false,
+      hasGoogleMapsTools: true,
       hasSalesPos: false,
       hasInventory: false,
       hasWhatsapp: true,
@@ -167,13 +247,13 @@ export const PLANS_BY_ID: Record<PlanId, PlanDefinition> = {
       hasInvoices: true,
     },
     featuresAr: [
-      "كل مزايا باقة التوفيرية",
+      "كل مزايا باقة «صفحة ويب»",
+      "الحجز الإلكتروني والتقويم الموحد ونظام الطابور والتذاكر",
+      `فواتير ضريبية مبسطة مع ${ZATCA_PHASE1_QR_LABEL_AR}`,
       "تأكيدات وتذكيرات واتساب التلقائية",
-      "الطلبات الإلكترونية والمتجر الإلكتروني",
-      "بوابة الموظفين وشاشة العرض",
-      "العروض والكوبونات الترويجية",
-      "استبيان رضا العملاء",
-      "أدوات خرائط Google الأساسية",
+      "الطلبات الإلكترونية والمتجر الإلكتروني وتحصيل المدفوعات",
+      "بوابة الموظفين وشاشة العرض، العروض والكوبونات، واستبيان رضا العملاء",
+      "أدوات خرائط Google الأساسية + استيراد CSV/Excel وجاهزية الربط البرمجي (API)",
     ],
   }),
   ultra: buildPlan({
@@ -186,6 +266,20 @@ export const PLANS_BY_ID: Record<PlanId, PlanDefinition> = {
     monthlyPriceSar: 219,
     annualPriceSar: 1999,
     capabilities: {
+      hasPublicPage: true,
+      hasBasicPageEditor: true,
+      pageOnly: false,
+      hasBooking: true,
+      hasQueue: true,
+      hasOrders: true,
+      hasPayments: true,
+      hasCrm: true,
+      hasSurveys: true,
+      hasOffers: true,
+      hasStaffPortal: true,
+      hasKds: true,
+      hasReports: true,
+      hasGoogleMapsTools: true,
       hasSalesPos: true,
       hasInventory: true,
       hasWhatsapp: true,
@@ -215,6 +309,20 @@ export const PLANS_BY_ID: Record<PlanId, PlanDefinition> = {
     monthlyPriceSar: 259,
     annualPriceSar: 2399,
     capabilities: {
+      hasPublicPage: true,
+      hasBasicPageEditor: true,
+      pageOnly: false,
+      hasBooking: true,
+      hasQueue: true,
+      hasOrders: true,
+      hasPayments: true,
+      hasCrm: true,
+      hasSurveys: true,
+      hasOffers: true,
+      hasStaffPortal: true,
+      hasKds: true,
+      hasReports: true,
+      hasGoogleMapsTools: true,
       hasSalesPos: true,
       hasInventory: true,
       hasWhatsapp: true,
@@ -314,7 +422,7 @@ export interface ResolvedPlan {
  * - `business` -> `ultra`
  * - `custom` / `unlimited` / `enterprise` -> `ultimate`
  * - `trial` / `free` -> keeps existing trial behavior (`pro` capability level, `isTrial: true`)
- * - unknown / empty -> safely defaults to `saver`
+ * - unknown / empty -> safely defaults to `saver` (most restrictive)
  */
 export function resolvePlan(raw: string | null | undefined): ResolvedPlan {
   const originalSlug = normalizeSlug(raw);
@@ -354,9 +462,21 @@ export function getPlanById(raw: string | null | undefined): PlanDefinition {
   return resolvePlan(raw).plan;
 }
 
+/** Returns the effective billing cycle for a plan (forces `"annual"` for annual-only plans like Saver). */
+export function getEffectiveBillingCycle(
+  planSlug: string | null | undefined,
+  requestedCycle: BillingCycle = DEFAULT_BILLING_CYCLE
+): BillingCycle {
+  const plan = getPlanById(planSlug);
+  return plan.annualOnly ? "annual" : requestedCycle;
+}
+
 export function getPlanPriceSar(planSlug: string | null | undefined, cycle: BillingCycle): number {
   const plan = getPlanById(planSlug);
-  return cycle === "annual" ? plan.annualPriceSar : plan.monthlyPriceSar;
+  if (plan.annualOnly || cycle === "annual" || plan.monthlyPriceSar === null) {
+    return plan.annualPriceSar;
+  }
+  return plan.monthlyPriceSar;
 }
 
 export function getAnnualSavingsSar(planSlug: string | null | undefined): number {
@@ -372,7 +492,8 @@ export function getCustomDomainPriceSar(
   cycle: BillingCycle
 ): number {
   const plan = getPlanById(planSlug);
-  if (cycle === "annual" && plan.capabilities.freeCustomDomainOnAnnual) {
+  const effectiveCycle = plan.annualOnly ? "annual" : cycle;
+  if (effectiveCycle === "annual" && plan.capabilities.freeCustomDomainOnAnnual) {
     return 0;
   }
   return CUSTOM_DOMAIN_ADDON.annualPriceSar;
@@ -384,6 +505,8 @@ export interface CheckoutQuote {
   billingCycle: BillingCycle;
   months: 1 | 12;
   planPriceSar: number;
+  vatIncluded: boolean;
+  annualOnly: boolean;
   includeCustomDomain: boolean;
   customDomainPriceSar: number;
   freeCustomDomainApplied: boolean;
@@ -397,23 +520,27 @@ export function getCheckoutQuote(
   includeCustomDomain = false
 ): CheckoutQuote {
   const plan = getPlanById(planSlug);
-  const planPriceSar = getPlanPriceSar(plan.id, cycle);
-  const freeCustomDomainApplied = cycle === "annual" && plan.capabilities.freeCustomDomainOnAnnual;
+  const effectiveCycle = getEffectiveBillingCycle(plan.id, cycle);
+  const planPriceSar = getPlanPriceSar(plan.id, effectiveCycle);
+  const freeCustomDomainApplied =
+    effectiveCycle === "annual" && plan.capabilities.freeCustomDomainOnAnnual;
   const customDomainPriceSar =
-    includeCustomDomain || freeCustomDomainApplied ? getCustomDomainPriceSar(plan.id, cycle) : 0;
+    includeCustomDomain || freeCustomDomainApplied ? getCustomDomainPriceSar(plan.id, effectiveCycle) : 0;
   const totalSar = planPriceSar + customDomainPriceSar;
 
   return {
     planId: plan.id,
     planNameAr: plan.nameAr,
-    billingCycle: cycle,
-    months: monthsForBillingCycle(cycle),
+    billingCycle: effectiveCycle,
+    months: monthsForBillingCycle(effectiveCycle),
     planPriceSar,
+    vatIncluded: plan.vatIncluded,
+    annualOnly: plan.annualOnly,
     includeCustomDomain: includeCustomDomain || freeCustomDomainApplied,
     customDomainPriceSar,
     freeCustomDomainApplied,
     totalSar,
-    annualSavingsSar: cycle === "annual" ? plan.annualSavingsSar : 0,
+    annualSavingsSar: effectiveCycle === "annual" ? plan.annualSavingsSar : 0,
   };
 }
 
@@ -430,6 +557,7 @@ export function formatBranchesLabelAr(maxBranches: number | null): string {
 
 /**
  * Verify a SaaS subscription payment amount against the unified catalog.
+ * Annual-only plans (Saver) reject monthly billing requests.
  */
 export function verifySaasPaymentAmount(params: {
   amountSar: number;
@@ -446,14 +574,28 @@ export function verifySaasPaymentAmount(params: {
   includeCustomDomain: boolean;
 } {
   const planId = resolvePlanSlug(params.planSlug);
-  const cycle =
+  const plan = PLANS_BY_ID[planId];
+  const requestedCycle =
     params.billingCycle !== undefined && params.billingCycle !== null && params.billingCycle !== ""
       ? parseBillingCycle(params.billingCycle)
       : params.months !== undefined && params.months !== null
         ? billingCycleFromMonths(params.months)
         : DEFAULT_BILLING_CYCLE;
 
-  const quote = getCheckoutQuote(planId, cycle, Boolean(params.includeCustomDomain));
+  const quote = getCheckoutQuote(planId, requestedCycle, Boolean(params.includeCustomDomain));
+
+  // Reject monthly payment attempts for annual-only plans (e.g. Saver).
+  if (plan.annualOnly && requestedCycle === "monthly") {
+    return {
+      ok: false,
+      expectedSar: quote.totalSar,
+      planId: quote.planId,
+      billingCycle: quote.billingCycle,
+      months: quote.months,
+      includeCustomDomain: quote.includeCustomDomain,
+    };
+  }
+
   const ok = Math.abs(params.amountSar - quote.totalSar) <= 0.01;
 
   return {

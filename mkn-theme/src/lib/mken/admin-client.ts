@@ -31,7 +31,7 @@ export function resolveAdminClient(urlClient: string, known: string[]): string {
   return known.some((slug) => slug.toLowerCase() === stored) ? stored : "";
 }
 
-const PLATFORM_ADMIN_PATHS = new Set(["/admin", "/admin/licenses"]);
+const PLATFORM_ADMIN_PATHS = new Set(["/admin", "/admin/licenses", "/admin/requests"]);
 
 export function withAdminClientHref(href: string, client: string): string {
   const slug = canonicalTenantSlug(client);

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -16,9 +16,31 @@ import { UserPlus, User, Mail, Lock, Phone, AlertCircle, Loader2, Building2, Bri
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
 import ActivityCombobox from "@/components/auth/ActivityCombobox";
 import { useLanguage } from "@/context/LanguageContext";
+import {
+  getPlanById,
+  isPlanId,
+  parseBillingCycle,
+  resolvePlanSlug,
+  type PlanId,
+} from "@/lib/mken/plans";
+import { formatCurrency } from "@/lib/i18n";
 
-export default function RegisterPage() {
-  const { t: _t } = useLanguage();
+function RegisterPageInner() {
+  const { locale, t: _t } = useLanguage();
+  const searchParams = useSearchParams();
+  const rawPlanParam = (searchParams.get("plan") || "").trim().toLowerCase();
+  const hasExplicitPlan = Boolean(rawPlanParam);
+  const selectedPlanId: PlanId | null = hasExplicitPlan
+    ? isPlanId(rawPlanParam)
+      ? rawPlanParam
+      : resolvePlanSlug(rawPlanParam)
+    : null;
+  const selectedPlan = selectedPlanId ? getPlanById(selectedPlanId) : null;
+  const selectedCycle = selectedPlan
+    ? selectedPlan.annualOnly
+      ? "annual"
+      : parseBillingCycle(searchParams.get("cycle"), "annual")
+    : "annual";
   const [authError, setAuthError] = useState<string | null>(null);
   const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -46,6 +68,7 @@ export default function RegisterPage() {
         phone: data.phone,
         businessName: data.business_name,
         activityId: data.activity_id,
+        planId: selectedPlanId || undefined,
         origin: window.location.origin,
       });
       if (!result.ok) {
@@ -55,6 +78,7 @@ export default function RegisterPage() {
       const next = await continueAfterMerchantSignup({
         result,
         activityId: data.activity_id,
+        planId: selectedPlanId || undefined,
         getAccessToken: async () => {
           const { data: sessionData } = await supabase.auth.getSession();
           return sessionData.session?.access_token || "";
@@ -96,6 +120,48 @@ export default function RegisterPage() {
               {_t("ui.s0818")}
             </p>
           </div>
+
+          {/* Selected Plan Banner */}
+          {selectedPlan && (
+            <div
+              data-testid="selected-plan-banner"
+              className="p-4 rounded-2xl border border-emerald-500/30 bg-emerald-950/30 space-y-1.5 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="font-extrabold text-emerald-300 flex items-center gap-1.5 flex-wrap">
+                  <span>{_t("public.register.selectedPlanLabel")}</span>
+                  <span>{locale === "en" ? selectedPlan.englishLabel : selectedPlan.nameAr}</span>
+                  {selectedPlan.capabilities.pageOnly && (
+                    <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 text-[10px] font-bold">
+                      {_t("public.pricing.saverBadge")}
+                    </span>
+                  )}
+                </div>
+                <Link href="/pricing" className="text-[11px] font-bold text-amber-300 hover:underline">
+                  {_t("public.register.changePlan")}
+                </Link>
+              </div>
+              <p className="font-bold text-foreground tabular-nums">
+                {selectedPlan.annualOnly
+                  ? _t("public.pricing.saverPrice")
+                  : `${formatCurrency(
+                      selectedCycle === "annual"
+                        ? selectedPlan.annualPriceSar
+                        : selectedPlan.monthlyPriceSar ?? selectedPlan.annualPriceSar,
+                      locale
+                    )} / ${
+                      selectedCycle === "annual"
+                        ? _t("public.pricing.perYear")
+                        : _t("public.pricing.perMonth")
+                    }`}
+              </p>
+              {selectedPlan.capabilities.pageOnly && (
+                <p className="text-[11px] text-muted leading-relaxed">
+                  {_t("public.register.saverScopeNote")}
+                </p>
+              )}
+            </div>
+          )}
 
           <SocialAuthButtons onError={setAuthError} />
 
@@ -296,5 +362,13 @@ export default function RegisterPage() {
 
       <Footer />
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
+      <RegisterPageInner />
+    </Suspense>
   );
 }

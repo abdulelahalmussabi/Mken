@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { StorefrontFrame } from "@/components/storefront/StorefrontFrame";
+import { loadPublicStorefront } from "@/lib/mken/catalog";
+import { buildStorefrontSsrSummary } from "@/lib/mken/storefront-ssr";
 import { hostnameFromHeaders } from "@/lib/mken/tenant-host";
 import { PersistHead } from "@/components/seo/PersistHead";
 import { publicStoreName } from "@/lib/mken/public-name";
@@ -43,13 +45,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function SubscriberLayout({ children, params }: Props) {
   const { slug } = await params;
-  const client = await loadStorefrontSeo(slug);
+  const reqHost = hostnameFromHeaders(await headers());
+  const storefront = await loadPublicStorefront(slug);
+  const client = storefront?.client ?? (await loadStorefrontSeo(slug));
   const jsonLd =
     client && client.claimStatus !== "unclaimed" && client.claimStatus !== "pending"
-      ? await localBusinessJsonLd(client)
+      ? await localBusinessJsonLd(client, { requestHost: reqHost })
       : null;
 
-  const reqHost = hostnameFromHeaders(await headers());
+  const ssrSummary = storefront ? buildStorefrontSsrSummary(storefront) : null;
   const name = client ? publicStoreName(client.slug, client.name) : "";
   const origin = client ? await tenantCanonicalOrigin(client.slug, reqHost) : "";
   const description = client?.subtitle || client?.tagline || (name ? name : "");
@@ -80,7 +84,7 @@ export default async function SubscriberLayout({ children, params }: Props) {
           }}
         />
       ) : null}
-      <StorefrontFrame slug={slug}>{children}</StorefrontFrame>
+      <StorefrontFrame slug={slug} ssrSummary={ssrSummary}>{children}</StorefrontFrame>
     </>
   );
 }

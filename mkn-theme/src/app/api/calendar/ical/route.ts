@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import { getServiceRoleDb } from "@/lib/mken/tenant";
 import {
   deactivateExternalIcalFeed,
@@ -14,7 +14,7 @@ import {
  * POST /api/calendar/ical — rotate_feed_token | register_import_feed | sync_feed
  */
 export async function GET(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "booking");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },
@@ -52,7 +52,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "booking");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },

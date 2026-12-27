@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import { getTenantAvailability } from "@/lib/calendar/service";
 
 export async function GET(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "booking");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },

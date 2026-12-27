@@ -1,6 +1,7 @@
 import { getTenantDb, fetchTenantRow } from "@/lib/mken/tenant";
 import { saasFeaturesFromConfig } from "@/lib/mken/saas";
 import { isSubscriptionWithinGrace } from "@/lib/mken/subscription-state";
+import { KNOWN_CUSTOM_HOSTS, knownCustomHostnameForSlug } from "@/lib/mken/tenant-host";
 
 export const DOMAINS_TABLE = "mken_tenant_domains";
 
@@ -112,6 +113,15 @@ export async function listTenantDomains(slug: string): Promise<TenantDomain[]> {
 
 const slugHostCache = new Map<string, { host: string | null; exp: number }>();
 
+function preferCanonicalCustomHost(slug: string, rawHost: string | null | undefined): string | null {
+  const normalized = rawHost ? normalizeHostname(rawHost) : null;
+  const known = knownCustomHostnameForSlug(slug);
+  if (!normalized) return known;
+  // If DB returned apex (e.g. rewa.care or ronaq.store) while www. is canonical in KNOWN_CUSTOM_HOSTS, prefer www.
+  if (known && known === `www.${normalized}`) return known;
+  return normalized;
+}
+
 export async function activeHostnameForSlug(slug: string): Promise<string | null> {
   const key = slug.trim().toLowerCase();
   if (!key) return null;
@@ -119,7 +129,11 @@ export async function activeHostnameForSlug(slug: string): Promise<string | null
   if (cached && cached.exp > Date.now()) return cached.host;
 
   const db = getTenantDb();
-  if (!db) return null;
+  if (!db) {
+    const fallback = knownCustomHostnameForSlug(key);
+    slugHostCache.set(key, { host: fallback, exp: Date.now() + HOST_CACHE_MS });
+    return fallback;
+  }
   const { data } = await db
     .from(DOMAINS_TABLE)
     .select("hostname")
@@ -128,9 +142,78 @@ export async function activeHostnameForSlug(slug: string): Promise<string | null
     .order("created_at", { ascending: true })
     .limit(1)
     .maybeSingle();
-  const host = data?.hostname || null;
+  const host = preferCanonicalCustomHost(key, data?.hostname || null);
   slugHostCache.set(key, { host, exp: Date.now() + HOST_CACHE_MS });
   return host;
+}
+
+/**
+ * Batch lookup of verified/active custom domains keyed by tenant_slug.
+ * Prefers `www.` over apex when both are configured, and includes known custom
+ * domains from KNOWN_CUSTOM_HOSTS as baseline.
+ */
+export async function listVerifiedCustomDomainMap(): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  for (const [host, slug] of Object.entries(KNOWN_CUSTOM_HOSTS)) {
+    const existing = map.get(slug);
+    if (!existing || (host.startsWith("www.") && !existing.startsWith("www."))) {
+      map.set(slug, host);
+    }
+  }
+
+  const db = getTenantDb();
+  if (!db) return map;
+
+  try {
+    type Row = {
+      tenant_slug?: string | null;
+      hostname?: string | null;
+      status?: string | null;
+      ssl_ready?: boolean | null;
+      vercel_verified?: boolean | null;
+    };
+    let rows: Row[] = [];
+    const full = await db
+      .from(DOMAINS_TABLE)
+      .select("tenant_slug, hostname, status, ssl_ready, vercel_verified")
+      .in("status", ["active", "verified"]);
+    if (!full.error && Array.isArray(full.data)) {
+      rows = full.data as Row[];
+    } else {
+      const slim = await db
+        .from(DOMAINS_TABLE)
+        .select("tenant_slug, hostname, status")
+        .eq("status", "active");
+      if (!slim.error && Array.isArray(slim.data)) {
+        rows = slim.data as Row[];
+      }
+    }
+
+    const dbBySlug = new Map<string, string[]>();
+    for (const row of rows) {
+      const slug = (row.tenant_slug || "").trim().toLowerCase();
+      const host = row.hostname ? normalizeHostname(row.hostname) : null;
+      if (!slug || !host) continue;
+      const status = (row.status || "").toLowerCase();
+      const isUsable =
+        status === "active" ||
+        (status === "verified" && row.vercel_verified !== false && row.ssl_ready !== false);
+      if (!isUsable) continue;
+      const list = dbBySlug.get(slug) || [];
+      list.push(host);
+      dbBySlug.set(slug, list);
+    }
+
+    for (const [slug, hosts] of dbBySlug.entries()) {
+      const wwwHost = hosts.find((h) => h.startsWith("www."));
+      const chosen = preferCanonicalCustomHost(slug, wwwHost || hosts[0]);
+      if (chosen) map.set(slug, chosen);
+    }
+  } catch {
+    // non-fatal: keep known custom hosts baseline
+  }
+
+  return map;
 }
 
 export async function tenantWebsiteUrl(slug: string): Promise<string> {

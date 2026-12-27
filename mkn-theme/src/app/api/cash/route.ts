@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import {
   computeShiftTotals,
   loadTenantFinance,
@@ -15,7 +15,7 @@ import { fetchInvoices } from "@/lib/mken/invoices";
 const VALID_EXPENSE_METHODS: ExpensePaymentMethod[] = ["cash", "card", "transfer"];
 
 export async function GET(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "invoices");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "invoices");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import {
   beginContactsConnect,
   disconnectContacts,
@@ -16,7 +16,7 @@ function hostFrom(request: Request): string {
 }
 
 export async function GET(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "crm");
   if (!scope.slug) {
     return NextResponse.json({ success: false, message: scope.message }, { status: scope.status || 401 });
   }
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "crm");
   if (!scope.slug) {
     return NextResponse.json({ success: false, message: scope.message }, { status: scope.status || 401 });
   }

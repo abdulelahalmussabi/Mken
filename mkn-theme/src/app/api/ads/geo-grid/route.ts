@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import {
   dataforseoConfigured,
   geoCreditsForSlug,
@@ -13,7 +13,7 @@ import {
 import { loadNapSiteSnapshot } from "@/lib/mken/gbp";
 
 export async function GET(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "googleMaps");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },
@@ -48,7 +48,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "googleMaps");
   if (!scope.slug) {
     return NextResponse.json(
       { success: false, message: scope.message },

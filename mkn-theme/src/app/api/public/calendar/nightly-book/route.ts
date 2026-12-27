@@ -4,6 +4,7 @@ import {
   createDirectNightlyBooking,
   resolvePublicTenantFailClosed,
 } from "@/lib/calendar/hospitality-service";
+import { gatedPublicTenantFeature } from "@/lib/mken/saas-guard";
 
 /**
  * POST /api/public/calendar/nightly-book
@@ -34,6 +35,14 @@ export async function POST(request: Request) {
   );
   if (!tenantId) {
     return NextResponse.json({ success: false, message: "غير موجود" }, { status: 404 });
+  }
+
+  const gate = await gatedPublicTenantFeature(tenantId, "booking");
+  if (!gate.ok) {
+    return NextResponse.json(
+      { success: false, message: gate.message, upgradeRequired: true },
+      { status: gate.status }
+    );
   }
 
   const resourceKey = String(body.resource || "").trim();

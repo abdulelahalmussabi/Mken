@@ -154,6 +154,7 @@ export const storefrontEn: Record<StorefrontKey, string> = {
   "storefront.location.ourLocations": "Our locations & branches",
   "storefront.contact.intro": "We'd love to hear from you via the form, WhatsApp, or direct contact details.",
   "storefront.contact.hoursRange": "From {start} to {end}",
+  "storefront.contact.workingHours": "Opening Hours",
   "storefront.steps.1.title": "Request a Service",
   "storefront.steps.1.text": "Contact us or book your appointment online.",
   "storefront.steps.2.title": "Confirm Details",

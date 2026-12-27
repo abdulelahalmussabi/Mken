@@ -7,7 +7,7 @@ import {
 
 type AdminSessionLike = {
   email: string;
-  role: "super" | "client";
+  role: "super" | "operator" | "client";
   clientSlug?: string;
 };
 
@@ -41,6 +41,9 @@ export function pinAdminSessionToBoundHost<T extends AdminSessionLike>(
 ): T | null {
   if (!session) return null;
   if (!boundSlug) return session;
+  if (session.role === "operator") {
+    return null;
+  }
   if (session.role === "super") {
     return { ...session, role: "client", clientSlug: boundSlug };
   }

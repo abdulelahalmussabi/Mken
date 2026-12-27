@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { resolveTenantScope } from "@/lib/auth/scope";
+import { gatedTenantScope } from "@/lib/mken/saas-guard";
 import { canAccessQueueStaffAdmin } from "@/lib/mken/queue-staff";
 import {
   clearRonaqDeliverySecrets,
@@ -15,7 +15,7 @@ function str(value: unknown): string {
 }
 
 export async function GET(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "orders");
   if (!scope.slug || !scope.session) {
     return NextResponse.json(
       { success: false, message: scope.message || "يلزم تسجيل الدخول" },
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const scope = await resolveTenantScope(request);
+  const scope = await gatedTenantScope(request, "orders");
   if (!scope.slug || !scope.session) {
     return NextResponse.json(
       { success: false, message: scope.message || "يلزم تسجيل الدخول" },
