@@ -5,8 +5,14 @@ import { PlanPrices } from "@/components/marketing/PlanPrices";
 import { marketingPageMeta } from "@/lib/mken/seo";
 import { getServerI18n } from "@/lib/i18n/server";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { locale, t } = await getServerI18n();
+type PricingPageProps = {
+  searchParams?: Promise<{ lang?: string | string[] }>;
+};
+
+export async function generateMetadata({ searchParams }: PricingPageProps): Promise<Metadata> {
+  const sp = searchParams ? await searchParams : undefined;
+  const queryLocale = typeof sp?.lang === "string" ? sp.lang : Array.isArray(sp?.lang) ? sp.lang[0] : undefined;
+  const { locale, t } = await getServerI18n({ queryLocale });
   return marketingPageMeta(
     "/pricing",
     t("public.pricing.title"),

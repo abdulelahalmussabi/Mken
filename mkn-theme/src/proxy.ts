@@ -208,6 +208,11 @@ export async function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers instanceof Headers ? request.headers : undefined);
   requestHeaders.set(LOCALE_HEADER, resolvedLocale);
   requestHeaders.set(DIR_HEADER, resolvedDir);
+  if (queryLocale) {
+    requestHeaders.set("x-mken-query-locale", queryLocale);
+  } else {
+    requestHeaders.delete("x-mken-query-locale");
+  }
 
   const attachLocale = (res: NextResponse): NextResponse => {
     if (res?.headers && typeof res.headers.set === "function") {

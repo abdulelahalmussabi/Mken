@@ -5,8 +5,14 @@ import Footer from "@/components/Footer";
 import { marketingPageMeta } from "@/lib/mken/seo";
 import { getServerI18n } from "@/lib/i18n/server";
 
-export async function generateMetadata(): Promise<Metadata> {
-  const { locale } = await getServerI18n();
+type HelpPageProps = {
+  searchParams?: Promise<{ lang?: string | string[] }>;
+};
+
+export async function generateMetadata({ searchParams }: HelpPageProps): Promise<Metadata> {
+  const sp = searchParams ? await searchParams : undefined;
+  const queryLocale = typeof sp?.lang === "string" ? sp.lang : Array.isArray(sp?.lang) ? sp.lang[0] : undefined;
+  const { locale } = await getServerI18n({ queryLocale });
   return marketingPageMeta(
     "/help",
     locale === "en" ? "Help Center" : "المساعدة",
@@ -71,8 +77,10 @@ const QUESTIONS_EN = [
   },
 ];
 
-export default async function HelpPage() {
-  const { locale, dir, t: _t } = await getServerI18n();
+export default async function HelpPage({ searchParams }: HelpPageProps) {
+  const sp = searchParams ? await searchParams : undefined;
+  const queryLocale = typeof sp?.lang === "string" ? sp.lang : Array.isArray(sp?.lang) ? sp.lang[0] : undefined;
+  const { locale, dir, t: _t } = await getServerI18n({ queryLocale });
   const questions = locale === "en" ? QUESTIONS_EN : QUESTIONS_AR;
 
   return (

@@ -6,6 +6,47 @@ export const KNOWN_CUSTOM_HOSTS: Record<string, string> = {
   "www.ronaq.store": "ronaq",
 };
 
+/** Preferred canonical custom hostname for known custom-domain tenants (prefers www.). */
+export function knownCustomHostnameForSlug(slug: string): string | null {
+  const key = (slug || "").trim().toLowerCase();
+  if (!key) return null;
+  let apex: string | null = null;
+  for (const [host, targetSlug] of Object.entries(KNOWN_CUSTOM_HOSTS)) {
+    if (targetSlug !== key) continue;
+    if (host.startsWith("www.")) return host;
+    if (!apex) apex = host;
+  }
+  return apex;
+}
+
+const VALID_PUBLIC_HOSTNAME_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
+
+/**
+ * Sanitize an incoming HTTP Host / X-Forwarded-Host header into a safe public
+ * DNS hostname (strips port, whitespace, trailing dot; rejects invalid chars,
+ * IP literals, localhost, and Vercel preview hosts). Returns null if invalid.
+ */
+export function sanitizeRequestHostname(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const first = raw.split(",")[0]?.trim() || "";
+  if (!first || /[\s/\\@#?'"<>]/.test(first)) return null;
+  const withoutPort = first.replace(/:\d+$/, "").replace(/\.$/, "").toLowerCase();
+  if (!withoutPort || withoutPort.length > 253) return null;
+  if (
+    withoutPort === "localhost" ||
+    withoutPort.endsWith(".localhost") ||
+    withoutPort.endsWith(".local") ||
+    withoutPort.endsWith(".internal") ||
+    withoutPort.endsWith(".vercel.app")
+  ) {
+    return null;
+  }
+  if (!VALID_PUBLIC_HOSTNAME_RE.test(withoutPort)) return null;
+  if (withoutPort === "mken.live") return "www.mken.live";
+  return withoutPort;
+}
+
 const SKIP_SUBDOMAINS = new Set(["www", "admin", "mken", "license", "licenses", "api"]);
 
 export function hostnameFromHostHeader(value: string): string {

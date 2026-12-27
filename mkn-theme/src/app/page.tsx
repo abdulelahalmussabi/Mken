@@ -7,7 +7,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { HomeSeasonalBar } from "@/components/home/HomeSeasonalBar";
 import { PlanPrices } from "@/components/marketing/PlanPrices";
-import { SITE_DEFAULT_DESCRIPTION, SITE_DEFAULT_TITLE, marketingPageMeta } from "@/lib/mken/seo";
+import { marketingPageMeta, platformHomeJsonLd } from "@/lib/mken/seo";
 import { getServerI18n } from "@/lib/i18n/server";
 
 const HomePreviewCard = dynamic(
@@ -20,10 +20,27 @@ const HomeContactForm = dynamic(
   { loading: () => <div className="min-h-[24rem] rounded-3xl bg-white" aria-hidden /> }
 );
 
-export const metadata: Metadata = {
-  ...marketingPageMeta("/", SITE_DEFAULT_TITLE, SITE_DEFAULT_DESCRIPTION),
-  title: { absolute: SITE_DEFAULT_TITLE },
+type HomePageProps = {
+  searchParams?: Promise<{ lang?: string | string[] }>;
 };
+
+function readLangParam(sp?: { lang?: string | string[] }): string | undefined {
+  const raw = sp?.lang;
+  if (typeof raw === "string") return raw;
+  if (Array.isArray(raw) && typeof raw[0] === "string") return raw[0];
+  return undefined;
+}
+
+export async function generateMetadata({ searchParams }: HomePageProps): Promise<Metadata> {
+  const queryLocale = readLangParam(searchParams ? await searchParams : undefined);
+  const { locale, t } = await getServerI18n({ queryLocale });
+  const title = t("brand.platformTitle");
+  const description = t("brand.platformDesc");
+  return {
+    ...marketingPageMeta("/", title, description, locale),
+    title: { absolute: title },
+  };
+}
 
 const SERVICE_CARDS = [
   {
@@ -70,10 +87,18 @@ const REASON_CARDS = [
   },
 ];
 
-export default async function HomePage() {
-  const { t: _t } = await getServerI18n();
+export default async function HomePage({ searchParams }: HomePageProps) {
+  const queryLocale = readLangParam(searchParams ? await searchParams : undefined);
+  const { locale, t: _t } = await getServerI18n({ queryLocale });
+  const homeJsonLd = platformHomeJsonLd(locale);
   return (
     <div className="min-h-screen flex flex-col bg-transparent text-foreground font-sans">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(homeJsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
       <Navbar />
       <main className="flex-1">
         <section className="relative z-10 overflow-hidden pt-12 pb-20 lg:pt-20 lg:pb-32 border-b border-white/10 bg-[#09090B]">

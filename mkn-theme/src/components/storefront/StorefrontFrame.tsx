@@ -64,6 +64,7 @@ import {
 } from "@/lib/mken/wa-click";
 import { newBookingId, submitPublicBooking } from "@/lib/mken/book-request";
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
+import type { StorefrontSsrSummary } from "@/lib/mken/storefront-ssr";
 import {
   CalendarCheck,
   Loader2,
@@ -234,9 +235,11 @@ export function localizeKnownStorefrontCta(
 
 export function StorefrontFrame({
   slug,
+  ssrSummary,
   children,
 }: {
   slug: string;
+  ssrSummary?: StorefrontSsrSummary | null;
   children: React.ReactNode;
 }) {
   const { t: _t } = useLanguage();
@@ -986,6 +989,39 @@ export function StorefrontFrame({
           <>
             <Loader2 className="w-8 h-8 animate-spin text-amber-400" />
             <p className="text-sm">{_t("ui.s1173")}</p>
+            {ssrSummary ? (
+              <main className="sr-only" data-ssr-storefront-summary="true">
+                <h1>{ssrSummary.name}</h1>
+                {ssrSummary.tagline ? <p>{ssrSummary.tagline}</p> : null}
+                {ssrSummary.description ? <p>{ssrSummary.description}</p> : null}
+                {ssrSummary.address || ssrSummary.phone ? (
+                  <address>
+                    {ssrSummary.address ? <p>{ssrSummary.address}</p> : null}
+                    {ssrSummary.phone ? <p>{ssrSummary.phone}</p> : null}
+                  </address>
+                ) : null}
+                {ssrSummary.openingHours ? (
+                  <section>
+                    <h2>{_t("storefront.contact.workingHours")}</h2>
+                    <p>{ssrSummary.openingHours}</p>
+                  </section>
+                ) : null}
+                {ssrSummary.services.length > 0 ? (
+                  <section>
+                    <h2>{_t("storefront.services.title")}</h2>
+                    <ul>
+                      {ssrSummary.services.map((srv) => (
+                        <li key={srv.id}>
+                          <span>{srv.name}</span>
+                          {srv.price ? <span> — {srv.price}</span> : null}
+                          {srv.description ? <p>{srv.description}</p> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
+              </main>
+            ) : null}
           </>
         )}
       </div>
