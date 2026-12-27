@@ -15,8 +15,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { loadPublicStorefront } from "@/lib/mken/catalog";
-import { noIndexRobots, siteOrigin } from "@/lib/mken/seo";
-import { tenantWebsiteUrl } from "@/lib/mken/custom-domain";
+import { noIndexRobots, siteOrigin, tenantCanonicalOrigin, toHttpsSchemaImageUrl } from "@/lib/mken/seo";
 import { getServerI18n } from "@/lib/i18n/server";
 
 type Props = {
@@ -65,7 +64,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   let canonicalUrl = "";
   try {
-    const base = await tenantWebsiteUrl(slug);
+    const base = await tenantCanonicalOrigin(slug);
     canonicalUrl = `${base.replace(/\/$/, "")}/services/${service.id}`;
   } catch {
     canonicalUrl = `${siteOrigin()}/subscriber/${slug}/services/${service.id}`;
@@ -114,7 +113,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
 
   let canonicalBase = "";
   try {
-    canonicalBase = (await tenantWebsiteUrl(slug)).replace(/\/$/, "");
+    canonicalBase = (await tenantCanonicalOrigin(slug)).replace(/\/$/, "");
   } catch {
     canonicalBase = `${siteOrigin()}/subscriber/${slug}`;
   }
@@ -129,6 +128,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
   const priceNum = extractPriceNumber(service.price);
 
   // Schema.org Deep JSON-LD
+  const safeServiceImage = toHttpsSchemaImageUrl(service.image);
   const serviceJsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -137,7 +137,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
         "@id": `${pageUrl}#service`,
         name: service.name,
         description: service.description || service.name,
-        image: service.image || undefined,
+        image: safeServiceImage,
         category: service.category || undefined,
         provider: {
           "@type": "LocalBusiness",
@@ -198,7 +198,9 @@ export default async function SmartServiceDetailPage({ params }: Props) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceJsonLd) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(serviceJsonLd).replace(/</g, "\\u003c"),
+        }}
       />
 
       <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">

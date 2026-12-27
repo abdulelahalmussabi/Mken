@@ -70,6 +70,7 @@ const STATIC_ASSET_EXACT_PATHS = new Set([
   "/sw.js",
   "/favicon.ico",
   "/robots.txt",
+  "/sitemap.xml",
 ]);
 
 const STATIC_ASSET_PREFIXES = [

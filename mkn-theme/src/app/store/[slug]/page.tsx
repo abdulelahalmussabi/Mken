@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { StorefrontFrame } from "@/components/storefront/StorefrontFrame";
 import SubscriberStorefrontPage from "@/app/subscriber/[slug]/page";
+import { loadPublicStorefront } from "@/lib/mken/catalog";
+import { buildStorefrontSsrSummary } from "@/lib/mken/storefront-ssr";
 import { loadStorefrontSeo, noIndexRobots, tenantPageMetadata } from "@/lib/mken/seo";
 
 export async function generateMetadata({
@@ -22,8 +24,10 @@ export default async function StoreAliasPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  const storefront = await loadPublicStorefront(slug);
+  const ssrSummary = storefront ? buildStorefrontSsrSummary(storefront) : null;
   return (
-    <StorefrontFrame slug={slug}>
+    <StorefrontFrame slug={slug} ssrSummary={ssrSummary}>
       <SubscriberStorefrontPage />
     </StorefrontFrame>
   );

@@ -701,6 +701,52 @@ export async function writeTenantConfig(
   return { error: formatTenantWriteError(lastError) };
 }
 
+export interface SitemapTenantRow extends TenantRow {
+  claim_status?: string | null;
+  updated_at?: string | null;
+}
+
+/**
+ * Fetches tenant rows with status/claim columns for sitemap filtering,
+ * gracefully falling back to narrower column sets if older schemas lack columns.
+ */
+export async function fetchSitemapTenantRows(): Promise<SitemapTenantRow[]> {
+  const db = getTenantDb();
+  if (!db) {
+    return DEFAULT_CLIENTS.map((seed) => ({
+      tenant_slug: seed.slug,
+      business_name: seed.name,
+      subscription_status: seed.active ? "active" : "inactive",
+      claim_status: seed.claimStatus || "claimed",
+      config_data: mergeIntoConfig({}, seed),
+      created_at: seed.createdAt,
+    }));
+  }
+
+  const selects = [
+    "tenant_slug, business_name, subscription_status, subscription_end, claim_status, config_data, created_at, updated_at",
+    "tenant_slug, business_name, subscription_status, subscription_end, config_data, created_at",
+    TENANT_COLUMNS,
+  ];
+
+  for (const cols of selects) {
+    const { data, error } = await db.from(TENANT_TABLE).select(cols);
+    if (!error && Array.isArray(data)) {
+      return (data as unknown as SitemapTenantRow[]).filter((row) => !isPlatformSlug(row.tenant_slug));
+    }
+    if (error && !isMissingColumnError(error)) break;
+  }
+
+  return DEFAULT_CLIENTS.map((seed) => ({
+    tenant_slug: seed.slug,
+    business_name: seed.name,
+    subscription_status: seed.active ? "active" : "inactive",
+    claim_status: seed.claimStatus || "claimed",
+    config_data: mergeIntoConfig({}, seed),
+    created_at: seed.createdAt,
+  }));
+}
+
 export async function fetchTenants(): Promise<ClientRecord[] | null> {
   const db = getTenantDb();
   if (!db) {
