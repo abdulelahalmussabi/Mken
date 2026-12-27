@@ -18,6 +18,7 @@ export const commonEn: Record<CommonKey, string> = {
   "nav.help": "Help",
   "nav.terms": "Terms & Conditions",
   "nav.privacy": "Privacy Policy",
+  "nav.refund": "Refund Policy",
   "nav.license": "Licenses",
   "nav.login": "Sign in",
   "nav.register": "Start trial",

@@ -16,6 +16,7 @@ export const commonAr = {
   "nav.help": "المساعدة",
   "nav.terms": "الشروط والأحكام",
   "nav.privacy": "سياسة الخصوصية",
+  "nav.refund": "سياسة الاسترجاع",
   "nav.license": "التراخيص",
   "nav.login": "تسجيل الدخول",
   "nav.register": "ابدأ التجربة",

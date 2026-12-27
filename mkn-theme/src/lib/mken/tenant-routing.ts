@@ -27,6 +27,8 @@ const KNOWN_TENANT_EXACT_PATHS = new Set([
   "/privacy.html",
   "/terms",
   "/terms.html",
+  "/refund",
+  "/refund.html",
   "/auth",
   "/help",
   "/admin",

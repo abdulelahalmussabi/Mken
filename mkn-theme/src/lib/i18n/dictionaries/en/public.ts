@@ -117,6 +117,8 @@ export const publicEn: Record<PublicKey, string> = {
   "public.terms.legalNotice": "The Arabic version is the authoritative legal text in the event of any discrepancy under the laws of the Kingdom of Saudi Arabia.",
   "public.privacy.title": "Privacy Policy",
   "public.privacy.legalNotice": "Makkan complies with the Saudi Personal Data Protection Law (PDPL). The Arabic text prevails in case of interpretation differences.",
+  "public.refund.title": "Refund Policy",
+  "public.refund.legalNotice": "Makkan's refund policy covering the 7-day refund window, annual subscription cancellation, and free trial terms. The Arabic text prevails in case of interpretation differences.",
   "public.license.title": "On-Premise Licenses",
   "public.license.subtitle": "Choose the license plan for your business and complete activation",
   "public.license.successTitle": "License issued successfully",

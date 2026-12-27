@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { Route } from "next";
 import { MapPin, Phone, Mail, Sparkles, Heart } from "lucide-react";
 import { useOccasion } from "@/context/OccasionContext";
 import { useLanguage } from "@/context/LanguageContext";
@@ -187,6 +188,10 @@ export default function Footer() {
             <a href="https://www.mken.live/terms" className="hover:text-emerald-300 transition-colors">
               {t("nav.terms")}
             </a>
+            <span>•</span>
+            <Link href={"/refund" as Route} className="hover:text-emerald-300 transition-colors">
+              {t("nav.refund")}
+            </Link>
             <span>•</span>
             <span>{t("public.footer.activeTheme")} <strong className="text-emerald-600 dark:text-emerald-400">{occasionDetails.shortName}</strong></span>
             <span>•</span>

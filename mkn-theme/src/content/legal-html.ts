@@ -2,7 +2,7 @@ import { FREELANCE_DOCUMENT_NUMBER } from "@/lib/mken/platform-identity";
 
 export const privacyHtml = `
 <article id="ar" lang="ar" dir="rtl">
-  <p class="lp-legal__kicker">سياسة الخصوصية · آخر تحديث: 4 سبتمبر 2026</p>
+  <p class="lp-legal__kicker">سياسة الخصوصية · آخر تحديث: 27 ديسمبر 2026</p>
   <h1>سياسة الخصوصية لمنصة مكّن</h1>
   <p>تحترم منصة <strong>مكّن</strong> (الموقع: <a href="https://mken.live">https://mken.live</a> والنطاقات الفرعية مثل <span dir="ltr">*.mken.live</span>) خصوصيتك. توضّح هذه الصفحة البيانات التي نجمعها — بما في ذلك بيانات Google عند تسجيل الدخول أو ربط الخدمات — وكيف نستخدمها، ونحفظها، ونحذفها. نلتزم بنظام حماية البيانات الشخصية السعودي (PDPL) الصادر عن سدايا، وبسياسة بيانات مستخدمي خدمات Google APIs بما في ذلك متطلبات الاستخدام المحدود (Limited Use).</p>
   <h2>1. من نحن</h2>
@@ -53,7 +53,9 @@ export const privacyHtml = `
     <li>لا يسمح للبشر بقراءة بيانات Google إلا بموافقة المستخدم للدعم، أو لأغراض أمنية/قانونية، أو عندما تكون البيانات مجمّعة ومجهولة الهوية</li>
   </ul>
   <h2>6. أين تُحفظ البيانات ولمن تُشارك والتعمية التشفيرية</h2>
-  <p>تُستضاف المنصة لدى مزوّدين تقنيين يعملون كمعالجين وفق تعليماتنا، أبرزهم Vercel (الاستضافة) وSupabase (قاعدة البيانات والمصادقة). تُحفظ رموز Google OAuth على الخادم بعد تشفيرها ببروتوكول <span dir="ltr">AES-256-GCM</span> ولا تُعرض في المتصفح ولا تُخزن كنص صريح، مع تطبيق سجلات تدقيق أمنية رقمية محصنة (Audit Logs) لجميع عمليات الربط والمزامنة. قد نشارك حداً أدنى من البيانات مع:</p>
+  <p>تُستضاف المنصة لدى مزوّدين تقنيين يعملون كمعالجين وفق تعليماتنا، أبرزهم Vercel (الاستضافة) وSupabase (قاعدة البيانات والمصادقة). تُحفظ رموز Google OAuth على الخادم بعد تشفيرها ببروتوكول <span dir="ltr">AES-256-GCM</span> ولا تُعرض في المتصفح ولا تُخزن كنص صريح، مع تطبيق سجلات تدقيق أمنية رقمية محصنة (Audit Logs) لجميع عمليات الربط والمزامنة.</p>
+  <p><strong>نقل البيانات عبر الحدود:</strong> يشمل مزوّدو البنية التحتية المعالجون للبيانات كلاً من <strong>Supabase</strong> (مستضافة في مومباي، الهند) و<strong>Vercel</strong> (مستضافة في الولايات المتحدة الأمريكية)، وعليه قد تُخزَّن بعض البيانات الشخصية أو تُعالَج خارج المملكة العربية السعودية. يتم هذا النقل وفق ضمانات تعاقدية وتقنية مناسبة وبما يتوافق مع نظام حماية البيانات الشخصية السعودي (PDPL) ولائحة نقل البيانات الشخصية إلى خارج المملكة الصادرة عن الهيئة السعودية للبيانات والذكاء الاصطناعي (سدايا - SDAIA).</p>
+  <p>قد نشارك حداً أدنى من البيانات مع:</p>
   <ul>
     <li>مزوّد الدفع لإتمام الفاتورة</li>
     <li>WhatsApp Cloud API لإرسال الرسائل التي تطلبها</li>
@@ -77,11 +79,11 @@ export const privacyHtml = `
   <p>قد نحدّث هذه السياسة عند تغيّر الخدمة أو النظام. تاريخ «آخر تحديث» أعلى الصفحة هو المرجع. الاستمرار في استخدام المنصة بعد التحديث يعني الاطلاع على النسخة الجديدة.</p>
   <h2>12. التواصل</h2>
   <p>مسؤول الخصوصية / الدعم: <a href="mailto:info@mken.live">info@mken.live</a> · واتساب <a href="https://wa.me/966543530333" dir="ltr">+966 54 353 0333</a> · المملكة العربية السعودية.</p>
-  <p>انظر أيضاً: <a href="/terms">شروط الخدمة</a>.</p>
+  <p>انظر أيضاً: <a href="/terms">شروط الخدمة</a> · <a href="/refund">سياسة الاسترجاع</a>.</p>
 </article>
 <hr>
 <article id="en" lang="en" dir="ltr">
-  <p class="lp-legal__kicker">Privacy Policy · Last updated: 4 September 2026</p>
+  <p class="lp-legal__kicker">Privacy Policy · Last updated: 27 December 2026</p>
   <h1>Mken Privacy Policy</h1>
   <p><strong>Mken</strong> (website: <a href="https://mken.live">https://mken.live</a> and subdomains such as *.mken.live) explains here what data we collect — including Google user data when you sign in or connect Google services — how we use it, how we store it, and how you can request deletion. We comply with the Saudi Personal Data Protection Law (PDPL / SDAIA) and the Google API Services User Data Policy, including the Limited Use requirements.</p>
   <h2>1. Who we are</h2>
@@ -132,7 +134,9 @@ export const privacyHtml = `
     <li>Humans do not read Google user data unless we have the user’s affirmative agreement for support, it is necessary for security / legal compliance, or the data is aggregated and anonymized</li>
   </ul>
   <h2>6. Storage, security controls, and encryption</h2>
-  <p>The platform is hosted with technical processors acting on our instructions, primarily Vercel (hosting) and Supabase (database and authentication). Google OAuth tokens are stored on the server encrypted at rest using <code>AES-256-GCM</code>, are never stored in plaintext, and are never exposed in the client browser. Digital audit logs track all synchronization and management events. We may share the minimum necessary data with:</p>
+  <p>The platform is hosted with technical processors acting on our instructions, primarily Vercel (hosting) and Supabase (database and authentication). Google OAuth tokens are stored on the server encrypted at rest using <code>AES-256-GCM</code>, are never stored in plaintext, and are never exposed in the client browser. Digital audit logs track all synchronization and management events.</p>
+  <p><strong>Cross-border data transfer:</strong> Our infrastructure subprocessors include <strong>Supabase</strong> (hosted in Mumbai, India) and <strong>Vercel</strong> (hosted in the United States), so some personal data may be stored or processed outside the Kingdom of Saudi Arabia. Any such cross-border transfer is carried out with appropriate contractual and technical safeguards in accordance with the Saudi Personal Data Protection Law (PDPL) and the Saudi Data and Artificial Intelligence Authority (SDAIA) regulations on transferring personal data outside the Kingdom.</p>
+  <p>We may share the minimum necessary data with:</p>
   <ul>
     <li>Our payment processor to complete a charge</li>
     <li>WhatsApp Cloud API to send messages you request</li>
@@ -156,13 +160,13 @@ export const privacyHtml = `
   <p>We may update this policy when the product or the law changes. The “Last updated” date at the top is the source of truth. Continued use after an update constitutes notice of the new version.</p>
   <h2>12. Contact</h2>
   <p>Privacy / support: <a href="mailto:info@mken.live">info@mken.live</a> · WhatsApp <a href="https://wa.me/966543530333">+966 54 353 0333</a> · Kingdom of Saudi Arabia.</p>
-  <p>See also: <a href="/terms">Terms of Service</a>.</p>
+  <p>See also: <a href="/terms">Terms of Service</a> · <a href="/refund">Refund Policy</a>.</p>
 </article>
 `;
 
 export const termsHtml = `
 <article id="ar" lang="ar" dir="rtl">
-  <p class="lp-legal__kicker">شروط الخدمة · آخر تحديث: 4 سبتمبر 2026</p>
+  <p class="lp-legal__kicker">شروط الخدمة · آخر تحديث: 27 ديسمبر 2026</p>
   <h1>شروط خدمة منصة مكّن</h1>
   <p>باستخدامك موقع <a href="https://mken.live">https://mken.live</a> أو أي نطاق فرعي (مثل <span dir="ltr">*.mken.live</span>) أو بتسجيل الدخول — بما في ذلك عبر حساب Google — فإنك توافق على هذه الشروط وعلى <a href="/privacy">سياسة الخصوصية</a>. إذا كنت تستخدم المنصة نيابةً عن منشأة، فإنك تقرّ بأنك مخوّل بإلزام تلك المنشأة.</p>
   <h2>1. الخدمة</h2>
@@ -179,7 +183,8 @@ export const termsHtml = `
   <h2>4. محتوى العميل ومواقع المستأجرين</h2>
   <p>تبقى مالكاً للمحتوى الذي ترفعه (نصوص، صور، بيانات نشاط). تمنح مكّن ترخيصاً غير حصري لعرض هذا المحتوى وتشغيل الخدمة (بما في ذلك النطاقات الفرعية والنطاقات المخصصة). تلتزم بعدم رفع محتوى غير نظامي أو منتهك لحقوق الغير، وبأنك مخوّل بنشر بيانات النشاط التجاري التي تدخلها.</p>
   <h2>5. التجربة والاشتراك والمدفوعات وسياسة الاسترداد</h2>
-  <p>قد تُتاح فترة تجربة محدودة حسب الباقة المختارة. بعد انتهائها قد تُقيَّد ميزات مدفوعة أو يتحول الحساب حسب الباقة. الأسعار تُعرض بالريال السعودي ما لم يُذكر خلاف ذلك؛ باقة «صفحة ويب» بسعر 598 ر.س / سنوياً شامل الضريبة، وتُعرض تفاصيل الضريبة لبقية الباقات في صفحة الأسعار. تُعالَج المدفوعات عبر مزوّد دفع مرخّص. سياسة الاسترداد: يحق للمشترك استرداد كامل المبلغ خلال 7 أيام من الاشتراك الأول في حال عدم الاستخدام، باستثناء الدومين الخاص المُفعّل أو الطلبات المخصصة.</p>
+  <p>قد تُتاح فترة تجربة مجانية محدودة حسب الباقة المختارة دون أي رسوم خلال فترة التجربة، وتبدأ الفوترة فقط عند قيام المشترك بالترقية أو الاشتراك في باقة مدفوعة. بعد انتهاء التجربة قد تُقيَّد الميزات المدفوعة أو يتحول الحساب حسب الباقة. الأسعار تُعرض بالريال السعودي ما لم يُذكر خلاف ذلك؛ باقة «صفحة ويب» بسعر 598 ر.س / سنوياً شامل الضريبة، وتُعرض تفاصيل الضريبة لبقية الباقات في صفحة الأسعار. تُعالَج المدفوعات عبر مزوّد دفع مرخّص.</p>
+  <p><strong>إلغاء الاشتراك السنوي:</strong> يؤدي إلغاء الاشتراك السنوي إلى إيقاف التجديد التلقائي عند نهاية الفترة السنوية المدفوعة الحالية، وتبقى الخدمة مفعّلة ومتاحة حتى نهاية تلك الفترة. <strong>سياسة الاسترداد:</strong> يحق للمشترك استرداد كامل المبلغ خلال 7 أيام من الاشتراك الأول في حال عدم الاستخدام، باستثناء الدومين الخاص المُفعّل أو الطلبات المخصصة. للاطلاع على التفاصيل الكاملة وإجراءات تقديم الطلب راجع <a href="/refund">سياسة الاسترجاع</a>.</p>
   <h2>6. الاستخدام المقبول</h2>
   <p>يُحظر: إساءة استخدام واجهات البرمجة، محاولة اختراق المنصة، إرسال رسائل عشوائية عبر واتساب أو البريد، انتحال صفة الغير، أو استخدام بيانات Google أو بيانات العملاء بما يخالف موافقة المستخدم أو أنظمة المملكة. أنت المسؤول عن امتثال رسائلك لأنظمة الاتصالات والتجارة الإلكترونية.</p>
   <h2>7. إخلاء المسؤولية وحدود الضمان</h2>
@@ -190,12 +195,14 @@ export const termsHtml = `
   <p>يمكنك التوقف عن الاستخدام وحذف الحساب وفق سياسة الخصوصية. يجوز لنا إنهاء الوصول عند الإخلال الجوهري بهذه الشروط أو عند عدم سداد المستحقات. بعد الإنهاء نتوقف عن استخدام رموز Google ونحذف البيانات التشغيلية وفق سياسة الخصوصية والالتزامات النظامية.</p>
   <h2>10. القانون والاختصاص</h2>
   <p>تخضع هذه الشروط لأنظمة المملكة العربية السعودية. يُسعى لحل النزاع ودياً أولاً، ثم تكون الجهة القضائية المختصة في المملكة هي صاحبة الاختصاص.</p>
-  <h2>11. التواصل</h2>
+  <h2>11. الفوترة الإلكترونية والامتثال الضريبي (هيئة الزكاة والضريبة والجمارك - ZATCA)</h2>
+  <p>يتحمل كل تاجر أو مشترك المسؤولية الكاملة والمنفردة عن إصدار وربط وتجديد وصيانة شهادات الفوترة الإلكترونية الخاصة بمنشأته (<span dir="ltr">CSID</span>) لدى هيئة الزكاة والضريبة والجمارك (<span dir="ltr">ZATCA</span>)، وكذلك عن صحة بياناته الضريبية (مثل الرقم الضريبي والسجل التجاري ونسب الضريبة) وعن امتثاله الضريبي الكامل أمام الجهات المختصة. توفر منصة مكّن الأدوات التقنية المساعدة حسب الباقة المفعّلة ولا تتحمل أي مسؤولية عن تقصير المشترك في إصدار الشهادات أو الإقرار الضريبي.</p>
+  <h2>12. التواصل</h2>
   <p><a href="mailto:info@mken.live">info@mken.live</a> · واتساب <a href="https://wa.me/966543530333" dir="ltr">+966 54 353 0333</a>.</p>
 </article>
 <hr>
 <article id="en" lang="en" dir="ltr">
-  <p class="lp-legal__kicker">Terms of Service · Last updated: 4 September 2026</p>
+  <p class="lp-legal__kicker">Terms of Service · Last updated: 27 December 2026</p>
   <h1>Mken Terms of Service</h1>
   <p>By using <a href="https://mken.live">https://mken.live</a>, any subdomain (such as *.mken.live), or by signing in — including with Google — you agree to these Terms and to the <a href="/privacy">Privacy Policy</a>. If you use the platform on behalf of a business, you represent that you are authorized to bind that business.</p>
   <h2>1. The service</h2>
@@ -212,7 +219,8 @@ export const termsHtml = `
   <h2>4. Customer content and tenant sites</h2>
   <p>You retain ownership of content you upload (text, images, business data). You grant Mken a non-exclusive licence to host and display that content to operate the service (including subdomains and custom domains). You must not upload unlawful content or content that infringes others’ rights, and you must be authorized to publish the business information you enter.</p>
   <h2>5. Trials, subscriptions, payments, and refund policy</h2>
-  <p>A limited trial may be offered depending on the selected plan. After it ends, paid features may be restricted or the account may convert according to the plan. Prices are in Saudi riyals unless stated otherwise; the Web Page plan is SAR 598 / year, VAT included, and VAT details for other plans are shown on the Pricing page. Payments are processed by a licensed payment provider. Refund policy: full refund within 7 days of first subscription if unused, except activated custom domain or custom request.</p>
+  <p>A limited free trial may be offered depending on the selected plan with no charge during the trial period; billing starts only when the subscriber upgrades or subscribes to a paid plan. After the trial ends, paid features may be restricted or the account may convert according to the plan. Prices are in Saudi riyals unless stated otherwise; the Web Page plan is SAR 598 / year, VAT included, and VAT details for other plans are shown on the Pricing page. Payments are processed by a licensed payment provider.</p>
+  <p><strong>Annual subscription cancellation:</strong> Cancelling an annual subscription stops automatic renewal at the end of the current paid annual period, and the service remains active until the end of that period. <strong>Refund policy:</strong> full refund within 7 days of first subscription if unused, except activated custom domain or custom request. For full details and request steps, see our <a href="/refund">Refund Policy</a>.</p>
   <h2>6. Acceptable use</h2>
   <p>You must not abuse APIs, attempt to compromise the platform, send spam via WhatsApp or email, impersonate others, or use Google or customer data beyond user consent or Saudi law. You are responsible for the legality of your own messages under communications and e-commerce rules.</p>
   <h2>7. Disclaimers</h2>
@@ -223,7 +231,63 @@ export const termsHtml = `
   <p>You may stop using the service and request account deletion under the Privacy Policy. We may terminate access for material breach or non-payment. After termination we stop using Google tokens and delete operational data as described in the Privacy Policy and legal retention duties.</p>
   <h2>10. Governing law</h2>
   <p>These Terms are governed by the laws of the Kingdom of Saudi Arabia. Parties will first attempt an amicable resolution; competent Saudi courts then have jurisdiction.</p>
-  <h2>11. Contact</h2>
+  <h2>11. E-Invoicing (ZATCA) and Tax Compliance</h2>
+  <p>Each merchant or subscriber is solely responsible for issuing, linking, renewing, and maintaining their own ZATCA e-invoicing certificates (<code>CSID</code>) with the Zakat, Tax and Customs Authority (ZATCA), as well as for the accuracy of their tax information (including VAT number, commercial registration, and applicable tax rates) and their own tax compliance. Mken provides technical tools according to the active plan and bears no liability for a merchant’s failure to obtain or maintain valid ZATCA certificates or fulfill tax obligations.</p>
+  <h2>12. Contact</h2>
   <p><a href="mailto:info@mken.live">info@mken.live</a> · WhatsApp <a href="https://wa.me/966543530333">+966 54 353 0333</a>.</p>
+</article>
+`;
+
+export const refundHtml = `
+<article id="ar" lang="ar" dir="rtl">
+  <p class="lp-legal__kicker">سياسة الاسترجاع والاسترداد · آخر تحديث: 27 ديسمبر 2026</p>
+  <h1>سياسة الاسترجاع والاسترداد لمنصة مكّن</h1>
+  <p>توضّح هذه الصفحة شروط الاسترداد وإلغاء الاشتراكات والتجربة المجانية لاشتراكات منصة <strong>مكّن</strong> (<a href="https://mken.live">https://mken.live</a>) التي يشغّلها مشغّل المنصة (وثيقة عمل حر رقم: <span dir="ltr">${FREELANCE_DOCUMENT_NUMBER}</span>).</p>
+  <h2>1. ضمان الاسترداد خلال 7 أيام</h2>
+  <p>يحق للمشترك استرداد كامل المبلغ خلال 7 أيام من الاشتراك الأول في حال عدم الاستخدام، باستثناء الدومين الخاص المُفعّل أو الطلبات المخصصة.</p>
+  <ul>
+    <li>يسري الاسترداد الكامل على الاشتراك المدفوع الأول خلال 7 أيام ميلادية من تاريخ السداد بشرط عدم استخدام الخدمة التشغيلية أو تفعيل المزايا المدفوعة.</li>
+    <li>تُستثنى من الاسترداد رسوم الدومين الخاص (النطاق المستقل) بعد تسجيله أو تفعيله، وكذلك الطلبات المخصصة أو أعمال الإعداد المنفّذة بناءً على طلب المشترك.</li>
+  </ul>
+  <h2>2. كيفية طلب الاسترداد والمدة الزمنية</h2>
+  <p>لتقديم طلب استرداد، يُرجى التواصل مع فريق الدعم عبر إحدى القنوات الرسمية التالية مع تزويدنا بتفاصيل الحساب أو رقم الطلب/الفاتورة:</p>
+  <ul>
+    <li>البريد الإلكتروني الرسمي: <a href="mailto:info@mken.live">info@mken.live</a></li>
+    <li>واتساب الدعم الرسمي: <a href="https://wa.me/966543530333" dir="ltr">+966 54 353 0333</a></li>
+  </ul>
+  <p>تتم مراجعة طلبات الاسترداد خلال <strong>3 أيام عمل</strong> من استلام الطلب مكتملاً. وعند الموافقة، يُعاد المبلغ إلى <strong>وسيلة الدفع الأصلية</strong> خلال <strong>7 إلى 14 يوم عمل</strong> بحسب سياسة البنك ومزوّد بوابة الدفع.</p>
+  <h2>3. إلغاء الاشتراك السنوي</h2>
+  <p>يمكن للمشترك إلغاء اشتراكه السنوي في أي وقت قبل موعد التجديد. يؤدي الإلغاء إلى <strong>إيقاف التجديد التلقائي</strong> عند نهاية الفترة السنوية المدفوعة الحالية، وتبقى الخدمة مفعّلة ومتاحة بالكامل حتى نهاية تلك الفترة المدفوعة دون أي رسوم إضافية.</p>
+  <h2>4. الفترة التجريبية المجانية</h2>
+  <p>لا يتم تحصيل أي رسوم خلال الفترة التجريبية المجانية. تبدأ الفوترة وتحصيل الرسوم فقط عندما يختار المشترك الترقية أو الاشتراك في إحدى الباقات المدفوعة.</p>
+  <h2>5. التواصل</h2>
+  <p>للاستفسارات المتعلقة بالاسترداد أو الفوترة: <a href="mailto:info@mken.live">info@mken.live</a> · واتساب <a href="https://wa.me/966543530333" dir="ltr">+966 54 353 0333</a>.</p>
+  <p>انظر أيضاً: <a href="/terms">شروط الخدمة</a> · <a href="/privacy">سياسة الخصوصية</a>.</p>
+</article>
+<hr>
+<article id="en" lang="en" dir="ltr">
+  <p class="lp-legal__kicker">Refund Policy · Last updated: 27 December 2026</p>
+  <h1>Mken Refund Policy</h1>
+  <p>This page explains the refund, subscription cancellation, and free-trial terms for subscriptions on <strong>Mken</strong> (<a href="https://mken.live">https://mken.live</a>), operated by the platform operator (Freelance Work Document No. <span dir="ltr">${FREELANCE_DOCUMENT_NUMBER}</span>).</p>
+  <h2>1. 7-day full refund guarantee</h2>
+  <p>Subscribers are entitled to a full refund within 7 days of first subscription if unused, except activated custom domain or custom request.</p>
+  <ul>
+    <li>The full refund applies to the first paid subscription within 7 calendar days of payment provided the paid service has not been used.</li>
+    <li>Activated custom domains and custom requests or bespoke setup work already performed are excluded from refunds.</li>
+  </ul>
+  <h2>2. How to request a refund and processing timelines</h2>
+  <p>To request a refund, contact our support team through either official channel and include your account and order/invoice details:</p>
+  <ul>
+    <li>Official email: <a href="mailto:info@mken.live">info@mken.live</a></li>
+    <li>Official WhatsApp support: <a href="https://wa.me/966543530333">+966 54 353 0333</a></li>
+  </ul>
+  <p>Refund requests are reviewed within <strong>3 business days</strong>. Approved refunds are returned to the <strong>original payment method</strong> within <strong>7–14 business days</strong>, depending on your bank and the payment gateway.</p>
+  <h2>3. Annual subscription cancellation</h2>
+  <p>You may cancel an annual subscription at any time before renewal. Cancelling stops <strong>automatic renewal</strong> at the end of the current paid annual period, and the service remains active until the end of that paid period.</p>
+  <h2>4. Free trial</h2>
+  <p>There is no charge during the free trial. Billing starts only when the subscriber upgrades or subscribes to a paid plan.</p>
+  <h2>5. Contact</h2>
+  <p>For refund or billing questions: <a href="mailto:info@mken.live">info@mken.live</a> · WhatsApp <a href="https://wa.me/966543530333">+966 54 353 0333</a>.</p>
+  <p>See also: <a href="/terms">Terms of Service</a> · <a href="/privacy">Privacy Policy</a>.</p>
 </article>
 `;

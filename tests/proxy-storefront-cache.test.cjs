@@ -144,6 +144,10 @@ function createProxyHarness({
 }) {
   const stubs = {
     'next/server': { NextResponse: MockNextResponse },
+    'next/headers': {
+      cookies: async () => ({ get: () => undefined }),
+      headers: async () => new Headers(),
+    },
     '@/lib/mken/preview': {
       attachUnclaimedRobotsHeader:
         attachUnclaimedRobotsHeader || (async (res) => res),

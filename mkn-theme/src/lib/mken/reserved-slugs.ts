@@ -22,6 +22,7 @@ export const PLATFORM_SYSTEM_SLUGS = new Set([
   "preview",
   "privacy",
   "terms",
+  "refund",
   "track",
   "queue",
   "queue-display",

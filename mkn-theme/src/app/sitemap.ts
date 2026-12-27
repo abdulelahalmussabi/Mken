@@ -74,6 +74,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       { path: "/work", enabled: pagesCfg.enabled.work, changeFrequency: "weekly", priority: 0.6 },
       { path: "/privacy", enabled: true, changeFrequency: "yearly", priority: 0.3 },
       { path: "/terms", enabled: true, changeFrequency: "yearly", priority: 0.3 },
+      { path: "/refund", enabled: true, changeFrequency: "yearly", priority: 0.3 },
     ];
 
     const tenantPages: MetadataRoute.Sitemap = [];
@@ -140,6 +141,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/help", changeFrequency: "monthly", priority: 0.6 },
     { path: "/privacy", changeFrequency: "yearly", priority: 0.4 },
     { path: "/terms", changeFrequency: "yearly", priority: 0.4 },
+    { path: "/refund", changeFrequency: "yearly", priority: 0.4 },
   ];
 
   for (const route of marketingRoutes) {
