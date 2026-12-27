@@ -418,7 +418,14 @@ export function PlanPrices({ heading = "h2" }: { heading?: "h1" | "h2" }) {
         {/* VAT & Refund Policy Notes */}
         <div className="text-center space-y-1.5">
           <p className="text-xs text-slate-600 font-medium">{t("public.pricing.vatNote")}</p>
-          <p className="text-xs text-slate-500">{t("public.pricing.refundNote")}</p>
+          <p className="text-xs text-slate-500">
+            <Link
+              href={"/refund" as Route}
+              className="underline decoration-slate-400 underline-offset-4 hover:text-emerald-800 transition-colors"
+            >
+              {t("public.pricing.refundNote")}
+            </Link>
+          </p>
         </div>
       </div>
     </section>

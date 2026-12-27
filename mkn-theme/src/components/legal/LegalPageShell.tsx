@@ -29,6 +29,9 @@ export default function LegalPageShell({ html }: { html: string }) {
           <Link href={"/terms" as Route} className="hover:text-amber-600">
             {t("nav.terms")}
           </Link>
+          <Link href={"/refund" as Route} className="hover:text-amber-600">
+            {t("nav.refund")}
+          </Link>
         </div>
       </nav>
       <main className="flex-1 w-full">
