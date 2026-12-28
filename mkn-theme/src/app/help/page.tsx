@@ -3,6 +3,7 @@ import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { marketingPageMeta } from "@/lib/mken/seo";
+import { SAVER_PRICE_DISPLAY_AR, SAVER_PRICE_DISPLAY_EN } from "@/lib/mken/plans";
 import { getServerI18n } from "@/lib/i18n/server";
 
 type HelpPageProps = {
@@ -17,7 +18,7 @@ export async function generateMetadata({ searchParams }: HelpPageProps): Promise
     "/help",
     locale === "en" ? "Help Center" : "المساعدة",
     locale === "en"
-      ? "How to create a merchant account, choose a plan, confirm your email, reset your password, and contact Makkan."
+      ? "How to create a merchant account, choose a plan, confirm your email, reset your password, and contact Mken."
       : "كيفية إنشاء حساب تاجر، اختيار الباقة المناسبة، تأكيد البريد، استعادة كلمة المرور، والتواصل مع مكّن عبر الهاتف وواتساب وinfo@mken.live.",
     locale
   );
@@ -30,7 +31,7 @@ const QUESTIONS_AR = [
   },
   {
     q: "ما هي باقة «صفحة ويب» وماذا تشمل؟",
-    a: "باقة «صفحة ويب» بسعر 598 ر.س / سنوياً شامل الضريبة، وهي صفحة تعريفية دون أي خدمات إضافية على نطاق فرعي mken.live (اسم النشاط، الشعار، الغلاف، النبذة، معرض الصور، قائمة خدمات/منتجات للعرض فقط، ساعات العمل، رابط خرائط Google، وأزرار تواصل كروابط مباشرة). لا تشمل الحجز الإلكتروني أو الطابور أو الفواتير أو المتجر أو أتمتة واتساب، ويمكنك الترقية في أي وقت مع الاحتفاظ بكامل محتوى صفحتك.",
+    a: `باقة «صفحة ويب» بسعر ${SAVER_PRICE_DISPLAY_AR}، وهي صفحة تعريفية دون أي خدمات إضافية على نطاق فرعي mken.live (اسم النشاط، الشعار، الغلاف، النبذة، معرض الصور، قائمة خدمات/منتجات للعرض فقط، ساعات العمل، رابط خرائط Google، وأزرار تواصل كروابط مباشرة). لا تشمل الحجز الإلكتروني أو الطابور أو الفواتير أو المتجر أو أتمتة واتساب، ويمكنك الترقية في أي وقت مع الاحتفاظ بكامل محتوى صفحتك.`,
   },
   {
     q: "ما هي سياسة الاسترداد؟",
@@ -46,7 +47,7 @@ const QUESTIONS_AR = [
   },
   {
     q: "أين أجد الأسعار؟",
-    a: "صفحة الأسعار تعرض باقات اشتراك منصة مكّن: باقة «صفحة ويب» (صفحة تعريفية دون أي خدمات إضافية — 598 ر.س / سنوياً شامل الضريبة)، وبرو، وألترا، وألتيميت بالريال السعودي مع إضافة الدومين الخاص.",
+    a: `صفحة الأسعار تعرض باقات اشتراك منصة مكّن: باقة «صفحة ويب» (صفحة تعريفية دون أي خدمات إضافية — ${SAVER_PRICE_DISPLAY_AR})، وبرو، وألترا، وألتيميت بالريال السعودي مع إضافة الدومين الخاص.`,
   },
 ];
 
@@ -57,7 +58,7 @@ const QUESTIONS_EN = [
   },
   {
     q: "What does the Web Page plan include?",
-    a: "The Web Page plan is SAR 598 / year, VAT included, and provides a public profile page with no additional services on a mken.live subdomain (business name, logo, cover media, about text, photo gallery, display-only services/products list with optional prices, working hours, Google Maps link, and plain contact links). It does not include booking, queue, invoicing, online orders/POS, or WhatsApp automation. You can upgrade anytime while keeping all your page content.",
+    a: `The Web Page plan is ${SAVER_PRICE_DISPLAY_EN}, and provides a public profile page with no additional services on a mken.live subdomain (business name, logo, cover media, about text, photo gallery, display-only services/products list with optional prices, working hours, Google Maps link, and plain contact links). It does not include booking, queue, invoicing, online orders/POS, or WhatsApp automation. You can upgrade anytime while keeping all your page content.`,
   },
   {
     q: "What is the refund policy?",
@@ -73,7 +74,7 @@ const QUESTIONS_EN = [
   },
   {
     q: "Where can I view plans and pricing?",
-    a: "The Pricing page lists all Mken plans: Web Page (Profile page, no additional services — SAR 598 / year, VAT included), Pro, Ultra, and Ultimate in SAR, plus the optional custom domain add-on.",
+    a: `The Pricing page lists all Mken plans: Web Page (Profile page, no additional services — ${SAVER_PRICE_DISPLAY_EN}), Pro, Ultra, and Ultimate in SAR, plus the optional custom domain add-on.`,
   },
 ];
 

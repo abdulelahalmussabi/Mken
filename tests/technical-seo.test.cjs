@@ -313,7 +313,11 @@ async function run() {
   const homeLdAr = seoMod.platformHomeJsonLd('ar');
   const homeLdEn = seoMod.platformHomeJsonLd('en');
   assert.ok(homeLdAr['@graph'].some((n) => n['@type'] === 'Organization'), 'homepage JSON-LD must include Organization');
-  assert.ok(homeLdAr['@graph'].some((n) => n['@type'] === 'SoftwareApplication'), 'homepage JSON-LD must include SoftwareApplication');
+  const homeSoftwareAr = homeLdAr['@graph'].find((n) => n['@type'] === 'SoftwareApplication');
+  const homeSoftwareEn = homeLdEn['@graph'].find((n) => n['@type'] === 'SoftwareApplication');
+  assert.ok(homeSoftwareAr, 'homepage JSON-LD must include SoftwareApplication');
+  assert.equal(homeSoftwareAr.offers.price, '898', 'AR SoftwareApplication offer price must be 898');
+  assert.equal(homeSoftwareEn.offers.price, '898', 'EN SoftwareApplication offer price must be 898');
   assert.equal(JSON.stringify(homeLdAr).includes('data:image/'), false, 'no base64 in homepage JSON-LD');
   assert.equal(homeLdEn['@graph'].find((n) => n['@type'] === 'Organization').name, 'Makkan');
   console.log('✓ FIX 3: JSON-LD cleanup + homepage Organization/SoftwareApplication passed');

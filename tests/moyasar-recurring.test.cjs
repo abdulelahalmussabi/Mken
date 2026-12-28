@@ -386,7 +386,7 @@ async function run() {
     moyasarPayments.set('pay_3ds_1', {
       id: 'pay_3ds_1',
       status: 'paid',
-      amount: 59800,
+      amount: 89800,
       currency: 'SAR',
       source: {
         type: 'creditcard',
@@ -486,7 +486,17 @@ async function run() {
       tenantHasCustomDomain: true,
     });
     assert.strictEqual(saverAnnualDomainQuote.customDomainPriceSar, 550);
-    assert.strictEqual(saverAnnualDomainQuote.totalSar, 598 + 550);
+    assert.strictEqual(saverAnnualDomainQuote.totalSar, 898 + 550);
+
+    const saverGrandfatheredDomainQuote = billingMod.resolveRecurringRenewalQuote({
+      planId: 'saver',
+      cycle: 'annual',
+      tenantHasCustomDomain: true,
+      grandfatheredRenewal: { planId: 'saver', priceSar: 598, remainingRenewals: 1 },
+    });
+    assert.strictEqual(saverGrandfatheredDomainQuote.planPriceSar, 598);
+    assert.strictEqual(saverGrandfatheredDomainQuote.grandfatheredPriceApplied, true);
+    assert.strictEqual(saverGrandfatheredDomainQuote.totalSar, 598 + 550);
 
     const ultimateAnnualDomainQuote = billingMod.resolveRecurringRenewalQuote({
       planId: 'ultimate',
@@ -642,6 +652,69 @@ async function run() {
       true,
       'monthly renewal must preserve existing custom domain entitlement without double-charging'
     );
+
+    // 10d. Grandfathered 598 Web Page subscriber: first token auto-renewal charges 59800 halalas (598 SAR),
+    // consumes the 1-time lock, and second auto-renewal charges 89800 halalas (898 SAR).
+    state.tenants.set('saver_gf_598', {
+      tenant_slug: 'saver_gf_598',
+      business_name: 'صفحة ويب محفوظة 598',
+      phone: '966500000013',
+      subscription_status: 'grace',
+      subscription_end: '2026-12-01T00:00:00.000Z',
+      config_data: {
+        subscription: {
+          tier: 'saver',
+          planId: 'saver',
+          billingCycle: 'annual',
+          grandfatheredRenewalPriceSar: 598,
+          grandfatheredRenewalPlanId: 'saver',
+          grandfatheredRenewalRemaining: 1,
+          grandfatheredRenewalReason: 'saver_598_to_898_2026_12_28',
+        },
+      },
+    });
+    state.paymentMethods.set('saver_gf_598', {
+      tenant_slug: 'saver_gf_598',
+      card_token: 'tok_saver_gf_598',
+      card_brand: 'mada',
+      card_last4: '5980',
+      auto_renew: true,
+      plan_months: 12,
+    });
+
+    nextChargeStatus = 'paid';
+    chargeCallBody = null;
+    const gfFirstAutoRenew = await billingMod.chargeSavedCardTokenForTenant(
+      db,
+      db,
+      'saver_gf_598',
+      12,
+      'https://www.mken.live'
+    );
+    assert.strictEqual(gfFirstAutoRenew.ok, true);
+    assert.strictEqual(chargeCallBody.amount, 59800);
+    assert.strictEqual(chargeCallBody.metadata.grandfathered_price_applied, true);
+    assert.strictEqual(state.invoices[0].tenant_slug, 'saver_gf_598');
+    assert.strictEqual(state.invoices[0].amount, 598);
+    assert.strictEqual(
+      state.tenants.get('saver_gf_598').config_data.subscription.grandfatheredRenewalRemaining,
+      0
+    );
+
+    // Second auto-renewal for the same tenant charges the new standard 89800 halalas (898 SAR)
+    chargeCallBody = null;
+    const gfSecondAutoRenew = await billingMod.chargeSavedCardTokenForTenant(
+      db,
+      db,
+      'saver_gf_598',
+      12,
+      'https://www.mken.live'
+    );
+    assert.strictEqual(gfSecondAutoRenew.ok, true);
+    assert.strictEqual(chargeCallBody.amount, 89800);
+    assert.strictEqual(chargeCallBody.metadata.grandfathered_price_applied, false);
+    assert.strictEqual(state.invoices[0].tenant_slug, 'saver_gf_598');
+    assert.strictEqual(state.invoices[0].amount, 898);
   } finally {
     global.fetch = origFetch;
     if (prevSecret === undefined) delete process.env.MOYASAR_SECRET_KEY;

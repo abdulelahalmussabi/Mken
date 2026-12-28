@@ -31,10 +31,12 @@ import {
   PLANS_CATALOG,
   VAT_NOTE_AR,
   formatBranchesLabelAr,
+  formatSaverPriceDisplay,
   getCheckoutQuote,
   parseBillingCycle,
   resolvePlanSlug,
   type BillingCycle,
+  type GrandfatheredRenewalLock,
   type PlanDefinition,
   type PlanId,
 } from "@/lib/mken/plans";
@@ -83,6 +85,7 @@ type BillingSnapshot = {
   currentPlanName?: string;
   currentBillingCycle?: BillingCycle;
   hasCustomDomain?: boolean;
+  grandfatheredRenewal?: GrandfatheredRenewalLock | null;
   publishableKey: string;
   isTestMode: boolean;
   issuer?: IssuerProfile;
@@ -299,9 +302,19 @@ function BillingPageInner() {
   const domainAddon = snapshot?.customDomainAddon || CUSTOM_DOMAIN_ADDON;
   const vatNote = snapshot?.vatNote || VAT_NOTE_AR;
 
+  const activeGrandfatheredPriceSar =
+    snapshot?.grandfatheredRenewal &&
+    snapshot.grandfatheredRenewal.planId === selectedPlanId &&
+    snapshot.grandfatheredRenewal.remainingRenewals > 0
+      ? snapshot.grandfatheredRenewal.priceSar
+      : null;
+
   const quote = useMemo(
-    () => getCheckoutQuote(selectedPlanId, selectedCycle, includeCustomDomain),
-    [selectedPlanId, selectedCycle, includeCustomDomain]
+    () =>
+      getCheckoutQuote(selectedPlanId, selectedCycle, includeCustomDomain, {
+        grandfatheredPriceSar: activeGrandfatheredPriceSar,
+      }),
+    [selectedPlanId, selectedCycle, includeCustomDomain, activeGrandfatheredPriceSar]
   );
 
   const activeMonths = quote.months;
@@ -529,7 +542,7 @@ function BillingPageInner() {
     <table>
       <tr><td>${locale === "en" ? "Invoice #" : "رقم الفاتورة"}</td><td><span class="ltr">${escapeHtml(inv.id)}</span></td></tr>
       <tr><td>${locale === "en" ? "Transaction #" : "رقم العملية"}</td><td><span class="ltr">${escapeHtml(opNumber)}</span></td></tr>
-      <tr><td>${locale === "en" ? "Plan & Duration" : "الباقة والمدة"}</td><td>${locale === "en" ? `Makkan Platform (${escapeHtml(String(inv.months))} mo)` : `اشتراك منصة مكّن (${escapeHtml(String(inv.months))} شهر)`}</td></tr>
+      <tr><td>${locale === "en" ? "Plan & Duration" : "الباقة والمدة"}</td><td>${locale === "en" ? `Mken Platform (${escapeHtml(String(inv.months))} mo)` : `اشتراك منصة مكّن (${escapeHtml(String(inv.months))} شهر)`}</td></tr>
       <tr><td>${locale === "en" ? "Payment Method" : "وسيلة الدفع"}</td><td><span class="ltr">${escapeHtml((inv.payment_method || "-").toUpperCase())}</span></td></tr>
       <tr><td>${_t("field.status")}</td><td>${escapeHtml(inv.status)}</td></tr>
       <tr><td>${_t("field.date")}</td><td>${escapeHtml(formatArabicDate(inv.created_at))}</td></tr>
@@ -764,16 +777,30 @@ function BillingPageInner() {
                       </span>
                     )}
                   </div>
-                  {plan.annualOnly ? (
-                    <>
-                      <div className="text-base font-black tabular-nums text-emerald-300 leading-snug">
-                        {_t("public.pricing.saverPrice")}
-                      </div>
-                      <div className="text-[11px] text-slate-400 font-semibold">
-                        {_t("public.pricing.annualOnlyNote")}
-                      </div>
-                    </>
-                  ) : (
+                  {plan.annualOnly ? (() => {
+                    const lockedForPlan =
+                      snapshot.grandfatheredRenewal &&
+                      snapshot.grandfatheredRenewal.planId === plan.id &&
+                      snapshot.grandfatheredRenewal.remainingRenewals > 0
+                        ? snapshot.grandfatheredRenewal
+                        : null;
+                    return (
+                      <>
+                        <div className="text-base font-black tabular-nums text-emerald-300 leading-snug">
+                          {lockedForPlan
+                            ? formatSaverPriceDisplay(lockedForPlan.priceSar, locale)
+                            : _t("public.pricing.saverPrice")}
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-semibold">
+                          {lockedForPlan
+                            ? _t("admin.billing.grandfatheredRenewalNote", {
+                                standardPrice: formatCurrency(plan.annualPriceSar, locale),
+                              })
+                            : _t("public.pricing.annualOnlyNote")}
+                        </div>
+                      </>
+                    );
+                  })() : (
                     <>
                       <div className="text-2xl font-black tabular-nums">
                         {formatCurrency(displayPrice, locale)}{" "}

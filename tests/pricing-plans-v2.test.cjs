@@ -74,7 +74,7 @@ function run() {
   assert.ok(plans.VAT_NOTE_AR.includes('ضريبة القيمة المضافة'), 'VAT note must be clear in Arabic');
 
   const expectedPrices = [
-    { id: 'saver', annualOnly: true, vatIncluded: true, monthly: null, annual: 598, savingsSar: 0, savingsPct: 0 },
+    { id: 'saver', annualOnly: true, vatIncluded: true, monthly: null, annual: 898, savingsSar: 0, savingsPct: 0 },
     { id: 'pro', annualOnly: false, vatIncluded: false, monthly: 169, annual: 1599, savingsSar: 429, savingsPct: 21 },
     { id: 'ultra', annualOnly: false, vatIncluded: false, monthly: 219, annual: 1999, savingsSar: 629, savingsPct: 24 },
     { id: 'ultimate', annualOnly: false, vatIncluded: false, monthly: 259, annual: 2399, savingsSar: 709, savingsPct: 23 },
@@ -105,13 +105,25 @@ function run() {
     assert.strictEqual(plans.getAnnualSavingsPercent(exp.id), exp.savingsPct);
   }
 
-  // public-prices re-exports unified saver billing interval (annual-only 598 SAR) without old 89/99/249/449/799
+  // public-prices re-exports unified saver billing interval (annual-only 898 SAR) without old 89/99/249/449/598/799
   assert.deepStrictEqual(
     publicPrices.SAAS_BILLING_PLANS.map((p) => ({ months: p.months, priceSar: p.priceSar })),
     [
-      { months: 12, priceSar: 598 },
+      { months: 12, priceSar: 898 },
     ]
   );
+
+  // System-calculated VAT-inclusive breakdown (derived from plan price, not hardcoded)
+  const vat898 = plans.computeVatInclusiveBreakdown(plans.PLANS_BY_ID.saver.annualPriceSar);
+  assert.strictEqual(vat898.totalSar, 898);
+  assert.strictEqual(vat898.netSar, 780.87);
+  assert.strictEqual(vat898.vatSar, 117.13);
+  assert.strictEqual(Math.round((vat898.netSar + vat898.vatSar) * 100) / 100, 898);
+
+  const vat598 = plans.computeVatInclusiveBreakdown(plans.SAVER_GRANDFATHERED_ANNUAL_PRICE_SAR);
+  assert.strictEqual(vat598.totalSar, 598);
+  assert.strictEqual(vat598.netSar, 520);
+  assert.strictEqual(vat598.vatSar, 78);
 
   // 2. Legacy slug mapping & trial behavior
   assert.strictEqual(plans.resolvePlanSlug('lite'), 'saver');
@@ -279,12 +291,22 @@ function run() {
   assert.strictEqual(plans.getCustomDomainPriceSar('custom', 'annual'), 0, 'legacy custom -> ultimate annual free domain');
 
   const saverAnnualWithDomain = plans.getCheckoutQuote('saver', 'annual', true);
-  assert.strictEqual(saverAnnualWithDomain.planPriceSar, 598);
+  assert.strictEqual(saverAnnualWithDomain.planPriceSar, 898);
+  assert.strictEqual(saverAnnualWithDomain.standardPlanPriceSar, 898);
+  assert.strictEqual(saverAnnualWithDomain.grandfatheredPriceApplied, false);
   assert.strictEqual(saverAnnualWithDomain.vatIncluded, true);
   assert.strictEqual(saverAnnualWithDomain.annualOnly, true);
   assert.strictEqual(saverAnnualWithDomain.customDomainPriceSar, 550);
-  assert.strictEqual(saverAnnualWithDomain.totalSar, 1148);
+  assert.strictEqual(saverAnnualWithDomain.totalSar, 1448);
   assert.strictEqual(saverAnnualWithDomain.freeCustomDomainApplied, false);
+
+  const saverGrandfatheredWithDomain = plans.getCheckoutQuote('saver', 'annual', true, {
+    grandfatheredPriceSar: 598,
+  });
+  assert.strictEqual(saverGrandfatheredWithDomain.planPriceSar, 598);
+  assert.strictEqual(saverGrandfatheredWithDomain.standardPlanPriceSar, 898);
+  assert.strictEqual(saverGrandfatheredWithDomain.grandfatheredPriceApplied, true);
+  assert.strictEqual(saverGrandfatheredWithDomain.totalSar, 1148);
 
   const ultimateAnnualQuote = plans.getCheckoutQuote('ultimate', 'annual', false);
   assert.strictEqual(ultimateAnnualQuote.planPriceSar, 2399);
@@ -297,14 +319,49 @@ function run() {
   assert.strictEqual(ultimateMonthlyWithDomain.totalSar, 259 + 550);
   assert.strictEqual(ultimateMonthlyWithDomain.freeCustomDomainApplied, false);
 
-  // Payment amount verification: Saver is annual-only 598 SAR VAT included; monthly must be rejected
+  // Payment amount verification: Saver is annual-only 898 SAR VAT included for new subscribers;
+  // existing 598 subscribers keep 598 at first renewal when grandfatheredPriceSar is supplied; monthly must be rejected.
   assert.strictEqual(
-    plans.verifySaasPaymentAmount({ amountSar: 598, planSlug: 'saver', billingCycle: 'annual' }).ok,
+    plans.verifySaasPaymentAmount({ amountSar: 898, planSlug: 'saver', billingCycle: 'annual' }).ok,
     true
   );
   assert.strictEqual(
-    plans.verifySaasPaymentAmount({ amountSar: 598 + 550, planSlug: 'saver', billingCycle: 'annual', includeCustomDomain: true }).ok,
+    plans.verifySaasPaymentAmount({ amountSar: 898 + 550, planSlug: 'saver', billingCycle: 'annual', includeCustomDomain: true }).ok,
     true
+  );
+  assert.strictEqual(
+    plans.verifySaasPaymentAmount({ amountSar: 598, planSlug: 'saver', billingCycle: 'annual' }).ok,
+    false,
+    'New Saver subscribers must not be accepted at old 598 SAR price without grandfathering'
+  );
+  const gfVerify = plans.verifySaasPaymentAmount({
+    amountSar: 598,
+    planSlug: 'saver',
+    billingCycle: 'annual',
+    grandfatheredPriceSar: 598,
+  });
+  assert.strictEqual(gfVerify.ok, true, 'Grandfathered 598 Saver renewal must be accepted');
+  assert.strictEqual(gfVerify.grandfatheredPriceApplied, true);
+  assert.strictEqual(
+    plans.verifySaasPaymentAmount({
+      amountSar: 598 + 550,
+      planSlug: 'saver',
+      billingCycle: 'annual',
+      includeCustomDomain: true,
+      grandfatheredPriceSar: 598,
+    }).ok,
+    true,
+    'Grandfathered 598 Saver + 550 custom domain renewal must be accepted'
+  );
+  assert.strictEqual(
+    plans.verifySaasPaymentAmount({
+      amountSar: 598,
+      planSlug: 'saver',
+      billingCycle: 'monthly',
+      grandfatheredPriceSar: 598,
+    }).ok,
+    false,
+    'Grandfathered Saver monthly billing must still be rejected'
   );
   assert.strictEqual(
     plans.verifySaasPaymentAmount({ amountSar: 89, planSlug: 'saver', billingCycle: 'monthly' }).ok,

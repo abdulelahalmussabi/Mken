@@ -1,4 +1,5 @@
 import type { PublicKey } from "../ar/public";
+import { SAVER_PRICE_DISPLAY_EN } from "../../../mken/plans";
 
 export const publicEn: Record<PublicKey, string> = {
   "public.hero.badge": "Local Visibility Platform in Saudi Arabia",
@@ -25,8 +26,8 @@ export const publicEn: Record<PublicKey, string> = {
   "public.pricing.domainAddonNote": "Billed annually as an optional add-on",
   "public.pricing.domainAddonName": "Custom Domain (Your Own Domain)",
   "public.pricing.domainAddonDesc": "Connect your own business domain (e.g., yourbrand.com) with automatic SSL. Billed annually and included free with the Ultimate Annual plan.",
-  "public.pricing.vatNote": "The Web Page plan is SAR 598 / year, VAT included. Pro, Ultra, Ultimate, and the custom domain add-on are in SAR and exclude VAT where applicable.",
-  "public.pricing.saverPrice": "SAR 598 / year, VAT included",
+  "public.pricing.vatNote": `The Web Page plan is ${SAVER_PRICE_DISPLAY_EN}. Pro, Ultra, Ultimate, and the custom domain add-on are in SAR and exclude VAT where applicable.`,
+  "public.pricing.saverPrice": SAVER_PRICE_DISPLAY_EN,
   "public.pricing.saverBadge": "Profile page, no additional services",
   "public.pricing.annualOnlyNote": "Annual billing only — VAT included",
   "public.pricing.notIncludedHeading": "Not included in this plan:",

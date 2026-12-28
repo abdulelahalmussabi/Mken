@@ -2,7 +2,7 @@
 
 /**
  * Tests for the Saver (التوفيرية) page-only plan redefinition:
- * 1. Plan definition: annual-only 598 SAR VAT included, no monthly price/equivalent, page-only flags.
+ * 1. Plan definition: annual-only 898 SAR VAT included, no monthly price/equivalent, page-only flags.
  * 2. Fail-closed missing subscription: tenant with no subscription & no grandfather flag gets zero services.
  * 3. Grandfathering: legacySaverGrandfathered and legacyPreSubscriptionGrandfathered preserve prior behavior.
  * 4. Registration/trial: ?plan=saver creates strictly page-only Saver config (never growth).
@@ -81,24 +81,31 @@ function loadTs(relPath, mocks = {}) {
   const publicAr = loadTs('mkn-theme/src/lib/i18n/dictionaries/ar/public.ts').publicAr;
   const publicEn = loadTs('mkn-theme/src/lib/i18n/dictionaries/en/public.ts').publicEn;
 
-  // 1. Saver plan definition: 598 SAR/yr VAT included, annual-only, page-only
+  // 1. Saver plan definition: 898 SAR/yr VAT included, annual-only, page-only
   const saver = plans.PLANS_BY_ID.saver;
   assert.strictEqual(saver.id, 'saver');
   assert.strictEqual(saver.nameAr, 'صفحة ويب');
   assert.strictEqual(saver.englishLabel, 'Web Page');
-  assert.strictEqual(saver.annualPriceSar, 598);
+  assert.strictEqual(saver.annualPriceSar, 898);
   assert.strictEqual(saver.monthlyPriceSar, null);
   assert.strictEqual(saver.effectiveMonthlyOnAnnualSar, null);
   assert.strictEqual(saver.annualOnly, true);
   assert.strictEqual(saver.vatIncluded, true);
   assert.strictEqual(saver.badgeAr, 'صفحة تعريفية دون أي خدمات إضافية');
-  assert.strictEqual(plans.SAVER_PRICE_DISPLAY_AR, '598 ر.س / سنوياً شامل الضريبة');
-  assert.strictEqual(plans.SAVER_PRICE_DISPLAY_EN, 'SAR 598 / year, VAT included');
+  assert.strictEqual(plans.SAVER_ANNUAL_PRICE_SAR, 898);
+  assert.strictEqual(plans.SAVER_GRANDFATHERED_ANNUAL_PRICE_SAR, 598);
+  assert.strictEqual(plans.SAVER_PRICE_DISPLAY_AR, '898 ر.س / سنوياً شامل الضريبة');
+  assert.strictEqual(plans.SAVER_PRICE_DISPLAY_EN, 'SAR 898 / year, VAT included');
   assert.strictEqual(plans.getEffectiveBillingCycle('saver', 'monthly'), 'annual');
-  assert.strictEqual(plans.getCheckoutQuote('saver', 'monthly', false).totalSar, 598);
+  assert.strictEqual(plans.getCheckoutQuote('saver', 'monthly', false).totalSar, 898);
   assert.strictEqual(plans.getCheckoutQuote('saver', 'monthly', false).months, 12);
-  assert.strictEqual(plans.verifySaasPaymentAmount({ amountSar: 598, planSlug: 'saver', billingCycle: 'monthly' }).ok, false);
-  assert.strictEqual(plans.verifySaasPaymentAmount({ amountSar: 598, planSlug: 'saver', billingCycle: 'annual' }).ok, true);
+  assert.strictEqual(plans.verifySaasPaymentAmount({ amountSar: 898, planSlug: 'saver', billingCycle: 'monthly' }).ok, false);
+  assert.strictEqual(plans.verifySaasPaymentAmount({ amountSar: 898, planSlug: 'saver', billingCycle: 'annual' }).ok, true);
+  assert.strictEqual(plans.verifySaasPaymentAmount({ amountSar: 598, planSlug: 'saver', billingCycle: 'annual' }).ok, false);
+  assert.strictEqual(
+    plans.verifySaasPaymentAmount({ amountSar: 598, planSlug: 'saver', billingCycle: 'annual', grandfatheredPriceSar: 598 }).ok,
+    true
+  );
 
   // Geo-grid & ad generation limits for Saver must be 0 / empty
   assert.strictEqual(saas.geoGridMonthlyCredits('saver'), 0);
@@ -256,8 +263,14 @@ function loadTs(relPath, mocks = {}) {
   }
 
   // 6. Pricing page AR & EN copy assertions + approved refund policy
-  assert.strictEqual(publicAr['public.pricing.saverPrice'], '598 ر.س / سنوياً شامل الضريبة');
-  assert.strictEqual(publicEn['public.pricing.saverPrice'], 'SAR 598 / year, VAT included');
+  const uiAr = loadTs('mkn-theme/src/lib/i18n/dictionaries/ar/ui.ts').uiAr;
+  const uiEn = loadTs('mkn-theme/src/lib/i18n/dictionaries/en/ui.ts').uiEn;
+  assert.strictEqual(publicAr['public.pricing.saverPrice'], '898 ر.س / سنوياً شامل الضريبة');
+  assert.strictEqual(publicEn['public.pricing.saverPrice'], 'SAR 898 / year, VAT included');
+  assert.ok(publicAr['public.pricing.vatNote'].includes('898 ر.س / سنوياً شامل الضريبة'));
+  assert.ok(publicEn['public.pricing.vatNote'].includes('SAR 898 / year, VAT included'));
+  assert.strictEqual(uiAr['ui.s2852'], 'سنة كاملة — 898 ر.س شامل الضريبة');
+  assert.strictEqual(uiEn['ui.s2852'], 'Full Year — SAR 898, VAT included');
   assert.strictEqual(publicAr['public.pricing.saverBadge'], 'صفحة تعريفية دون أي خدمات إضافية');
   assert.strictEqual(publicEn['public.pricing.saverBadge'], 'Profile page, no additional services');
   assert.ok(publicAr['public.pricing.refundNote'].includes('7 أيام'), 'AR refund note must mention 7 days');
@@ -353,6 +366,274 @@ function loadTs(relPath, mocks = {}) {
   assert.strictEqual(upgradedFeatures.hasInvoices, true);
   assert.strictEqual(upgradedFeatures.hasOrders, true);
   assert.strictEqual(upgradedFeatures.hasWhatsApp, true);
+
+  // 7b. Existing 598 subscriber grandfathering: keeps 598 at FIRST renewal only, then 898 on second renewal
+  const gfInvoices = [];
+  const gfTenant = {
+    tenant_slug: 'existing-598-shop',
+    business_name: 'متجر 598 القديم',
+    subscription_status: 'active',
+    subscription_tier: 'saver',
+    subscription_end: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString(),
+    config_data: {
+      brand: { name: 'متجر 598 القديم' },
+      subscription: {
+        tier: 'saver',
+        planId: 'saver',
+        billingCycle: 'annual',
+        status: 'active',
+        grandfatheredRenewalPriceSar: 598,
+        grandfatheredRenewalPlanId: 'saver',
+        grandfatheredRenewalRemaining: 1,
+        grandfatheredRenewalReason: 'saver_598_to_898_2026_12_28',
+      },
+    },
+    saved_config_data: null,
+  };
+  const gfDb = {
+    from(table) {
+      if (table === 'mken_saas_invoices') {
+        return {
+          select: () => ({
+            eq: (_col, val) => ({
+              maybeSingle: async () => ({
+                data: gfInvoices.find((i) => i.payment_id === val) || null,
+                error: null,
+              }),
+              order: () => ({
+                limit: async () => ({ data: gfInvoices, error: null }),
+              }),
+            }),
+          }),
+          insert: async (row) => {
+            gfInvoices.push(row);
+            return { error: null };
+          },
+        };
+      }
+      if (table === 'mken_saas_clients') {
+        return {
+          select: () => ({
+            eq: () => ({ maybeSingle: async () => ({ data: gfTenant, error: null }) }),
+          }),
+          update: (payload) => ({
+            eq: async () => {
+              Object.assign(gfTenant, payload);
+              return { error: null };
+            },
+          }),
+        };
+      }
+      return {
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
+        update: () => ({ eq: async () => ({ error: null }) }),
+        upsert: async () => ({ error: null }),
+      };
+    },
+  };
+
+  // Snapshot before first renewal exposes active 598 lock
+  const gfSnapBefore = await billingMod.getPublicBillingSnapshot(gfDb, null, 'existing-598-shop');
+  assert.ok(gfSnapBefore.grandfatheredRenewal, 'Snapshot must expose active 598 grandfathering lock');
+  assert.strictEqual(gfSnapBefore.grandfatheredRenewal.planId, 'saver');
+  assert.strictEqual(gfSnapBefore.grandfatheredRenewal.priceSar, 598);
+  assert.strictEqual(gfSnapBefore.grandfatheredRenewal.remainingRenewals, 1);
+  assert.strictEqual(gfSnapBefore.grandfatheredRenewal.reason, 'saver_598_to_898_2026_12_28');
+
+  // Failed payment must NOT consume the 598 grandfathering lock
+  const gfFailedAttempt = await billingMod.processSaaSBillingPayment(gfDb, null, {
+    id: 'pay_gf_fail_1',
+    status: 'failed',
+    amount: 59800,
+    currency: 'SAR',
+    source: { type: 'creditcard', message: 'Insufficient funds' },
+    metadata: { type: 'saas_billing', tenant_slug: 'existing-598-shop', plan_id: 'saver', billing_cycle: 'annual', months: 12 },
+  });
+  assert.strictEqual(gfFailedAttempt.status, 200);
+  assert.strictEqual(gfTenant.config_data.subscription.grandfatheredRenewalRemaining, 1);
+
+  // First paid renewal at 598 SAR (59800 halalas) succeeds and consumes the lock (1 -> 0)
+  const gfFirstRenewal = await billingMod.processSaaSBillingPayment(gfDb, null, {
+    id: 'pay_gf_first_598',
+    status: 'paid',
+    amount: 59800,
+    currency: 'SAR',
+    source: { type: 'creditcard' },
+    metadata: { type: 'saas_billing', tenant_slug: 'existing-598-shop', plan_id: 'saver', billing_cycle: 'annual', months: 12 },
+  });
+  assert.strictEqual(gfFirstRenewal.status, 200);
+  assert.strictEqual(gfFirstRenewal.body.grandfatheredPriceApplied, true);
+  assert.strictEqual(gfTenant.config_data.subscription.grandfatheredRenewalRemaining, 0);
+  assert.ok(gfTenant.config_data.subscription.grandfatheredRenewalConsumedAt);
+  assert.strictEqual(gfInvoices[0].amount, 598);
+
+  // Snapshot after first renewal has NO active grandfathered lock (now standard 898)
+  const gfSnapAfter = await billingMod.getPublicBillingSnapshot(gfDb, null, 'existing-598-shop');
+  assert.strictEqual(gfSnapAfter.grandfatheredRenewal, null);
+
+  // Second renewal at 598 SAR must be REJECTED (expectedSar: 898)
+  const gfSecondAt598 = await billingMod.processSaaSBillingPayment(gfDb, null, {
+    id: 'pay_gf_second_598_rejected',
+    status: 'paid',
+    amount: 59800,
+    currency: 'SAR',
+    source: { type: 'creditcard' },
+    metadata: { type: 'saas_billing', tenant_slug: 'existing-598-shop', plan_id: 'saver', billing_cycle: 'annual', months: 12 },
+  });
+  assert.strictEqual(gfSecondAt598.status, 400);
+  assert.strictEqual(gfSecondAt598.body.expectedSar, 898);
+
+  // Second renewal at 898 SAR (89800 halalas) succeeds
+  const gfSecondAt898 = await billingMod.processSaaSBillingPayment(gfDb, null, {
+    id: 'pay_gf_second_898_ok',
+    status: 'paid',
+    amount: 89800,
+    currency: 'SAR',
+    source: { type: 'creditcard' },
+    metadata: { type: 'saas_billing', tenant_slug: 'existing-598-shop', plan_id: 'saver', billing_cycle: 'annual', months: 12 },
+  });
+  assert.strictEqual(gfSecondAt898.status, 200);
+  assert.strictEqual(gfSecondAt898.body.grandfatheredPriceApplied, false);
+  assert.strictEqual(gfInvoices[1].amount, 898);
+
+  // Expired grandfathered tenant (lock stored inside saved_config_data) recovers at 598 SAR
+  const expiredGfTenant = {
+    tenant_slug: 'expired-598-shop',
+    business_name: 'متجر 598 منتهي',
+    subscription_status: 'expired',
+    subscription_tier: 'saver',
+    subscription_end: '2026-12-01T00:00:00.000Z',
+    config_data: { subscription: { status: 'expired' } },
+    saved_config_data: {
+      brand: { name: 'متجر 598 منتهي' },
+      subscription: {
+        tier: 'saver',
+        planId: 'saver',
+        billingCycle: 'annual',
+        status: 'active',
+        grandfatheredRenewalPriceSar: 598,
+        grandfatheredRenewalPlanId: 'saver',
+        grandfatheredRenewalRemaining: 1,
+      },
+    },
+  };
+  const expiredGfDb = {
+    from(table) {
+      if (table === 'mken_saas_invoices') {
+        return {
+          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
+          insert: async () => ({ error: null }),
+        };
+      }
+      if (table === 'mken_saas_clients') {
+        return {
+          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: expiredGfTenant, error: null }) }) }),
+          update: (payload) => ({
+            eq: async () => {
+              Object.assign(expiredGfTenant, payload);
+              return { error: null };
+            },
+          }),
+        };
+      }
+      return { upsert: async () => ({ error: null }) };
+    },
+  };
+  const recoveredGf = await billingMod.processSaaSBillingPayment(expiredGfDb, null, {
+    id: 'pay_expired_gf_598',
+    status: 'paid',
+    amount: 59800,
+    currency: 'SAR',
+    source: { type: 'creditcard' },
+    metadata: { type: 'saas_billing', tenant_slug: 'expired-598-shop', plan_id: 'saver', billing_cycle: 'annual', months: 12 },
+  });
+  assert.strictEqual(recoveredGf.status, 200);
+  assert.strictEqual(recoveredGf.body.grandfatheredPriceApplied, true);
+  assert.strictEqual(expiredGfTenant.saved_config_data, null);
+  assert.strictEqual(expiredGfTenant.config_data.brand.name, 'متجر 598 منتهي');
+  assert.strictEqual(expiredGfTenant.config_data.subscription.grandfatheredRenewalRemaining, 0);
+
+  // Prepared 898-price grandfathering SQL migration & rollback exist and are properly structured
+  const gfMigrationSql = fs.readFileSync(
+    path.join(ROOT, 'db/migrations/2026-12-28-saver-price-898-grandfathering.sql'),
+    'utf8'
+  );
+  const gfRollbackSql = fs.readFileSync(
+    path.join(ROOT, 'db/migrations/2026-12-28-saver-price-898-grandfathering.rollback.sql'),
+    'utf8'
+  );
+  assert.ok(gfMigrationSql.includes('BEGIN;') && gfMigrationSql.includes('COMMIT;'));
+  assert.ok(gfMigrationSql.includes("'grandfatheredRenewalPriceSar', 598"));
+  assert.ok(gfMigrationSql.includes("'grandfatheredRenewalRemaining', 1"));
+  assert.ok(gfMigrationSql.includes('mken_saas_invoices'));
+  assert.ok(gfRollbackSql.includes('BEGIN;') && gfRollbackSql.includes('COMMIT;'));
+  assert.ok(gfRollbackSql.includes('grandfatheredRenewalPriceSar'));
+
+  // Execute the prepared 898-price grandfathering SQL migration + idempotency + rollback in real Postgres (PGlite)
+  const { PGlite } = require('@electric-sql/pglite');
+  const pg = new PGlite();
+  await pg.exec(`
+    CREATE TABLE public.mken_saas_clients (
+      tenant_slug TEXT PRIMARY KEY,
+      subscription_status TEXT,
+      subscription_tier TEXT,
+      config_data JSONB,
+      saved_config_data JSONB,
+      updated_at TIMESTAMPTZ DEFAULT now()
+    );
+    CREATE TABLE public.mken_saas_invoices (
+      id TEXT PRIMARY KEY,
+      tenant_slug TEXT NOT NULL,
+      amount NUMERIC NOT NULL,
+      months INTEGER NOT NULL,
+      status TEXT,
+      created_at TIMESTAMPTZ DEFAULT now()
+    );
+    INSERT INTO public.mken_saas_clients (tenant_slug, subscription_status, subscription_tier, config_data, saved_config_data) VALUES
+      ('paid-598', 'active', 'saver', '{"subscription":{"planId":"saver","billingCycle":"annual","status":"active"}}'::jsonb, NULL),
+      ('paid-1148-domain', 'active', 'saver', '{"subscription":{"planId":"saver","billingCycle":"annual","status":"active"}}'::jsonb, NULL),
+      ('expired-598', 'expired', 'saver', '{"subscription":{"status":"expired"}}'::jsonb, '{"subscription":{"planId":"saver","billingCycle":"annual","status":"active"}}'::jsonb),
+      ('trial-saver', 'trial', 'saver', '{"subscription":{"planId":"saver","billingCycle":"annual","status":"trial"}}'::jsonb, NULL),
+      ('paid-pro', 'active', 'pro', '{"subscription":{"planId":"pro","billingCycle":"annual","status":"active"}}'::jsonb, NULL),
+      ('default', 'active', 'saver', '{"subscription":{"planId":"saver"}}'::jsonb, NULL);
+    INSERT INTO public.mken_saas_invoices (id, tenant_slug, amount, months, status) VALUES
+      ('inv_1', 'paid-598', 598, 12, 'paid'),
+      ('inv_2', 'paid-1148-domain', 1148, 12, 'paid'),
+      ('inv_3', 'expired-598', 598, 12, 'paid'),
+      ('inv_4', 'paid-pro', 1599, 12, 'paid'),
+      ('inv_5', 'default', 598, 12, 'paid');
+  `);
+  await pg.exec(gfMigrationSql);
+  // Idempotent second run must succeed cleanly without changing values
+  await pg.exec(gfMigrationSql);
+
+  const afterMig = await pg.query(
+    `SELECT tenant_slug, config_data, saved_config_data FROM public.mken_saas_clients ORDER BY tenant_slug`
+  );
+  const bySlug = Object.fromEntries(afterMig.rows.map((r) => [r.tenant_slug, r]));
+  assert.strictEqual(bySlug['paid-598'].config_data.subscription.grandfatheredRenewalPriceSar, 598);
+  assert.strictEqual(bySlug['paid-598'].config_data.subscription.grandfatheredRenewalPlanId, 'saver');
+  assert.strictEqual(bySlug['paid-598'].config_data.subscription.grandfatheredRenewalRemaining, 1);
+  assert.strictEqual(bySlug['paid-1148-domain'].config_data.subscription.grandfatheredRenewalPriceSar, 598);
+  assert.strictEqual(bySlug['expired-598'].config_data.subscription.grandfatheredRenewalPriceSar, 598);
+  assert.strictEqual(bySlug['expired-598'].saved_config_data.subscription.grandfatheredRenewalPriceSar, 598);
+  assert.strictEqual(bySlug['expired-598'].saved_config_data.subscription.grandfatheredRenewalRemaining, 1);
+  assert.strictEqual(bySlug['trial-saver'].config_data.subscription.grandfatheredRenewalPriceSar, undefined);
+  assert.strictEqual(bySlug['paid-pro'].config_data.subscription.grandfatheredRenewalPriceSar, undefined);
+  assert.strictEqual(bySlug['default'].config_data.subscription.grandfatheredRenewalPriceSar, undefined);
+
+  // Rollback removes unconsumed locks cleanly
+  await pg.exec(gfRollbackSql);
+  const afterRb = await pg.query(
+    `SELECT tenant_slug, config_data, saved_config_data FROM public.mken_saas_clients WHERE tenant_slug IN ('paid-598', 'expired-598')`
+  );
+  for (const row of afterRb.rows) {
+    assert.strictEqual(row.config_data.subscription.grandfatheredRenewalPriceSar, undefined);
+    if (row.saved_config_data) {
+      assert.strictEqual(row.saved_config_data.subscription.grandfatheredRenewalPriceSar, undefined);
+    }
+  }
+  await pg.close();
 
   // 8. Guard: user-visible copy must NEVER contain «التوفيرية» or standalone "Saver" as a plan name
   // (Internal slug "saver", legacy aliases lite/basic/starter->saver, and code comments/identifiers remain allowed.)

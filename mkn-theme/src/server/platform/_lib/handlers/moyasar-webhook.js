@@ -378,38 +378,6 @@ module.exports = async function handler(req, res) {
         return res.status(200).json({ success: true, message: 'Already processed', type: 'saas_billing', tenant: slug });
       }
 
-      // Price verification for SaaS renewal (mirrors src/lib/mken/plans.ts):
-      const PLAN_PRICES = {
-        saver: { monthly: null, annual: 598, annualOnly: true },
-        pro: { monthly: 169, annual: 1599, annualOnly: false },
-        ultra: { monthly: 219, annual: 1999, annualOnly: false },
-        ultimate: { monthly: 259, annual: 2399, annualOnly: false }
-      };
-      const LEGACY_MAP = {
-        lite: 'saver', basic: 'saver', starter: 'saver',
-        growth: 'pro', trial: 'pro', free: 'pro',
-        business: 'ultra',
-        custom: 'ultimate', unlimited: 'ultimate', enterprise: 'ultimate'
-      };
-      const rawPlan = String((metadata && (metadata.plan_id || metadata.plan)) || 'saver').trim().toLowerCase();
-      const canonicalPlan = PLAN_PRICES[rawPlan] ? rawPlan : (LEGACY_MAP[rawPlan] || 'saver');
-      const planSpec = PLAN_PRICES[canonicalPlan];
-      const cycleRaw = String((metadata && (metadata.billing_cycle || metadata.billingCycle)) || '').trim().toLowerCase();
-      const isAnnual = cycleRaw ? (cycleRaw === 'annual' || cycleRaw === 'yearly' || cycleRaw === '12') : (renewMonths >= 12);
-      if (planSpec.annualOnly && !isAnnual) {
-        console.error(`Rejected monthly SaaS payment for annual-only plan ${canonicalPlan} (tenant ${slug})`);
-        return res.status(400).json({ error: 'Web Page plan is annual-only (598 SAR/year, VAT included)' });
-      }
-      const includeDomain = Boolean(metadata && (metadata.include_custom_domain === true || metadata.include_custom_domain === 'true'));
-      const domainFee = includeDomain && !(canonicalPlan === 'ultimate' && isAnnual) ? 550 : 0;
-      const expectedSaaSPrice = (isAnnual ? planSpec.annual : planSpec.monthly) + domainFee;
-      if (Math.abs(paymentAmount - expectedSaaSPrice) > 0.01) {
-        console.error(`Price discrepancy for SaaS billing for tenant ${slug}: paid ${paymentAmount}, expected ${expectedSaaSPrice}`);
-        return res.status(400).json({ error: 'Payment amount mismatch for SaaS subscription' });
-      }
-
-      console.log(`Processing SaaS renewal: ${slug} for ${renewMonths} months`);
-
       const { data: tenant, error: fetchErr } = await supabase
         .from('mken_saas_clients')
         .select('*')
@@ -421,19 +389,94 @@ module.exports = async function handler(req, res) {
         return res.status(400).json({ error: `Tenant ${slug} not found` });
       }
 
+      // Price verification for SaaS renewal (mirrors src/lib/mken/plans.ts):
+      const PLAN_PRICES = {
+        saver: { monthly: null, annual: 898, annualOnly: true },
+        pro: { monthly: 169, annual: 1599, annualOnly: false },
+        ultra: { monthly: 219, annual: 1999, annualOnly: false },
+        ultimate: { monthly: 259, annual: 2399, annualOnly: false }
+      };
+      const LEGACY_MAP = {
+        lite: 'saver', basic: 'saver', starter: 'saver', web_page_only: 'saver',
+        growth: 'pro', trial: 'pro', free: 'pro',
+        business: 'ultra',
+        custom: 'ultimate', unlimited: 'ultimate', enterprise: 'ultimate'
+      };
+      const baseCfg = (tenant.saved_config_data && typeof tenant.saved_config_data === 'object')
+        ? tenant.saved_config_data
+        : ((tenant.config_data && typeof tenant.config_data === 'object') ? tenant.config_data : {});
+      const existingSub = (baseCfg.subscription && typeof baseCfg.subscription === 'object')
+        ? baseCfg.subscription
+        : {};
+      const rawPlan = String(
+        (metadata && (metadata.plan_id || metadata.plan)) ||
+        existingSub.planId || existingSub.plan || existingSub.tier ||
+        tenant.subscription_tier ||
+        'saver'
+      ).trim().toLowerCase();
+      const canonicalPlan = PLAN_PRICES[rawPlan] ? rawPlan : (LEGACY_MAP[rawPlan] || 'saver');
+      const planSpec = PLAN_PRICES[canonicalPlan];
+      const cycleRaw = String((metadata && (metadata.billing_cycle || metadata.billingCycle)) || '').trim().toLowerCase();
+      const isAnnual = cycleRaw ? (cycleRaw === 'annual' || cycleRaw === 'yearly' || cycleRaw === '12') : (renewMonths >= 12);
+      if (planSpec.annualOnly && !isAnnual) {
+        console.error(`Rejected monthly SaaS payment for annual-only plan ${canonicalPlan} (tenant ${slug})`);
+        return res.status(400).json({ error: 'Web Page plan is annual-only (898 SAR/year, VAT included)' });
+      }
+      const gfPrice = Number(existingSub.grandfatheredRenewalPriceSar);
+      const gfRemaining = Number(existingSub.grandfatheredRenewalRemaining);
+      const gfPlanRaw = existingSub.grandfatheredRenewalPlanId
+        ? String(existingSub.grandfatheredRenewalPlanId).trim().toLowerCase()
+        : 'saver';
+      const gfPlan = PLAN_PRICES[gfPlanRaw] ? gfPlanRaw : (LEGACY_MAP[gfPlanRaw] || 'saver');
+      const useGrandfatheredPrice =
+        isAnnual &&
+        Number.isFinite(gfPrice) && gfPrice > 0 &&
+        Number.isFinite(gfRemaining) && gfRemaining > 0 &&
+        gfPlan === canonicalPlan;
+      const includeDomain = Boolean(metadata && (metadata.include_custom_domain === true || metadata.include_custom_domain === 'true'));
+      const domainFee = includeDomain && !(canonicalPlan === 'ultimate' && isAnnual) ? 550 : 0;
+      const basePlanPrice = isAnnual ? (useGrandfatheredPrice ? gfPrice : planSpec.annual) : planSpec.monthly;
+      const expectedSaaSPrice = basePlanPrice + domainFee;
+      if (Math.abs(paymentAmount - expectedSaaSPrice) > 0.01) {
+        console.error(`Price discrepancy for SaaS billing for tenant ${slug}: paid ${paymentAmount}, expected ${expectedSaaSPrice}`);
+        return res.status(400).json({ error: 'Payment amount mismatch for SaaS subscription' });
+      }
+
+      console.log(`Processing SaaS renewal: ${slug} for ${renewMonths} months`);
+
       let currentEnd = new Date(tenant.subscription_end);
       if (isNaN(currentEnd.getTime()) || currentEnd < new Date()) {
         currentEnd = new Date();
       }
       currentEnd.setMonth(currentEnd.getMonth() + renewMonths);
 
+      const nowIso = new Date().toISOString();
       const updateFields = {
         subscription_status: 'active',
         subscription_end: currentEnd.toISOString(),
-        updated_at: new Date().toISOString()
+        updated_at: nowIso
       };
 
-      if (tenant.saved_config_data) {
+      const shouldRetireGrandfathered =
+        Number.isFinite(gfRemaining) && gfRemaining > 0 && (useGrandfatheredPrice || gfPlan !== canonicalPlan);
+      if (shouldRetireGrandfathered) {
+        updateFields.config_data = {
+          ...baseCfg,
+          subscription: {
+            ...existingSub,
+            tier: canonicalPlan,
+            planId: canonicalPlan,
+            billingCycle: isAnnual ? 'annual' : 'monthly',
+            status: 'active',
+            endsAt: currentEnd.toISOString(),
+            grandfatheredRenewalRemaining: useGrandfatheredPrice ? Math.max(0, Math.floor(gfRemaining) - 1) : 0,
+            grandfatheredRenewalConsumedAt: nowIso
+          }
+        };
+        if (tenant.saved_config_data) {
+          updateFields.saved_config_data = null;
+        }
+      } else if (tenant.saved_config_data) {
         updateFields.config_data = tenant.saved_config_data;
         updateFields.saved_config_data = null;
       }

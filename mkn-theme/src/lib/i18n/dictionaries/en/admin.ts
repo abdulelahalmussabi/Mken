@@ -83,6 +83,7 @@ export const adminEn: Record<AdminKey, string> = {
   "admin.billing.monthlyShort": "Monthly",
   "admin.billing.choosePlanAndCycle": "Choose plan & billing cycle",
   "admin.billing.annualPriceLabel": "Annual: {price}",
+  "admin.billing.grandfatheredRenewalNote": "Grandfathered rate for your first renewal (standard rate {standardPrice})",
   "admin.billing.freeDomainUltimate": "Included free with Ultimate Annual",
   "admin.billing.first3dsPay": "Initial 3DS Payment & Save Card ({total})",
   "admin.billing.tokenRenewBtn": "Run Saved-Token Renewal ({total})",

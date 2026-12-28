@@ -11,20 +11,23 @@ import {
   PLANS_CATALOG,
   VAT_NOTE_AR,
   billingCycleFromMonths,
+  extractGrandfatheredRenewal,
   getCheckoutQuote,
   getEffectiveBillingCycle,
   getPlanById,
   monthsForBillingCycle,
   parseBillingCycle,
   resolvePlan,
+  resolvePlanSlug,
   verifySaasPaymentAmount,
   type BillingCycle,
   type CheckoutQuote,
+  type GrandfatheredRenewalLock,
   type PlanId,
 } from "@/lib/mken/plans";
 
 export { SAAS_BILLING_PLANS, PLANS_CATALOG, CUSTOM_DOMAIN_ADDON, DEFAULT_BILLING_CYCLE, VAT_NOTE_AR };
-export type { SaaSPlanMonths, BillingCycle, PlanId };
+export type { SaaSPlanMonths, BillingCycle, GrandfatheredRenewalLock, PlanId };
 
 export type MoyasarPaymentSource = {
   type?: string;
@@ -99,6 +102,7 @@ function extractTenantPlanInfo(tenant: Record<string, unknown> | null | undefine
   planId: PlanId;
   billingCycle: BillingCycle;
   hasCustomDomain: boolean;
+  grandfatheredRenewal: GrandfatheredRenewalLock | null;
 } {
   const primaryConfig =
     tenant?.config_data && typeof tenant.config_data === "object"
@@ -109,10 +113,10 @@ function extractTenantPlanInfo(tenant: Record<string, unknown> | null | undefine
       ? (tenant.saved_config_data as Record<string, unknown>)
       : {};
   const config =
-    primaryConfig.subscription && typeof primaryConfig.subscription === "object"
-      ? primaryConfig
-      : savedConfig.subscription && typeof savedConfig.subscription === "object"
-        ? savedConfig
+    savedConfig.subscription && typeof savedConfig.subscription === "object"
+      ? savedConfig
+      : primaryConfig.subscription && typeof primaryConfig.subscription === "object"
+        ? primaryConfig
         : primaryConfig;
   const sub =
     config.subscription && typeof config.subscription === "object"
@@ -136,7 +140,8 @@ function extractTenantPlanInfo(tenant: Record<string, unknown> | null | undefine
   const hasCustomDomain =
     Boolean(customFeatures.hasCustomDomain) ||
     (billingCycle === "annual" && resolved.plan.capabilities.freeCustomDomainOnAnnual);
-  return { planId: resolved.planId, billingCycle, hasCustomDomain };
+  const grandfatheredRenewal = extractGrandfatheredRenewal(sub);
+  return { planId: resolved.planId, billingCycle, hasCustomDomain, grandfatheredRenewal };
 }
 
 /**
@@ -144,12 +149,15 @@ function extractTenantPlanInfo(tenant: Record<string, unknown> | null | undefine
  * - Custom domain add-on (550 SAR/year) is billed annually when active on the tenant
  *   and the renewal cycle is annual (0 SAR on Ultimate annual; never double-charged on monthly cycles).
  * - An explicit boolean `includeCustomDomainOverride` (e.g. from manual billing UI) takes precedence.
+ * - Honors an active grandfathered renewal lock when renewing the locked plan (e.g. existing 598 SAR
+ *   Web Page subscribers on their first renewal).
  */
 export function resolveRecurringRenewalQuote(params: {
   planId: string | null | undefined;
   cycle: BillingCycle;
   tenantHasCustomDomain: boolean;
   includeCustomDomainOverride?: boolean;
+  grandfatheredRenewal?: GrandfatheredRenewalLock | null;
 }): CheckoutQuote {
   const resolvedPlanId = resolvePlan(params.planId).planId;
   const effectiveCycle = getEffectiveBillingCycle(resolvedPlanId, params.cycle);
@@ -157,7 +165,15 @@ export function resolveRecurringRenewalQuote(params: {
     typeof params.includeCustomDomainOverride === "boolean"
       ? params.includeCustomDomainOverride
       : effectiveCycle === "annual" && params.tenantHasCustomDomain;
-  return getCheckoutQuote(resolvedPlanId, effectiveCycle, includeCustomDomain);
+  const grandfatheredPriceSar =
+    params.grandfatheredRenewal &&
+    params.grandfatheredRenewal.planId === resolvedPlanId &&
+    params.grandfatheredRenewal.remainingRenewals > 0
+      ? params.grandfatheredRenewal.priceSar
+      : null;
+  return getCheckoutQuote(resolvedPlanId, effectiveCycle, includeCustomDomain, {
+    grandfatheredPriceSar,
+  });
 }
 
 export function getMoyasarPublishableKey(): string {
@@ -452,12 +468,20 @@ export async function processSaaSBillingPayment(
 
   const tenantPlanInfo = extractTenantPlanInfo(tenant as Record<string, unknown>);
   const effectivePlanSlug = metadataPlan || tenantPlanInfo.planId;
+  const targetPlanId = resolvePlanSlug(effectivePlanSlug);
+  const activeGrandfathered =
+    tenantPlanInfo.grandfatheredRenewal &&
+    tenantPlanInfo.grandfatheredRenewal.planId === targetPlanId &&
+    tenantPlanInfo.grandfatheredRenewal.remainingRenewals > 0
+      ? tenantPlanInfo.grandfatheredRenewal
+      : null;
   const verification = verifySaasPaymentAmount({
     amountSar: paymentAmount,
     planSlug: effectivePlanSlug,
     billingCycle: metadataCycle || undefined,
     months: metadataMonths,
     includeCustomDomain,
+    grandfatheredPriceSar: activeGrandfathered ? activeGrandfathered.priceSar : null,
   });
 
   if (!verification.ok) {
@@ -517,11 +541,30 @@ export async function processSaaSBillingPayment(
       : {};
   const nextCustomDomain =
     Boolean(existingCustom.hasCustomDomain) || verification.includeCustomDomain;
+  const nowIso = new Date().toISOString();
+
+  const grandfatheredPatch: Record<string, unknown> = {};
+  if (verification.grandfatheredPriceApplied && activeGrandfathered) {
+    grandfatheredPatch.grandfatheredRenewalRemaining = Math.max(
+      0,
+      activeGrandfathered.remainingRenewals - 1
+    );
+    grandfatheredPatch.grandfatheredRenewalConsumedAt = nowIso;
+  } else if (
+    tenantPlanInfo.grandfatheredRenewal &&
+    tenantPlanInfo.grandfatheredRenewal.remainingRenewals > 0 &&
+    verification.planId !== tenantPlanInfo.grandfatheredRenewal.planId
+  ) {
+    // Subscriber upgraded/switched away from the grandfathered plan; retire the lock.
+    grandfatheredPatch.grandfatheredRenewalRemaining = 0;
+    grandfatheredPatch.grandfatheredRenewalConsumedAt = nowIso;
+  }
 
   const updatedConfig: Record<string, unknown> = {
     ...baseConfig,
     subscription: {
       ...existingSub,
+      ...grandfatheredPatch,
       tier: verification.planId,
       planId: verification.planId,
       billingCycle: verification.billingCycle,
@@ -539,7 +582,7 @@ export async function processSaaSBillingPayment(
     subscription_end: currentEnd.toISOString(),
     config_data: updatedConfig,
     reminders_sent: stripLifecycleReminderTags((tenant as { reminders_sent?: unknown }).reminders_sent),
-    updated_at: new Date().toISOString(),
+    updated_at: nowIso,
   };
   if (tenant.saved_config_data) {
     updateFields.saved_config_data = null;
@@ -572,6 +615,7 @@ export async function processSaaSBillingPayment(
       planId: verification.planId,
       billingCycle: verification.billingCycle,
       subscriptionEnd: currentEnd.toISOString(),
+      grandfatheredPriceApplied: verification.grandfatheredPriceApplied,
       cardSaved: cardSaved.saved,
       invoiceId,
     },
@@ -631,6 +675,7 @@ export async function chargeSavedCardTokenForTenant(
     tenantHasCustomDomain: currentInfo.hasCustomDomain,
     includeCustomDomainOverride:
       typeof opts.includeCustomDomain === "boolean" ? opts.includeCustomDomain : undefined,
+    grandfatheredRenewal: currentInfo.grandfatheredRenewal,
   });
   const months = quote.months;
   const priceSar = quote.totalSar;
@@ -664,6 +709,7 @@ export async function chargeSavedCardTokenForTenant(
         billing_cycle: quote.billingCycle,
         months,
         include_custom_domain: quote.includeCustomDomain,
+        grandfathered_price_applied: quote.grandfatheredPriceApplied,
         renewal_mode: "token_recurring",
       },
     }),
@@ -736,6 +782,7 @@ export async function getPublicBillingSnapshot(
   currentPlanName: string;
   currentBillingCycle: BillingCycle;
   hasCustomDomain: boolean;
+  grandfatheredRenewal: GrandfatheredRenewalLock | null;
   publishableKey: string;
   isTestMode: boolean;
   issuer: PublicBillingIssuer;
@@ -749,7 +796,7 @@ export async function getPublicBillingSnapshot(
 }> {
   const { data: tenant } = await db
     .from(TENANT_TABLE)
-    .select("tenant_slug, business_name, subscription_status, subscription_end, config_data")
+    .select("tenant_slug, business_name, subscription_status, subscription_end, config_data, saved_config_data")
     .eq("tenant_slug", tenantSlug)
     .maybeSingle();
 
@@ -808,6 +855,7 @@ export async function getPublicBillingSnapshot(
     currentPlanName: currentPlanDef.nameAr,
     currentBillingCycle: planInfo.billingCycle,
     hasCustomDomain: planInfo.hasCustomDomain,
+    grandfatheredRenewal: planInfo.grandfatheredRenewal,
     publishableKey,
     isTestMode: publishableKey.startsWith("pk_test_"),
     issuer: getBillingIssuerProfile(),

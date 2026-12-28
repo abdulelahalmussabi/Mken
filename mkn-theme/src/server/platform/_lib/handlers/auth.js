@@ -891,7 +891,7 @@ async function handleAdminOperations(req, res) {
     let client;
     const resQuery = await supabase
       .from('mken_saas_clients')
-      .select('subscription_end, phone, business_name, subscription_tier')
+      .select('subscription_end, phone, business_name, subscription_tier, config_data, saved_config_data')
       .eq('tenant_slug', tenantSlug)
       .single();
 
@@ -900,7 +900,7 @@ async function handleAdminOperations(req, res) {
       if (resQuery.error.code === '42703' || errMessage.includes('column') || errMessage.includes('does not exist')) {
         const fallbackQuery = await supabase
           .from('mken_saas_clients')
-          .select('subscription_end, phone, business_name')
+          .select('subscription_end, phone, business_name, config_data')
           .eq('tenant_slug', tenantSlug)
           .single();
 
@@ -925,36 +925,68 @@ async function handleAdminOperations(req, res) {
     currentEnd.setMonth(currentEnd.getMonth() + mInt);
 
     const PLAN_PRICES = {
-      saver: { monthly: null, annual: 598, annualOnly: true },
+      saver: { monthly: null, annual: 898, annualOnly: true },
       pro: { monthly: 169, annual: 1599, annualOnly: false },
       ultra: { monthly: 219, annual: 1999, annualOnly: false },
       ultimate: { monthly: 259, annual: 2399, annualOnly: false }
     };
     const LEGACY_MAP = {
-      lite: 'saver', basic: 'saver', starter: 'saver',
+      lite: 'saver', basic: 'saver', starter: 'saver', web_page_only: 'saver',
       growth: 'pro', trial: 'pro', free: 'pro',
       business: 'ultra',
       custom: 'ultimate', unlimited: 'ultimate', enterprise: 'ultimate'
     };
-    const rawPlan = String(body.planId || body.plan || (client && client.subscription_tier) || 'saver').trim().toLowerCase();
+    const baseCfg = (client && client.saved_config_data && typeof client.saved_config_data === 'object')
+      ? client.saved_config_data
+      : ((client && client.config_data && typeof client.config_data === 'object') ? client.config_data : null);
+    const existingSub = (baseCfg && baseCfg.subscription && typeof baseCfg.subscription === 'object')
+      ? baseCfg.subscription
+      : null;
+    const rawPlan = String(body.planId || body.plan || (existingSub && (existingSub.planId || existingSub.plan || existingSub.tier)) || (client && client.subscription_tier) || 'saver').trim().toLowerCase();
     const canonicalPlan = PLAN_PRICES[rawPlan] ? rawPlan : (LEGACY_MAP[rawPlan] || 'saver');
+    const gfPrice = existingSub ? Number(existingSub.grandfatheredRenewalPriceSar) : NaN;
+    const gfRemaining = existingSub ? Number(existingSub.grandfatheredRenewalRemaining) : NaN;
+    const gfPlanRaw = existingSub && existingSub.grandfatheredRenewalPlanId
+      ? String(existingSub.grandfatheredRenewalPlanId).trim().toLowerCase()
+      : 'saver';
+    const gfPlan = PLAN_PRICES[gfPlanRaw] ? gfPlanRaw : (LEGACY_MAP[gfPlanRaw] || 'saver');
+    const useGrandfatheredPrice =
+      Number.isFinite(gfPrice) && gfPrice > 0 &&
+      Number.isFinite(gfRemaining) && gfRemaining > 0 &&
+      gfPlan === canonicalPlan;
     const getSaaSPrice = (m) => {
       const p = PLAN_PRICES[canonicalPlan];
-      if (p.annualOnly) return p.annual;
+      if (p.annualOnly) return useGrandfatheredPrice ? gfPrice : p.annual;
       if (m === 1) return p.monthly;
-      if (m === 12) return p.annual;
+      if (m === 12) return useGrandfatheredPrice ? gfPrice : p.annual;
       return Math.ceil(m * p.annual / 12);
     };
     const effectiveMonths = PLAN_PRICES[canonicalPlan].annualOnly ? 12 : mInt;
     const amount = getSaaSPrice(effectiveMonths);
 
+    const nowIso = new Date().toISOString();
+    const updatePayload = {
+      subscription_end: currentEnd.toISOString(),
+      subscription_status: 'active',
+      updated_at: nowIso
+    };
+    if (baseCfg && existingSub && (useGrandfatheredPrice || (Number.isFinite(gfRemaining) && gfRemaining > 0 && gfPlan !== canonicalPlan))) {
+      updatePayload.config_data = {
+        ...baseCfg,
+        subscription: {
+          ...existingSub,
+          grandfatheredRenewalRemaining: useGrandfatheredPrice ? Math.max(0, Math.floor(gfRemaining) - 1) : 0,
+          grandfatheredRenewalConsumedAt: nowIso
+        }
+      };
+      if (client && client.saved_config_data) {
+        updatePayload.saved_config_data = null;
+      }
+    }
+
     const { error: updateErr } = await supabase
       .from('mken_saas_clients')
-      .update({
-        subscription_end: currentEnd.toISOString(),
-        subscription_status: 'active',
-        updated_at: new Date().toISOString()
-      })
+      .update(updatePayload)
       .eq('tenant_slug', tenantSlug);
 
     if (updateErr) throw updateErr;

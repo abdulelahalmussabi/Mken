@@ -81,6 +81,7 @@ export const adminAr = {
   "admin.billing.monthlyShort": "شهري",
   "admin.billing.choosePlanAndCycle": "اختر الباقة ودورة الفوترة",
   "admin.billing.annualPriceLabel": "السنوي: {price}",
+  "admin.billing.grandfatheredRenewalNote": "سعرك المحفوظ للتجديد الأول (السعر الجديد {standardPrice})",
   "admin.billing.freeDomainUltimate": "مشمول مجاناً مع ألتيميت السنوي",
   "admin.billing.first3dsPay": "الدفع الأول بـ 3DS وحفظ البطاقة ({total})",
   "admin.billing.tokenRenewBtn": "تشغيل دورة تجديد بالتوكن المحفوظ ({total})",

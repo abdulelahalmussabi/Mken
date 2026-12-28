@@ -10,8 +10,11 @@ import {
   CUSTOM_DOMAIN_ADDON,
   DEFAULT_BILLING_CYCLE,
   VAT_NOTE_AR,
+  SAVER_ANNUAL_PRICE_SAR,
+  SAVER_GRANDFATHERED_ANNUAL_PRICE_SAR,
   SAVER_PRICE_DISPLAY_AR,
   SAVER_PRICE_DISPLAY_EN,
+  formatSaverPriceDisplay,
   type BillingCycle,
   type PlanId,
 } from "@/lib/mken/plans";
@@ -22,14 +25,17 @@ export {
   CUSTOM_DOMAIN_ADDON,
   DEFAULT_BILLING_CYCLE,
   VAT_NOTE_AR,
+  SAVER_ANNUAL_PRICE_SAR,
+  SAVER_GRANDFATHERED_ANNUAL_PRICE_SAR,
   SAVER_PRICE_DISPLAY_AR,
   SAVER_PRICE_DISPLAY_EN,
+  formatSaverPriceDisplay,
 };
 export type { BillingCycle, PlanId };
 
 /**
  * Default billing intervals for legacy callers expecting `{ months, label, priceSar }`.
- * Saver is annual-only (598 SAR/year, VAT included).
+ * Saver is annual-only (898 SAR/year, VAT included for new subscribers).
  */
 export const SAAS_BILLING_PLANS = [
   {
