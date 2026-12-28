@@ -1,4 +1,5 @@
 import { FREELANCE_DOCUMENT_NUMBER } from "@/lib/mken/platform-identity";
+import { SAVER_PRICE_DISPLAY_AR, SAVER_PRICE_DISPLAY_EN } from "@/lib/mken/plans";
 
 export const privacyHtml = `
 <article id="ar" lang="ar" dir="rtl">
@@ -183,7 +184,7 @@ export const termsHtml = `
   <h2>4. محتوى العميل ومواقع المستأجرين</h2>
   <p>تبقى مالكاً للمحتوى الذي ترفعه (نصوص، صور، بيانات نشاط). تمنح مكّن ترخيصاً غير حصري لعرض هذا المحتوى وتشغيل الخدمة (بما في ذلك النطاقات الفرعية والنطاقات المخصصة). تلتزم بعدم رفع محتوى غير نظامي أو منتهك لحقوق الغير، وبأنك مخوّل بنشر بيانات النشاط التجاري التي تدخلها.</p>
   <h2>5. التجربة والاشتراك والمدفوعات وسياسة الاسترداد</h2>
-  <p>قد تُتاح فترة تجربة مجانية محدودة حسب الباقة المختارة دون أي رسوم خلال فترة التجربة، وتبدأ الفوترة فقط عند قيام المشترك بالترقية أو الاشتراك في باقة مدفوعة. بعد انتهاء التجربة قد تُقيَّد الميزات المدفوعة أو يتحول الحساب حسب الباقة. الأسعار تُعرض بالريال السعودي ما لم يُذكر خلاف ذلك؛ باقة «صفحة ويب» بسعر 598 ر.س / سنوياً شامل الضريبة، وتُعرض تفاصيل الضريبة لبقية الباقات في صفحة الأسعار. تُعالَج المدفوعات عبر مزوّد دفع مرخّص.</p>
+  <p>قد تُتاح فترة تجربة مجانية محدودة حسب الباقة المختارة دون أي رسوم خلال فترة التجربة، وتبدأ الفوترة فقط عند قيام المشترك بالترقية أو الاشتراك في باقة مدفوعة. بعد انتهاء التجربة قد تُقيَّد الميزات المدفوعة أو يتحول الحساب حسب الباقة. الأسعار تُعرض بالريال السعودي ما لم يُذكر خلاف ذلك؛ باقة «صفحة ويب» بسعر ${SAVER_PRICE_DISPLAY_AR}، وتُعرض تفاصيل الضريبة لبقية الباقات في صفحة الأسعار. تُعالَج المدفوعات عبر مزوّد دفع مرخّص.</p>
   <p><strong>إلغاء الاشتراك السنوي:</strong> يؤدي إلغاء الاشتراك السنوي إلى إيقاف التجديد التلقائي عند نهاية الفترة السنوية المدفوعة الحالية، وتبقى الخدمة مفعّلة ومتاحة حتى نهاية تلك الفترة. <strong>سياسة الاسترداد:</strong> يحق للمشترك استرداد كامل المبلغ خلال 7 أيام من الاشتراك الأول في حال عدم الاستخدام، باستثناء الدومين الخاص المُفعّل أو الطلبات المخصصة. للاطلاع على التفاصيل الكاملة وإجراءات تقديم الطلب راجع <a href="/refund">سياسة الاسترجاع</a>.</p>
   <h2>6. الاستخدام المقبول</h2>
   <p>يُحظر: إساءة استخدام واجهات البرمجة، محاولة اختراق المنصة، إرسال رسائل عشوائية عبر واتساب أو البريد، انتحال صفة الغير، أو استخدام بيانات Google أو بيانات العملاء بما يخالف موافقة المستخدم أو أنظمة المملكة. أنت المسؤول عن امتثال رسائلك لأنظمة الاتصالات والتجارة الإلكترونية.</p>
@@ -219,7 +220,7 @@ export const termsHtml = `
   <h2>4. Customer content and tenant sites</h2>
   <p>You retain ownership of content you upload (text, images, business data). You grant Mken a non-exclusive licence to host and display that content to operate the service (including subdomains and custom domains). You must not upload unlawful content or content that infringes others’ rights, and you must be authorized to publish the business information you enter.</p>
   <h2>5. Trials, subscriptions, payments, and refund policy</h2>
-  <p>A limited free trial may be offered depending on the selected plan with no charge during the trial period; billing starts only when the subscriber upgrades or subscribes to a paid plan. After the trial ends, paid features may be restricted or the account may convert according to the plan. Prices are in Saudi riyals unless stated otherwise; the Web Page plan is SAR 598 / year, VAT included, and VAT details for other plans are shown on the Pricing page. Payments are processed by a licensed payment provider.</p>
+  <p>A limited free trial may be offered depending on the selected plan with no charge during the trial period; billing starts only when the subscriber upgrades or subscribes to a paid plan. After the trial ends, paid features may be restricted or the account may convert according to the plan. Prices are in Saudi riyals unless stated otherwise; the Web Page plan is ${SAVER_PRICE_DISPLAY_EN}, and VAT details for other plans are shown on the Pricing page. Payments are processed by a licensed payment provider.</p>
   <p><strong>Annual subscription cancellation:</strong> Cancelling an annual subscription stops automatic renewal at the end of the current paid annual period, and the service remains active until the end of that period. <strong>Refund policy:</strong> full refund within 7 days of first subscription if unused, except activated custom domain or custom request. For full details and request steps, see our <a href="/refund">Refund Policy</a>.</p>
   <h2>6. Acceptable use</h2>
   <p>You must not abuse APIs, attempt to compromise the platform, send spam via WhatsApp or email, impersonate others, or use Google or customer data beyond user consent or Saudi law. You are responsible for the legality of your own messages under communications and e-commerce rules.</p>

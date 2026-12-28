@@ -12,6 +12,7 @@ import { fetchTenantRow, isPlatformSlug, toClientRecord } from "@/lib/mken/tenan
 import { sanitizeRequestHostname } from "@/lib/mken/tenant-host";
 import type { StorefrontClient } from "@/types/database";
 import { localeMeta, type Locale } from "@/lib/i18n";
+import { PLANS_BY_ID } from "@/lib/mken/plans";
 
 export const SITE_NAME = "مكّن";
 
@@ -201,7 +202,7 @@ export function platformHomeJsonLd(locale: Locale = "ar") {
         },
         offers: {
           "@type": "Offer",
-          price: "598",
+          price: String(PLANS_BY_ID.saver.annualPriceSar),
           priceCurrency: "SAR",
           url: `${origin}/pricing`,
         },

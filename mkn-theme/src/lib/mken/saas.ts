@@ -101,6 +101,16 @@ export interface SaasConfigSlice {
     status?: string;
     /** Set by prepared migration on existing Saver tenants so their services are not silently stripped. */
     legacySaverGrandfathered?: boolean;
+    /** Locked renewal price (SAR, VAT included) for grandfathered Web Page subscribers (e.g. 598). */
+    grandfatheredRenewalPriceSar?: number | null;
+    /** Canonical plan slug eligible for the grandfathered renewal price (e.g. "saver"). */
+    grandfatheredRenewalPlanId?: PlanId | string | null;
+    /** Remaining renewals at the grandfathered price (1 = first renewal only, decremented to 0 after use). */
+    grandfatheredRenewalRemaining?: number | null;
+    /** ISO timestamp recording when the grandfathered first renewal was consumed. */
+    grandfatheredRenewalConsumedAt?: string | null;
+    /** Audit tag explaining why the grandfathered price was recorded. */
+    grandfatheredRenewalReason?: string | null;
     /** ISO end of a trial. Column `subscription_end` wins when the caller passes it. */
     trialEndsAt?: string | null;
     endsAt?: string | null;

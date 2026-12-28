@@ -1,3 +1,5 @@
+import { SAVER_PRICE_DISPLAY_AR } from "../../../mken/plans";
+
 export const publicAr = {
   "public.hero.badge": "منصة الظهور المحلي في السعودية",
   "public.hero.ctaStart": "ابدأ تجربتك المجانية",
@@ -23,8 +25,8 @@ export const publicAr = {
   "public.pricing.domainAddonNote": "تُفوتر سنوياً كإضافة اختيارية",
   "public.pricing.domainAddonName": "الدومين الخاص (نطاقك المستقل)",
   "public.pricing.domainAddonDesc": "اربط نطاقك التجاري الخاص (مثل yourbrand.com) مع شهادة SSL تلقائية. يُفوتر سنوياً ويشمل مجاناً مع باقة ألتيميت السنوية.",
-  "public.pricing.vatNote": "باقة «صفحة ويب» بسعر 598 ر.س / سنوياً شامل الضريبة. أسعار باقات برو وألترا وألتيميت وإضافة الدومين الخاص بالريال السعودي (ر.س) ولا تشمل ضريبة القيمة المضافة عند تطبيقها.",
-  "public.pricing.saverPrice": "598 ر.س / سنوياً شامل الضريبة",
+  "public.pricing.vatNote": `باقة «صفحة ويب» بسعر ${SAVER_PRICE_DISPLAY_AR}. أسعار باقات برو وألترا وألتيميت وإضافة الدومين الخاص بالريال السعودي (ر.س) ولا تشمل ضريبة القيمة المضافة عند تطبيقها.`,
+  "public.pricing.saverPrice": SAVER_PRICE_DISPLAY_AR,
   "public.pricing.saverBadge": "صفحة تعريفية دون أي خدمات إضافية",
   "public.pricing.annualOnlyNote": "فوترة سنوية فقط — شامل الضريبة",
   "public.pricing.notIncludedHeading": "غير مشمول في هذه الباقة:",

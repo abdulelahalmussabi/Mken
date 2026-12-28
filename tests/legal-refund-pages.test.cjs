@@ -243,12 +243,12 @@ test("/terms contains cancellation/free-trial clarification, ZATCA CSID merchant
   const arSec5 = ar.slice(ar.indexOf("<h2>5."), ar.indexOf("<h2>6."));
   const enSec5 = en.slice(en.indexOf("<h2>5."), en.indexOf("<h2>6."));
 
-  assert.ok(arSec5.includes("598 ر.س / سنوياً شامل الضريبة"), "Arabic /terms section 5 must preserve 598 SAR/yr VAT-included price");
+  assert.ok(arSec5.includes("898 ر.س / سنوياً شامل الضريبة"), "Arabic /terms section 5 must show 898 SAR/yr VAT-included price");
   assert.ok(arSec5.includes("7 أيام") && arSec5.includes("الدومين الخاص"), "Arabic /terms section 5 must preserve 7-day refund wording");
   assert.ok(arSec5.includes("التجديد التلقائي"), "Arabic /terms section 5 must clarify annual cancellation");
   assert.ok(arSec5.includes("دون أي رسوم خلال فترة التجربة"), "Arabic /terms section 5 must clarify free trial billing");
 
-  assert.ok(enSec5.includes("SAR 598 / year, VAT included"), "English /terms section 5 must preserve SAR 598/yr VAT-included price");
+  assert.ok(enSec5.includes("SAR 898 / year, VAT included"), "English /terms section 5 must show SAR 898/yr VAT-included price");
   assert.ok(enSec5.includes("7 days") && enSec5.includes("activated custom domain"), "English /terms section 5 must preserve 7-day refund wording");
   assert.ok(enSec5.includes("automatic renewal"), "English /terms section 5 must clarify annual cancellation");
   assert.ok(enSec5.includes("no charge during the trial"), "English /terms section 5 must clarify free trial billing");

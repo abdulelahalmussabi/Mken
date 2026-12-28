@@ -17,11 +17,31 @@ export const DEFAULT_BILLING_CYCLE: BillingCycle = "annual";
 export const PLAN_CURRENCY = "SAR" as const;
 export const PLAN_CURRENCY_AR = "ر.س" as const;
 
-export const SAVER_PRICE_DISPLAY_AR = "598 ر.س / سنوياً شامل الضريبة";
-export const SAVER_PRICE_DISPLAY_EN = "SAR 598 / year, VAT included";
+export const KSA_VAT_RATE = 0.15;
 
-export const VAT_NOTE_AR =
-  "باقة «صفحة ويب» بسعر 598 ر.س / سنوياً شامل الضريبة. أسعار الباقات الأخرى (برو، ألترا، ألتيميت) وإضافة الدومين الخاص بالريال السعودي (ر.س) ولا تشمل ضريبة القيمة المضافة عند تطبيقها.";
+export const SAVER_ANNUAL_PRICE_SAR = 898;
+export const SAVER_GRANDFATHERED_ANNUAL_PRICE_SAR = 598;
+
+export function formatSaverPriceDisplay(priceSar: number, locale: "ar" | "en" = "ar"): string {
+  return locale === "en"
+    ? `SAR ${priceSar} / year, VAT included`
+    : `${priceSar} ر.س / سنوياً شامل الضريبة`;
+}
+
+export function computeVatInclusiveBreakdown(
+  totalSar: number,
+  vatRate: number = KSA_VAT_RATE
+): { totalSar: number; netSar: number; vatSar: number; vatRate: number } {
+  const safeTotal = Number.isFinite(totalSar) && totalSar > 0 ? Math.round(totalSar * 100) / 100 : 0;
+  const netSar = Math.round((safeTotal / (1 + vatRate)) * 100) / 100;
+  const vatSar = Math.round((safeTotal - netSar) * 100) / 100;
+  return { totalSar: safeTotal, netSar, vatSar, vatRate };
+}
+
+export const SAVER_PRICE_DISPLAY_AR = formatSaverPriceDisplay(SAVER_ANNUAL_PRICE_SAR, "ar");
+export const SAVER_PRICE_DISPLAY_EN = formatSaverPriceDisplay(SAVER_ANNUAL_PRICE_SAR, "en");
+
+export const VAT_NOTE_AR = `باقة «صفحة ويب» بسعر ${SAVER_PRICE_DISPLAY_AR}. أسعار الباقات الأخرى (برو، ألترا، ألتيميت) وإضافة الدومين الخاص بالريال السعودي (ر.س) ولا تشمل ضريبة القيمة المضافة عند تطبيقها.`;
 
 export const ZATCA_PHASE1_QR_LABEL_AR =
   "رمز QR للفاتورة الضريبية المبسطة (المرحلة الأولى)";
@@ -172,7 +192,7 @@ export const PLANS_BY_ID: Record<PlanId, PlanDefinition> = {
     annualOnly: true,
     vatIncluded: true,
     monthlyPriceSar: null,
-    annualPriceSar: 598,
+    annualPriceSar: SAVER_ANNUAL_PRICE_SAR,
     capabilities: {
       hasPublicPage: true,
       hasBasicPageEditor: true,
@@ -499,12 +519,51 @@ export function getCustomDomainPriceSar(
   return CUSTOM_DOMAIN_ADDON.annualPriceSar;
 }
 
+export interface GrandfatheredRenewalLock {
+  planId: PlanId;
+  priceSar: number;
+  remainingRenewals: number;
+  reason?: string | null;
+}
+
+/**
+ * Extract an active grandfathered renewal price lock from a tenant's
+ * `config_data.subscription` (or `saved_config_data.subscription`) object.
+ * Returns null when no lock exists, when `remainingRenewals <= 0`, or when invalid.
+ */
+export function extractGrandfatheredRenewal(
+  subscription: Record<string, unknown> | null | undefined
+): GrandfatheredRenewalLock | null {
+  if (!subscription || typeof subscription !== "object") return null;
+  const rawPrice = Number(subscription.grandfatheredRenewalPriceSar);
+  const rawRemaining = Number(subscription.grandfatheredRenewalRemaining);
+  if (!Number.isFinite(rawPrice) || rawPrice <= 0) return null;
+  if (!Number.isFinite(rawRemaining) || rawRemaining <= 0) return null;
+  const rawPlan =
+    typeof subscription.grandfatheredRenewalPlanId === "string" && subscription.grandfatheredRenewalPlanId.trim()
+      ? subscription.grandfatheredRenewalPlanId.trim()
+      : "saver";
+  const planId = resolvePlanSlug(rawPlan);
+  const reason =
+    typeof subscription.grandfatheredRenewalReason === "string" && subscription.grandfatheredRenewalReason.trim()
+      ? subscription.grandfatheredRenewalReason.trim()
+      : null;
+  return {
+    planId,
+    priceSar: Math.round(rawPrice * 100) / 100,
+    remainingRenewals: Math.floor(rawRemaining),
+    reason,
+  };
+}
+
 export interface CheckoutQuote {
   planId: PlanId;
   planNameAr: string;
   billingCycle: BillingCycle;
   months: 1 | 12;
   planPriceSar: number;
+  standardPlanPriceSar: number;
+  grandfatheredPriceApplied: boolean;
   vatIncluded: boolean;
   annualOnly: boolean;
   includeCustomDomain: boolean;
@@ -517,11 +576,21 @@ export interface CheckoutQuote {
 export function getCheckoutQuote(
   planSlug: string | null | undefined,
   cycle: BillingCycle = DEFAULT_BILLING_CYCLE,
-  includeCustomDomain = false
+  includeCustomDomain = false,
+  options?: { grandfatheredPriceSar?: number | null }
 ): CheckoutQuote {
   const plan = getPlanById(planSlug);
   const effectiveCycle = getEffectiveBillingCycle(plan.id, cycle);
-  const planPriceSar = getPlanPriceSar(plan.id, effectiveCycle);
+  const standardPlanPriceSar = getPlanPriceSar(plan.id, effectiveCycle);
+  const hasLockedPrice =
+    typeof options?.grandfatheredPriceSar === "number" &&
+    Number.isFinite(options.grandfatheredPriceSar) &&
+    options.grandfatheredPriceSar > 0;
+  const planPriceSar = hasLockedPrice
+    ? Math.round(options!.grandfatheredPriceSar! * 100) / 100
+    : standardPlanPriceSar;
+  const grandfatheredPriceApplied =
+    hasLockedPrice && Math.abs(planPriceSar - standardPlanPriceSar) > 0.001;
   const freeCustomDomainApplied =
     effectiveCycle === "annual" && plan.capabilities.freeCustomDomainOnAnnual;
   const customDomainPriceSar =
@@ -534,6 +603,8 @@ export function getCheckoutQuote(
     billingCycle: effectiveCycle,
     months: monthsForBillingCycle(effectiveCycle),
     planPriceSar,
+    standardPlanPriceSar,
+    grandfatheredPriceApplied,
     vatIncluded: plan.vatIncluded,
     annualOnly: plan.annualOnly,
     includeCustomDomain: includeCustomDomain || freeCustomDomainApplied,
@@ -558,6 +629,7 @@ export function formatBranchesLabelAr(maxBranches: number | null): string {
 /**
  * Verify a SaaS subscription payment amount against the unified catalog.
  * Annual-only plans (Saver) reject monthly billing requests.
+ * Supports an optional locked `grandfatheredPriceSar` for existing subscribers' first renewal.
  */
 export function verifySaasPaymentAmount(params: {
   amountSar: number;
@@ -565,6 +637,7 @@ export function verifySaasPaymentAmount(params: {
   billingCycle?: unknown;
   months?: number | null;
   includeCustomDomain?: boolean;
+  grandfatheredPriceSar?: number | null;
 }): {
   ok: boolean;
   expectedSar: number;
@@ -572,6 +645,7 @@ export function verifySaasPaymentAmount(params: {
   billingCycle: BillingCycle;
   months: 1 | 12;
   includeCustomDomain: boolean;
+  grandfatheredPriceApplied: boolean;
 } {
   const planId = resolvePlanSlug(params.planSlug);
   const plan = PLANS_BY_ID[planId];
@@ -582,7 +656,9 @@ export function verifySaasPaymentAmount(params: {
         ? billingCycleFromMonths(params.months)
         : DEFAULT_BILLING_CYCLE;
 
-  const quote = getCheckoutQuote(planId, requestedCycle, Boolean(params.includeCustomDomain));
+  const quote = getCheckoutQuote(planId, requestedCycle, Boolean(params.includeCustomDomain), {
+    grandfatheredPriceSar: params.grandfatheredPriceSar,
+  });
 
   // Reject monthly payment attempts for annual-only plans (e.g. Saver).
   if (plan.annualOnly && requestedCycle === "monthly") {
@@ -593,6 +669,7 @@ export function verifySaasPaymentAmount(params: {
       billingCycle: quote.billingCycle,
       months: quote.months,
       includeCustomDomain: quote.includeCustomDomain,
+      grandfatheredPriceApplied: false,
     };
   }
 
@@ -605,5 +682,6 @@ export function verifySaasPaymentAmount(params: {
     billingCycle: quote.billingCycle,
     months: quote.months,
     includeCustomDomain: quote.includeCustomDomain,
+    grandfatheredPriceApplied: ok && quote.grandfatheredPriceApplied,
   };
 }
