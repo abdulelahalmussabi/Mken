@@ -19,13 +19,13 @@ interface ColorSchemeContextValue {
 const ColorSchemeContext = createContext<ColorSchemeContextValue | undefined>(undefined);
 
 export function ColorSchemeProvider({ children }: { children: React.ReactNode }) {
-  const [scheme, setSchemeState] = useState<ColorScheme>("light");
+  const [scheme, setSchemeState] = useState<ColorScheme>("dark");
   const [darkEnabled, setDarkEnabledState] = useState(true);
 
   useEffect(() => {
     const stored = readStoredColorScheme();
-    setSchemeState(stored);
     applyColorScheme(stored);
+    queueMicrotask(() => setSchemeState(stored));
   }, []);
 
   const setScheme = useCallback(

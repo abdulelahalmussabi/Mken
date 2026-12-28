@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle2, MapPin, MessageSquare, Search, ShieldCheck, Sp
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { HomeSeasonalBar } from "@/components/home/HomeSeasonalBar";
+import { HomeFaqAccordion } from "@/components/home/HomeFaqAccordion";
 import { PlanPrices } from "@/components/marketing/PlanPrices";
 import { marketingPageMeta, platformHomeJsonLd } from "@/lib/mken/seo";
 import { getServerI18n } from "@/lib/i18n/server";
@@ -258,6 +259,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         </section>
 
         <PlanPrices />
+
+        <HomeFaqAccordion />
 
         <section id="contact" className="relative z-10 py-20 bg-[#F8FAFC]">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">

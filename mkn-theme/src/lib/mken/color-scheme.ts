@@ -7,12 +7,14 @@ export function isColorScheme(value: unknown): value is ColorScheme {
 }
 
 export function readStoredColorScheme(): ColorScheme {
-  if (typeof window === "undefined") return "light";
+  if (typeof window === "undefined") return "dark";
   try {
     const stored = window.localStorage.getItem(COLOR_SCHEME_KEY);
-    return isColorScheme(stored) ? stored : "light";
+    if (isColorScheme(stored)) return stored;
+    const attr = document.documentElement.getAttribute("data-scheme");
+    return isColorScheme(attr) ? attr : "dark";
   } catch {
-    return "light";
+    return "dark";
   }
 }
 
