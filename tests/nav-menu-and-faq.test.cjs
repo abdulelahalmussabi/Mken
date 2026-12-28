@@ -155,7 +155,10 @@ test("Navbar does not duplicate LanguageSwitcher or ColorSchemeToggle inside the
   assert.equal(panelSlice.includes('data-testid="color-scheme-toggle"'), false, "Mobile menu panel must not contain ColorSchemeToggle");
 });
 
-test("Navbar mobile menu items include icons, localized 1-line descriptions, full-width trial CTA, and RTL/LTR hover/active/focus states", () => {
+test("Navbar mobile menu items include icons, non-truncated wrapping descriptions, full-width trial CTA, and RTL/LTR hover/active/focus states", () => {
+  assert.equal(i18n.arDictionary["nav.register"], "ابدأ التجربة المجانية");
+  assert.equal(i18n.enDictionary["nav.register"], "Start Free Trial");
+
   for (const locale of ["ar", "en"]) {
     const html = renderNavbar(locale);
     const panelStart = html.indexOf('id="mobile-nav-panel"');
@@ -165,10 +168,21 @@ test("Navbar mobile menu items include icons, localized 1-line descriptions, ful
     const panelHtml = html.slice(panelStart, backdropStart);
     const t = i18n.createTranslator(locale);
 
-    // Every nav item has title + 1-line description
+    // Every nav item has title + concise wrapping description (no single-line truncate clipping)
     for (const key of ["nav.homeDesc", "nav.servicesDesc", "nav.whyMkenDesc", "nav.contactDesc"]) {
-      assert.ok(panelHtml.includes(t(key)), `Mobile menu (${locale}) must render description ${key}`);
+      const desc = t(key);
+      assert.ok(panelHtml.includes(desc), `Mobile menu (${locale}) must render description ${key}`);
+      assert.ok(desc.length <= 48, `Mobile menu description ${key} (${locale}) should stay concise for narrow screens`);
     }
+    const navStart = panelHtml.indexOf("<nav");
+    const navEnd = panelHtml.indexOf("</nav>");
+    assert.ok(navStart >= 0 && navEnd > navStart, "Mobile nav element must exist inside panel");
+    const mobileNavHtml = panelHtml.slice(navStart, navEnd);
+    assert.equal(/\btruncate\b/.test(mobileNavHtml), false, `Mobile nav (${locale}) must not clip descriptions with truncate`);
+    assert.ok(
+      mobileNavHtml.includes("leading-snug whitespace-normal"),
+      `Mobile nav (${locale}) descriptions must allow clean wrapping with leading-snug whitespace-normal`
+    );
 
     // Crisp SVG icons & directional chevron
     const svgCount = (panelHtml.match(/<svg\b/g) || []).length;
@@ -181,11 +195,12 @@ test("Navbar mobile menu items include icons, localized 1-line descriptions, ful
     assert.ok(panelHtml.includes("active:scale-[0.99]"));
     assert.ok(panelHtml.includes("focus-visible:ring-2"));
 
-    // Full-width prominent free-trial CTA
+    // Full-width prominent free-trial CTA with localized label
+    const expectedCta = locale === "ar" ? "ابدأ التجربة المجانية" : "Start Free Trial";
     assert.match(
       panelHtml,
-      /<a[^>]*href="\/preview"[^>]*class="[^"]*w-full[^"]*from-emerald-600/,
-      `Free-trial CTA (${locale}) must be a full-width prominent button`
+      new RegExp(`<a[^>]*href="/preview"[^>]*class="[^"]*w-full[^"]*from-emerald-600[^>]*>[\\s\\S]*?${expectedCta}`),
+      `Free-trial CTA (${locale}) must be a full-width prominent button with label "${expectedCta}"`
     );
 
     // Theme-matched elevated surface (dark + light) and reduced-motion classes

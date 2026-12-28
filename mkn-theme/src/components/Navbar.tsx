@@ -385,7 +385,7 @@ export default function Navbar() {
                       <span className="block text-sm font-bold leading-snug text-slate-900 dark:text-zinc-50 group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors">
                         {link.name}
                       </span>
-                      <span className="block text-xs leading-snug text-slate-600 dark:text-zinc-400 truncate mt-0.5">
+                      <span className="block text-xs leading-snug whitespace-normal text-slate-600 dark:text-zinc-400 mt-0.5">
                         {link.description}
                       </span>
                     </span>
