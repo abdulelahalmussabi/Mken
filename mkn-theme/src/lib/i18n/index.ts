@@ -77,6 +77,9 @@ export {
   type TenantTranslations,
   type TenantLocaleTranslation,
   type TenantServiceTranslation,
+  type TenantAboutTranslation,
+  type TenantAboutValueTranslation,
+  type TenantGalleryItemTranslation,
 } from "./config";
 
 export { resolveLocale, parseAcceptLanguage, normalizeTenantI18n, type ResolveLocaleInput } from "./resolve";
@@ -93,8 +96,17 @@ export {
   type MetricProvenance,
 } from "./format";
 export {
+  TRANSLATION_LIMITS,
   resolveMerchantText,
   getTenantTranslationEntry,
+  resolveMerchantService,
   resolveMerchantServiceText,
+  resolveGalleryCaption,
+  resolveAboutTranslations,
+  resolveEmailTypeLabel,
   sanitizeTenantTranslations,
+  type MerchantServiceInput,
+  type ResolvedMerchantService,
+  type MerchantAboutInput,
+  type ResolvedMerchantAbout,
 } from "./tenant-content";

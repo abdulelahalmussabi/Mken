@@ -24,6 +24,13 @@ import {
   openWhatsappClick,
 } from "@/lib/mken/wa-click";
 import { useLanguage } from "@/context/LanguageContext";
+import {
+  getTenantTranslationEntry,
+  resolveAboutTranslations,
+  resolveEmailTypeLabel,
+  resolveGalleryCaption,
+  resolveMerchantText,
+} from "@/lib/i18n";
 import { formatWorkingHoursRows, hasAnyConfiguredHours } from "@/lib/mken/booking-slots";
 
 function SectionTitle({ title, intro }: { title: string; intro?: string }) {
@@ -125,32 +132,38 @@ function ServiceCard({
 
 function AboutBody() {
   const { locale, t: _t } = useLanguage();
-  const { storeInfo, pages, accentColor } = useStorefront();
-  const story = pages.about.story || storeInfo.subtitle || storeInfo.tagline;
+  const { storeInfo, pages, accentColor, tenantTranslations } = useStorefront();
+  const enEntry = getTenantTranslationEntry(tenantTranslations, locale);
+  const about = resolveAboutTranslations(pages.about, locale, tenantTranslations);
+  const story =
+    about.story ||
+    storeInfo.subtitle ||
+    (locale !== "ar" ? enEntry?.description || "" : "") ||
+    storeInfo.tagline;
   const pageTitle = locale === "en" ? _t("storefront.nav.about") : resolvePageLabel(pages, "about");
   return (
     <div className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14 text-start">
       <SectionTitle title={`${pageTitle} — ${storeInfo.name}`} intro={story} />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {pages.about.vision ? (
+        {about.vision ? (
           <div className="p-6 rounded-3xl bg-surface/80 border border-line space-y-2">
             <h3 className="text-lg font-extrabold text-foreground">{_t("ui.s0602")}</h3>
-            <p className="text-sm text-muted leading-relaxed">{pages.about.vision}</p>
+            <p className="text-sm text-muted leading-relaxed">{about.vision}</p>
           </div>
         ) : null}
-        {pages.about.mission ? (
+        {about.mission ? (
           <div className="p-6 rounded-3xl bg-surface/80 border border-line space-y-2">
             <h3 className="text-lg font-extrabold text-foreground">{_t("ui.s0608")}</h3>
-            <p className="text-sm text-muted leading-relaxed">{pages.about.mission}</p>
+            <p className="text-sm text-muted leading-relaxed">{about.mission}</p>
           </div>
         ) : null}
       </div>
-      {pages.about.values.length > 0 ? (
+      {about.values.length > 0 ? (
         <div className="space-y-6">
           <h3 className="text-xl font-extrabold text-foreground">{_t("ui.s1677")}</h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {pages.about.values.map((item) => (
-              <div key={item.title} className="p-5 rounded-2xl border border-line bg-surface/70">
+            {about.values.map((item, idx) => (
+              <div key={`${item.title}-${idx}`} className="p-5 rounded-2xl border border-line bg-surface/70">
                 <p className="text-sm font-extrabold text-amber-300">{item.title}</p>
                 {item.text ? <p className="text-xs text-muted mt-2 leading-relaxed">{item.text}</p> : null}
               </div>
@@ -299,7 +312,7 @@ function ServicesBody() {
 
 function WorkBody() {
   const { locale, t: _t } = useLanguage();
-  const { pages, storeInfo, isHotel } = useStorefront();
+  const { pages, storeInfo, isHotel, tenantTranslations } = useStorefront();
   const empty = !pages.work.gallery.length && !pages.work.cases.length && !pages.work.testimonials.length;
   return (
     <div className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
@@ -316,13 +329,16 @@ function WorkBody() {
       ) : null}
       {pages.work.gallery.length > 0 ? (
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-          {pages.work.gallery.map((item) => (
-            <figure key={item.image} className="rounded-2xl overflow-hidden border border-line bg-surface">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={item.image} alt={item.caption || storeInfo.name} loading="lazy" decoding="async" className="w-full h-44 object-cover" />
-              {item.caption ? <figcaption className="p-3 text-xs text-muted">{item.caption}</figcaption> : null}
-            </figure>
-          ))}
+          {pages.work.gallery.map((item, idx) => {
+            const caption = resolveGalleryCaption(item.caption, idx, locale, tenantTranslations);
+            return (
+              <figure key={`${item.image}-${idx}`} className="rounded-2xl overflow-hidden border border-line bg-surface">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={item.image} alt={caption || storeInfo.name} loading="lazy" decoding="async" className="w-full h-44 object-cover" />
+                {caption ? <figcaption className="p-3 text-xs text-muted">{caption}</figcaption> : null}
+              </figure>
+            );
+          })}
         </div>
       ) : null}
       {pages.work.cases.length > 0 ? (
@@ -362,19 +378,21 @@ function WorkBody() {
 
 function ContactBody() {
   const { locale, t: _t } = useLanguage();
-  const { storeInfo, pages, contactExtras, accentColor, whatsappHref } = useStorefront();
+  const { storeInfo, pages, contactExtras, accentColor, whatsappHref, tenantTranslations } = useStorefront();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
 
+  const enEntry = getTenantTranslationEntry(tenantTranslations, locale);
+  const resolvedHoursNote = resolveMerchantText(pages.contact.hoursNote, locale, enEntry?.hoursNote);
   const workingHoursRows =
-    !pages.contact.hoursNote && hasAnyConfiguredHours(contactExtras.workingHours)
+    !resolvedHoursNote && hasAnyConfiguredHours(contactExtras.workingHours)
       ? formatWorkingHoursRows(contactExtras.workingHours, locale)
       : [];
 
   const hours =
-    pages.contact.hoursNote ||
+    resolvedHoursNote ||
     (workingHoursRows.length === 0 && contactExtras.hoursStart && contactExtras.hoursEnd
       ? _t("storefront.contact.hoursRange", { start: contactExtras.hoursStart, end: contactExtras.hoursEnd })
       : "");
@@ -430,7 +448,9 @@ function ContactBody() {
             {contactExtras.emails.map((row) => (
               <p key={row.id} className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-sky-400" />
-                <a href={`mailto:${row.value}`}>{row.name}: {row.value}</a>
+                <a href={`mailto:${row.value}`}>
+                  {resolveEmailTypeLabel(row.id || row.name, locale, row.name)}: {row.value}
+                </a>
               </p>
             ))}
             {hours ? (

@@ -18,7 +18,13 @@ import {
 import type { TenantLocationConfig, TenantBranch } from "@/types/database";
 import { buildWhatsappClickUrl, openWhatsappClick } from "@/lib/mken/wa-click";
 import { resolveGoogleMapsUrl } from "@/components/storefront/TenantLocationSection";
+import { useOptionalStorefront } from "@/components/storefront/StorefrontFrame";
 import { useLanguage } from "@/context/LanguageContext";
+import {
+  getTenantTranslationEntry,
+  resolveMerchantText,
+  type TenantTranslations,
+} from "@/lib/i18n";
 
 interface TenantLocationSelectorProps {
   locationConfig?: TenantLocationConfig | null;
@@ -31,6 +37,7 @@ interface TenantLocationSelectorProps {
   accentColor: string;
   variant?: "navbar" | "hero";
   className?: string;
+  translations?: TenantTranslations;
 }
 
 export function TenantLocationSelector({
@@ -39,8 +46,16 @@ export function TenantLocationSelector({
   accentColor,
   variant = "navbar",
   className = "",
+  translations,
 }: TenantLocationSelectorProps) {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
+  const optionalStorefront = useOptionalStorefront();
+  const effectiveTranslations =
+    translations !== undefined ? translations : optionalStorefront?.tenantTranslations;
+  const enTr = useMemo(
+    () => getTenantTranslationEntry(effectiveTranslations, locale),
+    [effectiveTranslations, locale]
+  );
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -138,32 +153,80 @@ export function TenantLocationSelector({
     return config.branches.filter((b) => b.city.trim() === branchCityFilter);
   }, [config.branches, branchCityFilter]);
 
+  const primaryCityAr = (config.primaryLocation?.city || "").trim();
+  const translateCity = (cityName: string): string => {
+    const trimmed = (cityName || "").trim();
+    if (!trimmed) return "";
+    if (locale !== "ar" && enTr?.city && (!primaryCityAr || trimmed === primaryCityAr)) {
+      return enTr.city;
+    }
+    return trimmed;
+  };
+
+  const resolvedPrimaryCity = resolveMerchantText(
+    config.primaryLocation?.city,
+    locale,
+    enTr?.city
+  );
+  const resolvedPrimaryDistrict = resolveMerchantText(
+    config.primaryLocation?.district,
+    locale,
+    enTr?.district
+  );
+  const resolvedPrimaryAddress = resolveMerchantText(
+    config.primaryLocation?.address || storeInfo.location,
+    locale,
+    enTr?.location
+  );
+  const resolvedCoverageNote = resolveMerchantText(
+    config.coverageNote,
+    locale,
+    enTr?.coverageNote
+  );
+
   // Pill Label Computation
   const pillLabel = useMemo(() => {
     if (config.mode === "multiple") {
       const count = config.branches?.length || 0;
       if (activeBranch) {
-        return `${activeBranch.city} (${count} فروع)`;
+        const city = translateCity(activeBranch.city);
+        return locale === "en" ? `${city} (${count} branches)` : `${city} (${count} فروع)`;
       }
-      return `${count} فروع معتمدة`;
+      return locale === "en" ? `${count} verified branches` : `${count} فروع معتمدة`;
     }
     if (config.mode === "coverage") {
       const count = config.coverageRegions?.length || 0;
       if (selectedCoverageCity) {
-        return `نغطي: ${selectedCoverageCity} (${count} مناطق)`;
+        const city = translateCity(selectedCoverageCity);
+        return locale === "en" ? `Coverage: ${city} (${count} areas)` : `نغطي: ${city} (${count} مناطق)`;
       }
-      return `نغطي ${count} مناطق`;
+      return locale === "en" ? `Covering ${count} areas` : `نغطي ${count} مناطق`;
     }
     // Single
-    const p = config.primaryLocation;
-    if (p?.city && p?.district) {
-      return `${p.city} - ${p.district}`;
+    if (resolvedPrimaryCity && resolvedPrimaryDistrict) {
+      return `${resolvedPrimaryCity} - ${resolvedPrimaryDistrict}`;
     }
-    if (p?.city) {
-      return p.city;
+    if (resolvedPrimaryCity) {
+      return resolvedPrimaryCity;
     }
-    return storeInfo.location || "المملكة العربية السعودية";
-  }, [config, activeBranch, selectedCoverageCity, storeInfo.location]);
+    return (
+      resolveMerchantText(storeInfo.location, locale, enTr?.location) ||
+      _t("storefront.location.defaultCountry")
+    );
+  }, [
+    config.mode,
+    config.branches?.length,
+    config.coverageRegions?.length,
+    activeBranch,
+    selectedCoverageCity,
+    resolvedPrimaryCity,
+    resolvedPrimaryDistrict,
+    storeInfo.location,
+    locale,
+    enTr,
+    primaryCityAr,
+    _t,
+  ]);
 
   // WhatsApp CTA for coverage mode
   const handleCoverageWhatsApp = (city: string) => {
@@ -282,7 +345,7 @@ export function TenantLocationSelector({
                 </div>
 
                 <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
-                  {config.primaryLocation?.address || storeInfo.location}
+                  {resolvedPrimaryAddress}
                 </p>
 
                 {config.primaryLocation?.workingHours && (
@@ -362,7 +425,7 @@ export function TenantLocationSelector({
                           : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200"
                       }`}
                     >
-                      {city}
+                      {translateCity(city)}
                     </button>
                   ))}
                 </div>
@@ -398,7 +461,7 @@ export function TenantLocationSelector({
                           </span>
                         </div>
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300">
-                          {branch.city}
+                          {translateCity(branch.city)}
                         </span>
                       </div>
 
@@ -440,7 +503,7 @@ export function TenantLocationSelector({
                     className="flex-1 py-2.5 px-3 bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-bold text-xs rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-transform active:scale-95"
                   >
                     <Navigation className="w-3.5 h-3.5" />
-                    <span>{_t("ui.s1322")}{activeBranch.city})</span>
+                    <span>{_t("ui.s1322")}{translateCity(activeBranch.city)})</span>
                   </a>
                   {activeBranch.whatsapp || storeInfo.whatsapp ? (
                     <a
@@ -469,7 +532,7 @@ export function TenantLocationSelector({
                 <div>
                   <strong className="block font-bold">{_t("ui.s1321")}</strong>
                   <span className="text-[11px] opacity-90">
-                    {config.coverageNote || _t("ui.s2018")}
+                    {resolvedCoverageNote || _t("ui.s2018")}
                   </span>
                 </div>
               </div>
@@ -494,7 +557,7 @@ export function TenantLocationSelector({
                         }`}
                       >
                         {isSelected && <Check className="w-3 h-3" />}
-                        <span>{region}</span>
+                        <span>{translateCity(region)}</span>
                       </button>
                     );
                   })}
@@ -508,7 +571,7 @@ export function TenantLocationSelector({
                 className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 <MessageCircle className="w-4 h-4" />
-                <span>{_t("ui.s0428")}{selectedCoverageCity}{_t("ui.s0005")}</span>
+                <span>{_t("ui.s0428")}{translateCity(selectedCoverageCity)}{_t("ui.s0005")}</span>
               </button>
             </div>
           )}

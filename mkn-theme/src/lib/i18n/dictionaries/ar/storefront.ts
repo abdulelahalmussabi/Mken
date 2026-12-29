@@ -167,6 +167,8 @@ export const storefrontAr = {
   "storefront.tagline.commerce": "اطلب وتوصيل",
   "storefront.tagline.default": "احجز دون انتظار",
   "storefront.demoNotice": "صفحة {name} على منصة مكّن",
+  "storefront.services.generalService": "خدمة عامة",
+  "storefront.booking.today": "اليوم",
 } as const;
 
 export type StorefrontKey = keyof typeof storefrontAr;

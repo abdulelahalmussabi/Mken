@@ -31,7 +31,12 @@ import {
   type LocationMapCoordinates,
 } from "@/lib/mken/location-resolver";
 import { useLanguage } from "@/context/LanguageContext";
-import type { TranslationKey } from "@/lib/i18n";
+import {
+  getTenantTranslationEntry,
+  resolveMerchantText,
+  type TenantTranslations,
+  type TranslationKey,
+} from "@/lib/i18n";
 import {
   formatWorkingHoursRows,
   getOpenStatusNow,
@@ -89,6 +94,7 @@ export interface TenantLocationSectionProps {
   };
   accentColor?: string;
   className?: string;
+  translations?: TenantTranslations;
 }
 
 export function TenantLocationSection(props: TenantLocationSectionProps) {
@@ -98,6 +104,11 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
   const storeInfo = props.storeInfo || storefront.storeInfo;
   const accentColor = props.accentColor || storefront.accentColor || "#10B981";
   const locationConfig = props.locationConfig !== undefined ? props.locationConfig : storefront.storeClient?.locationConfig;
+  const translations = props.translations !== undefined ? props.translations : storefront.tenantTranslations;
+  const enTr = useMemo(
+    () => getTenantTranslationEntry(translations, locale),
+    [translations, locale]
+  );
 
   const configuredWorkingHours = storefront.contactExtras?.workingHours;
   const hasConfiguredHours = hasAnyConfiguredHours(configuredWorkingHours);
@@ -240,17 +251,44 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
     return _t("storefront.location.subtitleSingle");
   }, [isCoverage, isMultipleBranches, _t]);
 
+  const primaryCityAr = (config.primaryLocation?.city || storefront.contactExtras?.map?.city || "").trim();
+  const primaryDistrictAr = (config.primaryLocation?.district || "").replace(/^حي\s+/, "").trim();
+
+  const translateCity = (cityName: string): string => {
+    const trimmed = (cityName || "").trim();
+    if (!trimmed) return "";
+    if (locale !== "ar" && enTr?.city && (!primaryCityAr || trimmed === primaryCityAr)) {
+      return enTr.city;
+    }
+    return trimmed;
+  };
+
+  const translateDistrict = (districtName: string): string => {
+    const clean = (districtName || "").replace(/^حي\s+/, "").trim();
+    if (!clean) return "";
+    if (locale !== "ar" && enTr?.district && (!primaryDistrictAr || clean === primaryDistrictAr)) {
+      return enTr.district;
+    }
+    return clean;
+  };
+
   // Resolved active map location metadata
   const activeMapLocation = useMemo(() => {
-    const businessName = storeInfo.name || "المنشأة";
+    const businessName = storeInfo.name || (locale === "en" ? "Business" : "المنشأة");
 
     if (isMultipleBranches && activeBranch) {
       const branchTitle = `${businessName} — ${activeBranch.name}`;
-      const cleanDistrict = (activeBranch.district || "").replace(/^حي\s+/, "").trim();
-      const city = activeBranch.city || "";
+      const cleanDistrict = translateDistrict(activeBranch.district || "");
+      const city = translateCity(activeBranch.city || "");
+      const branchAddrOverride = config.branches.length === 1 ? enTr?.location : undefined;
+      const resolvedBranchAddress = resolveMerchantText(
+        activeBranch.address,
+        locale,
+        branchAddrOverride
+      );
       const displayLocation = cleanDistrict && city
         ? `${cleanDistrict}, ${city}`
-        : cleanDistrict || city || activeBranch.address || _t("storefront.location.defaultCountry");
+        : cleanDistrict || city || resolvedBranchAddress || _t("storefront.location.defaultCountry");
 
       return {
         name: branchTitle,
@@ -258,7 +296,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
         businessName,
         city,
         district: cleanDistrict,
-        address: activeBranch.address || `${displayLocation}, ${_t("storefront.location.defaultCountry")}`,
+        address: resolvedBranchAddress || `${displayLocation}, ${_t("storefront.location.defaultCountry")}`,
         displayLocation,
         googleMapsUrl: activeBranch.googleMapsUrl,
         latitude: activeBranch.latitude,
@@ -268,16 +306,17 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
     }
 
     if (isCoverage) {
-      const coverageTitle = `${businessName} — ${selectedCoverageCity}`;
+      const displayCity = translateCity(selectedCoverageCity);
+      const coverageTitle = `${businessName} — ${displayCity}`;
       return {
         name: coverageTitle,
-        shortName: selectedCoverageCity,
+        shortName: displayCity,
         businessName,
-        city: selectedCoverageCity,
+        city: displayCity,
         district: "",
-        address: _t("storefront.location.coverageAddress", { city: selectedCoverageCity }),
-        displayLocation: selectedCoverageCity,
-        googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(selectedCoverageCity + " Saudi Arabia")}`,
+        address: _t("storefront.location.coverageAddress", { city: displayCity }),
+        displayLocation: displayCity,
+        googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(displayCity + " Saudi Arabia")}`,
         latitude: undefined,
         longitude: undefined,
         placeId: undefined,
@@ -290,10 +329,13 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
 
     const rawDistrict = prim.district || (prim.address ? prim.address.split(/[-–,]/)[1]?.trim() : "") || "";
     const cleanDistrict = rawDistrict.replace(/^حي\s+/, "").trim();
-    const city = prim.city || contactMap?.city || "المدينة المنورة";
-    const displayLocation = cleanDistrict && city
-      ? `${cleanDistrict}, ${city}`
-      : cleanDistrict || city || prim.address || storeInfo.location || _t("storefront.location.defaultCountry");
+    const resolvedDistrict = resolveMerchantText(cleanDistrict, locale, enTr?.district);
+    const rawCity = prim.city || contactMap?.city || "المدينة المنورة";
+    const resolvedCity = resolveMerchantText(rawCity, locale, enTr?.city);
+    const resolvedAddress = resolveMerchantText(prim.address, locale, enTr?.location);
+    const displayLocation = resolvedDistrict && resolvedCity
+      ? `${resolvedDistrict}, ${resolvedCity}`
+      : resolvedDistrict || resolvedCity || resolvedAddress || storeInfo.location || _t("storefront.location.defaultCountry");
 
     const latitude = prim.latitude ?? (typeof contactMap?.lat === "number" ? contactMap.lat : undefined);
     const longitude = prim.longitude ?? (typeof contactMap?.lng === "number" ? contactMap.lng : undefined);
@@ -303,13 +345,13 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
       name: singleTitle,
       shortName: singleTitle,
       businessName,
-      city,
-      district: cleanDistrict,
+      city: resolvedCity,
+      district: resolvedDistrict,
       address:
-        prim.address ||
-        (cleanDistrict && city
-          ? `${_t("storefront.location.districtPrefix", { district: cleanDistrict })}, ${city}`
-          : storeInfo.location || `${city}, ${_t("storefront.location.defaultCountry")}`),
+        resolvedAddress ||
+        (resolvedDistrict && resolvedCity
+          ? `${_t("storefront.location.districtPrefix", { district: resolvedDistrict })}, ${resolvedCity}`
+          : storeInfo.location || `${resolvedCity}, ${_t("storefront.location.defaultCountry")}`),
       displayLocation,
       googleMapsUrl,
       latitude,
@@ -322,10 +364,16 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
     isCoverage,
     selectedCoverageCity,
     config.primaryLocation,
+    config.branches.length,
     storeInfo.name,
     storeInfo.location,
     storefront.contactExtras?.map,
     storefront.storeClient?.socialLinks?.map,
+    locale,
+    enTr,
+    primaryCityAr,
+    primaryDistrictAr,
+    _t,
   ]);
 
   const mapEmbedSrc = useMemo(() => {
@@ -558,7 +606,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                             : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700"
                         }`}
                       >
-                        {city}
+                        {translateCity(city)}
                       </button>
                     ))}
                   </div>
@@ -593,9 +641,9 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                           <p className="text-xs text-slate-600 dark:text-zinc-400 flex items-center gap-1.5">
                             <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                             <span>
-                              {branch.city}{" "}
+                              {translateCity(branch.city)}{" "}
                               {branch.district
-                                ? `• ${_t("storefront.location.districtPrefix", { district: branch.district.replace(/^حي\s+/, "") })}`
+                                ? `• ${_t("storefront.location.districtPrefix", { district: translateDistrict(branch.district) })}`
                                 : ""}
                             </span>
                           </p>
@@ -662,7 +710,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                 <div className="flex items-center gap-3 p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/40 text-amber-900 dark:text-amber-200 text-xs sm:text-sm">
                   <Zap className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
                   <p className="leading-relaxed">
-                    {config.coverageNote || _t("ui.s2120")}
+                    {resolveMerchantText(config.coverageNote, locale, enTr?.coverageNote) || _t("ui.s2120")}
                   </p>
                 </div>
 
@@ -693,7 +741,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                               ) : (
                                 <Check className="w-3.5 h-3.5 text-emerald-500 opacity-60" />
                               )}
-                              <span>{city}</span>
+                              <span>{translateCity(city)}</span>
                             </button>
                           );
                         })}
@@ -716,7 +764,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                   style={{ backgroundColor: accentColor }}
                 >
                   <MessageCircle className="w-5 h-5" />
-                  <span>{_t("ui.s0427")} {selectedCoverageCity} {_t("ui.s1559")}</span>
+                  <span>{_t("ui.s0427")} {translateCity(selectedCoverageCity)} {_t("ui.s1559")}</span>
                 </button>
                 <p className="text-center text-[11px] text-slate-500 dark:text-zinc-400">
                   {_t("ui.s1477")}

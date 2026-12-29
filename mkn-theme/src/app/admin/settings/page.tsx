@@ -32,9 +32,15 @@ import {
   Check,
 } from "lucide-react";
 import GoogleContactsSettings from "@/components/GoogleContactsSettings";
-import { StorefrontLanguageSettingsCard } from "@/components/admin/StorefrontLanguageSettingsCard";
+import {
+  StorefrontLanguageSettingsCard,
+  type TranslationAboutSummary,
+  type TranslationGallerySummary,
+  type TranslationServiceSummary,
+} from "@/components/admin/StorefrontLanguageSettingsCard";
 import { WorkingHoursEditor } from "@/components/admin/WorkingHoursEditor";
 import { useLanguage } from "@/context/LanguageContext";
+import { resolveEmailTypeLabel } from "@/lib/i18n";
 
 const SAUDI_MAJOR_CITIES = [
   "الرياض",
@@ -126,7 +132,7 @@ function Section({
 }
 
 export default function AdminSettingsPage() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const { session, isSuperAdmin, isOperator, clients } = useAdmin();
   const { showToast } = useApp();
   const searchParams = useSearchParams();
@@ -137,6 +143,10 @@ export default function AdminSettingsPage() {
   const tenant = canPickAnyClient ? urlClient : session?.clientSlug || "";
   const query = canPickAnyClient && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
   const [settings, setSettings] = useState<TenantSettings | null>(null);
+  const [enabledServices, setEnabledServices] = useState<TranslationServiceSummary[]>([]);
+  const [galleryItems, setGalleryItems] = useState<TranslationGallerySummary[]>([]);
+  const [primaryAbout, setPrimaryAbout] = useState<TranslationAboutSummary | undefined>(undefined);
+  const [primaryHoursNote, setPrimaryHoursNote] = useState("");
   const [workingHoursTouched, setWorkingHoursTouched] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -154,6 +164,10 @@ export default function AdminSettingsPage() {
   const load = useCallback(async () => {
     if (!tenant) {
       setSettings(null);
+      setEnabledServices([]);
+      setGalleryItems([]);
+      setPrimaryAbout(undefined);
+      setPrimaryHoursNote("");
       setLoading(false);
       return;
     }
@@ -161,7 +175,11 @@ export default function AdminSettingsPage() {
     setError("");
 
     try {
-      const res = await fetch(`/api/settings${query}`);
+      const [res, servicesRes, pagesRes] = await Promise.all([
+        fetch(`/api/settings${query}`),
+        fetch(`/api/services${query}`).catch(() => null),
+        fetch(`/api/pages${query}`).catch(() => null),
+      ]);
       const data = await res.json();
 
       if (!res.ok || !data.success) {
@@ -170,6 +188,75 @@ export default function AdminSettingsPage() {
       } else {
         setSettings(data.settings);
         setWorkingHoursTouched(false);
+      }
+
+      if (servicesRes && servicesRes.ok) {
+        try {
+          const svcData = await servicesRes.json();
+          const rawList = Array.isArray(svcData?.services) ? svcData.services : [];
+          setEnabledServices(
+            rawList
+              .filter((s: { enabled?: boolean; available?: boolean }) => s?.enabled && s?.available !== false)
+              .map(
+                (s: {
+                  id: string;
+                  title: string;
+                  shortTitle?: string;
+                  category?: string;
+                  description?: string;
+                  features?: string[];
+                  overrides?: {
+                    title?: string;
+                    shortTitle?: string;
+                    category?: string;
+                    description?: string;
+                    features?: string[];
+                  };
+                }) => ({
+                  id: s.id,
+                  name: s.overrides?.title || s.title,
+                  shortTitle: s.overrides?.shortTitle || s.shortTitle || "",
+                  category: s.overrides?.category || s.category || "",
+                  description: s.overrides?.description || s.description || "",
+                  features:
+                    s.overrides?.features && s.overrides.features.length > 0
+                      ? s.overrides.features
+                      : s.features || [],
+                })
+              )
+          );
+        } catch {
+          setEnabledServices([]);
+        }
+      } else {
+        setEnabledServices([]);
+      }
+
+      if (pagesRes && pagesRes.ok) {
+        try {
+          const pagesData = await pagesRes.json();
+          const p = pagesData?.pages;
+          setGalleryItems(Array.isArray(p?.work?.gallery) ? p.work.gallery : []);
+          setPrimaryAbout(
+            p?.about
+              ? {
+                  story: p.about.story || "",
+                  vision: p.about.vision || "",
+                  mission: p.about.mission || "",
+                  values: Array.isArray(p.about.values) ? p.about.values : [],
+                }
+              : undefined
+          );
+          setPrimaryHoursNote(typeof p?.contact?.hoursNote === "string" ? p.contact.hoursNote : "");
+        } catch {
+          setGalleryItems([]);
+          setPrimaryAbout(undefined);
+          setPrimaryHoursNote("");
+        }
+      } else {
+        setGalleryItems([]);
+        setPrimaryAbout(undefined);
+        setPrimaryHoursNote("");
       }
 
       if (!isOperator) {
@@ -723,7 +810,7 @@ export default function AdminSettingsPage() {
                       />
                       <div className="w-28 shrink-0 text-xs font-bold text-slate-200 flex items-center gap-1.5">
                         <span>{type.icon}</span>
-                        {type.name}
+                        {resolveEmailTypeLabel(type.id, locale, type.name)}
                       </div>
                       <input
                         value={entry.value}
@@ -1282,6 +1369,14 @@ export default function AdminSettingsPage() {
               tenantSlug={tenant}
               primaryBrandName={settings.brand.name}
               primaryTagline={settings.brand.tagline}
+              primaryLocation={settings.locationConfig.primaryLocation.address || settings.serviceArea.city}
+              primaryDistrict={settings.locationConfig.primaryLocation.district || ""}
+              primaryCity={settings.locationConfig.primaryLocation.city || settings.serviceArea.city || ""}
+              primaryCoverageNote={settings.locationConfig.coverageNote || settings.serviceArea.coverageNote || ""}
+              primaryHoursNote={primaryHoursNote}
+              galleryItems={galleryItems}
+              primaryAbout={primaryAbout}
+              services={enabledServices}
               initialI18n={settings.i18n}
               initialTranslations={settings.translations}
               onSaved={({ i18n, translations }) =>

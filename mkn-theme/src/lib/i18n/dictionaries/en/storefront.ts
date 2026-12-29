@@ -168,5 +168,7 @@ export const storefrontEn: Record<StorefrontKey, string> = {
   "storefront.gallery.viewAll": "View all photos",
   "storefront.tagline.commerce": "Order & Delivery",
   "storefront.tagline.default": "Book Without Waiting",
-  "storefront.demoNotice": "{name} page on Makkan Platform",
+  "storefront.demoNotice": "{name} page on Mken Platform",
+  "storefront.services.generalService": "General Service",
+  "storefront.booking.today": "Today",
 };

@@ -17,6 +17,11 @@ import {
 import { loadPublicStorefront } from "@/lib/mken/catalog";
 import { noIndexRobots, siteOrigin, tenantCanonicalOrigin, toHttpsSchemaImageUrl } from "@/lib/mken/seo";
 import { getServerI18n } from "@/lib/i18n/server";
+import {
+  getTenantTranslationEntry,
+  resolveMerchantService,
+  resolveMerchantText,
+} from "@/lib/i18n";
 
 type Props = {
   params: Promise<{ slug: string; serviceId: string }>;
@@ -38,12 +43,18 @@ function extractPriceNumber(priceStr?: string): string {
  * 4. Mandatory Saudi E-Commerce Law compliance disclaimer in the footer.
  */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { locale } = await getServerI18n();
   const { slug, serviceId } = await params;
   const storefront = await loadPublicStorefront(slug);
   if (!storefront) notFound();
 
   const service = storefront.catalog.services.find((s) => s.id === serviceId);
   if (!service) notFound();
+
+  const enTr = getTenantTranslationEntry(storefront.translations, locale);
+  const clientName = resolveMerchantText(storefront.client.name, locale, enTr?.name);
+  const clientLocation = resolveMerchantText(storefront.client.location, locale, enTr?.location);
+  const resolvedSvc = resolveMerchantService(service, locale, storefront.translations);
 
   // Anti-Doorway Pages Quality Gate
   const hasValidPrice = Boolean(service.price && /\d/.test(service.price));
@@ -70,11 +81,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     canonicalUrl = `${siteOrigin()}/subscriber/${slug}/services/${service.id}`;
   }
 
-  const title = `${service.name} — ${storefront.client.name} | الأسعار والحجز`;
+  const title =
+    locale === "en"
+      ? `${resolvedSvc.name} — ${clientName} | Pricing & Booking`
+      : `${resolvedSvc.name} — ${clientName} | الأسعار والحجز`;
   const desc =
-    service.description && service.description.length > 20
-      ? service.description
-      : `تعرف على تفاصيل خدمة ${service.name} لدى ${storefront.client.name}. السعر: ${service.price || "حسب الطلب"}. متوفر في ${storefront.client.location || "المملكة العربية السعودية"}.`;
+    resolvedSvc.description && resolvedSvc.description.length > 20
+      ? resolvedSvc.description
+      : locale === "en"
+        ? `Explore ${resolvedSvc.name} at ${clientName}. Price: ${service.price || "On request"}. Available in ${clientLocation || "Saudi Arabia"}.`
+        : `تعرف على تفاصيل خدمة ${resolvedSvc.name} لدى ${clientName}. السعر: ${service.price || "حسب الطلب"}. متوفر في ${clientLocation || "المملكة العربية السعودية"}.`;
 
   return {
     title,
@@ -100,7 +116,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function SmartServiceDetailPage({ params }: Props) {
-  const { t: _t } = await getServerI18n();
+  const { locale, t: _t } = await getServerI18n();
   const { slug, serviceId } = await params;
   const storefront = await loadPublicStorefront(slug);
   if (!storefront) notFound();
@@ -109,6 +125,11 @@ export default async function SmartServiceDetailPage({ params }: Props) {
   if (!service) notFound();
 
   const client = storefront.client;
+  const enTr = getTenantTranslationEntry(storefront.translations, locale);
+  const clientName = resolveMerchantText(client.name, locale, enTr?.name);
+  const clientTagline = resolveMerchantText(client.tagline, locale, enTr?.tagline);
+  const clientLocation = resolveMerchantText(client.location, locale, enTr?.location);
+  const resolvedSvc = resolveMerchantService(service, locale, storefront.translations);
   const accentColor = "#f59e0b";
 
   let canonicalBase = "";
@@ -135,20 +156,20 @@ export default async function SmartServiceDetailPage({ params }: Props) {
       {
         "@type": "Service",
         "@id": `${pageUrl}#service`,
-        name: service.name,
-        description: service.description || service.name,
+        name: resolvedSvc.name,
+        description: resolvedSvc.description || resolvedSvc.name,
         image: safeServiceImage,
-        category: service.category || undefined,
+        category: resolvedSvc.category || undefined,
         provider: {
           "@type": "LocalBusiness",
-          name: client.name,
+          name: clientName,
           telephone: client.phone || undefined,
           url: canonicalBase,
-          address: client.location
+          address: clientLocation
             ? {
                 "@type": "PostalAddress",
                 addressCountry: "SA",
-                addressLocality: client.location,
+                addressLocality: clientLocation,
               }
             : undefined,
         },
@@ -166,19 +187,19 @@ export default async function SmartServiceDetailPage({ params }: Props) {
           {
             "@type": "ListItem",
             "position": 1,
-            "name": "الرئيسية",
+            "name": locale === "en" ? "Home" : "الرئيسية",
             "item": canonicalBase,
           },
           {
             "@type": "ListItem",
             "position": 2,
-            "name": "الخدمات",
+            "name": locale === "en" ? "Services" : "الخدمات",
             "item": `${canonicalBase}/services`,
           },
           {
             "@type": "ListItem",
             "position": 3,
-            "name": service.name,
+            "name": resolvedSvc.name,
             "item": pageUrl,
           },
         ],
@@ -190,8 +211,12 @@ export default async function SmartServiceDetailPage({ params }: Props) {
   if (waNumber.startsWith("00966")) waNumber = waNumber.slice(2);
   else if (waNumber.startsWith("0")) waNumber = `966${waNumber.slice(1)}`;
   else if (waNumber.length === 9) waNumber = `966${waNumber}`;
+  const waInquiryText =
+    locale === "en"
+      ? `Hello ${clientName}, I would like to inquire about "${resolvedSvc.name}".`
+      : `مرحباً ${clientName}، أود الاستفسار عن خدمة «${resolvedSvc.name}».`;
   const waInquiryUrl = waNumber
-    ? `https://wa.me/${waNumber}?text=${encodeURIComponent(`مرحباً ${client.name}، أود الاستفسار عن خدمة «${service.name}».`)}`
+    ? `https://wa.me/${waNumber}?text=${encodeURIComponent(waInquiryText)}`
     : "";
 
   return (
@@ -209,15 +234,15 @@ export default async function SmartServiceDetailPage({ params }: Props) {
           <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between text-xs text-slate-400">
             <nav className="flex items-center gap-2">
               <Link href={canonicalBase as Route} className="hover:text-amber-400 transition">
-                {client.name}
+                {clientName}
               </Link>
-              <ChevronRight className="w-3.5 h-3.5 rotate-180 text-slate-600" />
+              <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180 text-slate-600" />
               <Link href={`${canonicalBase}/services` as Route} className="hover:text-amber-400 transition">
                 {_t("ui.s0581")}
               </Link>
-              <ChevronRight className="w-3.5 h-3.5 rotate-180 text-slate-600" />
+              <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180 text-slate-600" />
               <span className="text-slate-200 font-semibold truncate max-w-[200px] sm:max-w-none">
-                {service.name}
+                {resolvedSvc.name}
               </span>
             </nav>
 
@@ -238,7 +263,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
               {service.image ? (
                 <img
                   src={service.image}
-                  alt={service.name}
+                  alt={resolvedSvc.name}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -247,9 +272,9 @@ export default async function SmartServiceDetailPage({ params }: Props) {
                   <p className="text-xs">{_t("ui.s1522")}</p>
                 </div>
               )}
-              {service.badge ? (
+              {resolvedSvc.badge ? (
                 <span className="absolute top-3 right-3 bg-slate-900/90 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold text-amber-300 border border-amber-500/30">
-                  {service.badge}
+                  {resolvedSvc.badge}
                 </span>
               ) : null}
             </div>
@@ -258,9 +283,9 @@ export default async function SmartServiceDetailPage({ params }: Props) {
             <div className="md:col-span-7 space-y-6">
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  {service.category ? (
+                  {resolvedSvc.category ? (
                     <span className="text-[11px] font-semibold text-sky-400 bg-sky-500/10 border border-sky-500/20 px-2.5 py-0.5 rounded-lg">
-                      {service.category}
+                      {resolvedSvc.category}
                     </span>
                   ) : null}
                   {service.duration ? (
@@ -272,7 +297,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
                 </div>
 
                 <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-                  {service.name}
+                  {resolvedSvc.name}
                 </h1>
               </div>
 
@@ -290,12 +315,12 @@ export default async function SmartServiceDetailPage({ params }: Props) {
               </div>
 
               {/* الوصف التفصيلي */}
-              {service.description ? (
+              {resolvedSvc.description ? (
                 <div className="space-y-2 text-sm text-slate-300 leading-relaxed">
                   <h2 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
                     {_t("ui.s1973")}
                   </h2>
-                  <p>{service.description}</p>
+                  <p>{resolvedSvc.description}</p>
                 </div>
               ) : null}
 
@@ -326,14 +351,14 @@ export default async function SmartServiceDetailPage({ params }: Props) {
           </div>
 
           {/* ميزات ومواصفات الخدمة */}
-          {service.features && service.features.length > 0 ? (
+          {resolvedSvc.features && resolvedSvc.features.length > 0 ? (
             <section className="bg-slate-900/60 border border-slate-800 rounded-3xl p-6 md:p-8 space-y-4">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400" />
                 {_t("ui.s1795")}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                {service.features.map((feat, idx) => (
+                {resolvedSvc.features.map((feat, idx) => (
                   <div
                     key={idx}
                     className="flex items-start gap-3 p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 text-xs text-slate-300"
@@ -350,11 +375,14 @@ export default async function SmartServiceDetailPage({ params }: Props) {
           <section className="bg-slate-900/40 border border-slate-800 rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
               <span className="text-xs text-slate-400">{_t("ui.s1917")}</span>
-              <h4 className="text-base font-bold text-white">{client.name}</h4>
-              {client.location ? (
+              <h4 className="text-base font-bold text-white">{clientName}</h4>
+              {clientTagline ? (
+                <p className="text-xs text-slate-400">{clientTagline}</p>
+              ) : null}
+              {clientLocation ? (
                 <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-1">
                   <MapPin className="w-3.5 h-3.5 text-amber-400" />
-                  {client.location}
+                  {clientLocation}
                 </p>
               ) : null}
             </div>
@@ -375,7 +403,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
               {_t("ui.s0731")}
             </p>
-            <p>© {new Date().getFullYear()} {client.name} {_t("ui.s2113")}</p>
+            <p>© {new Date().getFullYear()} {clientName} {_t("ui.s2113")}</p>
           </footer>
         </main>
       </div>

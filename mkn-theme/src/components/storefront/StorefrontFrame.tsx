@@ -40,6 +40,7 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   getTenantTranslationEntry,
+  resolveMerchantService,
   resolveMerchantText,
   type Locale,
   type TenantTranslations,
@@ -173,6 +174,7 @@ export interface StorefrontContextValue {
   appearance: AppearancePublic | null;
   pages: StorefrontPagesPublic;
   contactExtras: StorefrontContactPublic;
+  tenantTranslations?: TenantTranslations;
   kind: StorefrontKind;
   isSalon: boolean;
   isHotel: boolean;
@@ -209,20 +211,27 @@ export function useStorefront(): StorefrontContextValue {
   return ctx;
 }
 
+export function useOptionalStorefront(): StorefrontContextValue | null {
+  return useContext(StorefrontContext);
+}
+
 function catalogServiceToOption(
   service: StorefrontCatalogService,
-  priceFallback: string
+  priceFallback: string,
+  locale: Locale,
+  translations?: TenantTranslations
 ): StorefrontServiceOption {
+  const resolved = resolveMerchantService(service, locale, translations);
   return {
     id: service.id,
-    name: service.name,
-    badge: service.badge,
+    name: resolved.name,
+    badge: resolved.badge,
     price: service.price || priceFallback,
-    features: service.features,
+    features: resolved.features,
     image: service.image,
-    description: service.description || "",
+    description: resolved.description,
     popular: service.popular,
-    category: service.category || "",
+    category: resolved.category,
   };
 }
 
@@ -792,7 +801,17 @@ export function StorefrontFrame({
   const isCommerce = kind === "commerce";
   const accentColor = appearance?.customTheme?.accentColor || occasionDetails.accentColor;
   const priceFallback = t("storefront.services.priceOnRequest");
-  const currentServices = (catalog?.services || []).map((svc) => catalogServiceToOption(svc, priceFallback));
+  const enTr = useMemo(
+    () => getTenantTranslationEntry(tenantTranslations, locale),
+    [tenantTranslations, locale]
+  );
+  const currentServices = useMemo(
+    () =>
+      (catalog?.services || []).map((svc) =>
+        catalogServiceToOption(svc, priceFallback, locale, tenantTranslations)
+      ),
+    [catalog?.services, priceFallback, locale, tenantTranslations]
+  );
   const servicesNavLabel = isSalon
     ? t("storefront.nav.salonServices")
     : isHotel
@@ -801,29 +820,37 @@ export function StorefrontFrame({
         ? t("storefront.nav.products")
         : t("storefront.nav.ourServices");
 
-  const storeInfo = storeClient
-    ? {
-        name: publicStoreName(slug, storeClient.name),
-        tagline:
-          storeClient.tagline ||
-          (isCommerce ? t("storefront.tagline.commerce") : t("storefront.tagline.default")),
-        subtitle: storeClient.subtitle || "",
-        location: storeClient.location || t("storefront.location.defaultCountry"),
-        phone: storeClient.phone || "",
-        whatsapp: storeClient.whatsapp || "",
-        rating: storeClient.rating || "",
-        reviewsCount: storeClient.reviewsCount || "",
-        heroImage: publicHeroSrc(
-          slug,
-          appearance?.ads?.primary?.image || storeClient.heroImage || catalog?.services[0]?.image || ""
-        ),
-        logo: storeClient.logo || "",
-        demoNotice: storeClient.demoNotice || t("storefront.demoNotice", { name: storeClient.name }),
-        discountEnabled: storeClient.discountEnabled,
-        commercialRegistryName: storeClient.commercialRegistryName || "",
-        commercialRegistryNumber: storeClient.commercialRegistryNumber || "",
-      }
-    : null;
+  const storeInfo = useMemo(() => {
+    if (!storeClient) return null;
+    const primaryName = publicStoreName(slug, storeClient.name);
+    const resolvedName = resolveMerchantText(primaryName, locale, enTr?.name);
+    const primaryTagline =
+      storeClient.tagline ||
+      (isCommerce ? t("storefront.tagline.commerce") : t("storefront.tagline.default"));
+    const primaryLocation = storeClient.location || t("storefront.location.defaultCountry");
+    const primaryDemoNotice =
+      storeClient.demoNotice || t("storefront.demoNotice", { name: resolvedName });
+
+    return {
+      name: resolvedName,
+      tagline: resolveMerchantText(primaryTagline, locale, enTr?.tagline),
+      subtitle: resolveMerchantText(storeClient.subtitle || "", locale, enTr?.subtitle),
+      location: resolveMerchantText(primaryLocation, locale, enTr?.location),
+      phone: storeClient.phone || "",
+      whatsapp: storeClient.whatsapp || "",
+      rating: storeClient.rating || "",
+      reviewsCount: storeClient.reviewsCount || "",
+      heroImage: publicHeroSrc(
+        slug,
+        appearance?.ads?.primary?.image || storeClient.heroImage || catalog?.services[0]?.image || ""
+      ),
+      logo: storeClient.logo || "",
+      demoNotice: resolveMerchantText(primaryDemoNotice, locale, enTr?.demoNotice),
+      discountEnabled: storeClient.discountEnabled,
+      commercialRegistryName: storeClient.commercialRegistryName || "",
+      commercialRegistryNumber: storeClient.commercialRegistryNumber || "",
+    };
+  }, [slug, storeClient, locale, enTr, isCommerce, t, appearance?.ads?.primary?.image, catalog?.services]);
 
   const href = (page: StorefrontPageId) => storefrontPageHref(slug, page, pathname);
 
@@ -930,6 +957,7 @@ export function StorefrontFrame({
       appearance,
       pages,
       contactExtras,
+      tenantTranslations,
       kind,
       isSalon,
       isHotel,
@@ -950,6 +978,7 @@ export function StorefrontFrame({
     appearance,
     pages,
     contactExtras,
+    tenantTranslations,
     kind,
     isSalon,
     isHotel,
@@ -985,9 +1014,9 @@ export function StorefrontFrame({
       businessName: storeInfo.name,
       customerName: clientName,
       customerPhone: clientPhone,
-      serviceName: activeService?.name || "خدمة عامة",
+      serviceName: activeService?.name || t("storefront.services.generalService"),
       servicePrice: activeService?.price,
-      date: bookingDate || "اليوم",
+      date: bookingDate || t("storefront.booking.today"),
       time: effectiveBookingTime,
       appointmentId,
     };
@@ -1168,18 +1197,10 @@ export function StorefrontFrame({
                 )}
                 <div className="min-w-0 flex-1">
                   <h1 className={brandTitleClass(headerOverlay, headerSize)}>
-                    {resolveMerchantText(
-                      storeInfo.name,
-                      locale,
-                      getTenantTranslationEntry(tenantTranslations, locale)?.name
-                    )}
+                    {storeInfo.name}
                   </h1>
                   <p className={brandTaglineClass(headerOverlay, headerSize)}>
-                    {resolveMerchantText(
-                      storeInfo.tagline,
-                      locale,
-                      getTenantTranslationEntry(tenantTranslations, locale)?.tagline
-                    )}
+                    {storeInfo.tagline}
                   </p>
                 </div>
               </Link>
@@ -1384,7 +1405,9 @@ export function StorefrontFrame({
               <div className="space-y-1">
                 <div>
                   {_t("ui.s1221")} {new Date().getFullYear()}{" "}
-                  {storeInfo.commercialRegistryName || storeInfo.name}
+                  {locale !== "ar" && enTr?.name
+                    ? storeInfo.name
+                    : storeInfo.commercialRegistryName || storeInfo.name}
                 </div>
                 {storeInfo.commercialRegistryNumber ? (
                   <div className="flex items-center gap-2">

@@ -46,7 +46,26 @@ export interface TenantI18nConfig {
 
 export interface TenantServiceTranslation {
   name?: string;
+  shortTitle?: string;
+  category?: string;
   description?: string;
+  features?: string[];
+}
+
+export interface TenantAboutValueTranslation {
+  title?: string;
+  desc?: string;
+}
+
+export interface TenantAboutTranslation {
+  story?: string;
+  vision?: string;
+  mission?: string;
+  values?: TenantAboutValueTranslation[];
+}
+
+export interface TenantGalleryItemTranslation {
+  caption?: string;
 }
 
 export interface TenantLocaleTranslation {
@@ -54,6 +73,14 @@ export interface TenantLocaleTranslation {
   tagline?: string;
   subtitle?: string;
   description?: string;
+  demoNotice?: string;
+  location?: string;
+  district?: string;
+  city?: string;
+  coverageNote?: string;
+  hoursNote?: string;
+  about?: TenantAboutTranslation;
+  gallery?: TenantGalleryItemTranslation[];
   services?: Record<string, TenantServiceTranslation>;
 }
 
