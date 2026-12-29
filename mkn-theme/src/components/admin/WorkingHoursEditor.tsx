@@ -91,14 +91,40 @@ function buildPresetDaily(): TenantWorkingHoursConfig {
 export interface WorkingHoursEditorProps {
   value: TenantWorkingHoursConfig | undefined;
   onChange: (next: TenantWorkingHoursConfig | undefined) => void;
+  showOpenStatus?: boolean | null;
+  effectiveShowOpenStatus?: boolean;
+  isLodging?: boolean;
+  onShowOpenStatusChange?: (next: boolean | null) => void;
   disabled?: boolean;
 }
 
-export function WorkingHoursEditor({ value, onChange, disabled }: WorkingHoursEditorProps) {
+export function WorkingHoursEditor({
+  value,
+  onChange,
+  showOpenStatus,
+  effectiveShowOpenStatus,
+  isLodging = false,
+  onShowOpenStatusChange,
+  disabled,
+}: WorkingHoursEditorProps) {
   const { locale, t } = useLanguage();
   const isConfigured = hasAnyConfiguredHours(value);
   const week = buildWeekMap(value);
   const previewRows = isConfigured ? formatWorkingHoursRows(value, locale) : [];
+  const hasExplicitOpenStatus = typeof showOpenStatus === "boolean";
+  const resolvedShowOpenStatus =
+    typeof showOpenStatus === "boolean"
+      ? showOpenStatus
+      : typeof effectiveShowOpenStatus === "boolean"
+        ? effectiveShowOpenStatus
+        : !isLodging;
+  const openStatusStateLabel = hasExplicitOpenStatus
+    ? resolvedShowOpenStatus
+      ? t("admin.settings.showOpenStatusOn")
+      : t("admin.settings.showOpenStatusOff")
+    : resolvedShowOpenStatus
+      ? t("admin.settings.showOpenStatusDefaultOn")
+      : t("admin.settings.showOpenStatusDefaultOff");
 
   const commitWeek = (updater: (current: WeekScheduleMap) => WeekScheduleMap) => {
     const nextWeek = updater(buildWeekMap(value));
@@ -160,6 +186,60 @@ export function WorkingHoursEditor({ value, onChange, disabled }: WorkingHoursEd
           </button>
         )}
       </div>
+
+      {/* Live Open/Closed status badge visibility toggle */}
+      {onShowOpenStatusChange && (
+        <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-2">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={resolvedShowOpenStatus}
+                aria-label={t("admin.settings.showOpenStatusLabel")}
+                disabled={disabled}
+                onClick={() => onShowOpenStatusChange(!resolvedShowOpenStatus)}
+                className={`relative w-11 h-6 rounded-full transition-colors disabled:opacity-50 shrink-0 cursor-pointer ${
+                  resolvedShowOpenStatus ? "bg-emerald-500/80" : "bg-slate-700"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${
+                    resolvedShowOpenStatus ? "start-0.5" : "start-5"
+                  }`}
+                />
+              </button>
+              <span className="text-xs sm:text-sm font-bold text-slate-100">
+                {t("admin.settings.showOpenStatusLabel")}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span
+                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                  resolvedShowOpenStatus
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : "bg-slate-800 text-slate-300"
+                }`}
+              >
+                {openStatusStateLabel}
+              </span>
+              {hasExplicitOpenStatus && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onShowOpenStatusChange(null)}
+                  className="text-[11px] font-bold text-amber-300 hover:text-amber-200 underline disabled:opacity-50 cursor-pointer"
+                >
+                  {t("admin.settings.showOpenStatusResetDefault")}
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            {t("admin.settings.showOpenStatusHint")}
+          </p>
+        </div>
+      )}
 
       {/* Quick Presets */}
       <div className="flex flex-wrap gap-2">

@@ -41,6 +41,7 @@ import {
   formatWorkingHoursRows,
   getOpenStatusNow,
   hasAnyConfiguredHours,
+  isLodgingTenant,
 } from "@/lib/mken/booking-slots";
 
 export {
@@ -112,13 +113,46 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
 
   const configuredWorkingHours = storefront.contactExtras?.workingHours;
   const hasConfiguredHours = hasAnyConfiguredHours(configuredWorkingHours);
+  const isLodging = useMemo(() => {
+    if (typeof storefront.contactExtras?.isLodging === "boolean") {
+      return storefront.contactExtras.isLodging;
+    }
+    return (
+      storefront.isHotel ||
+      isLodgingTenant({
+        tenantType: storefront.storeClient?.type,
+        storefrontKind: storefront.kind,
+      })
+    );
+  }, [
+    storefront.contactExtras?.isLodging,
+    storefront.isHotel,
+    storefront.storeClient?.type,
+    storefront.kind,
+  ]);
+  const showOpenStatus = useMemo(() => {
+    if (typeof storefront.contactExtras?.showOpenStatus === "boolean") {
+      return storefront.contactExtras.showOpenStatus;
+    }
+    return !isLodging;
+  }, [storefront.contactExtras?.showOpenStatus, isLodging]);
+  const resolvedHoursNote = useMemo(
+    () =>
+      resolveMerchantText(
+        storefront.pages?.contact?.hoursNote || "",
+        locale,
+        enTr?.hoursNote
+      ).trim(),
+    [storefront.pages?.contact?.hoursNote, locale, enTr?.hoursNote]
+  );
+  const useLodgingHoursNote = isLodging && Boolean(resolvedHoursNote);
   const workingHoursRows = useMemo(
     () => (hasConfiguredHours ? formatWorkingHoursRows(configuredWorkingHours, locale) : []),
     [hasConfiguredHours, configuredWorkingHours, locale]
   );
   const openStatusNow = useMemo(
-    () => (hasConfiguredHours ? getOpenStatusNow(configuredWorkingHours) : null),
-    [hasConfiguredHours, configuredWorkingHours]
+    () => (showOpenStatus && hasConfiguredHours ? getOpenStatusNow(configuredWorkingHours) : null),
+    [showOpenStatus, hasConfiguredHours, configuredWorkingHours]
   );
 
   // Normalized location config fallback
@@ -494,13 +528,17 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                   </div>
                 ) : null}
 
-                {/* Working hours box: configured weekly schedule -> saved location string -> fallback */}
+                {/* Working hours / Lodging check-in box: lodging hoursNote -> configured weekly schedule -> saved location string -> fallback */}
                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-200/70 dark:border-white/5 space-y-3">
                   <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                     <Clock className="w-4 h-4 text-amber-500" />
-                    <span>{_t("ui.s0167")}</span>
+                    <span>{isLodging ? _t("storefront.contact.checkInTime") : _t("ui.s0167")}</span>
                   </div>
-                  {hasConfiguredHours && workingHoursRows.length > 0 ? (
+                  {useLodgingHoursNote ? (
+                    <p className="text-xs text-slate-700 dark:text-zinc-200 font-medium leading-relaxed pt-1">
+                      {resolvedHoursNote}
+                    </p>
+                  ) : hasConfiguredHours && workingHoursRows.length > 0 ? (
                     <div className="flex flex-col space-y-2 text-xs text-slate-600 dark:text-zinc-400 pt-1">
                       {workingHoursRows.map((row, idx) => (
                         <div
@@ -647,10 +685,17 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                                 : ""}
                             </span>
                           </p>
-                          <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                            <span>{_t("ui.s1910")}{branch.workingHours || _t("ui.s1950")})</span>
-                          </p>
+                          {showOpenStatus ? (
+                            <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                              <span>{_t("ui.s1910")}{branch.workingHours || _t("ui.s1950")})</span>
+                            </p>
+                          ) : branch.workingHours ? (
+                            <p className="text-[11px] text-slate-600 dark:text-zinc-400 font-medium flex items-center gap-1">
+                              <Clock className="w-3 h-3 text-amber-500 shrink-0" />
+                              <span>{branch.workingHours}</span>
+                            </p>
+                          ) : null}
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200/40 dark:border-white/5">

@@ -9,7 +9,11 @@ import { useApp } from "@/context/AppContext";
 import { OccasionSymbolsStrip } from "@/components/occasions/OccasionSymbolsStrip";
 import { BrandCutout } from "@/components/PlatformMark";
 import { applyDocumentIcon, brandIconPath, isUsableLogoSrc, resolveLogoRenderSrc } from "@/lib/mken/logo-crop";
-import { buildBookingSlotsForDate, type TenantWorkingHoursConfig } from "@/lib/mken/booking-slots";
+import {
+  buildBookingSlotsForDate,
+  isLodgingTenant,
+  type TenantWorkingHoursConfig,
+} from "@/lib/mken/booking-slots";
 import {
   Calendar,
   Clock,
@@ -107,6 +111,7 @@ function BookAppointmentContent() {
   const [tenantTranslations, setTenantTranslations] = useState<TenantTranslations | undefined>(undefined);
   const [loadedCatalogSlug, setLoadedCatalogSlug] = useState<string>("");
   const [workingHours, setWorkingHours] = useState<TenantWorkingHoursConfig | null>(null);
+  const [isLodging, setIsLodging] = useState<boolean>(false);
   const [tenantWhatsapp, setTenantWhatsapp] = useState("");
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedTime, setSelectedTime] = useState<string>("16:00");
@@ -236,6 +241,7 @@ function BookAppointmentContent() {
       setRawTenantTagline("");
       setRawServices([]);
       setTenantTranslations(undefined);
+      setIsLodging(false);
       return;
     }
 
@@ -251,6 +257,7 @@ function BookAppointmentContent() {
           setTenantWhatsapp("");
           setRawServices([]);
           setTenantTranslations(undefined);
+          setIsLodging(false);
           return;
         }
         const name = data.client.name;
@@ -282,6 +289,14 @@ function BookAppointmentContent() {
         });
         const wh = data?.contactExtras?.workingHours as TenantWorkingHoursConfig | undefined;
         setWorkingHours(wh && typeof wh === "object" ? wh : null);
+        const lodging =
+          typeof data?.contactExtras?.isLodging === "boolean"
+            ? data.contactExtras.isLodging
+            : isLodgingTenant({
+                tenantType: data?.client?.type,
+                storefrontKind: data?.catalog?.kind,
+              });
+        setIsLodging(lodging);
       })
       .catch(() => {
         if (cancelled) return;
@@ -291,6 +306,7 @@ function BookAppointmentContent() {
         setTenantWhatsapp("");
         setRawServices([]);
         setTenantTranslations(undefined);
+        setIsLodging(false);
       })
       .finally(() => {
         if (!cancelled) setLoadedCatalogSlug(tenantSlug);
@@ -391,7 +407,9 @@ function BookAppointmentContent() {
     );
   }
 
-  const slotSchedule = buildBookingSlotsForDate(workingHours, selectedDate, 60, locale);
+  const slotSchedule = buildBookingSlotsForDate(workingHours, selectedDate, 60, locale, {
+    isLodging,
+  });
   const effectiveTime =
     slotSchedule.slots.some((s) => s.value === selectedTime)
       ? selectedTime

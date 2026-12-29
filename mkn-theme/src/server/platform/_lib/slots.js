@@ -23,6 +23,33 @@ function formatTime(minutes) {
   return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
 }
 
+function isLodgingTenantConfig(config, tenantType) {
+  if (!config || typeof config !== 'object') {
+    return typeof tenantType === 'string' && tenantType.trim().toLowerCase() === 'hotel';
+  }
+  const mode = config.booking && typeof config.booking.mode === 'string'
+    ? config.booking.mode.trim().toLowerCase()
+    : '';
+  if (mode === 'stay') return true;
+  const effectiveType = (typeof tenantType === 'string' && tenantType.trim().toLowerCase()) ||
+    (typeof config.type === 'string' && config.type.trim().toLowerCase()) ||
+    '';
+  if (effectiveType === 'hotel') return true;
+  const featured = typeof config.featuredActivity === 'string'
+    ? config.featuredActivity.trim().toLowerCase()
+    : '';
+  if (featured === 'hotels') return true;
+  const activities = Array.isArray(config.enabledActivities)
+    ? config.enabledActivities.filter((a) => typeof a === 'string').map((a) => a.trim().toLowerCase()).filter(Boolean)
+    : [];
+  if (activities.includes('hotels')) {
+    if (['salon', 'restaurant', 'cafe', 'commerce'].includes(effectiveType)) return false;
+    if (!activities.some((a) => a !== 'hotels')) return true;
+    if (!featured) return true;
+  }
+  return false;
+}
+
 async function listOpenSlots({ tenantSlug, date, serviceId, slotDurationMinutes = 30, hoursStart = '09:00', hoursEnd = '21:00' }) {
   const db = getServiceRoleDb();
   if (!db) return [];
@@ -38,10 +65,14 @@ async function listOpenSlots({ tenantSlug, date, serviceId, slotDurationMinutes 
   let finalEnd = hoursEnd;
   let finalDuration = slotDurationMinutes;
 
+  const lodging = isLodgingTenantConfig(tenant && tenant.config_data, tenant && tenant.type);
+
   if (tenant && tenant.config_data && tenant.config_data.booking) {
     const booking = tenant.config_data.booking;
-    if (booking.workingHours && booking.workingHours.start) finalStart = booking.workingHours.start;
-    if (booking.workingHours && booking.workingHours.end) finalEnd = booking.workingHours.end;
+    if (!lodging) {
+      if (booking.workingHours && booking.workingHours.start) finalStart = booking.workingHours.start;
+      if (booking.workingHours && booking.workingHours.end) finalEnd = booking.workingHours.end;
+    }
     if (typeof booking.slotDurationMinutes === 'number') {
       finalDuration = booking.slotDurationMinutes;
     }

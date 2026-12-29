@@ -1,6 +1,9 @@
 import { applyAlmahrusaDefaults } from "@/lib/mken/almahrusa-content";
 import { applyRewaqDefaults } from "@/lib/mken/rewaq-content";
-import type { TenantWorkingHoursConfig } from "@/lib/mken/booking-slots";
+import {
+  resolveShowOpenStatus,
+  type TenantWorkingHoursConfig,
+} from "@/lib/mken/booking-slots";
 import { applyRewaDefaults } from "@/lib/mken/rewa-content";
 import { isPlatformHostname } from "@/lib/mken/tenant-host";
 import {
@@ -159,6 +162,10 @@ export interface StorefrontContactPublic {
   hoursStart: string;
   hoursEnd: string;
   workingHours?: TenantWorkingHoursConfig;
+  /** True for hotel/lodging tenants where workingHours stores check-in times. */
+  isLodging?: boolean;
+  /** Resolved effective flag for rendering the live Open/Closed status badge. */
+  showOpenStatus?: boolean;
   map: { lat: number; lng: number; city: string; mapsUrl?: string } | null;
 }
 
@@ -456,13 +463,21 @@ export function pagesFromConfig(config: MkenConfig): StorefrontPagesPublic {
   };
 }
 
-export function publicContactFromConfig(config: MkenConfig): StorefrontContactPublic {
+export function publicContactFromConfig(
+  config: MkenConfig,
+  options?: { tenantType?: string | null; storefrontKind?: string | null }
+): StorefrontContactPublic {
   const settings = resolveSettings(config);
   const booking =
     config.booking && typeof config.booking === "object"
-      ? (config.booking as { workingHours?: TenantWorkingHoursConfig })
+      ? (config.booking as { workingHours?: TenantWorkingHoursConfig; mode?: unknown; showOpenStatus?: unknown })
       : {};
   const hours = booking.workingHours || {};
+  const { isLodging, showOpenStatus } = resolveShowOpenStatus({
+    config,
+    tenantType: options?.tenantType,
+    storefrontKind: options?.storefrontKind,
+  });
   const emails = EMAIL_TYPES.map((type) => {
     const entry = settings.emails[type.id];
     if (!entry?.enabled || !entry.value) return null;
@@ -500,6 +515,8 @@ export function publicContactFromConfig(config: MkenConfig): StorefrontContactPu
     hoursStart: typeof hours.start === "string" ? hours.start : "",
     hoursEnd: typeof hours.end === "string" ? hours.end : "",
     workingHours: booking.workingHours,
+    isLodging,
+    showOpenStatus,
     map,
   };
 }

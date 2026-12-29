@@ -204,6 +204,10 @@ export interface MkenConfig {
   /** Public Google Maps listing URL (maps.app.goo.gl or maps.google.com). */
   mapsUrl?: string;
   booking?: {
+    enabled?: boolean;
+    mode?: string;
+    /** Whether the storefront displays the live Open/Closed now badge. Unset defaults OFF for lodging and ON for others. */
+    showOpenStatus?: boolean;
     workingHours?: import("@/lib/mken/booking-slots").TenantWorkingHoursConfig;
     [key: string]: unknown;
   };
@@ -218,6 +222,7 @@ export interface MkenConfig {
 export interface TenantRow {
   tenant_slug: string;
   business_name?: string | null;
+  type?: string | null;
   email?: string | null;
   phone?: string | null;
   owner_id?: string | null;
@@ -272,8 +277,24 @@ export function getServiceRoleDb(): SupabaseClient | null {
   cafes: "cafe",
 };
 
+const VALID_CLIENT_TYPES = new Set<ClientType>(["hotel", "salon", "restaurant", "cafe", "other", "commerce"]);
+
 function toClientType(activity?: string): ClientType {
   return (activity && ACTIVITY_TYPES[activity]) || "other";
+}
+
+function resolveClientType(
+  activity?: string,
+  rowType?: string | null,
+  seedType?: ClientType
+): ClientType {
+  const fromActivity = toClientType(activity);
+  if (fromActivity !== "other") return fromActivity;
+  const normalizedRow = typeof rowType === "string" ? rowType.trim().toLowerCase() : "";
+  if (VALID_CLIENT_TYPES.has(normalizedRow as ClientType) && normalizedRow !== "other") {
+    return normalizedRow as ClientType;
+  }
+  return seedType || "other";
 }
 
 function customThemesFromConfig(
@@ -451,7 +472,7 @@ export function toClientRecord(row: TenantRow): ClientRecord {
     name: resolvedBusinessName,
     tagline: brand.tagline || seed?.tagline || "",
     subtitle: config.subtitle || brand.description || seed?.subtitle || "",
-    type: toClientType(config.featuredActivity),
+    type: resolveClientType(config.featuredActivity, row.type, seed?.type),
     phone: config.phone || row.phone || "",
     whatsapp: config.social?.whatsapp?.value || config.phone || row.phone || "",
     email: config.emails?.inquiries?.value || row.email || "",
@@ -593,6 +614,8 @@ export function mergeIntoConfig(
 
 /** Only columns that exist on every live schema of this table. */
 const TENANT_COLUMNS = "tenant_slug, config_data";
+/** Preferred projection when the optional `type` column exists. */
+const TENANT_COLUMNS_WITH_TYPE = "tenant_slug, type, config_data";
 
 function isMissingColumnError(error: { message?: string; code?: string } | null | undefined): boolean {
   if (!error) return false;
@@ -789,21 +812,38 @@ export async function fetchTenantRowResult(
     }
     const seed = DEFAULT_CLIENTS.find((c) => c.slug === slug);
     if (seed) {
-      return { row: { tenant_slug: slug, config_data: mergeIntoConfig({}, seed), subscription_status: "active" } };
+      return {
+        row: {
+          tenant_slug: slug,
+          type: seed.type,
+          config_data: mergeIntoConfig({}, seed),
+          subscription_status: "active",
+        },
+      };
     }
     return {};
   }
 
   let data: unknown = null;
-  let error: { message?: string } | null = null;
+  let error: { message?: string; code?: string } | null = null;
   try {
     const res = await db
       .from(TENANT_TABLE)
-      .select(TENANT_COLUMNS)
+      .select(TENANT_COLUMNS_WITH_TYPE)
       .eq("tenant_slug", slug)
       .maybeSingle();
-    data = res.data;
-    error = res.error;
+    if (res.error && isMissingColumnError(res.error)) {
+      const fallbackRes = await db
+        .from(TENANT_TABLE)
+        .select(TENANT_COLUMNS)
+        .eq("tenant_slug", slug)
+        .maybeSingle();
+      data = fallbackRes.data;
+      error = fallbackRes.error;
+    } else {
+      data = res.data;
+      error = res.error;
+    }
   } catch (err) {
     error = { message: err instanceof Error ? err.message : String(err) };
   }
@@ -811,13 +851,31 @@ export async function fetchTenantRowResult(
   if (error) {
     if (mem) return { row: { tenant_slug: slug, config_data: mem, subscription_status: "active" } };
     const seed = DEFAULT_CLIENTS.find((c) => c.slug === slug);
-    if (seed) return { row: { tenant_slug: slug, config_data: mergeIntoConfig({}, seed), subscription_status: "active" } };
+    if (seed) {
+      return {
+        row: {
+          tenant_slug: slug,
+          type: seed.type,
+          config_data: mergeIntoConfig({}, seed),
+          subscription_status: "active",
+        },
+      };
+    }
     return { error: error.message || "supabase_error" };
   }
   if (!data) {
     if (mem) return { row: { tenant_slug: slug, config_data: mem, subscription_status: "active" } };
     const seed = DEFAULT_CLIENTS.find((c) => c.slug === slug);
-    if (seed) return { row: { tenant_slug: slug, config_data: mergeIntoConfig({}, seed), subscription_status: "active" } };
+    if (seed) {
+      return {
+        row: {
+          tenant_slug: slug,
+          type: seed.type,
+          config_data: mergeIntoConfig({}, seed),
+          subscription_status: "active",
+        },
+      };
+    }
     return {};
   }
   return { row: data as TenantRow };
