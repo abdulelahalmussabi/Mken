@@ -1,9 +1,9 @@
 import type { CommonKey } from "../ar/common";
 
 export const commonEn: Record<CommonKey, string> = {
-  "brand.name": "Makkan",
+  "brand.name": "Mken",
   "brand.tagline": "Local visibility in Saudi Arabia",
-  "brand.platformTitle": "Makkan Platform | Saudi Occasion Storefronts & Local SEO",
+  "brand.platformTitle": "Mken Platform | Saudi Occasion Storefronts & Local SEO",
   "brand.platformDesc": "The platform for businesses in Saudi Arabia to grow Google Maps visibility with interactive storefronts for national and religious occasions.",
   "lang.switchTo": "العربية",
   "lang.switchAria": "Switch language to Arabic",
@@ -12,7 +12,7 @@ export const commonEn: Record<CommonKey, string> = {
   "lang.en": "English",
   "nav.home": "Home",
   "nav.services": "Services",
-  "nav.whyMken": "Why Makkan?",
+  "nav.whyMken": "Why Mken?",
   "nav.pricing": "Pricing",
   "nav.contact": "Contact",
   "nav.help": "Help",
@@ -108,8 +108,8 @@ export const commonEn: Record<CommonKey, string> = {
   "error.saveFailed": "Could not save changes",
   "error.noFieldsToUpdate": "No fields to update",
   "error.requiredField": "This field is required",
-  "footer.rights": "All rights reserved to Makkan Platform",
-  "footer.poweredBy": "Powered by Makkan",
+  "footer.rights": "All rights reserved to Mken Platform",
+  "footer.poweredBy": "Powered by Mken",
   "footer.crNumber": "CR",
   "a11y.skipToContent": "Skip to main content",
 };

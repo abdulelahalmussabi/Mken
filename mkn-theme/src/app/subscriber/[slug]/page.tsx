@@ -56,6 +56,7 @@ export default function SubscriberStorefrontPage() {
     storeClient,
     appearance,
     pages,
+    tenantTranslations,
     currentServices,
     accentColor,
     isCommerce,
@@ -462,6 +463,7 @@ export default function SubscriberStorefrontPage() {
         workHref={href("work")}
         storeName={storeInfo.name}
         accentColor={accentColor}
+        translations={tenantTranslations}
       />
 
       <TenantLocationSection />

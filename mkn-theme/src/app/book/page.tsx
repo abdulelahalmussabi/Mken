@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { useSearchParams } from "next/navigation";
@@ -29,6 +29,23 @@ import { WhatsappCta } from "@/components/social/NeonSocialIcons";
 import { submitPublicBooking } from "@/lib/mken/book-request";
 import { normalizeClickPhone } from "@/lib/mken/wa-click";
 import { useLanguage } from "@/context/LanguageContext";
+import {
+  getTenantTranslationEntry,
+  resolveMerchantService,
+  resolveMerchantText,
+  type TenantTranslations,
+} from "@/lib/i18n";
+
+interface RawCatalogService {
+  id: string;
+  name: string;
+  badge?: string;
+  category?: string;
+  duration?: string;
+  price?: string;
+  description?: string;
+  features?: string[];
+}
 
 interface ServiceOption {
   id: string;
@@ -74,17 +91,19 @@ function BookingSkeleton() {
 }
 
 function BookAppointmentContent() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const searchParams = useSearchParams();
   const { currentSlug, occasionDetails } = useOccasion();
   const querySlug = searchParams.get("tenant") || searchParams.get("store") || searchParams.get("client");
+  const queryServiceId = (searchParams.get("service") || "").trim();
   const tenantSlug = (currentSlug || querySlug || "").trim().toLowerCase();
   const tenantHome = (tenantSlug ? `/subscriber/${tenantSlug}` : "/") as Route;
 
   const { showToast } = useApp();
 
-  const [selectedService, setSelectedService] = useState<ServiceOption | null>(null);
-  const [catalogServices, setCatalogServices] = useState<ServiceOption[]>([]);
+  const [selectedServiceId, setSelectedServiceId] = useState<string>(queryServiceId);
+  const [rawServices, setRawServices] = useState<RawCatalogService[]>([]);
+  const [tenantTranslations, setTenantTranslations] = useState<TenantTranslations | undefined>(undefined);
   const [loadedCatalogSlug, setLoadedCatalogSlug] = useState<string>("");
   const [workingHours, setWorkingHours] = useState<TenantWorkingHoursConfig | null>(null);
   const [tenantWhatsapp, setTenantWhatsapp] = useState("");
@@ -98,9 +117,9 @@ function BookAppointmentContent() {
   const [couponInput, setCouponInput] = useState<string>(occasionDetails.couponCode);
   const [couponApplied, setCouponApplied] = useState<boolean>(Boolean(occasionDetails.couponCode));
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [tenantName, setTenantName] = useState<string>("منصة مكّن");
+  const [rawTenantName, setRawTenantName] = useState<string>("");
   const [tenantLogo, setTenantLogo] = useState<string>("");
-  const [tenantTagline, setTenantTagline] = useState<string>("");
+  const [rawTenantTagline, setRawTenantTagline] = useState<string>("");
   const [payState, setPayState] = useState<"idle" | "loading" | "form" | "paid" | "error">("idle");
   const [payMessage, setPayMessage] = useState("");
   const [payAmount, setPayAmount] = useState<number | null>(null);
@@ -211,9 +230,11 @@ function BookAppointmentContent() {
     if (aptId) return;
 
     if (!tenantSlug) {
-      setTenantName("منصة مكّن");
+      setRawTenantName("");
       setTenantLogo("");
-      setTenantTagline("");
+      setRawTenantTagline("");
+      setRawServices([]);
+      setTenantTranslations(undefined);
       return;
     }
 
@@ -223,42 +244,52 @@ function BookAppointmentContent() {
       .then((data) => {
         if (cancelled) return;
         if (!data?.success || !data.client) {
-          setTenantName(`منشأة ${tenantSlug}`);
+          setRawTenantName("");
           setTenantLogo("");
-          setTenantTagline("");
+          setRawTenantTagline("");
           setTenantWhatsapp("");
-          setCatalogServices([]);
+          setRawServices([]);
+          setTenantTranslations(undefined);
           return;
         }
         const name = data.client.name;
-        setTenantName(typeof name === "string" && name.trim() ? name : `منشأة ${tenantSlug}`);
+        setRawTenantName(typeof name === "string" && name.trim() ? name : "");
         const logo = data?.client?.logo;
         setTenantLogo(typeof logo === "string" ? logo : "");
         const tagline = data?.client?.tagline;
-        setTenantTagline(typeof tagline === "string" ? tagline : "");
+        setRawTenantTagline(typeof tagline === "string" ? tagline : "");
         const wa = data?.client?.whatsapp;
         setTenantWhatsapp(typeof wa === "string" ? normalizeClickPhone(wa) : "");
-        const services = Array.isArray(data?.catalog?.services)
-          ? data.catalog.services.map((item: { id: string; name: string; duration?: string; price?: string; description?: string }) => ({
+        setTenantTranslations(data?.translations);
+        const services: RawCatalogService[] = Array.isArray(data?.catalog?.services)
+          ? data.catalog.services.map((item: RawCatalogService) => ({
               id: item.id,
               name: item.name,
+              badge: item.badge || "",
+              category: item.category || "",
               duration: item.duration || "",
-              price: item.price || "السعر عند الطلب",
-              desc: item.description || "",
+              price: item.price || "",
+              description: item.description || "",
+              features: Array.isArray(item.features) ? item.features : [],
             }))
           : [];
-        setCatalogServices(services);
-        setSelectedService((current) => current || services[0] || null);
+        setRawServices(services);
+        setSelectedServiceId((current) => {
+          if (current && services.some((s) => s.id === current)) return current;
+          if (queryServiceId && services.some((s) => s.id === queryServiceId)) return queryServiceId;
+          return services[0]?.id || "";
+        });
         const wh = data?.contactExtras?.workingHours as TenantWorkingHoursConfig | undefined;
         setWorkingHours(wh && typeof wh === "object" ? wh : null);
       })
       .catch(() => {
         if (cancelled) return;
-        setTenantName(`منشأة ${tenantSlug}`);
+        setRawTenantName("");
         setTenantLogo("");
-        setTenantTagline("");
+        setRawTenantTagline("");
         setTenantWhatsapp("");
-        setCatalogServices([]);
+        setRawServices([]);
+        setTenantTranslations(undefined);
       })
       .finally(() => {
         if (!cancelled) setLoadedCatalogSlug(tenantSlug);
@@ -267,7 +298,48 @@ function BookAppointmentContent() {
     return () => {
       cancelled = true;
     };
-  }, [tenantSlug, aptId]);
+  }, [tenantSlug, aptId, queryServiceId]);
+
+  const enTr = useMemo(
+    () => getTenantTranslationEntry(tenantTranslations, locale),
+    [tenantTranslations, locale]
+  );
+
+  const tenantName = useMemo(() => {
+    if (rawTenantName) {
+      return resolveMerchantText(rawTenantName, locale, enTr?.name);
+    }
+    if (tenantSlug) {
+      return locale === "en" ? tenantSlug : `منشأة ${tenantSlug}`;
+    }
+    return locale === "en" ? _t("brand.name") : "منصة مكّن";
+  }, [rawTenantName, tenantSlug, locale, enTr?.name, _t]);
+
+  const tenantTagline = useMemo(
+    () => resolveMerchantText(rawTenantTagline, locale, enTr?.tagline),
+    [rawTenantTagline, locale, enTr?.tagline]
+  );
+
+  const priceFallback = _t("storefront.services.priceOnRequest");
+  const catalogServices = useMemo<ServiceOption[]>(
+    () =>
+      rawServices.map((item) => {
+        const resolved = resolveMerchantService(item, locale, tenantTranslations);
+        return {
+          id: item.id,
+          name: resolved.name,
+          duration: item.duration || "",
+          price: item.price || priceFallback,
+          desc: resolved.description,
+        };
+      }),
+    [rawServices, locale, tenantTranslations, priceFallback]
+  );
+
+  const selectedService = useMemo(
+    () => catalogServices.find((s) => s.id === selectedServiceId) || catalogServices[0] || null,
+    [catalogServices, selectedServiceId]
+  );
 
   const handleApplyCoupon = (e: React.FormEvent) => {
     e.preventDefault();
@@ -488,11 +560,16 @@ function BookAppointmentContent() {
               ) : (
                 catalogServices.map((srv) => {
                 const isSelected = selectedService?.id === srv.id;
-                const priceLabel = srv.price && /^\d+(\.\d+)?$/.test(srv.price.trim()) ? `${srv.price.trim()} ر.س` : srv.price;
+                const priceLabel =
+                  srv.price && /^\d+(\.\d+)?$/.test(srv.price.trim())
+                    ? locale === "en"
+                      ? `SAR ${srv.price.trim()}`
+                      : `${srv.price.trim()} ر.س`
+                    : srv.price;
                 return (
                   <div
                     key={srv.id}
-                    onClick={() => setSelectedService(srv)}
+                    onClick={() => setSelectedServiceId(srv.id)}
                     className={`p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between space-y-2 ${
                       isSelected
                         ? "bg-surface-2 border-amber-500 shadow-lg ring-1 ring-amber-500"
@@ -685,7 +762,11 @@ function BookAppointmentContent() {
               style={{ backgroundColor: occasionDetails.accentColor, color: readableOn(occasionDetails.accentColor) }}
             >
               <Send className="w-5 h-5" />
-              {isSubmitting ? _t("ui.s1184") : `تأكيد حجز الموعد في ${tenantName}`}
+              {isSubmitting
+                ? _t("ui.s1184")
+                : locale === "en"
+                  ? `${_t("storefront.booking.confirmBooking")} — ${tenantName}`
+                  : `تأكيد حجز الموعد في ${tenantName}`}
             </button>
           </div>
         </form>

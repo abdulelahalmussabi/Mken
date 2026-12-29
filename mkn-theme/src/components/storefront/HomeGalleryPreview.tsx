@@ -7,6 +7,7 @@ import { Reveal } from "@/components/storefront/Reveal";
 import { REVEAL_STAGGER } from "@/lib/mken/storefront-reveal";
 import type { ContentGalleryItem, StorefrontPagesPublic } from "@/lib/mken/pages";
 import { useLanguage } from "@/context/LanguageContext";
+import { resolveGalleryCaption, type TenantTranslations } from "@/lib/i18n";
 
 export const HOME_GALLERY_PREVIEW_MAX = 6;
 
@@ -30,6 +31,7 @@ export interface HomeGalleryPreviewProps {
   workHref: string;
   storeName: string;
   accentColor?: string;
+  translations?: TenantTranslations;
 }
 
 export function HomeGalleryPreview({
@@ -37,10 +39,12 @@ export function HomeGalleryPreview({
   workHref,
   storeName,
   accentColor,
+  translations,
 }: HomeGalleryPreviewProps) {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const items = selectHomeGalleryPreview(pages);
   if (items.length === 0) return null;
+  const rawGallery = pages.work?.gallery || [];
 
   return (
     <section
@@ -72,32 +76,41 @@ export function HomeGalleryPreview({
       </Reveal>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-        {items.map((item, index) => (
-          <Reveal key={`${item.image}-${index}`} delay={index * REVEAL_STAGGER}>
-            <Link
-              href={workHref as Route}
-              className="group block rounded-2xl overflow-hidden border border-line bg-surface shadow-xs hover:shadow-lg transition-all"
-            >
-              <figure>
-                <div className="aspect-[4/3] overflow-hidden bg-slate-100 dark:bg-zinc-900">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.image}
-                    alt={item.caption || storeName}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                </div>
-                {item.caption ? (
-                  <figcaption className="p-2.5 text-xs text-muted truncate text-start">
-                    {item.caption}
-                  </figcaption>
-                ) : null}
-              </figure>
-            </Link>
-          </Reveal>
-        ))}
+        {items.map((item, index) => {
+          const origIdx = rawGallery.indexOf(item);
+          const caption = resolveGalleryCaption(
+            item.caption,
+            origIdx >= 0 ? origIdx : index,
+            locale,
+            translations
+          );
+          return (
+            <Reveal key={`${item.image}-${index}`} delay={index * REVEAL_STAGGER}>
+              <Link
+                href={workHref as Route}
+                className="group block rounded-2xl overflow-hidden border border-line bg-surface shadow-xs hover:shadow-lg transition-all"
+              >
+                <figure>
+                  <div className="aspect-[4/3] overflow-hidden bg-slate-100 dark:bg-zinc-900">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.image}
+                      alt={caption || storeName}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                  </div>
+                  {caption ? (
+                    <figcaption className="p-2.5 text-xs text-muted truncate text-start">
+                      {caption}
+                    </figcaption>
+                  ) : null}
+                </figure>
+              </Link>
+            </Reveal>
+          );
+        })}
       </div>
     </section>
   );
