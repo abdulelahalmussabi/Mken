@@ -1,4 +1,8 @@
 import { getServiceRoleDb, fetchTenantRow } from "@/lib/mken/tenant";
+import {
+  buildBookingSlotsForDate,
+  type TenantWorkingHoursConfig,
+} from "@/lib/mken/booking-slots";
 
 function parseTime(time: string): number {
   const [h, m] = time.split(':').map(Number);
@@ -26,6 +30,7 @@ export async function listOpenSlots({
   hoursStart?: string;
   hoursEnd?: string;
 }): Promise<string[]> {
+  void serviceId;
   const db = getServiceRoleDb();
   if (!db) return [];
 
@@ -34,14 +39,32 @@ export async function listOpenSlots({
   let finalStart = hoursStart;
   let finalEnd = hoursEnd;
   let finalDuration = slotDurationMinutes;
+  let workingHours: TenantWorkingHoursConfig | undefined;
 
   if (tenant?.config_data?.booking) {
     const booking = tenant.config_data.booking;
-    if (booking.workingHours?.start) finalStart = booking.workingHours.start;
-    if (booking.workingHours?.end) finalEnd = booking.workingHours.end;
+    workingHours = booking.workingHours as TenantWorkingHoursConfig | undefined;
+    if (workingHours?.start) finalStart = workingHours.start;
+    if (workingHours?.end) finalEnd = workingHours.end;
     if (typeof booking.slotDurationMinutes === 'number') {
       finalDuration = booking.slotDurationMinutes;
     }
+  }
+
+  const hasStructuredRules = Boolean(
+    workingHours &&
+      ((workingHours.days && Object.keys(workingHours.days).length > 0) ||
+        workingHours.friday ||
+        (Array.isArray(workingHours.shifts) && workingHours.shifts.length > 0))
+  );
+
+  let structuredCandidateTimes: string[] | null = null;
+  if (hasStructuredRules) {
+    const schedule = buildBookingSlotsForDate(workingHours, date, finalDuration);
+    if (schedule.closed || schedule.slots.length === 0) {
+      return [];
+    }
+    structuredCandidateTimes = schedule.slots.map((slot) => slot.value);
   }
 
   // Fetch all pending/confirmed appointments for this date
@@ -57,9 +80,13 @@ export async function listOpenSlots({
   // The 'time' in DB might be 'HH:MM:SS' or 'HH:MM', so slice(0,5) normalizes to 'HH:MM'
   const bookedTimes = new Set((data || []).map(row => row.time?.slice(0, 5)));
 
+  if (structuredCandidateTimes) {
+    return structuredCandidateTimes.filter((timeStr) => !bookedTimes.has(timeStr));
+  }
+
   const startMin = parseTime(finalStart);
   const endMin = parseTime(finalEnd);
-  
+
   const slots: string[] = [];
   for (let m = startMin; m + finalDuration <= endMin; m += finalDuration) {
     const timeStr = formatTime(m);
@@ -95,7 +122,7 @@ export async function isSlotFree({
     .eq("date", date)
     .like("time", `${normalizedTime}%`) // matches "HH:MM:SS" or "HH:MM"
     .in("status", ["pending", "confirmed"]);
-    
+
   if (excludeId) {
     query = query.neq("id", excludeId);
   }

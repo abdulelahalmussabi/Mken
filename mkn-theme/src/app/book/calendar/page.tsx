@@ -4,8 +4,9 @@ import React, { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { AvailableSlot } from "@/lib/calendar/types";
 import { riyadhTodayIsoDate } from "@/lib/calendar/riyadh-date";
-import { Calendar, CheckCircle2, Clock, Loader2, Sparkles, User } from "lucide-react";
+import { CheckCircle2, Clock, Loader2, Sparkles, User } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
 
 interface PublicService {
   id: string;
@@ -383,14 +384,12 @@ function SelfBookingContent() {
               <span className="w-6 h-6 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-xs">3</span>
               {_t("ui.s0342")}
             </h2>
-            <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-slate-400" />
-              <input
-                type="date"
+            <div className="max-w-xs">
+              <LocalizedDateInput
                 value={date}
                 min={riyadhTodayIsoDate()}
-                onChange={(e) => setDate(e.target.value)}
-                className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+                onChange={setDate}
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100"
               />
             </div>
 

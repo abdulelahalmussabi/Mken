@@ -16,6 +16,11 @@ import {
   type TenantI18nConfig,
   type TenantTranslations,
 } from "@/lib/i18n";
+import {
+  normalizeWorkingHours,
+  validateWorkingHours,
+  type TenantWorkingHoursConfig,
+} from "@/lib/mken/booking-slots";
 
 /**
  * Tenant identity settings stored in `config_data`: brand, phone, social
@@ -84,6 +89,7 @@ export interface TenantSettings {
   emails: Record<string, Toggle>;
   serviceArea: ServiceArea;
   locationConfig: TenantLocationConfig;
+  bookingWorkingHours?: TenantWorkingHoursConfig;
   i18n: TenantI18nConfig;
   translations?: TenantTranslations;
   updatedAt: string;
@@ -286,6 +292,7 @@ export function resolveSettings(config: MkenConfig): TenantSettings {
       config.serviceArea?.city || (typeof (config as Record<string, unknown>).location === "string" ? String((config as Record<string, unknown>).location) : "الرياض"),
       str(brand.name)
     ),
+    bookingWorkingHours: normalizeWorkingHours(config.booking?.workingHours),
     i18n: normalizeTenantI18n(config.i18n),
     translations: sanitizeTenantTranslations(config.translations),
     updatedAt: str(config.updatedAt),
@@ -324,6 +331,7 @@ export interface SettingsUpdate {
     center?: { lat?: number; lng?: number };
   };
   locationConfig?: TenantLocationConfig;
+  bookingWorkingHours?: TenantWorkingHoursConfig | null;
   i18n?: Partial<TenantI18nConfig>;
   translations?: TenantTranslations | null;
 }
@@ -371,6 +379,11 @@ export function validateSettings(update: SettingsUpdate): string | null {
     }
   }
 
+  if (update.bookingWorkingHours !== undefined) {
+    const whError = validateWorkingHours(update.bookingWorkingHours);
+    if (whError) return whError;
+  }
+
   return null;
 }
 
@@ -403,6 +416,23 @@ export async function updateTenantSettings(
   if (update.phone !== undefined) config.phone = update.phone.trim();
   if (update.heroImage !== undefined) config.heroImage = update.heroImage.trim();
   if (update.locationConfig !== undefined) config.locationConfig = update.locationConfig;
+  if (update.bookingWorkingHours !== undefined) {
+    const currentBooking =
+      config.booking && typeof config.booking === "object" && !Array.isArray(config.booking)
+        ? { ...config.booking }
+        : {};
+    if (update.bookingWorkingHours === null) {
+      delete currentBooking.workingHours;
+    } else {
+      const normalized = normalizeWorkingHours(update.bookingWorkingHours);
+      if (normalized) {
+        currentBooking.workingHours = normalized;
+      } else {
+        delete currentBooking.workingHours;
+      }
+    }
+    config.booking = currentBooking;
+  }
   if (update.commercialRegistryName !== undefined) {
     config.commercialRegistryName = update.commercialRegistryName.trim();
   }

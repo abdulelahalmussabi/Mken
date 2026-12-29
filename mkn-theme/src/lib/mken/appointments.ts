@@ -1,7 +1,11 @@
 import { upsertCustomerFromBooking } from "@/lib/mken/customer-directory";
 import { notifyCustomerContacts } from "@/lib/mken/google-contacts";
-import { getServiceRoleDb, getTenantDb } from "@/lib/mken/tenant";
+import { fetchTenantRow, getServiceRoleDb, getTenantDb } from "@/lib/mken/tenant";
 import { isSlotFree } from "@/lib/mken/slots";
+import { isDateTimeWithinWorkingHours } from "@/lib/mken/booking-slots";
+import { applyRewaDefaults } from "@/lib/mken/rewa-content";
+import { applyAlmahrusaDefaults } from "@/lib/mken/almahrusa-content";
+import { applyRewaqDefaults } from "@/lib/mken/rewaq-content";
 
 /**
  * Appointments live in `mken_appointments`, keyed by `tenant_slug`, and are
@@ -288,6 +292,25 @@ export async function createPublicAppointment(
   if (phoneDigits.length < 8 || phoneDigits.length > 15) return { error: "رقم الجوال غير صالح" };
   if (!DATE_RE.test(date)) return { error: "تاريخ الحجز غير صالح" };
   if (!TIME_RE.test(time)) return { error: "وقت الحجز غير صالح" };
+
+  const tenantRow = await fetchTenantRow(tenantSlug);
+  const rawConfig = tenantRow?.config_data || {};
+  const effectiveConfig =
+    tenantSlug === "rewa"
+      ? applyRewaDefaults(rawConfig)
+      : tenantSlug === "almahrusa"
+        ? applyAlmahrusaDefaults(rawConfig)
+        : tenantSlug === "rewaq"
+          ? applyRewaqDefaults(rawConfig)
+          : rawConfig;
+  const workingHoursCheck = isDateTimeWithinWorkingHours(
+    effectiveConfig.booking?.workingHours,
+    date,
+    time
+  );
+  if (!workingHoursCheck.allowed) {
+    return { error: workingHoursCheck.reason || "الوقت المختار خارج ساعات العمل المتاحة" };
+  }
 
   const free = await isSlotFree({ tenantSlug, date, time, excludeId: input.id });
   if (!free) {

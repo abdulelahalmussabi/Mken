@@ -4,6 +4,10 @@
  * Pure helpers so the frame, the home page, and unit tests share one decision.
  */
 
+import type { HeaderSize } from "@/lib/mken/pages";
+
+export type { HeaderSize };
+
 export const HEADER_SOLID_AFTER_PX = 40;
 
 /** Unchanged frosted header — keep this string stable for non-fullbleed tenants. */
@@ -85,13 +89,58 @@ export function promoCtaClass(glass: boolean): string {
   return glass ? PROMO_CTA_GLASS_CLASS : PROMO_CTA_SOLID_CLASS;
 }
 
-export function brandTitleClass(overlay: boolean): string {
+export function headerBarContainerClass(headerSize: HeaderSize = "default"): string {
+  if (headerSize === "large") {
+    return "max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 min-h-[76px] lg:min-h-[84px] py-2 flex items-center justify-between gap-1 sm:gap-3";
+  }
+  return "max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-20 py-2 flex items-center justify-between gap-2 sm:gap-3";
+}
+
+export function headerLogoClass(headerSize: HeaderSize = "default"): string {
+  if (headerSize === "large") {
+    return "h-[60px] max-w-[6.5rem] sm:h-[64px] sm:max-w-[7.5rem] lg:h-[68px] lg:max-w-[9rem] shrink-0";
+  }
+  return "h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0";
+}
+
+export function headerLogoFallbackClass(headerSize: HeaderSize = "default"): string {
+  if (headerSize === "large") {
+    return "w-[60px] h-[60px] sm:w-[64px] sm:h-[64px] lg:w-[68px] lg:h-[68px] rounded-2xl flex items-center justify-center font-black text-2xl text-white shadow-lg shrink-0 ring-1 ring-white/20";
+  }
+  return "w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center font-black text-xl text-white shadow-lg shrink-0 ring-1 ring-white/20";
+}
+
+export function headerUtilityActionsClass(headerSize: HeaderSize = "default"): string {
+  if (headerSize === "large") {
+    return "flex items-center gap-1 sm:gap-2 shrink-0";
+  }
+  return "flex items-center gap-1.5 sm:gap-2 shrink-0";
+}
+
+export function headerBookCtaSizeClass(headerSize: HeaderSize = "default"): string {
+  if (headerSize === "large") {
+    return "w-8 h-9 sm:w-auto sm:h-auto sm:px-4 sm:py-2";
+  }
+  return "w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-2";
+}
+
+export function brandTitleClass(overlay: boolean, headerSize: HeaderSize = "default"): string {
+  if (headerSize === "large") {
+    return overlay
+      ? "font-extrabold text-white tracking-tight text-sm sm:text-base lg:text-lg leading-snug drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]"
+      : "font-extrabold text-foreground tracking-tight text-sm sm:text-base lg:text-lg leading-snug";
+  }
   return overlay
     ? "font-extrabold text-white tracking-tight leading-tight text-[clamp(0.72rem,1.7vw,1.05rem)] line-clamp-2 drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]"
     : "font-extrabold text-foreground tracking-tight leading-tight text-[clamp(0.72rem,1.7vw,1.05rem)] line-clamp-2";
 }
 
-export function brandTaglineClass(overlay: boolean): string {
+export function brandTaglineClass(overlay: boolean, headerSize: HeaderSize = "default"): string {
+  if (headerSize === "large") {
+    return overlay
+      ? "hidden sm:block text-xs text-white/90 font-medium mt-0.5 truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.7)]"
+      : "hidden sm:block text-xs text-muted font-medium mt-0.5 truncate";
+  }
   return overlay
     ? "text-[11px] text-white/90 font-medium mt-0.5 truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.7)]"
     : "text-[11px] text-muted font-medium mt-0.5 truncate";
@@ -103,8 +152,15 @@ export function desktopNavShellClass(overlay: boolean): string {
     : "hidden lg:flex items-center gap-1 bg-white/60 dark:bg-white/[0.04] p-1.5 rounded-full border border-slate-200/80 dark:border-white/10 backdrop-blur-xl shadow-xs";
 }
 
-export function desktopNavLinkClass(overlay: boolean, active: boolean): string {
-  const base = "px-3.5 py-1.5 text-xs font-semibold rounded-full transition";
+export function desktopNavLinkClass(
+  overlay: boolean,
+  active: boolean,
+  headerSize: HeaderSize = "default"
+): string {
+  const base =
+    headerSize === "large"
+      ? "px-4 py-2 text-[15px] font-semibold rounded-full transition"
+      : "px-3.5 py-1.5 text-xs font-semibold rounded-full transition";
   if (!overlay) {
     return active
       ? `${base} text-foreground bg-surface-2 shadow-xs`
@@ -115,14 +171,26 @@ export function desktopNavLinkClass(overlay: boolean, active: boolean): string {
     : `${base} text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] hover:text-white hover:bg-white/15`;
 }
 
+export function desktopNavBookLinkClass(headerSize: HeaderSize = "default"): string {
+  const size = headerSize === "large" ? "px-4 py-2 text-[15px] gap-1.5" : "px-3.5 py-1.5 text-xs gap-1";
+  return `${size} font-bold text-amber-950 dark:text-amber-100 bg-amber-100 dark:bg-amber-950/40 hover:bg-amber-200 border border-amber-300 dark:border-amber-700 rounded-full transition flex items-center`;
+}
+
 export function mobileNavShellClass(overlay: boolean): string {
   return overlay
     ? "lg:hidden overflow-x-auto border-t border-white/15 px-3 py-2 flex items-center gap-1"
     : "lg:hidden overflow-x-auto border-t border-line px-3 py-2 flex items-center gap-1";
 }
 
-export function mobileNavLinkClass(overlay: boolean, active: boolean): string {
-  const base = "shrink-0 px-3 py-1.5 text-[11px] font-bold rounded-full";
+export function mobileNavLinkClass(
+  overlay: boolean,
+  active: boolean,
+  headerSize: HeaderSize = "default"
+): string {
+  const base =
+    headerSize === "large"
+      ? "shrink-0 px-3.5 py-1.5 text-sm font-bold rounded-full"
+      : "shrink-0 px-3 py-1.5 text-[11px] font-bold rounded-full";
   if (!overlay) {
     return active ? `${base} bg-surface-2 text-foreground` : `${base} text-muted bg-surface/80`;
   }

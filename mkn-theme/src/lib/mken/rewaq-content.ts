@@ -1,5 +1,6 @@
 import { publicBrandSrc } from "@/lib/mken/logo-crop";
 import type { MkenConfig } from "@/lib/mken/tenant";
+import { hasAnyConfiguredHours } from "@/lib/mken/booking-slots";
 
 /** Exact Google Business name — keep NAP in sync with Maps. Distinct from منتجع رواء (`rewa`). */
 export const REWAQ_NAME = "Rewaq Resident | رواق ريزدنت";
@@ -392,11 +393,14 @@ export function applyRewaqDefaults(config: MkenConfig): MkenConfig {
     secondary: refreshedSecondary,
   };
 
+  const existingBooking = asRecord(next.booking) as MkenConfig["booking"];
   next.booking = {
-    ...(asRecord(next.booking) as MkenConfig["booking"]),
+    ...existingBooking,
     enabled: true,
     mode: "stay",
-    workingHours: { start: "16:00", end: "23:30" },
+    workingHours: hasAnyConfiguredHours(existingBooking?.workingHours)
+      ? existingBooking!.workingHours
+      : { start: "16:00", end: "23:30" },
   };
 
   next.demoNotice = "رواق ريزدنت — مذينب، المدينة المنورة 42317 | 054 130 3411";

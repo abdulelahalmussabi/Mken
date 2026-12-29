@@ -7,6 +7,7 @@ import type { Route } from "next";
 import { CalendarDays, CheckCircle2, Clock, Loader2, Users, XCircle } from "lucide-react";
 import { riyadhDateOffset } from "@/lib/calendar/riyadh-date";
 import { useLanguage } from "@/context/LanguageContext";
+import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
 
 interface PublicAvailabilityPayload {
   resourceSlug: string;
@@ -118,20 +119,18 @@ function UnitAvailabilityContent() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <label className="block space-y-1 text-sm">
               <span className="text-slate-300">{_t("ui.s0885")}</span>
-              <input
-                type="date"
+              <LocalizedDateInput
                 value={checkin}
-                onChange={(e) => setCheckin(e.target.value)}
+                onChange={setCheckin}
                 required
                 className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100"
               />
             </label>
             <label className="block space-y-1 text-sm">
               <span className="text-slate-300">{_t("ui.s0882")}</span>
-              <input
-                type="date"
+              <LocalizedDateInput
                 value={checkout}
-                onChange={(e) => setCheckout(e.target.value)}
+                onChange={setCheckout}
                 required
                 className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100"
               />
