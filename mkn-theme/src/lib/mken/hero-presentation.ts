@@ -91,9 +91,23 @@ export function promoCtaClass(glass: boolean): string {
 
 export function headerBarContainerClass(headerSize: HeaderSize = "default"): string {
   if (headerSize === "large") {
-    return "max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 min-h-[76px] lg:min-h-[84px] py-2 flex items-center justify-between gap-1 sm:gap-3";
+    return "max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 min-h-[76px] lg:min-h-[84px] py-2 flex items-center justify-between gap-1 sm:gap-3 lg:gap-4";
   }
   return "max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-20 py-2 flex items-center justify-between gap-2 sm:gap-3";
+}
+
+export function headerBrandClusterClass(headerSize: HeaderSize = "default"): string {
+  if (headerSize === "large") {
+    return "flex items-center gap-1 sm:gap-2 min-w-0 flex-1";
+  }
+  return "flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 lg:flex-initial";
+}
+
+export function headerBrandLinkClass(headerSize: HeaderSize = "default"): string {
+  if (headerSize === "large") {
+    return "flex items-center gap-2 sm:gap-3 min-w-0 flex-1 sm:flex-initial max-w-full";
+  }
+  return "flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 sm:flex-initial";
 }
 
 export function headerLogoClass(headerSize: HeaderSize = "default"): string {
@@ -119,7 +133,7 @@ export function headerUtilityActionsClass(headerSize: HeaderSize = "default"): s
 
 export function headerBookCtaSizeClass(headerSize: HeaderSize = "default"): string {
   if (headerSize === "large") {
-    return "w-8 h-9 sm:w-auto sm:h-auto sm:px-4 sm:py-2";
+    return "w-8 h-9 sm:w-10 sm:h-10 lg:w-auto lg:h-auto lg:px-4 lg:py-2 whitespace-nowrap";
   }
   return "w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-2";
 }
@@ -146,7 +160,21 @@ export function brandTaglineClass(overlay: boolean, headerSize: HeaderSize = "de
     : "text-[11px] text-muted font-medium mt-0.5 truncate";
 }
 
-export function desktopNavShellClass(overlay: boolean): string {
+export function largeDesktopNavRowClass(overlay: boolean): string {
+  return overlay
+    ? "hidden lg:block border-t border-white/15"
+    : "hidden lg:block border-t border-line";
+}
+
+export function desktopNavShellClass(
+  overlay: boolean,
+  headerSize: HeaderSize = "default"
+): string {
+  if (headerSize === "large") {
+    return overlay
+      ? "inline-flex items-center gap-1 max-w-full overflow-x-auto bg-black/25 p-1.5 rounded-full border border-white/25 backdrop-blur-md shadow-none"
+      : "inline-flex items-center gap-1 max-w-full overflow-x-auto bg-white/60 dark:bg-white/[0.04] p-1.5 rounded-full border border-slate-200/80 dark:border-white/10 backdrop-blur-xl shadow-xs";
+  }
   return overlay
     ? "hidden lg:flex items-center gap-1 bg-black/25 p-1.5 rounded-full border border-white/25 backdrop-blur-md shadow-none"
     : "hidden lg:flex items-center gap-1 bg-white/60 dark:bg-white/[0.04] p-1.5 rounded-full border border-slate-200/80 dark:border-white/10 backdrop-blur-xl shadow-xs";
@@ -159,7 +187,7 @@ export function desktopNavLinkClass(
 ): string {
   const base =
     headerSize === "large"
-      ? "px-4 py-2 text-[15px] font-semibold rounded-full transition"
+      ? "px-4 py-2 text-[15px] font-semibold rounded-full transition whitespace-nowrap shrink-0"
       : "px-3.5 py-1.5 text-xs font-semibold rounded-full transition";
   if (!overlay) {
     return active
@@ -172,8 +200,10 @@ export function desktopNavLinkClass(
 }
 
 export function desktopNavBookLinkClass(headerSize: HeaderSize = "default"): string {
-  const size = headerSize === "large" ? "px-4 py-2 text-[15px] gap-1.5" : "px-3.5 py-1.5 text-xs gap-1";
-  return `${size} font-bold text-amber-950 dark:text-amber-100 bg-amber-100 dark:bg-amber-950/40 hover:bg-amber-200 border border-amber-300 dark:border-amber-700 rounded-full transition flex items-center`;
+  if (headerSize === "large") {
+    return "px-4 py-2 text-[15px] gap-1.5 font-bold text-amber-950 dark:text-amber-100 bg-amber-100 dark:bg-amber-950/40 hover:bg-amber-200 border border-amber-300 dark:border-amber-700 rounded-full transition flex items-center whitespace-nowrap shrink-0";
+  }
+  return "px-3.5 py-1.5 text-xs gap-1 font-bold text-amber-950 dark:text-amber-100 bg-amber-100 dark:bg-amber-950/40 hover:bg-amber-200 border border-amber-300 dark:border-amber-700 rounded-full transition flex items-center";
 }
 
 export function mobileNavShellClass(
@@ -182,8 +212,8 @@ export function mobileNavShellClass(
 ): string {
   if (headerSize === "large") {
     return overlay
-      ? "lg:hidden overflow-x-auto border-t border-white/15 px-2.5 py-2 flex items-center justify-between gap-1"
-      : "lg:hidden overflow-x-auto border-t border-line px-2.5 py-2 flex items-center justify-between gap-1";
+      ? "lg:hidden overflow-x-auto border-t border-white/15 px-2.5 sm:px-6 py-2 flex items-center justify-between sm:justify-center gap-1 sm:gap-2"
+      : "lg:hidden overflow-x-auto border-t border-line px-2.5 sm:px-6 py-2 flex items-center justify-between sm:justify-center gap-1 sm:gap-2";
   }
   return overlay
     ? "lg:hidden overflow-x-auto border-t border-white/15 px-3 py-2 flex items-center gap-1"
@@ -197,7 +227,7 @@ export function mobileNavLinkClass(
 ): string {
   const base =
     headerSize === "large"
-      ? "shrink-0 px-2 py-1.5 text-sm font-bold rounded-full whitespace-nowrap"
+      ? "shrink-0 px-2 sm:px-3.5 py-1.5 text-sm font-bold rounded-full whitespace-nowrap"
       : "shrink-0 px-3 py-1.5 text-[11px] font-bold rounded-full";
   if (!overlay) {
     return active ? `${base} bg-surface-2 text-foreground` : `${base} text-muted bg-surface/80`;
@@ -207,7 +237,15 @@ export function mobileNavLinkClass(
     : `${base} text-white bg-white/10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)]`;
 }
 
-export function visitorLoginClass(overlay: boolean): string {
+export function visitorLoginClass(
+  overlay: boolean,
+  headerSize: HeaderSize = "default"
+): string {
+  if (headerSize === "large") {
+    return overlay
+      ? "hidden sm:inline-flex items-center justify-center gap-1.5 w-10 h-10 xl:w-auto xl:h-auto xl:px-3 xl:py-2 rounded-xl bg-white/10 border border-white/30 text-xs font-bold text-white hover:bg-white/20 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)] shrink-0 whitespace-nowrap"
+      : "hidden sm:inline-flex items-center justify-center gap-1.5 w-10 h-10 xl:w-auto xl:h-auto xl:px-3 xl:py-2 rounded-xl bg-surface border border-line text-xs font-bold text-foreground hover:border-emerald-500/50 shrink-0 whitespace-nowrap";
+  }
   return overlay
     ? "hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 border border-white/30 text-xs font-bold text-white hover:bg-white/20 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
     : "hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface border border-line text-xs font-bold text-foreground hover:border-emerald-500/50";
