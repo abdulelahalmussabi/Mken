@@ -155,7 +155,7 @@ function run() {
     const expectedAria = i18n.t(locale, 'lang.switchAria');
     const expectedLabel = locale === 'ar' ? 'English' : 'العربية';
 
-    for (const variant of ['compact', 'pill']) {
+    for (const variant of ['compact', 'pill', 'overlay']) {
       const mobileLangHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(LanguageSwitcher, { variant, iconOnlyOnMobile: true })
       );
@@ -167,6 +167,12 @@ function run() {
         mobileLangHtml.includes(`<span class="hidden sm:inline">${expectedLabel}</span>`),
         `LanguageSwitcher(${variant}, ${locale}) must hide label on mobile and keep it on sm+`
       );
+      if (variant === 'overlay') {
+        assert.ok(
+          mobileLangHtml.includes('bg-slate-950/55') && mobileLangHtml.includes('border-white/30'),
+          'LanguageSwitcher(overlay) must use high-contrast overlay pill surface'
+        );
+      }
     }
 
     const defaultLangHtml = ReactDOMServer.renderToStaticMarkup(

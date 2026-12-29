@@ -46,6 +46,7 @@ import {
   HEADER_SOLID_AFTER_PX,
   brandTaglineClass,
   brandTitleClass,
+  desktopNavBookClass,
   desktopNavLinkClass,
   desktopNavShellClass,
   headerOverlayActive,
@@ -54,6 +55,7 @@ import {
   mobileNavShellClass,
   storefrontHeaderClass,
   visitorLoginClass,
+  visitorLogoutClass,
 } from "@/lib/mken/hero-presentation";
 import NeonSocialRow from "@/components/social/NeonSocialRow";
 import {
@@ -1103,7 +1105,8 @@ export function StorefrontFrame({
                   <BrandCutout
                     src={resolveLogoRenderSrc(storeInfo.logo, slug)}
                     alt={storeInfo.name}
-                    className={`h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0${headerOverlay ? " drop-shadow-[0_2px_10px_rgba(0,0,0,0.72)]" : ""}`}
+                    surface={headerOverlay ? "overlay" : "transparent"}
+                    className={`h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0`}
                   />
                 ) : (
                   <div
@@ -1131,16 +1134,10 @@ export function StorefrontFrame({
                 </div>
               </Link>
               <LanguageSwitcher
-                variant={headerOverlay ? "pill" : "compact"}
+                variant={headerOverlay ? "overlay" : "compact"}
                 iconOnlyOnMobile
               />
-              <ColorSchemeToggle
-                className={
-                  headerOverlay
-                    ? "border-white/40 bg-white/15 text-white shadow-[0_1px_4px_rgba(0,0,0,0.35)]"
-                    : ""
-                }
-              />
+              <ColorSchemeToggle variant={headerOverlay ? "overlay" : "default"} />
             </div>
 
             <nav className={desktopNavShellClass(headerOverlay)}>
@@ -1155,7 +1152,7 @@ export function StorefrontFrame({
               ))}
               <Link
                 href={bookHref as Route}
-                className="px-3.5 py-1.5 text-xs font-bold text-amber-950 dark:text-amber-100 bg-amber-100 dark:bg-amber-950/40 hover:bg-amber-200 border border-amber-300 dark:border-amber-700 rounded-full transition flex items-center gap-1"
+                className={desktopNavBookClass(headerOverlay)}
               >
                 <CalendarCheck className="w-3.5 h-3.5" />
                 {t("storefront.cta.bookNow")}
@@ -1165,13 +1162,13 @@ export function StorefrontFrame({
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               {user ? (
                 <div className="hidden sm:flex items-center gap-1.5">
-                  <span className={`max-w-[7rem] truncate text-[11px] font-bold ${headerOverlay ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]" : "text-foreground"}`}>
+                  <span className={`max-w-[7rem] truncate text-[11px] font-bold ${headerOverlay ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]" : "text-foreground"}`}>
                     {user.full_name}
                   </span>
                   <button
                     type="button"
                     onClick={logout}
-                    className={`p-2 rounded-xl border cursor-pointer ${headerOverlay ? "bg-white/10 border-white/30 text-white" : "bg-surface border-line text-muted hover:text-foreground"}`}
+                    className={visitorLogoutClass(headerOverlay)}
                     aria-label={t("nav.logout")}
                     title={t("nav.logout")}
                   >
@@ -1191,14 +1188,27 @@ export function StorefrontFrame({
                 href={bookHref as Route}
                 aria-label={_t("ui.s0333")}
                 title={_t("ui.s0333")}
-                className="w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-2 text-xs font-bold text-white rounded-xl shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0"
+                className={`w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-2 text-xs font-bold text-white rounded-xl shadow-lg ring-1 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0 ${
+                  headerOverlay
+                    ? "ring-white/40 shadow-[0_2px_10px_rgba(0,0,0,0.4)]"
+                    : "shadow-emerald-500/20 ring-white/20"
+                }`}
                 style={{ backgroundColor: dynamicAccent }}
               >
                 <CalendarCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline">{_t("ui.s0333")}</span>
               </Link>
               {storeInfo.whatsapp ? (
-                <WhatsappCta href={inquiryWaHref} size="sm" compactOnMobile />
+                <WhatsappCta
+                  href={inquiryWaHref}
+                  size="sm"
+                  compactOnMobile
+                  className={
+                    headerOverlay
+                      ? "ring-1 ring-emerald-300/40 shadow-[0_2px_10px_rgba(0,0,0,0.45)]"
+                      : ""
+                  }
+                />
               ) : null}
             </div>
           </div>

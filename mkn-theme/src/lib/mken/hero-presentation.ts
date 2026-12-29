@@ -12,7 +12,7 @@ export const HEADER_SOLID_CLASS =
 
 /** Transparent overlay sitting on the hero media, before the visitor scrolls. */
 export const HEADER_OVERLAY_CLASS =
-  "sticky top-0 z-40 border-b border-transparent bg-transparent text-white shadow-none backdrop-blur-none transition-[background-color,border-color,box-shadow,color,backdrop-filter] duration-500";
+  "sticky top-0 z-40 border-b border-transparent bg-transparent bg-gradient-to-b from-black/70 via-black/40 to-transparent text-white shadow-none backdrop-blur-none transition-[background-color,border-color,box-shadow,color,backdrop-filter] duration-500";
 
 /** Same frosted chrome as the solid header, with a slower cross-fade out of the overlay. */
 export const HEADER_OVERLAY_SCROLLED_CLASS =
@@ -87,19 +87,19 @@ export function promoCtaClass(glass: boolean): string {
 
 export function brandTitleClass(overlay: boolean): string {
   return overlay
-    ? "font-extrabold text-white tracking-tight leading-tight text-[clamp(0.72rem,1.7vw,1.05rem)] line-clamp-2 drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]"
+    ? "font-extrabold text-white tracking-tight leading-tight text-[clamp(0.72rem,1.7vw,1.05rem)] line-clamp-2 drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]"
     : "font-extrabold text-foreground tracking-tight leading-tight text-[clamp(0.72rem,1.7vw,1.05rem)] line-clamp-2";
 }
 
 export function brandTaglineClass(overlay: boolean): string {
   return overlay
-    ? "text-[11px] text-white/90 font-medium mt-0.5 truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.7)]"
+    ? "text-[11px] text-white/95 font-medium mt-0.5 truncate drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]"
     : "text-[11px] text-muted font-medium mt-0.5 truncate";
 }
 
 export function desktopNavShellClass(overlay: boolean): string {
   return overlay
-    ? "hidden lg:flex items-center gap-1 bg-black/25 p-1.5 rounded-full border border-white/25 backdrop-blur-md shadow-none"
+    ? "hidden lg:flex items-center gap-1 bg-slate-950/55 p-1.5 rounded-full border border-white/25 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.3)]"
     : "hidden lg:flex items-center gap-1 bg-white/60 dark:bg-white/[0.04] p-1.5 rounded-full border border-slate-200/80 dark:border-white/10 backdrop-blur-xl shadow-xs";
 }
 
@@ -111,13 +111,19 @@ export function desktopNavLinkClass(overlay: boolean, active: boolean): string {
       : `${base} text-muted hover:text-foreground hover:bg-surface-2`;
   }
   return active
-    ? `${base} text-white bg-white/20 shadow-[0_1px_2px_rgba(0,0,0,0.35)]`
+    ? `${base} text-white bg-white/25 font-bold shadow-[0_1px_3px_rgba(0,0,0,0.4)]`
     : `${base} text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] hover:text-white hover:bg-white/15`;
+}
+
+export function desktopNavBookClass(overlay: boolean): string {
+  return overlay
+    ? "px-3.5 py-1.5 text-xs font-bold text-slate-950 bg-amber-300 hover:bg-amber-200 border border-amber-200/80 rounded-full transition flex items-center gap-1 shadow-[0_1px_4px_rgba(0,0,0,0.35)]"
+    : "px-3.5 py-1.5 text-xs font-bold text-amber-950 dark:text-amber-100 bg-amber-100 dark:bg-amber-950/40 hover:bg-amber-200 border border-amber-300 dark:border-amber-700 rounded-full transition flex items-center gap-1";
 }
 
 export function mobileNavShellClass(overlay: boolean): string {
   return overlay
-    ? "lg:hidden overflow-x-auto border-t border-white/15 px-3 py-2 flex items-center gap-1"
+    ? "lg:hidden overflow-x-auto border-t border-white/15 px-3 py-2 flex items-center gap-1.5"
     : "lg:hidden overflow-x-auto border-t border-line px-3 py-2 flex items-center gap-1";
 }
 
@@ -127,12 +133,18 @@ export function mobileNavLinkClass(overlay: boolean, active: boolean): string {
     return active ? `${base} bg-surface-2 text-foreground` : `${base} text-muted bg-surface/80`;
   }
   return active
-    ? `${base} bg-white/25 text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)]`
-    : `${base} text-white bg-white/10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)]`;
+    ? `${base} bg-white text-slate-950 border border-white shadow-[0_2px_8px_rgba(0,0,0,0.35)]`
+    : `${base} text-white bg-slate-950/55 border border-white/25 hover:bg-slate-950/75 backdrop-blur-md shadow-[0_1px_4px_rgba(0,0,0,0.35)]`;
 }
 
 export function visitorLoginClass(overlay: boolean): string {
   return overlay
-    ? "hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 border border-white/30 text-xs font-bold text-white hover:bg-white/20 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
+    ? "hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950/55 border border-white/30 text-xs font-bold text-white hover:bg-slate-950/75 hover:border-white/50 backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.35)] transition-colors"
     : "hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface border border-line text-xs font-bold text-foreground hover:border-emerald-500/50";
+}
+
+export function visitorLogoutClass(overlay: boolean): string {
+  return overlay
+    ? "p-2 rounded-xl border cursor-pointer bg-slate-950/55 border-white/30 text-white hover:bg-slate-950/75 hover:border-white/50 backdrop-blur-md shadow-[0_2px_8px_rgba(0,0,0,0.35)] transition-colors"
+    : "p-2 rounded-xl border cursor-pointer bg-surface border-line text-muted hover:text-foreground";
 }

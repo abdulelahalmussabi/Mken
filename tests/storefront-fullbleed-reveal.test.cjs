@@ -137,20 +137,34 @@ function run() {
   assert.ok(hero.storefrontHeaderClass(false, 0).includes('bg-white/85'));
   assert.ok(hero.storefrontHeaderClass(false, 0).includes('backdrop-blur-2xl'));
   assert.ok(!hero.storefrontHeaderClass(false, 0).includes('bg-transparent'));
+  assert.ok(!hero.storefrontHeaderClass(false, 0).includes('bg-gradient-to-b'), 'solid header must not get overlay scrim');
   const overlay = hero.storefrontHeaderClass(true, 0);
   assert.ok(overlay.includes('bg-transparent'), 'overlay header is transparent');
+  assert.ok(overlay.includes('bg-gradient-to-b'), 'overlay header adds subtle top scrim');
   assert.ok(overlay.includes('text-white'), 'overlay header uses white type');
   assert.ok(overlay.includes('backdrop-blur-none'));
   const scrolled = hero.storefrontHeaderClass(true, 80);
   assert.ok(scrolled.includes('bg-white/85'), 'scrolled header returns to frosted');
   assert.ok(scrolled.includes('backdrop-blur-2xl'));
   assert.ok(!scrolled.includes('bg-transparent'));
+  assert.ok(!scrolled.includes('bg-gradient-to-b'), 'scrolled header removes overlay scrim');
+  assert.ok(hero.desktopNavShellClass(true).includes('bg-slate-950/55'));
+  assert.ok(hero.desktopNavShellClass(false).includes('bg-white/60'));
   assert.ok(hero.desktopNavLinkClass(true, false).includes('text-white'));
   assert.ok(hero.desktopNavLinkClass(false, false).includes('text-muted'));
+  assert.ok(hero.desktopNavBookClass(true).includes('bg-amber-300') && hero.desktopNavBookClass(true).includes('text-slate-950'));
+  assert.ok(hero.desktopNavBookClass(false).includes('bg-amber-100') && hero.desktopNavBookClass(false).includes('dark:bg-amber-950/40'));
+  assert.ok(hero.mobileNavLinkClass(true, true).includes('bg-white') && hero.mobileNavLinkClass(true, true).includes('text-slate-950'));
+  assert.ok(hero.mobileNavLinkClass(true, false).includes('bg-slate-950/55') && hero.mobileNavLinkClass(true, false).includes('text-white'));
+  assert.ok(hero.mobileNavLinkClass(false, true).includes('bg-surface-2') && hero.mobileNavLinkClass(false, false).includes('text-muted'));
+  assert.ok(hero.visitorLoginClass(true).includes('bg-slate-950/55') && hero.visitorLoginClass(true).includes('text-white'));
+  assert.ok(hero.visitorLoginClass(false).includes('bg-surface') && hero.visitorLoginClass(false).includes('text-foreground'));
+  assert.ok(hero.visitorLogoutClass(true).includes('bg-slate-950/55') && hero.visitorLogoutClass(true).includes('text-white'));
+  assert.ok(hero.visitorLogoutClass(false).includes('bg-surface') && hero.visitorLogoutClass(false).includes('text-muted'));
   assert.ok(hero.brandTitleClass(true).includes('drop-shadow'));
   assert.ok(hero.brandTitleClass(false).includes('text-foreground'));
   assert.ok(!hero.brandTitleClass(false).includes('drop-shadow'));
-  console.log('✅ 2. Header is transparent until ~40px, then frosted');
+  console.log('✅ 2. Header is transparent until ~40px, then frosted, with overlay-only contrast');
 
   assert.ok(hero.promoBannerClass(false).includes('bg-amber-50'), 'solid promo stays amber');
   assert.ok(!hero.promoBannerClass(false).includes('backdrop-blur-md'));
@@ -253,6 +267,11 @@ function run() {
   assert.ok(frame.includes('reducedMotion="user"') || frame.includes("reducedMotion={'user'}") || frame.includes('reducedMotion="user"'));
   assert.ok(frame.includes('data-header-overlay'));
   assert.ok(frame.includes('--storefront-chrome-h'));
+  assert.ok(frame.includes('surface={headerOverlay ? "overlay" : "transparent"}'));
+  assert.ok(frame.includes('variant={headerOverlay ? "overlay" : "compact"}'));
+  assert.ok(frame.includes('variant={headerOverlay ? "overlay" : "default"}'));
+  assert.ok(frame.includes('desktopNavBookClass(headerOverlay)'));
+  assert.ok(frame.includes('visitorLogoutClass(headerOverlay)'));
 
   const css = read('mkn-theme/src/app/globals.css');
   assert.ok(css.includes('overflow-x: clip'));
@@ -262,6 +281,86 @@ function run() {
   assert.ok(css.includes('safe-area-inset-bottom'));
   assert.ok(css.includes('.storefront-hero-fullbleed'));
   assert.ok(css.includes('html:not(.js) .storefront-reveal'));
+  assert.ok(css.includes('[data-brand-logo-surface="overlay"] .brand-cutout'));
+  assert.ok(css.includes('[data-header-overlay="true"] :focus-visible'));
+
+  // 8b. Overlay ColorSchemeToggle, BrandCutout, and LanguageSwitcher contrast rendering
+  const loadToggle = (scheme) =>
+    loadTs('mkn-theme/src/components/ColorSchemeToggle.tsx', {
+      '@/context/ColorSchemeContext': {
+        useColorScheme: () => ({ scheme, darkEnabled: true, toggleScheme: () => {} }),
+      },
+      '@/context/LanguageContext': {
+        useLanguage: () => ({ t: (k) => k }),
+      },
+      'lucide-react': {
+        Sun: (props) => React.createElement('svg', { 'data-icon': 'sun', ...props }),
+        Moon: (props) => React.createElement('svg', { 'data-icon': 'moon', ...props }),
+      },
+    }).ColorSchemeToggle;
+
+  const LightToggle = loadToggle('light');
+  const DarkToggle = loadToggle('dark');
+
+  const overlayLightToggle = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(LightToggle, { variant: 'overlay' })
+  );
+  assert.ok(overlayLightToggle.includes('bg-slate-950/55'), 'overlay toggle uses dark frosted pill');
+  assert.ok(overlayLightToggle.includes('border-white/30'));
+  assert.ok(overlayLightToggle.includes('w-10 h-10'), 'overlay toggle keeps 40x40 tap target');
+  assert.ok(overlayLightToggle.includes('data-icon="moon"'));
+  assert.ok(overlayLightToggle.includes('text-white'), 'overlay light-mode moon icon must be white');
+  assert.ok(!overlayLightToggle.includes('text-slate-800'), 'overlay moon icon must not be dark slate');
+  assert.ok(!overlayLightToggle.includes('dark:bg-emerald-500/10'), 'overlay toggle must not collide with dark default classes');
+
+  const overlayDarkToggle = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(DarkToggle, { variant: 'overlay' })
+  );
+  assert.ok(overlayDarkToggle.includes('bg-slate-950/55'));
+  assert.ok(overlayDarkToggle.includes('data-icon="sun"'));
+  assert.ok(overlayDarkToggle.includes('text-amber-300'), 'overlay dark-mode sun icon uses bright amber');
+  assert.ok(!overlayDarkToggle.includes('dark:bg-emerald-500/10'));
+
+  const defaultLightToggle = ReactDOMServer.renderToStaticMarkup(React.createElement(LightToggle));
+  assert.ok(defaultLightToggle.includes('bg-white') && defaultLightToggle.includes('text-slate-800'), 'solid header toggle stays unchanged');
+  assert.ok(!defaultLightToggle.includes('bg-slate-950/55'));
+
+  const { BrandCutout } = loadTs('mkn-theme/src/components/PlatformMark.tsx', {
+    'next/image': {
+      __esModule: true,
+      default: function MockNextImage(props) {
+        const { priority: _p, fetchPriority: _fp, fill: _f, ...rest } = props;
+        return React.createElement('img', rest);
+      },
+    },
+    '@/context/AdminContext': { useAdmin: () => ({ platformLogo: '' }) },
+    '@/context/LanguageContext': { useLanguage: () => ({ t: (k) => k }) },
+  });
+
+  const overlayLogoHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(BrandCutout, {
+      src: '/api/brand-icon/asl',
+      alt: 'أصل',
+      surface: 'overlay',
+      className: 'h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0',
+    })
+  );
+  assert.ok(overlayLogoHtml.includes('data-brand-logo-surface="overlay"'), 'overlay logo renders uniform neutral backdrop');
+  assert.ok(overlayLogoHtml.includes('bg-slate-50/92') && overlayLogoHtml.includes('rounded-xl'));
+  assert.ok(overlayLogoHtml.includes('h-10 sm:h-11'), 'overlay logo keeps 40/44px inner logo sizing');
+  assert.ok(overlayLogoHtml.includes('object-contain') && overlayLogoHtml.includes('h-full w-auto'));
+  assert.ok(!/(invert|brightness-|contrast-|hue-rotate|saturate-|grayscale)/.test(overlayLogoHtml), 'overlay logo must not apply color filters');
+
+  const solidLogoHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(BrandCutout, {
+      src: '/api/brand-icon/asl',
+      alt: 'أصل',
+      surface: 'transparent',
+      className: 'h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0',
+    })
+  );
+  assert.ok(!solidLogoHtml.includes('data-brand-logo-surface="overlay"'), 'solid/card header logo has no overlay backdrop');
+  assert.ok(!solidLogoHtml.includes('bg-slate-50/92'));
 
   const home = read('mkn-theme/src/app/subscriber/[slug]/page.tsx');
   assert.ok(home.includes('pages.home.heroStyle === "fullbleed"'));
