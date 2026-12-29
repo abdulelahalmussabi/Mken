@@ -1261,7 +1261,7 @@ export function StorefrontFrame({
               ) : null}
             </div>
           </div>
-          <nav className={mobileNavShellClass(headerOverlay)}>
+          <nav className={mobileNavShellClass(headerOverlay, headerSize)}>
             {navItems.map((item) => (
               <Link
                 key={item.id}
@@ -1417,11 +1417,15 @@ export function StorefrontFrame({
         {bookingOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
             <div className="bg-surface border border-line rounded-3xl max-w-lg w-full p-6 space-y-6 shadow-2xl text-start relative">
-              <button onClick={() => setBookingOpen(false)} className="absolute top-5 left-5 text-muted hover:text-foreground">
+              <button
+                type="button"
+                onClick={() => setBookingOpen(false)}
+                className="absolute top-5 end-5 text-muted hover:text-foreground"
+              >
                 <X className="w-5 h-5" />
               </button>
-              <h3 className="text-xl font-extrabold text-foreground flex items-center gap-2">
-                <CalendarCheck className="w-5 h-5 text-amber-400" />
+              <h3 className="text-xl font-extrabold text-foreground flex items-center gap-2 pe-10">
+                <CalendarCheck className="w-5 h-5 text-amber-400 shrink-0" />
                 {_t("ui.s1241")} {storeInfo.name}
               </h3>
               <form onSubmit={handleBookingSubmit} className="space-y-4">

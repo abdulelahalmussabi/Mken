@@ -176,7 +176,15 @@ export function desktopNavBookLinkClass(headerSize: HeaderSize = "default"): str
   return `${size} font-bold text-amber-950 dark:text-amber-100 bg-amber-100 dark:bg-amber-950/40 hover:bg-amber-200 border border-amber-300 dark:border-amber-700 rounded-full transition flex items-center`;
 }
 
-export function mobileNavShellClass(overlay: boolean): string {
+export function mobileNavShellClass(
+  overlay: boolean,
+  headerSize: HeaderSize = "default"
+): string {
+  if (headerSize === "large") {
+    return overlay
+      ? "lg:hidden overflow-x-auto border-t border-white/15 px-2.5 py-2 flex items-center justify-between gap-1"
+      : "lg:hidden overflow-x-auto border-t border-line px-2.5 py-2 flex items-center justify-between gap-1";
+  }
   return overlay
     ? "lg:hidden overflow-x-auto border-t border-white/15 px-3 py-2 flex items-center gap-1"
     : "lg:hidden overflow-x-auto border-t border-line px-3 py-2 flex items-center gap-1";
@@ -189,7 +197,7 @@ export function mobileNavLinkClass(
 ): string {
   const base =
     headerSize === "large"
-      ? "shrink-0 px-3.5 py-1.5 text-sm font-bold rounded-full"
+      ? "shrink-0 px-2 py-1.5 text-sm font-bold rounded-full whitespace-nowrap"
       : "shrink-0 px-3 py-1.5 text-[11px] font-bold rounded-full";
   if (!overlay) {
     return active ? `${base} bg-surface-2 text-foreground` : `${base} text-muted bg-surface/80`;

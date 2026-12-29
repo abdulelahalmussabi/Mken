@@ -418,6 +418,20 @@ describe('3. Header Size (default unchanged, opt-in large Mockup A)', () => {
     assert.equal(hero.brandTaglineClass(false), 'text-[11px] text-muted font-medium mt-0.5 truncate');
     assert.equal(hero.brandTaglineClass(false, 'default'), hero.brandTaglineClass(false));
     assert.equal(hero.desktopNavLinkClass(false, false, 'default'), hero.desktopNavLinkClass(false, false));
+    assert.equal(
+      hero.mobileNavShellClass(false),
+      'lg:hidden overflow-x-auto border-t border-line px-3 py-2 flex items-center gap-1'
+    );
+    assert.equal(hero.mobileNavShellClass(false, 'default'), hero.mobileNavShellClass(false));
+    assert.equal(
+      hero.mobileNavShellClass(true),
+      'lg:hidden overflow-x-auto border-t border-white/15 px-3 py-2 flex items-center gap-1'
+    );
+    assert.equal(hero.mobileNavShellClass(true, 'default'), hero.mobileNavShellClass(true));
+    assert.equal(
+      hero.mobileNavLinkClass(false, false),
+      'shrink-0 px-3 py-1.5 text-[11px] font-bold rounded-full text-muted bg-surface/80'
+    );
     assert.equal(hero.mobileNavLinkClass(false, false, 'default'), hero.mobileNavLinkClass(false, false));
   });
 
@@ -436,7 +450,18 @@ describe('3. Header Size (default unchanged, opt-in large Mockup A)', () => {
     const taglineLarge = hero.brandTaglineClass(false, 'large');
     assert.ok(taglineLarge.includes('hidden sm:block'), 'large header hides tagline on mobile');
 
-    assert.ok(hero.mobileNavLinkClass(false, false, 'large').includes('text-sm'));
+    const mobileShellLarge = hero.mobileNavShellClass(false, 'large');
+    assert.ok(mobileShellLarge.includes('px-2.5'));
+    assert.ok(mobileShellLarge.includes('justify-between'));
+    assert.ok(mobileShellLarge.includes('gap-1'));
+    assert.ok(mobileShellLarge.includes('overflow-x-auto'));
+
+    const mobileLinkLarge = hero.mobileNavLinkClass(false, false, 'large');
+    assert.ok(mobileLinkLarge.includes('text-sm'));
+    assert.ok(mobileLinkLarge.includes('px-2'));
+    assert.ok(mobileLinkLarge.includes('whitespace-nowrap'));
+    assert.ok(mobileLinkLarge.includes('shrink-0'));
+
     assert.ok(hero.desktopNavLinkClass(false, false, 'large').includes('text-[15px]'));
     assert.ok(hero.headerBookCtaSizeClass('large').includes('w-8 h-9'));
   });
@@ -491,5 +516,13 @@ describe('4. Booking Modal Service Selector logic', () => {
       ok: true,
       service: s1,
     });
+  });
+
+  it('uses logical end positioning for booking modal close button and pads title so it never overlaps', () => {
+    const frameSrc = read('mkn-theme/src/components/storefront/StorefrontFrame.tsx');
+    assert.ok(frameSrc.includes('mobileNavShellClass(headerOverlay, headerSize)'));
+    assert.ok(frameSrc.includes('absolute top-5 end-5'));
+    assert.equal(frameSrc.includes('absolute top-5 left-5'), false);
+    assert.ok(frameSrc.includes('flex items-center gap-2 pe-10'));
   });
 });
