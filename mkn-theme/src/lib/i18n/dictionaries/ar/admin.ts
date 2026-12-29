@@ -311,6 +311,12 @@ export const adminAr = {
   "admin.delivery.ops.loadFailed": "تعذّر تحميل عمليات التوصيل",
   "admin.delivery.ops.actionFailed": "فشل تنفيذ الإجراء",
   "admin.delivery.ops.actionDone": "تم تنفيذ الإجراء وتوثيقه",
+  "admin.pages.logoGlowLabel": "توهج الشعار في الواجهة العريضة",
+  "admin.pages.logoGlowAuto": "تلقائي",
+  "admin.pages.logoGlowOff": "بدون توهج",
+  "admin.pages.logoGlowCustom": "لون مخصص",
+  "admin.pages.logoGlowColorLabel": "لون التوهج (Hex)",
+  "admin.pages.logoGlowHint": "يُطبّق فقط على ترويسة الواجهة العريضة الكاملة (fullbleed)، ولا يؤثر على الترويسة الثابتة أو صفحات البطاقة.",
 } as const;
 
 export type AdminKey = keyof typeof adminAr;

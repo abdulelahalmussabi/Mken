@@ -716,6 +716,7 @@ export function StorefrontFrame({
           setPages({
             ...nextPages,
             home: {
+              ...emptyPages().home,
               ...nextPages.home,
               partners: (nextPages.home?.partners || []).map((partner: { image?: string }) => ({
                 ...partner,
@@ -1106,6 +1107,8 @@ export function StorefrontFrame({
                     src={resolveLogoRenderSrc(storeInfo.logo, slug)}
                     alt={storeInfo.name}
                     surface={headerOverlay ? "overlay" : "transparent"}
+                    glowMode={pages.home.logoGlowMode}
+                    glowColor={pages.home.logoGlowColor}
                     className={`h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0`}
                   />
                 ) : (

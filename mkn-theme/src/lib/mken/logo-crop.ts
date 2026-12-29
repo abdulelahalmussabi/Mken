@@ -21,7 +21,69 @@ export type CropRect = {
   height: number;
 };
 
-export type LogoTone = "dark" | "light" | "dual";
+export type LogoTone = "dark" | "mid" | "light" | "dual";
+
+export const LOGO_GLOW_MODES = ["auto", "off", "custom"] as const;
+export type LogoGlowMode = (typeof LOGO_GLOW_MODES)[number];
+
+export const DEFAULT_LOGO_GLOW_COLOR = "#ffffff";
+
+const HEX_COLOR_3_RE = /^#([0-9a-f]{3})$/i;
+const HEX_COLOR_6_RE = /^#([0-9a-f]{6})$/i;
+
+export function isValidHexColor(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  return HEX_COLOR_3_RE.test(trimmed) || HEX_COLOR_6_RE.test(trimmed);
+}
+
+/**
+ * Normalize a #RGB or #RRGGBB hex string to lowercase #rrggbb.
+ * Returns "" for any invalid or non-hex value to prevent CSS injection.
+ */
+export function normalizeHexColor(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  const match6 = HEX_COLOR_6_RE.exec(trimmed);
+  if (match6) return `#${match6[1].toLowerCase()}`;
+  const match3 = HEX_COLOR_3_RE.exec(trimmed);
+  if (match3) {
+    const [r, g, b] = match3[1].toLowerCase();
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return "";
+}
+
+export function hexColorToRgbChannels(value: unknown): string {
+  const hex = normalizeHexColor(value);
+  if (!hex) return "";
+  const r = Number.parseInt(hex.slice(1, 3), 16);
+  const g = Number.parseInt(hex.slice(3, 5), 16);
+  const b = Number.parseInt(hex.slice(5, 7), 16);
+  return `${r} ${g} ${b}`;
+}
+
+export function normalizeLogoGlowMode(value: unknown): LogoGlowMode {
+  return value === "off" || value === "custom" ? value : "auto";
+}
+
+/**
+ * Resolve effective overlay logo glow config.
+ * Invalid modes fall back to "auto"; "custom" with an invalid or empty hex color
+ * also falls back to "auto" so arbitrary CSS can never be injected.
+ */
+export function resolveLogoGlow(
+  mode: unknown,
+  color: unknown
+): { mode: LogoGlowMode; color: string } {
+  const normalizedMode = normalizeLogoGlowMode(mode);
+  const normalizedColor = normalizeHexColor(color);
+  if (normalizedMode === "custom") {
+    if (!normalizedColor) return { mode: "auto", color: "" };
+    return { mode: "custom", color: normalizedColor };
+  }
+  return { mode: normalizedMode, color: normalizedColor };
+}
 
 function srgbChannelToLinear(channel: number): number {
   const c = channel / 255;
@@ -30,9 +92,10 @@ function srgbChannelToLinear(channel: number): number {
 
 /**
  * Classify a transparent logo's visible pixels into a contrast tone for overlay headers:
- * - "dark": predominantly dark/mid/gold logos that need a light silhouette contour over dark heroes
- * - "light": predominantly white/very-light logos that need a dark silhouette contour
- * - "dual": mixed light+dark logos or unreadable/empty buffers that need a dual light-and-dark contour
+ * - "dark": truly dark/black/charcoal logos that need a restrained light edge over dark heroes
+ * - "mid": gold and mid-tone saturated logos that stay crisp with only a subtle dark contact shadow
+ * - "light": predominantly white/very-light logos that need a restrained dark edge
+ * - "dual": mixed light+dark logos or unreadable/empty buffers that need a restrained dual fallback
  */
 export function classifyLogoTone(
   image: PixelBuffer,
@@ -55,7 +118,7 @@ export function classifyLogoTone(
     totalWeight += w;
     weightedLuminance += lum * w;
     if (lum >= 0.65) lightWeight += w;
-    if (lum <= 0.35) darkWeight += w;
+    if (lum <= 0.14) darkWeight += w;
   }
 
   if (totalWeight <= 0) return "dual";
@@ -66,7 +129,8 @@ export function classifyLogoTone(
 
   if (lightRatio >= 0.25 && darkRatio >= 0.25) return "dual";
   if (meanLuminance >= 0.62 && darkRatio < 0.2) return "light";
-  return "dark";
+  if (meanLuminance <= 0.14 && lightRatio < 0.15) return "dark";
+  return "mid";
 }
 
 type Rgba = { r: number; g: number; b: number; a: number };

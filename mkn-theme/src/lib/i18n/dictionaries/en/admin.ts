@@ -313,4 +313,10 @@ export const adminEn: Record<AdminKey, string> = {
   "admin.delivery.ops.loadFailed": "Could not load delivery operations",
   "admin.delivery.ops.actionFailed": "Action failed",
   "admin.delivery.ops.actionDone": "Action executed and logged",
+  "admin.pages.logoGlowLabel": "Logo glow on full-width hero",
+  "admin.pages.logoGlowAuto": "Automatic",
+  "admin.pages.logoGlowOff": "No glow",
+  "admin.pages.logoGlowCustom": "Custom color",
+  "admin.pages.logoGlowColorLabel": "Glow color (Hex)",
+  "admin.pages.logoGlowHint": "Applies only to the full-width (fullbleed) hero overlay header. Solid/scrolled headers and card-style pages are unchanged.",
 };

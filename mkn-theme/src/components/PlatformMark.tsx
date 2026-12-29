@@ -1,9 +1,16 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useAdmin } from "@/context/AdminContext";
-import { classifyLogoTone, isUsableLogoSrc, type LogoTone } from "@/lib/mken/logo-crop";
+import {
+  classifyLogoTone,
+  hexColorToRgbChannels,
+  isUsableLogoSrc,
+  resolveLogoGlow,
+  type LogoGlowMode,
+  type LogoTone,
+} from "@/lib/mken/logo-crop";
 import { useLanguage } from "@/context/LanguageContext";
 
 const LOGO_SAMPLE_MAX_EDGE = 48;
@@ -30,7 +37,7 @@ export function sampleLogoToneFromImage(
     const { data } = ctx.getImageData(0, 0, width, height);
     return classifyLogoTone({ data, width, height });
   } catch {
-    // Cross-origin images without CORS headers taint the canvas; keep the dual contour.
+    // Cross-origin images without CORS headers taint the canvas; keep the restrained dual fallback.
     return "dual";
   }
 }
@@ -40,22 +47,28 @@ export function BrandCutout({
   alt,
   className = "h-10 sm:h-11",
   surface = "transparent",
+  glowMode = "auto",
+  glowColor = "",
 }: {
   src: string;
   alt: string;
   className?: string;
   surface?: "transparent" | "overlay";
+  glowMode?: LogoGlowMode;
+  glowColor?: string;
 }) {
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [analyzedTone, setAnalyzedTone] = useState<{ src: string; tone: LogoTone } | null>(null);
 
   const isOverlay = surface === "overlay";
+  const resolvedGlow = resolveLogoGlow(glowMode, glowColor);
+  const needsAutoTone = isOverlay && resolvedGlow.mode === "auto";
   const overlayTone: LogoTone =
-    isOverlay && analyzedTone?.src === src ? analyzedTone.tone : "dual";
+    needsAutoTone && analyzedTone?.src === src ? analyzedTone.tone : "dual";
 
   const handleAnalyzeImage = useCallback(
     (img: HTMLImageElement | null) => {
-      if (!isOverlay || !img || !img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) {
+      if (!needsAutoTone || !img || !img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) {
         return;
       }
       const nextTone = sampleLogoToneFromImage(img);
@@ -63,16 +76,24 @@ export function BrandCutout({
         prev && prev.src === src && prev.tone === nextTone ? prev : { src, tone: nextTone }
       );
     },
-    [isOverlay, src]
+    [needsAutoTone, src]
   );
 
   useEffect(() => {
-    if (!isOverlay) return;
+    if (!needsAutoTone) return;
     const img = imgRef.current;
     if (!img || !img.complete || img.naturalWidth <= 0) return;
     const frameId = window.requestAnimationFrame(() => handleAnalyzeImage(img));
     return () => window.cancelAnimationFrame(frameId);
-  }, [isOverlay, src, handleAnalyzeImage]);
+  }, [needsAutoTone, src, handleAnalyzeImage]);
+
+  const customGlowStyle: CSSProperties | undefined =
+    isOverlay && resolvedGlow.mode === "custom"
+      ? ({
+          "--brand-logo-glow-color": resolvedGlow.color,
+          "--brand-logo-glow-rgb": hexColorToRgbChannels(resolvedGlow.color),
+        } as CSSProperties)
+      : undefined;
 
   const image =
     src.startsWith("/brand/") || src.startsWith("/assets/") ? (
@@ -102,7 +123,9 @@ export function BrandCutout({
   return (
     <span
       data-brand-logo-surface={isOverlay ? "overlay" : undefined}
-      data-brand-logo-tone={isOverlay ? overlayTone : undefined}
+      data-brand-logo-glow={isOverlay ? resolvedGlow.mode : undefined}
+      data-brand-logo-tone={needsAutoTone ? overlayTone : undefined}
+      style={customGlowStyle}
       className={`${className} inline-flex items-center justify-center shrink-0 bg-transparent`}
     >
       {image}

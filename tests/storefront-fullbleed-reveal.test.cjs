@@ -68,7 +68,7 @@ function read(rel) {
   return fs.readFileSync(path.join(ROOT, rel), 'utf8');
 }
 
-function run() {
+async function run() {
   console.log('====================================================');
   console.log('🧪 Full-bleed hero + scroll reveal tests');
   console.log('====================================================\n');
@@ -154,8 +154,13 @@ function run() {
   assert.ok(hero.desktopNavLinkClass(false, false).includes('text-muted'));
   assert.ok(hero.desktopNavBookClass(true).includes('bg-amber-300') && hero.desktopNavBookClass(true).includes('text-slate-950'));
   assert.ok(hero.desktopNavBookClass(false).includes('bg-amber-100') && hero.desktopNavBookClass(false).includes('dark:bg-amber-950/40'));
+  assert.ok(hero.mobileNavShellClass(true).includes('gap-1') && !hero.mobileNavShellClass(true).includes('gap-1.5'), 'overlay mobile nav restores compact gap-1 spacing');
+  assert.ok(hero.mobileNavShellClass(false).includes('gap-1'));
   assert.ok(hero.mobileNavLinkClass(true, true).includes('bg-white') && hero.mobileNavLinkClass(true, true).includes('text-slate-950'));
+  assert.ok(!/\bborder\b/.test(hero.mobileNavLinkClass(true, true)), 'active overlay mobile nav pill must not add extra layout border width');
   assert.ok(hero.mobileNavLinkClass(true, false).includes('bg-slate-950/55') && hero.mobileNavLinkClass(true, false).includes('text-white'));
+  assert.ok(!/\bborder\b/.test(hero.mobileNavLinkClass(true, false)), 'inactive overlay mobile nav pill must use ring instead of layout-widening border');
+  assert.ok(hero.mobileNavLinkClass(true, false).includes('ring-1'));
   assert.ok(hero.mobileNavLinkClass(false, true).includes('bg-surface-2') && hero.mobileNavLinkClass(false, false).includes('text-muted'));
   assert.ok(hero.visitorLoginClass(true).includes('bg-slate-950/55') && hero.visitorLoginClass(true).includes('text-white'));
   assert.ok(hero.visitorLoginClass(false).includes('bg-surface') && hero.visitorLoginClass(false).includes('text-foreground'));
@@ -190,6 +195,162 @@ function run() {
   assert.strictEqual(typeof pages.validatePages({ home: { heroStyle: 'classic' } }), 'string');
   assert.strictEqual(typeof pages.validatePages({ home: { heroStyle: 'wide' } }), 'string');
   console.log('✅ 4. pagesFromConfig normalizes heroStyle and rejects unknown values');
+
+  // 4b. Per-client overlay logo glow normalization, strict validation, and partial-save persistence
+  assert.strictEqual(parsedClassic.home.logoGlowMode, 'auto', 'unset logoGlowMode defaults to auto');
+  assert.strictEqual(parsedClassic.home.logoGlowColor, '', 'unset logoGlowColor defaults to empty string');
+  assert.strictEqual(
+    pages.pagesFromConfig({ pages: { home: { logoGlowMode: 'off' } } }).home.logoGlowMode,
+    'off'
+  );
+  const custom3 = pages.pagesFromConfig({
+    pages: { home: { logoGlowMode: 'custom', logoGlowColor: ' #Fa0 ' } },
+  });
+  assert.strictEqual(custom3.home.logoGlowMode, 'custom');
+  assert.strictEqual(custom3.home.logoGlowColor, '#ffaa00', '3-digit hex normalizes to 6-digit lowercase');
+  const custom6 = pages.pagesFromConfig({
+    pages: { home: { logoGlowMode: 'custom', logoGlowColor: '#D4AF37' } },
+  });
+  assert.strictEqual(custom6.home.logoGlowMode, 'custom');
+  assert.strictEqual(custom6.home.logoGlowColor, '#d4af37');
+
+  for (const badMode of [undefined, null, '', 'AUTO', 'glow', 'none', 1, true, {}]) {
+    assert.strictEqual(
+      pages.pagesFromConfig({ pages: { home: { logoGlowMode: badMode } } }).home.logoGlowMode,
+      'auto',
+      `invalid logoGlowMode ${JSON.stringify(badMode)} must fall back to auto`
+    );
+  }
+  for (const badColor of [
+    '',
+    '   ',
+    'red',
+    '#12',
+    '#1234',
+    '#1234567',
+    '#gggggg',
+    '#fff; filter: invert(1)',
+    'url(javascript:alert(1))',
+    'rgb(255,0,0)',
+    null,
+    123,
+  ]) {
+    const parsedBad = pages.pagesFromConfig({
+      pages: { home: { logoGlowMode: 'custom', logoGlowColor: badColor } },
+    });
+    assert.strictEqual(
+      parsedBad.home.logoGlowMode,
+      'auto',
+      `custom mode with invalid color ${JSON.stringify(badColor)} must fall back to auto`
+    );
+    assert.strictEqual(
+      parsedBad.home.logoGlowColor,
+      '',
+      `invalid color ${JSON.stringify(badColor)} must be stripped`
+    );
+  }
+
+  assert.strictEqual(pages.validatePages({ home: { logoGlowMode: 'auto', logoGlowColor: '' } }), null);
+  assert.strictEqual(pages.validatePages({ home: { logoGlowMode: 'off', logoGlowColor: '' } }), null);
+  assert.strictEqual(pages.validatePages({ home: { logoGlowMode: 'off', logoGlowColor: '#d4af37' } }), null);
+  assert.strictEqual(pages.validatePages({ home: { logoGlowMode: 'custom', logoGlowColor: '#abc' } }), null);
+  assert.strictEqual(pages.validatePages({ home: { logoGlowMode: 'custom', logoGlowColor: '#D4AF37' } }), null);
+  assert.strictEqual(typeof pages.validatePages({ home: { logoGlowMode: 'neon' } }), 'string');
+  assert.strictEqual(typeof pages.validatePages({ home: { logoGlowMode: 'custom', logoGlowColor: '' } }), 'string');
+  assert.strictEqual(
+    typeof pages.validatePages({ home: { logoGlowMode: 'custom', logoGlowColor: '#fff; background:red' } }),
+    'string'
+  );
+  assert.strictEqual(
+    typeof pages.validatePages({ home: { logoGlowMode: 'auto', logoGlowColor: 'expression(alert(1))' } }),
+    'string'
+  );
+
+  // Partial save persistence: saving other pages, labels, toggles, or other home fields keeps logoGlow*
+  let storedCfg = pages.mergePages(
+    { pages: { home: { heroStyle: 'fullbleed', ctaLabel: 'احجز' } } },
+    { home: { logoGlowMode: 'custom', logoGlowColor: '#D4AF37' } }
+  );
+  assert.strictEqual(storedCfg.pages.home.logoGlowMode, 'custom');
+  assert.strictEqual(storedCfg.pages.home.logoGlowColor, '#d4af37');
+
+  storedCfg = pages.mergePages(storedCfg, { about: { story: 'قصتنا' } });
+  assert.strictEqual(storedCfg.pages.home.logoGlowMode, 'custom', 'saving about page preserves logoGlowMode');
+  assert.strictEqual(storedCfg.pages.home.logoGlowColor, '#d4af37', 'saving about page preserves logoGlowColor');
+
+  storedCfg = pages.mergePages(storedCfg, { enabled: { work: false }, labels: { home: 'البداية' } });
+  assert.strictEqual(storedCfg.pages.home.logoGlowMode, 'custom', 'toggling pages/labels preserves logoGlowMode');
+  assert.strictEqual(storedCfg.pages.home.logoGlowColor, '#d4af37', 'toggling pages/labels preserves logoGlowColor');
+
+  storedCfg = pages.mergePages(storedCfg, { home: { ctaLabel: 'تواصل معنا', logoGlowMode: undefined } });
+  assert.strictEqual(storedCfg.pages.home.logoGlowMode, 'custom', 'partial home update preserves logoGlowMode');
+  assert.strictEqual(storedCfg.pages.home.logoGlowColor, '#d4af37', 'partial home update preserves logoGlowColor');
+  assert.strictEqual(storedCfg.pages.home.ctaLabel, 'تواصل معنا');
+
+  // Verify tenant defaults helpers preserve logoGlowMode and logoGlowColor
+  const almahrusaMod = loadTs('mkn-theme/src/lib/mken/almahrusa-content.ts');
+  const almahrusaPreserved = almahrusaMod.applyAlmahrusaDefaults({
+    pages: { home: { heroStyle: 'fullbleed', logoGlowMode: 'off', logoGlowColor: '#d4af37' } },
+  });
+  assert.strictEqual(almahrusaPreserved.pages.home.logoGlowMode, 'off');
+  assert.strictEqual(almahrusaPreserved.pages.home.logoGlowColor, '#d4af37');
+
+  // Verify PUT /api/pages round-trip persistence and partial update preservation
+  let apiTenantConfig = {
+    pages: { home: { heroStyle: 'fullbleed', ctaLabel: 'احجز' } },
+  };
+  const pagesWithMemStore = loadTs('mkn-theme/src/lib/mken/pages.ts', {
+    '@/lib/mken/almahrusa-content': { applyAlmahrusaDefaults: (c) => c },
+    '@/lib/mken/rewaq-content': { applyRewaqDefaults: (c) => c },
+    '@/lib/mken/rewa-content': { applyRewaDefaults: (c) => c },
+    '@/lib/mken/tenant-host': { isPlatformHostname: () => true },
+    '@/lib/mken/settings': {
+      EMAIL_TYPES: [],
+      SOCIAL_PLATFORMS: [],
+      buildSocialUrl: () => '',
+      resolveSettings: () => ({ emails: {}, social: {}, serviceArea: { enabled: false, center: { lat: 0, lng: 0 }, city: '' } }),
+    },
+    '@/lib/mken/tenant': {
+      ensureTenantRow: async () => ({ row: { tenant_slug: 'asl', config_data: apiTenantConfig } }),
+      writeTenantConfig: async (_slug, nextCfg) => {
+        apiTenantConfig = nextCfg;
+        return { row: { tenant_slug: 'asl', config_data: apiTenantConfig } };
+      },
+    },
+  });
+  const apiPagesRoute = loadTs('mkn-theme/src/app/api/pages/route.ts', {
+    'next/server': {
+      NextResponse: {
+        json: (body, init = {}) => ({ status: init.status || 200, body }),
+      },
+    },
+    '@/lib/auth/scope': {
+      resolveTenantScope: async () => ({ slug: 'asl', session: { role: 'operator' } }),
+    },
+    '@/lib/mken/pages': pagesWithMemStore,
+  });
+
+  const saveCustomRes = await apiPagesRoute.PUT({
+    json: async () => ({ home: { heroStyle: 'fullbleed', logoGlowMode: 'custom', logoGlowColor: '#e5c158' } }),
+  });
+  assert.strictEqual(saveCustomRes.status, 200);
+  assert.strictEqual(saveCustomRes.body.pages.home.logoGlowMode, 'custom');
+  assert.strictEqual(saveCustomRes.body.pages.home.logoGlowColor, '#e5c158');
+
+  const saveOtherRes = await apiPagesRoute.PUT({
+    json: async () => ({ contact: { hoursNote: '9-5' } }),
+  });
+  assert.strictEqual(saveOtherRes.status, 200);
+  assert.strictEqual(saveOtherRes.body.pages.home.logoGlowMode, 'custom', 'PUT /api/pages partial save preserves logoGlowMode');
+  assert.strictEqual(saveOtherRes.body.pages.home.logoGlowColor, '#e5c158', 'PUT /api/pages partial save preserves logoGlowColor');
+
+  const badGlowRes = await apiPagesRoute.PUT({
+    json: async () => ({ home: { logoGlowMode: 'custom', logoGlowColor: '#fff; filter:invert(1)' } }),
+  });
+  assert.strictEqual(badGlowRes.status, 400, 'PUT /api/pages rejects CSS injection in logoGlowColor');
+  assert.strictEqual(apiTenantConfig.pages.home.logoGlowColor, '#e5c158', 'rejected PUT does not overwrite saved color');
+
+  console.log('✅ 4b. Logo glow normalization, strict validation, and partial-save persistence verified');
 
   assert.ok(reveal.REVEAL_DURATION >= 0.95 && reveal.REVEAL_DURATION <= 1.15);
   assert.deepStrictEqual([...reveal.REVEAL_EASE], [0.22, 1, 0.36, 1]);
@@ -268,6 +429,8 @@ function run() {
   assert.ok(frame.includes('data-header-overlay'));
   assert.ok(frame.includes('--storefront-chrome-h'));
   assert.ok(frame.includes('surface={headerOverlay ? "overlay" : "transparent"}'));
+  assert.ok(frame.includes('glowMode={pages.home.logoGlowMode}'));
+  assert.ok(frame.includes('glowColor={pages.home.logoGlowColor}'));
   assert.ok(frame.includes('variant={headerOverlay ? "overlay" : "compact"}'));
   assert.ok(frame.includes('variant={headerOverlay ? "overlay" : "default"}'));
   assert.ok(frame.includes('desktopNavBookClass(headerOverlay)'));
@@ -281,18 +444,39 @@ function run() {
   assert.ok(css.includes('safe-area-inset-bottom'));
   assert.ok(css.includes('.storefront-hero-fullbleed'));
   assert.ok(css.includes('html:not(.js) .storefront-reveal'));
-  assert.ok(css.includes('html [data-brand-logo-surface="overlay"] .brand-cutout'));
-  assert.ok(css.includes('[data-brand-logo-surface="overlay"][data-brand-logo-tone="dual"] .brand-cutout'));
-  assert.ok(css.includes('[data-brand-logo-surface="overlay"][data-brand-logo-tone="dark"] .brand-cutout'));
-  assert.ok(css.includes('[data-brand-logo-surface="overlay"][data-brand-logo-tone="light"] .brand-cutout'));
+  assert.ok(css.includes('html [data-brand-logo-surface="overlay"][data-brand-logo-glow="auto"] .brand-cutout'));
+  assert.ok(css.includes('[data-brand-logo-surface="overlay"][data-brand-logo-glow="auto"][data-brand-logo-tone="dual"] .brand-cutout'));
+  assert.ok(css.includes('[data-brand-logo-surface="overlay"][data-brand-logo-glow="auto"][data-brand-logo-tone="mid"] .brand-cutout'));
+  assert.ok(css.includes('[data-brand-logo-surface="overlay"][data-brand-logo-glow="auto"][data-brand-logo-tone="dark"] .brand-cutout'));
+  assert.ok(css.includes('[data-brand-logo-surface="overlay"][data-brand-logo-glow="auto"][data-brand-logo-tone="light"] .brand-cutout'));
+  assert.ok(css.includes('html [data-brand-logo-surface="overlay"][data-brand-logo-glow="custom"] .brand-cutout'));
+  assert.ok(!css.includes('[data-brand-logo-glow="off"] .brand-cutout'), 'off mode must not add any overlay filter rule');
   const overlayLogoCssSection = css.slice(
-    css.indexOf('html [data-brand-logo-surface="overlay"] .brand-cutout'),
+    css.indexOf('html [data-brand-logo-surface="overlay"][data-brand-logo-glow="auto"] .brand-cutout'),
     css.indexOf('/* Accessibility Focus Visible */')
   );
   assert.ok(overlayLogoCssSection.includes('drop-shadow('), 'overlay logo contours use silhouette drop-shadow');
   assert.ok(
     !/(invert|brightness|contrast|hue-rotate|saturate|grayscale)\s*\(/.test(overlayLogoCssSection),
     'overlay logo CSS must not recolor or distort the logo'
+  );
+  assert.ok(
+    !overlayLogoCssSection.includes('rgb(255 255 255 / 0.96)') &&
+      !overlayLogoCssSection.includes('rgb(255 255 255 / 0.82)') &&
+      !overlayLogoCssSection.includes('7px rgb(255 255 255'),
+    'automatic overlay CSS must not apply a heavy blooming white halo'
+  );
+  const midToneCss = overlayLogoCssSection.slice(
+    overlayLogoCssSection.indexOf('[data-brand-logo-tone="mid"]'),
+    overlayLogoCssSection.indexOf('[data-brand-logo-tone="dark"]')
+  );
+  assert.ok(
+    !midToneCss.includes('255 255 255'),
+    'gold/mid-tone logos must not receive any white halo in automatic mode'
+  );
+  assert.ok(
+    overlayLogoCssSection.includes('var(--brand-logo-glow-rgb)'),
+    'custom glow mode uses validated RGB custom property in drop-shadow'
   );
   assert.ok(css.includes('[data-header-overlay="true"] :focus-visible'));
 
@@ -352,17 +536,17 @@ function run() {
   assert.strictEqual(
     classifyLogoTone(makePixelBuffer([...transparentPad, [17, 24, 39, 255], [17, 24, 39, 255]])),
     'dark',
-    'dark transparent logo classifies as dark even with mostly transparent canvas'
+    'truly dark transparent logo classifies as dark even with mostly transparent canvas'
   );
   assert.strictEqual(
     classifyLogoTone(makePixelBuffer([...transparentPad, [184, 134, 11, 255], [212, 175, 55, 255]])),
-    'dark',
-    'gold transparent logo (Asl) classifies as dark so it gets a strong light contour over dark heroes'
+    'mid',
+    'gold transparent logo (Asl) classifies as mid so it gets no white halo'
   );
   assert.strictEqual(
     classifyLogoTone(makePixelBuffer([...transparentPad, [74, 37, 89, 255], [224, 154, 52, 255]])),
-    'dark',
-    'purple+gold logo classifies as dark'
+    'mid',
+    'purple+gold logo classifies as mid'
   );
   assert.strictEqual(
     classifyLogoTone(makePixelBuffer([...transparentPad, [255, 255, 255, 255], [248, 250, 252, 255]])),
@@ -447,7 +631,8 @@ function run() {
     })
   );
   assert.ok(overlayLogoHtml.includes('data-brand-logo-surface="overlay"'), 'overlay logo marks overlay surface');
-  assert.ok(overlayLogoHtml.includes('data-brand-logo-tone="dual"'), 'overlay logo defaults to dual contour before client pixel analysis');
+  assert.ok(overlayLogoHtml.includes('data-brand-logo-glow="auto"'), 'overlay logo defaults to auto glow');
+  assert.ok(overlayLogoHtml.includes('data-brand-logo-tone="dual"'), 'overlay logo defaults to restrained dual fallback before client pixel analysis');
   assert.ok(!overlayLogoHtml.includes('bg-slate-50'), 'overlay logo must not use almost-white solid backing that hides white logos');
   assert.ok(!overlayLogoHtml.includes('px-1.5') && !overlayLogoHtml.includes('px-2'), 'overlay logo adds no extra horizontal width on mobile');
   assert.ok(!overlayLogoHtml.includes('crossOrigin') && !overlayLogoHtml.includes('crossorigin'), 'overlay logo must not break cross-origin loading with forced CORS mode');
@@ -455,16 +640,65 @@ function run() {
   assert.ok(overlayLogoHtml.includes('object-contain') && overlayLogoHtml.includes('h-full w-auto'));
   assert.ok(!/(invert|brightness-|contrast-|hue-rotate|saturate-|grayscale)/.test(overlayLogoHtml), 'overlay logo must not apply color filters');
 
+  const overlayOffLogoHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(BrandCutout, {
+      src: '/api/brand-icon/asl',
+      alt: 'أصل',
+      surface: 'overlay',
+      glowMode: 'off',
+      glowColor: '#d4af37',
+      className: 'h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0',
+    })
+  );
+  assert.ok(overlayOffLogoHtml.includes('data-brand-logo-surface="overlay"'));
+  assert.ok(overlayOffLogoHtml.includes('data-brand-logo-glow="off"'), 'off mode sets data-brand-logo-glow="off"');
+  assert.ok(!overlayOffLogoHtml.includes('data-brand-logo-tone'), 'off mode omits auto tone attribute');
+  assert.ok(!overlayOffLogoHtml.includes('--brand-logo-glow-'), 'off mode emits no custom glow CSS variables');
+
+  const overlayCustomLogoHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(BrandCutout, {
+      src: '/api/brand-icon/asl',
+      alt: 'أصل',
+      surface: 'overlay',
+      glowMode: 'custom',
+      glowColor: '#d4af37',
+      className: 'h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0',
+    })
+  );
+  assert.ok(overlayCustomLogoHtml.includes('data-brand-logo-surface="overlay"'));
+  assert.ok(overlayCustomLogoHtml.includes('data-brand-logo-glow="custom"'), 'custom mode sets data-brand-logo-glow="custom"');
+  assert.ok(!overlayCustomLogoHtml.includes('data-brand-logo-tone'), 'custom mode omits auto tone attribute');
+  assert.ok(overlayCustomLogoHtml.includes('--brand-logo-glow-color:#d4af37'), 'custom mode sets validated hex custom property');
+  assert.ok(overlayCustomLogoHtml.includes('--brand-logo-glow-rgb:212 175 55'), 'custom mode sets validated RGB channels');
+
+  const overlayInjectedLogoHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(BrandCutout, {
+      src: '/api/brand-icon/asl',
+      alt: 'أصل',
+      surface: 'overlay',
+      glowMode: 'custom',
+      glowColor: '#fff; filter: invert(1)',
+      className: 'h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0',
+    })
+  );
+  assert.ok(overlayInjectedLogoHtml.includes('data-brand-logo-glow="auto"'), 'invalid custom color falls back to auto mode at render');
+  assert.ok(!overlayInjectedLogoHtml.includes('--brand-logo-glow-'), 'invalid custom color never emits inline style');
+  assert.ok(!overlayInjectedLogoHtml.includes('invert('), 'invalid custom color never injects CSS');
+
   const solidLogoHtml = ReactDOMServer.renderToStaticMarkup(
     React.createElement(BrandCutout, {
       src: '/api/brand-icon/asl',
       alt: 'أصل',
       surface: 'transparent',
+      glowMode: 'custom',
+      glowColor: '#d4af37',
       className: 'h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0',
     })
   );
   assert.ok(!solidLogoHtml.includes('data-brand-logo-surface'), 'solid/scrolled/card header logo has no overlay surface');
+  assert.ok(!solidLogoHtml.includes('data-brand-logo-glow'), 'solid/scrolled/card header logo ignores overlay glow setting');
   assert.ok(!solidLogoHtml.includes('data-brand-logo-tone'), 'solid/scrolled/card header logo has no overlay tone');
+  assert.ok(!solidLogoHtml.includes('--brand-logo-glow-'), 'solid/scrolled/card header logo emits no custom glow CSS vars');
   assert.ok(!solidLogoHtml.includes('bg-slate-50'));
 
   // Verify header state switches headerOverlay to false for scrolled solid state
@@ -527,9 +761,20 @@ function run() {
   assert.ok(admin.includes('heroStyle'));
   assert.ok(admin.includes('بطاقة جانبية (الافتراضي)'));
   assert.ok(admin.includes('خلفية كاملة بفيديو/صورة'));
+  assert.ok(admin.includes('logoGlowMode'), 'admin pages editor must bind logoGlowMode');
+  assert.ok(admin.includes('logoGlowColor'), 'admin pages editor must bind logoGlowColor');
+  assert.ok(admin.includes('توهج الشعار في الواجهة العريضة'));
+  assert.ok(admin.includes('تلقائي') && admin.includes('بدون توهج') && admin.includes('لون مخصص'));
+  assert.ok(admin.includes('logoGlowMode === "custom"') && admin.includes('type="color"'));
+  const adminEnDict = read('mkn-theme/src/lib/i18n/dictionaries/en/admin.ts');
+  assert.ok(adminEnDict.includes('Logo glow on full-width hero'));
+  assert.ok(adminEnDict.includes('Automatic') && adminEnDict.includes('No glow') && adminEnDict.includes('Custom color'));
 
-  console.log('✅ 8. Frame, CSS, home page, stats, locations, and almahrusa wiring');
+  console.log('✅ 8. Frame, CSS, home page, stats, locations, dashboard controls, and almahrusa wiring');
   console.log('\n🎉 Full-bleed hero and reveal tests passed');
 }
 
-run();
+run().catch((err) => {
+  console.error('❌ Test failed:', err);
+  process.exit(1);
+});

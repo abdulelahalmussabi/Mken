@@ -10,8 +10,11 @@ import {
   STOREFRONT_PAGE_META,
   emptyPages,
   isToggleablePageId,
+  normalizeHexColor,
+  normalizeLogoGlowMode,
   resolvePageLabel,
   type HeroStyle,
+  type LogoGlowMode,
   type StorefrontPageId,
   type StorefrontPagesPublic,
   type ToggleablePageId,
@@ -71,6 +74,8 @@ export default function InterfacePagesPage() {
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
   const [heroStyle, setHeroStyle] = useState<HeroStyle>("card");
+  const [logoGlowMode, setLogoGlowMode] = useState<LogoGlowMode>("auto");
+  const [logoGlowColor, setLogoGlowColor] = useState("#ffffff");
   const [heroVideoUrl, setHeroVideoUrl] = useState("");
   const [heroPosterUrl, setHeroPosterUrl] = useState("");
   const [heroVideoMobileUrl, setHeroVideoMobileUrl] = useState("");
@@ -98,6 +103,8 @@ export default function InterfacePagesPage() {
   const hydrate = (data: StorefrontPagesPublic) => {
     setPages(data);
     setHeroStyle(data.home.heroStyle === "fullbleed" ? "fullbleed" : "card");
+    setLogoGlowMode(normalizeLogoGlowMode(data.home.logoGlowMode));
+    setLogoGlowColor(normalizeHexColor(data.home.logoGlowColor) || "#ffffff");
     setHeroVideoUrl(data.home.heroVideoUrl);
     setHeroPosterUrl(data.home.heroPosterUrl);
     setHeroVideoMobileUrl(data.home.heroVideoMobileUrl);
@@ -279,6 +286,11 @@ export default function InterfacePagesPage() {
                 {
                   home: {
                     heroStyle,
+                    logoGlowMode,
+                    logoGlowColor:
+                      logoGlowMode === "custom"
+                        ? logoGlowColor.trim()
+                        : normalizeHexColor(logoGlowColor),
                     heroVideoUrl,
                     heroPosterUrl,
                     heroVideoMobileUrl,
@@ -312,6 +324,57 @@ export default function InterfacePagesPage() {
               <option value="card">{_t("ui.s0842")}</option>
               <option value="fullbleed">{_t("ui.s1335")}</option>
             </select>
+            <div className="space-y-2 rounded-2xl bg-slate-950/70 border border-slate-800 p-4">
+              <label className="block text-xs font-bold text-slate-300" htmlFor="home-logo-glow-mode">
+                {_t("admin.pages.logoGlowLabel")}
+              </label>
+              <select
+                id="home-logo-glow-mode"
+                className={ADMIN_INPUT}
+                value={logoGlowMode}
+                onChange={(e) => {
+                  const next = normalizeLogoGlowMode(e.target.value);
+                  setLogoGlowMode(next);
+                  if (next === "custom" && !normalizeHexColor(logoGlowColor)) {
+                    setLogoGlowColor("#ffffff");
+                  }
+                }}
+              >
+                <option value="auto">{_t("admin.pages.logoGlowAuto")}</option>
+                <option value="off">{_t("admin.pages.logoGlowOff")}</option>
+                <option value="custom">{_t("admin.pages.logoGlowCustom")}</option>
+              </select>
+              {logoGlowMode === "custom" ? (
+                <div className="space-y-1.5 pt-1">
+                  <label className="block text-xs font-bold text-slate-300" htmlFor="home-logo-glow-color-text">
+                    {_t("admin.pages.logoGlowColorLabel")}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="home-logo-glow-color-picker"
+                      type="color"
+                      aria-label={_t("admin.pages.logoGlowColorLabel")}
+                      className="h-10 w-12 shrink-0 cursor-pointer rounded-xl border border-slate-700 bg-slate-900 p-1"
+                      value={normalizeHexColor(logoGlowColor) || "#ffffff"}
+                      onChange={(e) => setLogoGlowColor(e.target.value)}
+                    />
+                    <input
+                      id="home-logo-glow-color-text"
+                      type="text"
+                      dir="ltr"
+                      maxLength={7}
+                      placeholder="#FFFFFF"
+                      className={`${ADMIN_INPUT} flex-1 font-mono`}
+                      value={logoGlowColor}
+                      onChange={(e) => setLogoGlowColor(e.target.value)}
+                    />
+                  </div>
+                </div>
+              ) : null}
+              <p className="text-[11px] text-slate-400">
+                {_t("admin.pages.logoGlowHint")}
+              </p>
+            </div>
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s1378")}</label>
             <div className="flex flex-wrap items-center gap-2">
               <input

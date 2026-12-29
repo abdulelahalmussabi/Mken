@@ -123,7 +123,7 @@ export function desktopNavBookClass(overlay: boolean): string {
 
 export function mobileNavShellClass(overlay: boolean): string {
   return overlay
-    ? "lg:hidden overflow-x-auto border-t border-white/15 px-3 py-2 flex items-center gap-1.5"
+    ? "lg:hidden overflow-x-auto border-t border-white/15 px-3 py-2 flex items-center gap-1"
     : "lg:hidden overflow-x-auto border-t border-line px-3 py-2 flex items-center gap-1";
 }
 
@@ -133,8 +133,8 @@ export function mobileNavLinkClass(overlay: boolean, active: boolean): string {
     return active ? `${base} bg-surface-2 text-foreground` : `${base} text-muted bg-surface/80`;
   }
   return active
-    ? `${base} bg-white text-slate-950 border border-white shadow-[0_2px_8px_rgba(0,0,0,0.35)]`
-    : `${base} text-white bg-slate-950/55 border border-white/25 hover:bg-slate-950/75 backdrop-blur-md shadow-[0_1px_4px_rgba(0,0,0,0.35)]`;
+    ? `${base} bg-white text-slate-950 shadow-[0_2px_8px_rgba(0,0,0,0.35)]`
+    : `${base} text-white bg-slate-950/55 ring-1 ring-inset ring-white/25 hover:bg-slate-950/75 backdrop-blur-md shadow-[0_1px_4px_rgba(0,0,0,0.35)]`;
 }
 
 export function visitorLoginClass(overlay: boolean): string {

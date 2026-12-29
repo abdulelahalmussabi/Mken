@@ -4,6 +4,14 @@ import type { TenantWorkingHoursConfig } from "@/lib/mken/booking-slots";
 import { applyRewaDefaults } from "@/lib/mken/rewa-content";
 import { isPlatformHostname } from "@/lib/mken/tenant-host";
 import {
+  LOGO_GLOW_MODES,
+  isValidHexColor,
+  normalizeHexColor,
+  normalizeLogoGlowMode,
+  resolveLogoGlow,
+  type LogoGlowMode,
+} from "@/lib/mken/logo-crop";
+import {
   EMAIL_TYPES,
   SOCIAL_PLATFORMS,
   buildSocialUrl,
@@ -108,12 +116,23 @@ export interface ContentTestimonial {
 
 export type HeroStyle = "card" | "fullbleed";
 
+export {
+  LOGO_GLOW_MODES,
+  isValidHexColor,
+  normalizeHexColor,
+  normalizeLogoGlowMode,
+  resolveLogoGlow,
+  type LogoGlowMode,
+};
+
 export interface StorefrontPagesPublic {
   enabled: Record<StorefrontPageId, boolean>;
   /** Custom nav labels. Empty string means the default title for that page. */
   labels: Record<StorefrontPageId, string>;
   home: {
     heroStyle: HeroStyle;
+    logoGlowMode: LogoGlowMode;
+    logoGlowColor: string;
     heroVideoUrl: string;
     heroPosterUrl: string;
     heroVideoMobileUrl: string;
@@ -185,6 +204,8 @@ const EMPTY_PAGES: StorefrontPagesPublic = {
   labels: { ...EMPTY_LABELS },
   home: {
     heroStyle: "card",
+    logoGlowMode: "auto",
+    logoGlowColor: "",
     heroVideoUrl: "",
     heroPosterUrl: "",
     heroVideoMobileUrl: "",
@@ -319,6 +340,8 @@ export function pagesFromConfig(config: MkenConfig): StorefrontPagesPublic {
   const work = (raw.work || {}) as Partial<StorefrontPagesPublic["work"]>;
   const contact = (raw.contact || {}) as Partial<StorefrontPagesPublic["contact"]>;
 
+  const resolvedLogoGlow = resolveLogoGlow(home.logoGlowMode, home.logoGlowColor);
+
   return {
     enabled: {
       home: true,
@@ -330,6 +353,8 @@ export function pagesFromConfig(config: MkenConfig): StorefrontPagesPublic {
     labels: readLabels(raw.labels),
     home: {
       heroStyle: home.heroStyle === "fullbleed" ? "fullbleed" : "card",
+      logoGlowMode: resolvedLogoGlow.mode,
+      logoGlowColor: resolvedLogoGlow.color,
       heroVideoUrl: clip(home.heroVideoUrl, 500),
       heroPosterUrl: clip(home.heroPosterUrl, 500),
       heroVideoMobileUrl: clip(home.heroVideoMobileUrl, 500),
@@ -520,16 +545,27 @@ function mergeLabels(
   return next;
 }
 
+function definedPatch<T extends object>(patch?: Partial<T>): Partial<T> {
+  if (!patch) return {};
+  const out: Partial<T> = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value !== undefined) {
+      (out as Record<string, unknown>)[key] = value;
+    }
+  }
+  return out;
+}
+
 export function mergePages(config: MkenConfig, update: PagesUpdate): MkenConfig {
   const current = pagesFromConfig(config);
   const next: StorefrontPagesPublic = {
     enabled: mergeEnabled(current.enabled, update.enabled),
     labels: mergeLabels(current.labels, update.labels),
-    home: { ...current.home, ...(update.home || {}) },
-    about: { ...current.about, ...(update.about || {}) },
-    services: { ...current.services, ...(update.services || {}) },
-    work: { ...current.work, ...(update.work || {}) },
-    contact: { ...current.contact, ...(update.contact || {}) },
+    home: { ...current.home, ...definedPatch(update.home) },
+    about: { ...current.about, ...definedPatch(update.about) },
+    services: { ...current.services, ...definedPatch(update.services) },
+    work: { ...current.work, ...definedPatch(update.work) },
+    contact: { ...current.contact, ...definedPatch(update.contact) },
   };
   return {
     ...config,
@@ -556,6 +592,25 @@ export function validatePages(update: PagesUpdate): string | null {
     update.home.heroStyle !== "fullbleed"
   ) {
     return "نمط الواجهة غير صالح";
+  }
+  if (update.home && Object.prototype.hasOwnProperty.call(update.home, "logoGlowMode")) {
+    const mode = update.home.logoGlowMode;
+    if (mode !== "auto" && mode !== "off" && mode !== "custom") {
+      return "نمط توهج الشعار غير صالح";
+    }
+  }
+  if (update.home && Object.prototype.hasOwnProperty.call(update.home, "logoGlowColor")) {
+    const color = update.home.logoGlowColor;
+    if (typeof color !== "string") {
+      return "لون توهج الشعار غير صالح";
+    }
+    const trimmed = color.trim();
+    if (trimmed && !isValidHexColor(trimmed)) {
+      return "لون توهج الشعار يجب أن يكون بصيغة hex صالحة مثل #FFFFFF";
+    }
+    if (update.home.logoGlowMode === "custom" && !trimmed) {
+      return "يرجى تحديد لون hex صالح لتوهج الشعار المخصص";
+    }
   }
   const video = update.home?.heroVideoUrl;
   if (video && video.trim() && !isValidHeroMediaUrl(clip(video, 500))) {
