@@ -26,6 +26,7 @@ import {
   validateSlotHoldForBooking,
   validateStatusTransition,
 } from "./engine";
+import { loadGcalBusyBlocks } from "./google-calendar";
 import type {
   AvailableSlot,
   CalendarAppointment,
@@ -393,7 +394,7 @@ export async function getTenantAvailability(
   const windowFrom = new Date(dayStart.getTime() - 24 * 60 * 60_000).toISOString();
   const windowTo = new Date(dayStart.getTime() + 48 * 60 * 60_000).toISOString();
 
-  const [apptsRes, holdsRes] = await Promise.all([
+  const [apptsRes, holdsRes, externalBusyBlocks] = await Promise.all([
     db
       .from("cal_appointments")
       .select("*")
@@ -409,6 +410,7 @@ export async function getTenantAvailability(
       .gt("expires_at", new Date().toISOString())
       .lt("start_at", windowTo)
       .gt("buffer_end_at", windowFrom),
+    loadGcalBusyBlocks(db, tid, windowFrom, windowTo),
   ]);
 
   if (apptsRes.error) return { slots: [], error: apptsRes.error.message };
@@ -424,6 +426,7 @@ export async function getTenantAvailability(
     specialHours: setup.specialHours,
     existingAppointments: (apptsRes.data || []).map((r) => mapAppointment(r as Record<string, unknown>)),
     activeSlotHolds: (holdsRes.data || []).map((r) => mapSlotHold(r as Record<string, unknown>)),
+    externalBusyBlocks,
     requestedStaffId: params.staffId,
     requestedResourceId: params.resourceId,
     ignoreAppointmentId: params.ignoreAppointmentId,

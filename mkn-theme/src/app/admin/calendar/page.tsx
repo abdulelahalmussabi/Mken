@@ -1,8 +1,18 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
+import {
+  GoogleCalendarPanel,
+  GoogleEventDetailModal,
+} from "@/components/admin/GoogleCalendarPanel";
+import type {
+  GcalCalendarView,
+  GcalConnectionView,
+  GcalEventView,
+  GcalOverlapResult,
+} from "@/lib/calendar/google-calendar-sync";
 import type {
   AvailableSlot,
   CalendarAppointment,
@@ -33,12 +43,13 @@ import {
   Wallet,
   Sparkles,
   Link2,
+  Calendar,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
 type ViewMode = "day" | "week" | "month";
 type GroupMode = "staff" | "resource";
-type ActiveTab = "calendar" | "crm" | "setup" | "operations" | "ical";
+type ActiveTab = "calendar" | "crm" | "setup" | "operations" | "ical" | "google";
 
 const STATUS_META: Record<CalendarAppointmentStatus, { label: string; badge: string }> = {
   booked: { label: "محجوز", badge: "bg-amber-500/15 border-amber-500/40 text-amber-200" },
@@ -88,6 +99,15 @@ function formatTimeShort(iso: string): string {
   });
 }
 
+function eventOverlapsRiyadhDay(ev: { startAt: string; endAt: string }, dayIso: string): boolean {
+  const dayStart = Date.parse(`${dayIso}T00:00:00+03:00`);
+  const dayEnd = dayStart + 24 * 60 * 60_000;
+  const es = Date.parse(ev.startAt);
+  const ee = Date.parse(ev.endAt);
+  if (!Number.isFinite(dayStart) || !Number.isFinite(es) || !Number.isFinite(ee)) return false;
+  return es < dayEnd && dayStart < ee;
+}
+
 export default function AdminUnifiedCalendarPage() {
   const { t: _t } = useLanguage();
   const { session, isSuperAdmin, clients } = useAdmin();
@@ -134,6 +154,21 @@ export default function AdminUnifiedCalendarPage() {
   const [generatedFeedPath, setGeneratedFeedPath] = useState("");
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [selectedAppt, setSelectedAppt] = useState<CalendarAppointment | null>(null);
+
+  // Google Calendar read-only sync state
+  const [gcalMigrationPending, setGcalMigrationPending] = useState(false);
+  const [gcalOauthConfigured, setGcalOauthConfigured] = useState(true);
+  const [gcalConnections, setGcalConnections] = useState<GcalConnectionView[]>([]);
+  const [gcalCalendars, setGcalCalendars] = useState<GcalCalendarView[]>([]);
+  const [gcalEvents, setGcalEvents] = useState<GcalEventView[]>([]);
+  const [gcalOverlaps, setGcalOverlaps] = useState<GcalOverlapResult>({
+    appointmentIds: [],
+    eventIds: [],
+    pairs: [],
+  });
+  const [gcalBusy, setGcalBusy] = useState(false);
+  const [selectedGcalEvent, setSelectedGcalEvent] = useState<GcalEventView | null>(null);
+  const gcalAutoSyncTenantRef = useRef<string>("");
 
   // Quick 3-click booking modal state
   const [quickOpen, setQuickOpen] = useState(false);
@@ -211,7 +246,7 @@ export default function AdminUnifiedCalendarPage() {
     if (!tenant) return;
     setLoading(true);
     try {
-      const [setupRes, apptsRes, custRes, opsRes, metricsRes, icalRes] = await Promise.all([
+      const [setupRes, apptsRes, custRes, opsRes, metricsRes, icalRes, gcalRes] = await Promise.all([
         fetch(withTenant("/api/calendar/setup")),
         fetch(
           withTenant(
@@ -222,15 +257,21 @@ export default function AdminUnifiedCalendarPage() {
         fetch(withTenant("/api/calendar/operations")),
         fetch(withTenant("/api/calendar/metrics?days=30")),
         fetch(withTenant("/api/calendar/ical")),
+        fetch(
+          withTenant(
+            `/api/calendar/google?from=${encodeURIComponent(rangeBounds.from)}&to=${encodeURIComponent(rangeBounds.to)}`
+          )
+        ).catch(() => null),
       ]);
 
-      const [setupJson, apptsJson, custJson, opsJson, metricsJson, icalJson] = await Promise.all([
+      const [setupJson, apptsJson, custJson, opsJson, metricsJson, icalJson, gcalJson] = await Promise.all([
         setupRes.json(),
         apptsRes.json(),
         custRes.json(),
         opsRes.json(),
         metricsRes.json().catch(() => ({ success: false })),
         icalRes.json().catch(() => ({ success: false })),
+        gcalRes ? gcalRes.json().catch(() => ({ success: false })) : Promise.resolve({ success: false }),
       ]);
 
       if (setupJson.success) {
@@ -268,12 +309,24 @@ export default function AdminUnifiedCalendarPage() {
         setIcalFeeds(icalJson.feeds || []);
         setIcalSyncLogs(icalJson.syncLogs || []);
       }
+      if (gcalJson && gcalJson.success) {
+        setGcalMigrationPending(Boolean(gcalJson.migrationPending));
+        setGcalOauthConfigured(gcalJson.oauthConfigured !== false);
+        setGcalConnections(Array.isArray(gcalJson.connections) ? gcalJson.connections : []);
+        setGcalCalendars(Array.isArray(gcalJson.calendars) ? gcalJson.calendars : []);
+        setGcalEvents(Array.isArray(gcalJson.events) ? gcalJson.events : []);
+        setGcalOverlaps(
+          gcalJson.overlaps && typeof gcalJson.overlaps === "object"
+            ? (gcalJson.overlaps as GcalOverlapResult)
+            : { appointmentIds: [], eventIds: [], pairs: [] }
+        );
+      }
     } catch {
       showToast(_t("ui.s0960"), "error");
     } finally {
       setLoading(false);
     }
-  }, [tenant, withTenant, rangeBounds, quickServiceId, showToast]);
+  }, [tenant, withTenant, rangeBounds, quickServiceId, showToast, _t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -284,6 +337,56 @@ export default function AdminUnifiedCalendarPage() {
       cancelled = true;
     };
   }, [loadAll]);
+
+  // Surface OAuth callback status (?gcal_connect=success|error) and clean URL
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("gcal_connect");
+    if (!status) return;
+    const desc = params.get("error_desc") || "";
+    setActiveTab("google");
+    if (status === "success") {
+      showToast(_t("admin.calendar.google.connectSuccess"), "success");
+    } else if (status === "error") {
+      showToast(desc || _t("admin.calendar.google.connectError"), "error");
+    }
+    params.delete("gcal_connect");
+    params.delete("error_desc");
+    const nextSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", nextUrl);
+  }, [showToast, _t]);
+
+  // Throttled background Google Calendar sync on load when active connections exist
+  useEffect(() => {
+    if (!tenant || gcalMigrationPending || !gcalOauthConfigured) return;
+    if (!gcalConnections.some((c) => c.status === "active")) return;
+    if (gcalAutoSyncTenantRef.current === tenant) return;
+    gcalAutoSyncTenantRef.current = tenant;
+    let cancelled = false;
+    fetch(
+      withTenant(
+        `/api/calendar/google?from=${encodeURIComponent(rangeBounds.from)}&to=${encodeURIComponent(rangeBounds.to)}&autoSync=1`
+      )
+    )
+      .then((r) => r.json())
+      .then((gcalJson) => {
+        if (cancelled || !gcalJson?.success) return;
+        setGcalConnections(Array.isArray(gcalJson.connections) ? gcalJson.connections : []);
+        setGcalCalendars(Array.isArray(gcalJson.calendars) ? gcalJson.calendars : []);
+        setGcalEvents(Array.isArray(gcalJson.events) ? gcalJson.events : []);
+        if (gcalJson.overlaps && typeof gcalJson.overlaps === "object") {
+          setGcalOverlaps(gcalJson.overlaps as GcalOverlapResult);
+        }
+      })
+      .catch(() => {
+        /* background sync never interrupts calendar view */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenant, gcalConnections, gcalMigrationPending, gcalOauthConfigured, rangeBounds, withTenant]);
 
   const activeQuickSlotsKey =
     quickOpen && quickServiceId && quickDate && tenant
@@ -318,14 +421,55 @@ export default function AdminUnifiedCalendarPage() {
     };
   }, [activeQuickSlotsKey, quickServiceId, quickStaffId, quickDate, withTenant]);
 
+  const dayGcalEvents = useMemo(
+    () => gcalEvents.filter((ev) => eventOverlapsRiyadhDay(ev, focusDate)),
+    [gcalEvents, focusDate]
+  );
+  const dayAllDayGcalEvents = useMemo(
+    () => dayGcalEvents.filter((ev) => ev.isAllDay),
+    [dayGcalEvents]
+  );
+  const dayTimedGcalEvents = useMemo(
+    () => dayGcalEvents.filter((ev) => !ev.isAllDay),
+    [dayGcalEvents]
+  );
+  const gcalOverlapApptIds = useMemo(
+    () => new Set(gcalOverlaps.appointmentIds),
+    [gcalOverlaps]
+  );
+  const gcalOverlapEventIds = useMemo(
+    () => new Set(gcalOverlaps.eventIds),
+    [gcalOverlaps]
+  );
+  const gcalNeedsReconnect = useMemo(
+    () => gcalConnections.some((c) => c.status === "reconnect_required"),
+    [gcalConnections]
+  );
+
   const displayHours = useMemo(() => {
     const set = new Set<number>(HOURS);
     for (const a of appointments) {
       const h = getRiyadhHour(a.startAt);
       if (h >= 0 && h <= 23) set.add(h);
     }
+    for (const ev of dayTimedGcalEvents) {
+      const h = getRiyadhHour(ev.startAt);
+      if (h >= 0 && h <= 23) set.add(h);
+    }
     return Array.from(set).sort((a, b) => a - b);
-  }, [appointments]);
+  }, [appointments, dayTimedGcalEvents]);
+
+  const monthTimeline = useMemo(() => {
+    const items: Array<
+      | { kind: "appt"; startAt: string; appt: CalendarAppointment }
+      | { kind: "gcal"; startAt: string; event: GcalEventView }
+    > = [
+      ...appointments.map((appt) => ({ kind: "appt" as const, startAt: appt.startAt, appt })),
+      ...gcalEvents.map((event) => ({ kind: "gcal" as const, startAt: event.startAt, event })),
+    ];
+    items.sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
+    return items;
+  }, [appointments, gcalEvents]);
 
   const weekDays = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDays(focusDate, i)),
@@ -503,17 +647,149 @@ export default function AdminUnifiedCalendarPage() {
     await loadAll();
   };
 
-  const columns = useMemo(() => {
-    if (groupMode === "staff") {
-      return staff.map((s) => ({ id: s.id, title: s.name, subtitle: s.role, color: s.color }));
+  const handleGcalConnect = async (staffId: string | null) => {
+    setGcalBusy(true);
+    try {
+      const res = await fetch(withTenant("/api/calendar/google"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "connect", staffId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.url) {
+        showToast(data.message || _t("admin.calendar.google.connectStartFailed"), "error");
+        return;
+      }
+      window.location.href = String(data.url);
+    } catch {
+      showToast(_t("admin.calendar.google.connectStartFailed"), "error");
+    } finally {
+      setGcalBusy(false);
     }
-    return resources.map((r) => ({
-      id: r.id,
-      title: r.name,
-      subtitle: r.resourceType,
-      color: "#6366f1",
-    }));
-  }, [groupMode, staff, resources]);
+  };
+
+  const handleGcalToggleCalendar = async (
+    connectionId: string,
+    calendar: GcalCalendarView,
+    patch: { isSelected?: boolean; blockPublicAvailability?: boolean }
+  ) => {
+    setGcalBusy(true);
+    try {
+      const res = await fetch(withTenant("/api/calendar/google"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "select_calendars",
+          connectionId,
+          selections: [
+            {
+              calendarId: calendar.id,
+              isSelected: patch.isSelected ?? calendar.isSelected,
+              blockPublicAvailability:
+                patch.blockPublicAvailability ?? calendar.blockPublicAvailability,
+            },
+          ],
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.message || _t("admin.calendar.google.selectionFailed"), "error");
+        return;
+      }
+      showToast(_t("admin.calendar.google.selectionSaved"), "success");
+      await loadAll();
+    } catch {
+      showToast(_t("admin.calendar.google.selectionFailed"), "error");
+    } finally {
+      setGcalBusy(false);
+    }
+  };
+
+  const handleGcalSyncNow = async (target?: { connectionId?: string; calendarId?: string }) => {
+    setGcalBusy(true);
+    try {
+      const res = await fetch(withTenant("/api/calendar/google"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "sync_now",
+          connectionId: target?.connectionId || null,
+          calendarId: target?.calendarId || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.message || _t("admin.calendar.google.syncFailed"), "error");
+        await loadAll();
+        return;
+      }
+      showToast(_t("admin.calendar.google.syncDone"), "success");
+      await loadAll();
+    } catch {
+      showToast(_t("admin.calendar.google.syncFailed"), "error");
+    } finally {
+      setGcalBusy(false);
+    }
+  };
+
+  const handleGcalDisconnect = async (connectionId: string) => {
+    setGcalBusy(true);
+    try {
+      const res = await fetch(withTenant("/api/calendar/google"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "disconnect", connectionId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.message || _t("admin.calendar.google.disconnectFailed"), "error");
+        return;
+      }
+      showToast(_t("admin.calendar.google.disconnectDone"), "success");
+      await loadAll();
+    } catch {
+      showToast(_t("admin.calendar.google.disconnectFailed"), "error");
+    } finally {
+      setGcalBusy(false);
+    }
+  };
+
+  const columns = useMemo(() => {
+    const base: Array<{
+      id: string;
+      title: string;
+      subtitle: string;
+      color: string;
+      externalKind?: "owner" | "all";
+    }> =
+      groupMode === "staff"
+        ? staff.map((s) => ({ id: s.id, title: s.name, subtitle: s.role, color: s.color }))
+        : resources.map((r) => ({
+            id: r.id,
+            title: r.name,
+            subtitle: r.resourceType,
+            color: "#6366f1",
+          }));
+
+    if (groupMode === "staff" && dayTimedGcalEvents.some((ev) => !ev.staffId)) {
+      base.push({
+        id: "__gcal_owner__",
+        title: _t("admin.calendar.google.ownerCalendar"),
+        subtitle: _t("admin.calendar.google.readOnlyBadge"),
+        color: "#8b5cf6",
+        externalKind: "owner",
+      });
+    } else if (groupMode === "resource" && dayTimedGcalEvents.length > 0) {
+      base.push({
+        id: "__gcal_all__",
+        title: _t("admin.calendar.google.externalColumn"),
+        subtitle: _t("admin.calendar.google.readOnlyBadge"),
+        color: "#8b5cf6",
+        externalKind: "all",
+      });
+    }
+    return base;
+  }, [groupMode, staff, resources, dayTimedGcalEvents, _t]);
 
   const unclassifiedNightlyUnitsCount = useMemo(
     () =>
@@ -667,6 +943,23 @@ export default function AdminUnifiedCalendarPage() {
         </div>
       )}
 
+      {/* Google Calendar Reconnect Prompt Banner */}
+      {gcalNeedsReconnect && (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-200">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>{_t("admin.calendar.google.reconnectBanner")}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("google")}
+            className="px-3 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-100 hover:bg-amber-500/30"
+          >
+            {_t("admin.calendar.google.reconnect")}
+          </button>
+        </div>
+      )}
+
       {/* Main Navigation Tabs */}
       <div className="flex flex-wrap gap-2">
         {(
@@ -676,6 +969,7 @@ export default function AdminUnifiedCalendarPage() {
             { id: "setup", label: _t("ui.s0780"), icon: Settings },
             { id: "operations", label: _t("ui.s0768"), icon: Wallet },
             { id: "ical", label: _t("admin.calendar.tab.ical", { count: icalFeeds.length }), icon: Link2 },
+            { id: "google", label: _t("admin.calendar.tab.google", { count: gcalConnections.length }), icon: Calendar },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -778,81 +1072,190 @@ export default function AdminUnifiedCalendarPage() {
             </div>
           </div>
 
+          {/* Google Calendar Overlap Summary Banner */}
+          {gcalOverlaps.pairs.length > 0 && (
+            <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-200">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  {_t("admin.calendar.google.overlapBanner", { count: gcalOverlaps.pairs.length })}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab("google")}
+                className="px-3 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-100 hover:bg-amber-500/30"
+              >
+                {_t("admin.calendar.tab.google", { count: gcalConnections.length })}
+              </button>
+            </div>
+          )}
+
           {/* Day Grid with Drag-and-Drop */}
           {viewMode === "day" ? (
-            <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60">
-              {loading ? (
-                <div className="p-10 text-center text-slate-400 text-sm">{_t("admin.calendar.loadingSchedule")}</div>
-              ) : columns.length === 0 ? (
-                <div className="p-10 text-center text-slate-400 text-sm">
-                  {_t("ui.s0135")} {groupMode === "staff" ? _t("ui.s1961") : _t("ui.s1602")} {_t("ui.s1944")}
+            <div className="space-y-3">
+              {dayAllDayGcalEvents.length > 0 && (
+                <div className="rounded-2xl border border-dashed border-violet-500/50 bg-violet-500/10 p-3 space-y-2">
+                  <div className="text-xs font-semibold text-violet-200 flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-violet-400" />
+                    {_t("admin.calendar.google.allDaySection")}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {dayAllDayGcalEvents.map((ev) => {
+                      const hasOverlap = gcalOverlapEventIds.has(ev.id);
+                      return (
+                        <button
+                          key={ev.id}
+                          type="button"
+                          onClick={() => setSelectedGcalEvent(ev)}
+                          className="rounded-xl border border-dashed border-violet-400/70 bg-violet-500/15 hover:bg-violet-500/25 px-3 py-1.5 text-xs text-violet-100 flex items-center gap-2"
+                        >
+                          <span className="font-semibold">
+                            {ev.summary || _t("admin.calendar.google.untitledEvent")}
+                          </span>
+                          <span className="text-[10px] opacity-80">
+                            {ev.staffName || _t("admin.calendar.google.ownerCalendar")}
+                          </span>
+                          {hasOverlap && (
+                            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500/25 border border-amber-400/60 text-amber-200 flex items-center gap-0.5">
+                              <AlertTriangle className="w-3 h-3" />
+                              {_t("admin.calendar.google.overlapBadge")}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              ) : (
-                <table className="w-full border-collapse min-w-[680px]">
-                  <thead>
-                    <tr className="border-b border-slate-800 bg-slate-950/70">
-                      <th className="w-24 p-3 text-xs text-slate-400 text-start">{_t("ui.s0808")}</th>
-                      {columns.map((col) => (
-                        <th key={col.id} className="p-3 text-start border-r border-slate-800">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="w-2.5 h-2.5 rounded-full"
-                              style={{ backgroundColor: col.color }}
-                            />
-                            <span className="font-semibold text-sm">{col.title}</span>
-                          </div>
-                          <span className="text-[11px] text-slate-400">{col.subtitle}</span>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {displayHours.map((hour) => (
-                      <tr key={hour} className="border-b border-slate-800/70">
-                        <td className="p-2 text-xs text-slate-400 align-top font-mono">
-                          {String(hour).padStart(2, "0")}:00
-                        </td>
-                        {columns.map((col) => {
-                          const cellAppts = appointments.filter((a) => {
-                            const matchCol =
-                              groupMode === "staff" ? a.staffId === col.id : a.resourceId === col.id;
-                            if (!matchCol) return false;
-                            const h = getRiyadhHour(a.startAt);
-                            return h === hour;
-                          });
-                          return (
-                            <td
-                              key={col.id}
-                              onDragOver={(e) => e.preventDefault()}
-                              onDrop={() => handleDropOnCell(hour, col.id)}
-                              className="p-1.5 align-top border-r border-slate-800/70 min-h-[64px] h-16 hover:bg-slate-800/30 transition"
-                            >
-                              <div className="space-y-1">
-                                {cellAppts.map((appt) => (
-                                  <div
-                                    key={appt.id}
-                                    draggable
-                                    onDragStart={() => setDraggingId(appt.id)}
-                                    onClick={() => setSelectedAppt(appt)}
-                                    className={`cursor-grab active:cursor-grabbing rounded-xl border p-2 text-xs ${STATUS_META[appt.status].badge}`}
-                                  >
-                                    <div className="font-semibold truncate">
-                                      {appt.customerName || _t("ui.s1589")}
-                                    </div>
-                                    <div className="text-[11px] opacity-85 truncate">
-                                      {appt.serviceName || _t("ui.s1317")} • {formatTimeShort(appt.startAt)}
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
               )}
+
+              <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/60">
+                {loading ? (
+                  <div className="p-10 text-center text-slate-400 text-sm">{_t("admin.calendar.loadingSchedule")}</div>
+                ) : columns.length === 0 ? (
+                  <div className="p-10 text-center text-slate-400 text-sm">
+                    {_t("ui.s0135")} {groupMode === "staff" ? _t("ui.s1961") : _t("ui.s1602")} {_t("ui.s1944")}
+                  </div>
+                ) : (
+                  <table className="w-full border-collapse min-w-[680px]">
+                    <thead>
+                      <tr className="border-b border-slate-800 bg-slate-950/70">
+                        <th className="w-24 p-3 text-xs text-slate-400 text-start">{_t("ui.s0808")}</th>
+                        {columns.map((col) => (
+                          <th key={col.id} className="p-3 text-start border-r border-slate-800">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full"
+                                style={{ backgroundColor: col.color }}
+                              />
+                              <span className="font-semibold text-sm">{col.title}</span>
+                            </div>
+                            <span className="text-[11px] text-slate-400">{col.subtitle}</span>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {displayHours.map((hour) => (
+                        <tr key={hour} className="border-b border-slate-800/70">
+                          <td className="p-2 text-xs text-slate-400 align-top font-mono">
+                            {String(hour).padStart(2, "0")}:00
+                          </td>
+                          {columns.map((col) => {
+                            const cellAppts = col.externalKind
+                              ? []
+                              : appointments.filter((a) => {
+                                  const matchCol =
+                                    groupMode === "staff" ? a.staffId === col.id : a.resourceId === col.id;
+                                  if (!matchCol) return false;
+                                  const h = getRiyadhHour(a.startAt);
+                                  return h === hour;
+                                });
+                            const cellGcal = dayTimedGcalEvents.filter((ev) => {
+                              if (getRiyadhHour(ev.startAt) !== hour) return false;
+                              if (col.externalKind === "all") return true;
+                              if (col.externalKind === "owner") return !ev.staffId;
+                              return groupMode === "staff" && ev.staffId === col.id;
+                            });
+                            return (
+                              <td
+                                key={col.id}
+                                onDragOver={col.externalKind ? undefined : (e) => e.preventDefault()}
+                                onDrop={col.externalKind ? undefined : () => handleDropOnCell(hour, col.id)}
+                                className="p-1.5 align-top border-r border-slate-800/70 min-h-[64px] h-16 hover:bg-slate-800/30 transition"
+                              >
+                                <div className="space-y-1">
+                                  {cellAppts.map((appt) => {
+                                    const hasOverlap = gcalOverlapApptIds.has(appt.id);
+                                    return (
+                                      <div
+                                        key={appt.id}
+                                        draggable
+                                        onDragStart={() => setDraggingId(appt.id)}
+                                        onClick={() => setSelectedAppt(appt)}
+                                        className={`cursor-grab active:cursor-grabbing rounded-xl border p-2 text-xs ${STATUS_META[appt.status].badge} ${
+                                          hasOverlap ? "ring-1 ring-amber-400/80" : ""
+                                        }`}
+                                      >
+                                        <div className="flex items-center justify-between gap-1">
+                                          <span className="font-semibold truncate">
+                                            {appt.customerName || _t("ui.s1589")}
+                                          </span>
+                                          {hasOverlap && (
+                                            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500/25 border border-amber-400/60 text-amber-200 flex items-center gap-0.5 shrink-0">
+                                              <AlertTriangle className="w-2.5 h-2.5" />
+                                              {_t("admin.calendar.google.overlapBadge")}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="text-[11px] opacity-85 truncate">
+                                          {appt.serviceName || _t("ui.s1317")} • {formatTimeShort(appt.startAt)}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                  {cellGcal.map((ev) => {
+                                    const hasOverlap = gcalOverlapEventIds.has(ev.id);
+                                    return (
+                                      <button
+                                        key={ev.id}
+                                        type="button"
+                                        draggable={false}
+                                        onClick={() => setSelectedGcalEvent(ev)}
+                                        className={`w-full text-start cursor-pointer rounded-xl border border-dashed border-violet-400/70 bg-violet-500/15 hover:bg-violet-500/25 p-2 text-xs text-violet-100 ${
+                                          hasOverlap ? "ring-1 ring-amber-400/80" : ""
+                                        }`}
+                                      >
+                                        <div className="flex items-center justify-between gap-1">
+                                          <span className="px-1.5 py-0.5 rounded text-[9px] bg-violet-500/25 border border-violet-400/40 text-violet-200 truncate">
+                                            {_t("admin.calendar.google.readOnlyBadge")}
+                                          </span>
+                                          {hasOverlap && (
+                                            <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500/25 border border-amber-400/60 text-amber-200 flex items-center gap-0.5 shrink-0">
+                                              <AlertTriangle className="w-2.5 h-2.5" />
+                                              {_t("admin.calendar.google.overlapBadge")}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="font-semibold truncate mt-0.5">
+                                          {ev.summary || _t("admin.calendar.google.untitledEvent")}
+                                        </div>
+                                        <div className="text-[11px] text-violet-200/80 truncate">
+                                          {formatTimeShort(ev.startAt)} — {formatTimeShort(ev.endAt)}
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
             </div>
           ) : viewMode === "week" ? (
             /* 7-Day Week Grid View */
@@ -865,6 +1268,9 @@ export default function AdminUnifiedCalendarPage() {
                     const dayAppts = appointments.filter(
                       (a) => toIsoDate(new Date(a.startAt)) === dayIso
                     );
+                    const dayExternal = gcalEvents.filter((ev) =>
+                      eventOverlapsRiyadhDay(ev, dayIso)
+                    );
                     return (
                       <div
                         key={dayIso}
@@ -872,32 +1278,82 @@ export default function AdminUnifiedCalendarPage() {
                       >
                         <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
                           <span className="text-xs font-semibold text-slate-200">{dayIso}</span>
-                          <span className="text-[11px] text-slate-400">{dayAppts.length}</span>
+                          <span className="text-[11px] text-slate-400">
+                            {dayAppts.length + dayExternal.length}
+                          </span>
                         </div>
                         <div className="space-y-1.5">
-                          {dayAppts.length === 0 ? (
+                          {dayAppts.length === 0 && dayExternal.length === 0 ? (
                             <div className="text-[11px] text-slate-500 py-2">{_t("admin.calendar.noAppointmentsDay")}</div>
                           ) : (
-                            dayAppts.map((appt) => (
-                              <button
-                                key={appt.id}
-                                type="button"
-                                onClick={() => setSelectedAppt(appt)}
-                                className={`w-full text-right rounded-lg border p-2 text-[11px] transition hover:opacity-90 ${STATUS_META[appt.status].badge}`}
-                              >
-                                <div className="font-semibold truncate">{appt.customerName || "عميل"}</div>
-                                <div className="opacity-85 truncate">
-                                  {formatTimeShort(appt.startAt)} • {appt.serviceName || "خدمة"}
-                                </div>
-                                {(appt.staffName || appt.resourceName) && (
-                                  <div className="opacity-75 truncate text-[10px]">
-                                    {groupMode === "staff"
-                                      ? appt.staffName || appt.resourceName
-                                      : appt.resourceName || appt.staffName}
-                                  </div>
-                                )}
-                              </button>
-                            ))
+                            <>
+                              {dayAppts.map((appt) => {
+                                const hasOverlap = gcalOverlapApptIds.has(appt.id);
+                                return (
+                                  <button
+                                    key={appt.id}
+                                    type="button"
+                                    onClick={() => setSelectedAppt(appt)}
+                                    className={`w-full text-start rounded-lg border p-2 text-[11px] transition hover:opacity-90 ${STATUS_META[appt.status].badge} ${
+                                      hasOverlap ? "ring-1 ring-amber-400/80" : ""
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-1">
+                                      <span className="font-semibold truncate">
+                                        {appt.customerName || _t("ui.s1589")}
+                                      </span>
+                                      {hasOverlap && (
+                                        <AlertTriangle className="w-3 h-3 text-amber-300 shrink-0" />
+                                      )}
+                                    </div>
+                                    <div className="opacity-85 truncate">
+                                      {formatTimeShort(appt.startAt)} • {appt.serviceName || _t("ui.s1317")}
+                                    </div>
+                                    {(appt.staffName || appt.resourceName) && (
+                                      <div className="opacity-75 truncate text-[10px]">
+                                        {groupMode === "staff"
+                                          ? appt.staffName || appt.resourceName
+                                          : appt.resourceName || appt.staffName}
+                                      </div>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                              {dayExternal.map((ev) => {
+                                const hasOverlap = gcalOverlapEventIds.has(ev.id);
+                                return (
+                                  <button
+                                    key={ev.id}
+                                    type="button"
+                                    draggable={false}
+                                    onClick={() => setSelectedGcalEvent(ev)}
+                                    className={`w-full text-start rounded-lg border border-dashed border-violet-400/70 bg-violet-500/15 hover:bg-violet-500/25 p-2 text-[11px] text-violet-100 transition ${
+                                      hasOverlap ? "ring-1 ring-amber-400/80" : ""
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-1">
+                                      <span className="text-[9px] text-violet-300 truncate">
+                                        {_t("admin.calendar.google.readOnlyBadge")}
+                                      </span>
+                                      {hasOverlap && (
+                                        <AlertTriangle className="w-3 h-3 text-amber-300 shrink-0" />
+                                      )}
+                                    </div>
+                                    <div className="font-semibold truncate">
+                                      {ev.summary || _t("admin.calendar.google.untitledEvent")}
+                                    </div>
+                                    <div className="opacity-85 truncate text-[10px]">
+                                      {ev.isAllDay
+                                        ? _t("admin.calendar.google.allDay")
+                                        : formatTimeShort(ev.startAt)}
+                                    </div>
+                                    <div className="opacity-75 truncate text-[10px]">
+                                      {ev.staffName || _t("admin.calendar.google.ownerCalendar")}
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </>
                           )}
                         </div>
                       </div>
@@ -911,38 +1367,96 @@ export default function AdminUnifiedCalendarPage() {
             <div className="rounded-2xl border border-slate-800 bg-slate-900/60 divide-y divide-slate-800">
               {loading ? (
                 <div className="p-10 text-center text-slate-400 text-sm">{_t("admin.calendar.loadingAppointments")}</div>
-              ) : appointments.length === 0 ? (
+              ) : monthTimeline.length === 0 ? (
                 <div className="p-10 text-center text-slate-400 text-sm">
                   {_t("ui.s1741")}
                 </div>
               ) : (
-                appointments.map((appt) => (
-                  <div
-                    key={appt.id}
-                    onClick={() => setSelectedAppt(appt)}
-                    className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-800/40 cursor-pointer"
-                  >
-                    <div>
-                      <div className="font-semibold text-sm">
-                        {appt.customerName || _t("ui.s1589")} — {appt.serviceName || _t("ui.s1317")}
-                      </div>
-                      <div className="text-xs text-slate-400 mt-1 flex items-center gap-3">
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5" />
-                          {new Date(appt.startAt).toLocaleDateString("ar-SA", {
-                            timeZone: "Asia/Riyadh",
-                          })}{" "}
-                          • {formatTimeShort(appt.startAt)}
+                monthTimeline.map((item) => {
+                  if (item.kind === "appt") {
+                    const appt = item.appt;
+                    const hasOverlap = gcalOverlapApptIds.has(appt.id);
+                    return (
+                      <div
+                        key={`appt-${appt.id}`}
+                        onClick={() => setSelectedAppt(appt)}
+                        className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-800/40 cursor-pointer"
+                      >
+                        <div>
+                          <div className="font-semibold text-sm flex flex-wrap items-center gap-2">
+                            <span>
+                              {appt.customerName || _t("ui.s1589")} — {appt.serviceName || _t("ui.s1317")}
+                            </span>
+                            {hasOverlap && (
+                              <span className="px-2 py-0.5 rounded-full text-[11px] bg-amber-500/20 border border-amber-400/50 text-amber-200 flex items-center gap-1">
+                                <AlertTriangle className="w-3 h-3" />
+                                {_t("admin.calendar.google.overlapBadge")}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-xs text-slate-400 mt-1 flex items-center gap-3">
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5" />
+                              {new Date(appt.startAt).toLocaleDateString("ar-SA", {
+                                timeZone: "Asia/Riyadh",
+                              })}{" "}
+                              • {formatTimeShort(appt.startAt)}
+                            </span>
+                            {appt.staffName && <span>{_t("ui.s0732")} {appt.staffName}</span>}
+                            {appt.resourceName && <span>{_t("ui.s0778")} {appt.resourceName}</span>}
+                          </div>
+                        </div>
+                        <span className={`px-2.5 py-1 rounded-full border text-xs ${STATUS_META[appt.status].badge}`}>
+                          {STATUS_META[appt.status].label}
                         </span>
-                        {appt.staffName && <span>{_t("ui.s0732")} {appt.staffName}</span>}
-                        {appt.resourceName && <span>{_t("ui.s0778")} {appt.resourceName}</span>}
                       </div>
+                    );
+                  }
+
+                  const ev = item.event;
+                  const hasOverlap = gcalOverlapEventIds.has(ev.id);
+                  return (
+                    <div
+                      key={`gcal-${ev.id}`}
+                      onClick={() => setSelectedGcalEvent(ev)}
+                      className="p-4 flex flex-wrap items-center justify-between gap-3 bg-violet-500/5 hover:bg-violet-500/15 border-s-2 border-dashed border-violet-400/70 cursor-pointer"
+                    >
+                      <div>
+                        <div className="font-semibold text-sm text-violet-100 flex flex-wrap items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] border border-dashed border-violet-400/70 bg-violet-500/20 text-violet-200">
+                            {_t("admin.calendar.google.readOnlyBadge")}
+                          </span>
+                          <span>{ev.summary || _t("admin.calendar.google.untitledEvent")}</span>
+                          {hasOverlap && (
+                            <span className="px-2 py-0.5 rounded-full text-[11px] bg-amber-500/20 border border-amber-400/50 text-amber-200 flex items-center gap-1">
+                              <AlertTriangle className="w-3 h-3" />
+                              {_t("admin.calendar.google.overlapBadge")}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-400 mt-1 flex flex-wrap items-center gap-3">
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5" />
+                            {new Date(ev.startAt).toLocaleDateString("ar-SA", {
+                              timeZone: "Asia/Riyadh",
+                            })}{" "}
+                            •{" "}
+                            {ev.isAllDay
+                              ? _t("admin.calendar.google.allDay")
+                              : `${formatTimeShort(ev.startAt)} — ${formatTimeShort(ev.endAt)}`}
+                          </span>
+                          <span>{ev.staffName || _t("admin.calendar.google.ownerCalendar")}</span>
+                          {ev.calendarSummary && <span>{ev.calendarSummary}</span>}
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full border border-dashed border-violet-400/60 bg-violet-500/15 text-violet-200 text-xs">
+                        {ev.isBusy
+                          ? _t("admin.calendar.google.busy")
+                          : _t("admin.calendar.google.free")}
+                      </span>
                     </div>
-                    <span className={`px-2.5 py-1 rounded-full border text-xs ${STATUS_META[appt.status].badge}`}>
-                      {STATUS_META[appt.status].label}
-                    </span>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           )}
@@ -1681,6 +2195,22 @@ export default function AdminUnifiedCalendarPage() {
         </div>
       )}
 
+      {/* TAB 6: GOOGLE CALENDAR READ-ONLY SYNC */}
+      {activeTab === "google" && (
+        <GoogleCalendarPanel
+          migrationPending={gcalMigrationPending}
+          oauthConfigured={gcalOauthConfigured}
+          connections={gcalConnections}
+          calendars={gcalCalendars}
+          staff={staff}
+          busy={gcalBusy}
+          onConnect={handleGcalConnect}
+          onToggleCalendar={handleGcalToggleCalendar}
+          onSyncNow={handleGcalSyncNow}
+          onDisconnect={handleGcalDisconnect}
+        />
+      )}
+
       {/* QUICK 3-CLICK BOOKING MODAL */}
       {quickOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
@@ -1811,6 +2341,12 @@ export default function AdminUnifiedCalendarPage() {
                 <X className="w-5 h-5 text-slate-400" />
               </button>
             </div>
+            {gcalOverlapApptIds.has(selectedAppt.id) && (
+              <div className="rounded-xl border border-amber-500/50 bg-amber-500/15 p-3 flex items-center gap-2 text-xs text-amber-200">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>{_t("admin.calendar.google.apptOverlapNotice")}</span>
+              </div>
+            )}
             <div className="text-sm space-y-1.5 text-slate-300">
               <div>{_t("ui.s0672")} {selectedAppt.customerName} ({selectedAppt.customerPhone})</div>
               <div>{_t("ui.s0586")} {selectedAppt.serviceName}</div>
@@ -1884,6 +2420,15 @@ export default function AdminUnifiedCalendarPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* GOOGLE CALENDAR READ-ONLY EVENT DETAIL MODAL */}
+      {selectedGcalEvent && (
+        <GoogleEventDetailModal
+          event={selectedGcalEvent}
+          hasOverlap={gcalOverlapEventIds.has(selectedGcalEvent.id)}
+          onClose={() => setSelectedGcalEvent(null)}
+        />
       )}
     </div>
   );

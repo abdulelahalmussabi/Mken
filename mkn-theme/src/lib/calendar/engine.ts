@@ -379,6 +379,13 @@ export interface ComputeAvailabilityInput {
   specialHours: CalendarSpecialHours[];
   existingAppointments: CalendarAppointment[];
   activeSlotHolds: CalendarSlotHold[];
+  /**
+   * Busy external calendar blocks (e.g. Google Calendar read-only sync).
+   * - staffId set: blocks that specific staff member's slots only.
+   * - staffId null/undefined: owner-level block; blocks unassigned slots only
+   *   (never blocks unrelated staff/lawyers).
+   */
+  externalBusyBlocks?: Array<{ staffId?: string | null; startAt: string; endAt: string }>;
   requestedStaffId?: string | null; // null or "any" means any eligible staff
   requestedResourceId?: string | null;
   ignoreAppointmentId?: string | null; // used when rescheduling an existing appointment
@@ -468,6 +475,13 @@ export function computeAvailableSlots(input: ComputeAvailabilityInput): Availabl
     pushBusy(resourceBusy, hold.resourceId, hold.startAt, hold.bufferEndAt || hold.endAt);
     if (!hold.staffId && !hold.resourceId) {
       pushUnassignedBusy(hold.branchId, hold.startAt, hold.bufferEndAt || hold.endAt);
+    }
+  }
+  for (const block of input.externalBusyBlocks || []) {
+    if (block.staffId) {
+      pushBusy(staffBusy, block.staffId, block.startAt, block.endAt);
+    } else {
+      pushUnassignedBusy(null, block.startAt, block.endAt);
     }
   }
 
