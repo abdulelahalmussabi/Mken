@@ -695,7 +695,14 @@ async function run() {
       alt: 'المحروسة',
     })
   );
-  assert.strictEqual(cardPosterOnly, '', 'card layout with only a poster and no hero image stays empty');
+  assert.ok(
+    cardPosterOnly.includes('<img') && cardPosterOnly.includes('src="/almahrusa/hero-poster.jpg"'),
+    'card layout with only a poster and no hero image/video falls back to heroPosterUrl'
+  );
+  assert.ok(cardPosterOnly.includes('aspect-[16/10]'), 'card poster fallback keeps card aspect wrapper');
+  assert.ok(cardPosterOnly.includes('w-full h-64 object-cover rounded-2xl'), 'card poster fallback keeps card image classes');
+  assert.strictEqual(cardPosterOnly.includes('<video'), false, 'card poster fallback must not render <video>');
+  assert.strictEqual(cardPosterOnly.includes('absolute inset-0'), false, 'card poster fallback must not use fullbleed positioning');
 
   const bleedYt = ReactDOMServer.renderToStaticMarkup(
     React.createElement(HeroMedia, {

@@ -19,6 +19,7 @@ import dynamic from "next/dynamic";
 import { CalendarCheck, Clock, MapPin, Sparkles, Star } from "lucide-react";
 import { HeroMedia } from "@/components/storefront/HeroMedia";
 import { FullBleedHero } from "@/components/storefront/FullBleedHero";
+import { HomeGalleryPreview } from "@/components/storefront/HomeGalleryPreview";
 import { Reveal } from "@/components/storefront/Reveal";
 import { promoBannerClass, promoCouponClass, promoCtaClass } from "@/lib/mken/hero-presentation";
 import { REVEAL_STAGGER } from "@/lib/mken/storefront-reveal";
@@ -455,6 +456,13 @@ export default function SubscriberStorefrontPage() {
           ) : null}
         </section>
       ) : null}
+
+      <HomeGalleryPreview
+        pages={pages}
+        workHref={href("work")}
+        storeName={storeInfo.name}
+        accentColor={accentColor}
+      />
 
       <TenantLocationSection />
     </>

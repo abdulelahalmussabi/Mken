@@ -242,7 +242,7 @@ export function HeroMedia({
     );
   }
 
-  const fallbackImage = directVideo ? poster : heroImageNormalized || (fullBleed ? staticPoster : "");
+  const fallbackImage = directVideo ? poster : heroImageNormalized || staticPoster;
   if (!fallbackImage) return null;
 
   return (

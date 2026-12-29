@@ -7,35 +7,69 @@ import { LOCALE_META, type Locale } from "@/lib/i18n";
 
 export interface LanguageSwitcherProps {
   variant?: "header" | "compact" | "pill" | "light";
+  iconOnlyOnMobile?: boolean;
   className?: string;
 }
 
-export function LanguageSwitcher({ variant = "header", className = "" }: LanguageSwitcherProps) {
+export function LanguageSwitcher({
+  variant = "header",
+  iconOnlyOnMobile = false,
+  className = "",
+}: LanguageSwitcherProps) {
   const { locale, allowedLocales, setLocale, toggleLocale, t } = useLanguage();
 
   // If a merchant restricted their storefront to a single language, hide the switcher.
   if (allowedLocales.length <= 1) return null;
 
-  const baseStyles =
-    variant === "compact"
-      ? "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-line bg-surface/80 text-foreground hover:bg-surface-2 transition-colors cursor-pointer"
+  const sizeStyles = iconOnlyOnMobile
+    ? variant === "compact"
+      ? "w-10 h-10 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 justify-center shrink-0 rounded-xl sm:rounded-lg"
       : variant === "pill"
-        ? "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border border-white/15 bg-white/10 text-white hover:bg-white/20 backdrop-blur-md transition-colors cursor-pointer"
+        ? "w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 justify-center shrink-0 rounded-full"
         : variant === "light"
-          ? "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
-          : "inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-line bg-surface/90 text-foreground hover:bg-surface-2 transition-colors cursor-pointer";
+          ? "w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 justify-center shrink-0 rounded-xl"
+          : "w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-2 justify-center shrink-0 rounded-xl"
+    : variant === "compact"
+      ? "px-2.5 py-1.5 rounded-lg"
+      : variant === "pill"
+        ? "px-3 py-1.5 rounded-full"
+        : variant === "light"
+          ? "px-3 py-1.5 rounded-xl"
+          : "px-3 py-2 rounded-xl";
+
+  const surfaceStyles =
+    variant === "compact"
+      ? "border border-line bg-surface/80 text-foreground hover:bg-surface-2"
+      : variant === "pill"
+        ? "border border-white/15 bg-white/10 text-white hover:bg-white/20 backdrop-blur-md"
+        : variant === "light"
+          ? "border border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
+          : "border border-line bg-surface/90 text-foreground hover:bg-surface-2";
+
+  const baseStyles = `inline-flex items-center gap-1.5 text-xs font-bold transition-colors cursor-pointer ${sizeStyles} ${surfaceStyles}`;
 
   // Extensible: when >2 languages are enabled, render a native select dropdown.
   if (allowedLocales.length > 2) {
     return (
-      <label className={`inline-flex items-center gap-1.5 ${baseStyles} ${className}`} data-testid="language-switcher">
-        <Globe className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
+      <label
+        className={`${iconOnlyOnMobile ? "relative" : ""} ${baseStyles} ${className}`}
+        data-testid="language-switcher"
+        title={t("lang.label")}
+      >
+        <Globe
+          className={iconOnlyOnMobile ? "w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0 opacity-80" : "w-3.5 h-3.5 shrink-0 opacity-80"}
+          aria-hidden="true"
+        />
         <span className="sr-only">{t("lang.label")}</span>
         <select
           aria-label={t("lang.label")}
           value={locale}
           onChange={(e) => setLocale(e.target.value as Locale)}
-          className="bg-transparent outline-none cursor-pointer text-current font-bold"
+          className={
+            iconOnlyOnMobile
+              ? "absolute inset-0 opacity-0 sm:static sm:opacity-100 bg-transparent outline-none cursor-pointer text-current font-bold"
+              : "bg-transparent outline-none cursor-pointer text-current font-bold"
+          }
         >
           {allowedLocales.map((code) => (
             <option key={code} value={code} className="text-slate-900 bg-white">
@@ -59,8 +93,11 @@ export function LanguageSwitcher({ variant = "header", className = "" }: Languag
       title={t("lang.switchAria")}
       className={`${baseStyles} ${className}`}
     >
-      <Globe className="w-3.5 h-3.5 shrink-0 opacity-80" aria-hidden="true" />
-      <span>{nextMeta.nativeLabel}</span>
+      <Globe
+        className={iconOnlyOnMobile ? "w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0 opacity-80" : "w-3.5 h-3.5 shrink-0 opacity-80"}
+        aria-hidden="true"
+      />
+      <span className={iconOnlyOnMobile ? "hidden sm:inline" : undefined}>{nextMeta.nativeLabel}</span>
     </button>
   );
 }

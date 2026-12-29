@@ -1096,13 +1096,15 @@ export function StorefrontFrame({
           data-header-overlay={headerOverlay ? "true" : "false"}
           className={storefrontHeaderClass(fullBleedHome, pastHeaderThreshold ? HEADER_SOLID_AFTER_PX + 1 : 0)}
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-20 py-2 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <Link href={href("home") as Route} className="flex items-center gap-2.5 min-w-0">
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-20 py-2 flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 lg:flex-initial">
+              <Link href={href("home") as Route} className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 sm:flex-initial">
                 {isUsableLogoSrc(storeInfo.logo) ? (
-                  <span className={headerOverlay ? "drop-shadow-[0_2px_10px_rgba(0,0,0,0.72)]" : undefined}>
-                    <BrandCutout src={resolveLogoRenderSrc(storeInfo.logo, slug)} alt={storeInfo.name} className="h-11 sm:h-12 max-w-[4.75rem]" />
-                  </span>
+                  <BrandCutout
+                    src={resolveLogoRenderSrc(storeInfo.logo, slug)}
+                    alt={storeInfo.name}
+                    className={`h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0${headerOverlay ? " drop-shadow-[0_2px_10px_rgba(0,0,0,0.72)]" : ""}`}
+                  />
                 ) : (
                   <div
                     className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center font-black text-xl text-white shadow-lg shrink-0 ring-1 ring-white/20"
@@ -1111,7 +1113,7 @@ export function StorefrontFrame({
                     {isSalon ? "💈" : isCommerce ? "📦" : "🏢"}
                   </div>
                 )}
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <h1 className={brandTitleClass(headerOverlay)}>
                     {resolveMerchantText(
                       storeInfo.name,
@@ -1130,6 +1132,7 @@ export function StorefrontFrame({
               </Link>
               <LanguageSwitcher
                 variant={headerOverlay ? "pill" : "compact"}
+                iconOnlyOnMobile
               />
               <ColorSchemeToggle
                 className={
@@ -1159,7 +1162,7 @@ export function StorefrontFrame({
               </Link>
             </nav>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               {user ? (
                 <div className="hidden sm:flex items-center gap-1.5">
                   <span className={`max-w-[7rem] truncate text-[11px] font-bold ${headerOverlay ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]" : "text-foreground"}`}>
@@ -1186,12 +1189,13 @@ export function StorefrontFrame({
               )}
               <Link
                 href={bookHref as Route}
-                className="px-4 py-2 text-xs font-bold text-white rounded-xl shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 transition-transform hover:scale-105 flex items-center gap-1.5"
+                aria-label={_t("ui.s0333")}
+                title={_t("ui.s0333")}
+                className="w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-2 text-xs font-bold text-white rounded-xl shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0"
                 style={{ backgroundColor: dynamicAccent }}
               >
-                <CalendarCheck className="w-4 h-4" />
+                <CalendarCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline">{_t("ui.s0333")}</span>
-                <span className="sm:hidden">{_t("ui.s0328")}</span>
               </Link>
               {storeInfo.whatsapp ? (
                 <WhatsappCta href={inquiryWaHref} size="sm" compactOnMobile />
