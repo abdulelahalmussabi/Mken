@@ -1,10 +1,39 @@
 "use client";
 
 import Image from "next/image";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAdmin } from "@/context/AdminContext";
-import type { ReactNode } from "react";
-import { isUsableLogoSrc } from "@/lib/mken/logo-crop";
+import { classifyLogoTone, isUsableLogoSrc, type LogoTone } from "@/lib/mken/logo-crop";
 import { useLanguage } from "@/context/LanguageContext";
+
+const LOGO_SAMPLE_MAX_EDGE = 48;
+
+export function sampleLogoToneFromImage(
+  img: Pick<HTMLImageElement, "naturalWidth" | "naturalHeight"> & CanvasImageSource
+): LogoTone {
+  if (typeof document === "undefined") return "dual";
+  const naturalW = img.naturalWidth;
+  const naturalH = img.naturalHeight;
+  if (naturalW <= 0 || naturalH <= 0) return "dual";
+
+  const scale = Math.min(1, LOGO_SAMPLE_MAX_EDGE / Math.max(naturalW, naturalH));
+  const width = Math.max(1, Math.round(naturalW * scale));
+  const height = Math.max(1, Math.round(naturalH * scale));
+
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return "dual";
+    ctx.drawImage(img, 0, 0, width, height);
+    const { data } = ctx.getImageData(0, 0, width, height);
+    return classifyLogoTone({ data, width, height });
+  } catch {
+    // Cross-origin images without CORS headers taint the canvas; keep the dual contour.
+    return "dual";
+  }
+}
 
 export function BrandCutout({
   src,
@@ -17,45 +46,68 @@ export function BrandCutout({
   className?: string;
   surface?: "transparent" | "overlay";
 }) {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [analyzedTone, setAnalyzedTone] = useState<{ src: string; tone: LogoTone } | null>(null);
+
+  const isOverlay = surface === "overlay";
+  const overlayTone: LogoTone =
+    isOverlay && analyzedTone?.src === src ? analyzedTone.tone : "dual";
+
+  const handleAnalyzeImage = useCallback(
+    (img: HTMLImageElement | null) => {
+      if (!isOverlay || !img || !img.complete || img.naturalWidth <= 0 || img.naturalHeight <= 0) {
+        return;
+      }
+      const nextTone = sampleLogoToneFromImage(img);
+      setAnalyzedTone((prev) =>
+        prev && prev.src === src && prev.tone === nextTone ? prev : { src, tone: nextTone }
+      );
+    },
+    [isOverlay, src]
+  );
+
+  useEffect(() => {
+    if (!isOverlay) return;
+    const img = imgRef.current;
+    if (!img || !img.complete || img.naturalWidth <= 0) return;
+    const frameId = window.requestAnimationFrame(() => handleAnalyzeImage(img));
+    return () => window.cancelAnimationFrame(frameId);
+  }, [isOverlay, src, handleAnalyzeImage]);
+
   const image =
     src.startsWith("/brand/") || src.startsWith("/assets/") ? (
       <Image
+        ref={imgRef}
         src={src}
         alt={alt}
         width={64}
         height={64}
+        onLoad={(e) => handleAnalyzeImage(e.currentTarget)}
         className="brand-cutout h-full w-auto max-h-full max-w-full object-contain shrink-0"
       />
     ) : (
       // data URLs and tenant CDNs are not in next/image remotePatterns
       // eslint-disable-next-line @next/next/no-img-element
       <img
+        ref={imgRef}
         src={src}
         alt={alt}
         width={64}
         height={64}
+        onLoad={(e) => handleAnalyzeImage(e.currentTarget)}
         className="brand-cutout h-full w-auto max-h-full max-w-full object-contain shrink-0"
       />
     );
 
-  const frame = (
-    <span className={`${className} inline-flex items-center justify-center shrink-0 bg-transparent`}>
+  return (
+    <span
+      data-brand-logo-surface={isOverlay ? "overlay" : undefined}
+      data-brand-logo-tone={isOverlay ? overlayTone : undefined}
+      className={`${className} inline-flex items-center justify-center shrink-0 bg-transparent`}
+    >
       {image}
     </span>
   );
-
-  if (surface === "overlay") {
-    return (
-      <span
-        data-brand-logo-surface="overlay"
-        className="inline-flex items-center justify-center shrink-0 rounded-xl bg-slate-50/92 px-1.5 py-1 sm:px-2 backdrop-blur-md ring-1 ring-black/10 shadow-[0_2px_10px_rgba(0,0,0,0.3)]"
-      >
-        {frame}
-      </span>
-    );
-  }
-
-  return frame;
 }
 
 export function PlatformMark({

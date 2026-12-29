@@ -21,6 +21,54 @@ export type CropRect = {
   height: number;
 };
 
+export type LogoTone = "dark" | "light" | "dual";
+
+function srgbChannelToLinear(channel: number): number {
+  const c = channel / 255;
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+/**
+ * Classify a transparent logo's visible pixels into a contrast tone for overlay headers:
+ * - "dark": predominantly dark/mid/gold logos that need a light silhouette contour over dark heroes
+ * - "light": predominantly white/very-light logos that need a dark silhouette contour
+ * - "dual": mixed light+dark logos or unreadable/empty buffers that need a dual light-and-dark contour
+ */
+export function classifyLogoTone(
+  image: PixelBuffer,
+  alphaThreshold = 32
+): LogoTone {
+  const { data } = image;
+  let totalWeight = 0;
+  let weightedLuminance = 0;
+  let lightWeight = 0;
+  let darkWeight = 0;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i + 3];
+    if (a < alphaThreshold) continue;
+    const w = a / 255;
+    const lum =
+      0.2126 * srgbChannelToLinear(data[i]) +
+      0.7152 * srgbChannelToLinear(data[i + 1]) +
+      0.0722 * srgbChannelToLinear(data[i + 2]);
+    totalWeight += w;
+    weightedLuminance += lum * w;
+    if (lum >= 0.65) lightWeight += w;
+    if (lum <= 0.35) darkWeight += w;
+  }
+
+  if (totalWeight <= 0) return "dual";
+
+  const meanLuminance = weightedLuminance / totalWeight;
+  const lightRatio = lightWeight / totalWeight;
+  const darkRatio = darkWeight / totalWeight;
+
+  if (lightRatio >= 0.25 && darkRatio >= 0.25) return "dual";
+  if (meanLuminance >= 0.62 && darkRatio < 0.2) return "light";
+  return "dark";
+}
+
 type Rgba = { r: number; g: number; b: number; a: number };
 
 function pixelAt(image: PixelBuffer, x: number, y: number): Rgba {

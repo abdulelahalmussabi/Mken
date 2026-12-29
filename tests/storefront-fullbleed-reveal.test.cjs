@@ -281,10 +281,22 @@ function run() {
   assert.ok(css.includes('safe-area-inset-bottom'));
   assert.ok(css.includes('.storefront-hero-fullbleed'));
   assert.ok(css.includes('html:not(.js) .storefront-reveal'));
-  assert.ok(css.includes('[data-brand-logo-surface="overlay"] .brand-cutout'));
+  assert.ok(css.includes('html [data-brand-logo-surface="overlay"] .brand-cutout'));
+  assert.ok(css.includes('[data-brand-logo-surface="overlay"][data-brand-logo-tone="dual"] .brand-cutout'));
+  assert.ok(css.includes('[data-brand-logo-surface="overlay"][data-brand-logo-tone="dark"] .brand-cutout'));
+  assert.ok(css.includes('[data-brand-logo-surface="overlay"][data-brand-logo-tone="light"] .brand-cutout'));
+  const overlayLogoCssSection = css.slice(
+    css.indexOf('html [data-brand-logo-surface="overlay"] .brand-cutout'),
+    css.indexOf('/* Accessibility Focus Visible */')
+  );
+  assert.ok(overlayLogoCssSection.includes('drop-shadow('), 'overlay logo contours use silhouette drop-shadow');
+  assert.ok(
+    !/(invert|brightness|contrast|hue-rotate|saturate|grayscale)\s*\(/.test(overlayLogoCssSection),
+    'overlay logo CSS must not recolor or distort the logo'
+  );
   assert.ok(css.includes('[data-header-overlay="true"] :focus-visible'));
 
-  // 8b. Overlay ColorSchemeToggle, BrandCutout, and LanguageSwitcher contrast rendering
+  // 8b. Overlay ColorSchemeToggle, BrandCutout, logo tone analysis, and scrolled state switching
   const loadToggle = (scheme) =>
     loadTs('mkn-theme/src/components/ColorSchemeToggle.tsx', {
       '@/context/ColorSchemeContext': {
@@ -325,7 +337,55 @@ function run() {
   assert.ok(defaultLightToggle.includes('bg-white') && defaultLightToggle.includes('text-slate-800'), 'solid header toggle stays unchanged');
   assert.ok(!defaultLightToggle.includes('bg-slate-950/55'));
 
-  const { BrandCutout } = loadTs('mkn-theme/src/components/PlatformMark.tsx', {
+  const { classifyLogoTone } = loadTs('mkn-theme/src/lib/mken/logo-crop.ts');
+  const makePixelBuffer = (pixels) => {
+    const data = new Uint8ClampedArray(pixels.length * 4);
+    pixels.forEach(([r, g, b, a], idx) => {
+      data[idx * 4] = r;
+      data[idx * 4 + 1] = g;
+      data[idx * 4 + 2] = b;
+      data[idx * 4 + 3] = a;
+    });
+    return { data, width: pixels.length, height: 1 };
+  };
+  const transparentPad = Array.from({ length: 18 }, () => [0, 0, 0, 0]);
+  assert.strictEqual(
+    classifyLogoTone(makePixelBuffer([...transparentPad, [17, 24, 39, 255], [17, 24, 39, 255]])),
+    'dark',
+    'dark transparent logo classifies as dark even with mostly transparent canvas'
+  );
+  assert.strictEqual(
+    classifyLogoTone(makePixelBuffer([...transparentPad, [184, 134, 11, 255], [212, 175, 55, 255]])),
+    'dark',
+    'gold transparent logo (Asl) classifies as dark so it gets a strong light contour over dark heroes'
+  );
+  assert.strictEqual(
+    classifyLogoTone(makePixelBuffer([...transparentPad, [74, 37, 89, 255], [224, 154, 52, 255]])),
+    'dark',
+    'purple+gold logo classifies as dark'
+  );
+  assert.strictEqual(
+    classifyLogoTone(makePixelBuffer([...transparentPad, [255, 255, 255, 255], [248, 250, 252, 255]])),
+    'light',
+    'white/near-white transparent logo classifies as light so it gets a crisp dark contour'
+  );
+  assert.strictEqual(
+    classifyLogoTone(makePixelBuffer([...transparentPad, [226, 232, 240, 255], [241, 245, 249, 255]])),
+    'light',
+    'light silver transparent logo classifies as light'
+  );
+  assert.strictEqual(
+    classifyLogoTone(makePixelBuffer([...transparentPad, [17, 24, 39, 255], [255, 255, 255, 255]])),
+    'dual',
+    'mixed light+dark logo classifies as dual'
+  );
+  assert.strictEqual(
+    classifyLogoTone(makePixelBuffer(transparentPad)),
+    'dual',
+    'fully transparent buffer defaults to dual contour'
+  );
+
+  const { BrandCutout, sampleLogoToneFromImage } = loadTs('mkn-theme/src/components/PlatformMark.tsx', {
     'next/image': {
       __esModule: true,
       default: function MockNextImage(props) {
@@ -337,6 +397,47 @@ function run() {
     '@/context/LanguageContext': { useLanguage: () => ({ t: (k) => k }) },
   });
 
+  // Verify sampleLogoToneFromImage handles cross-origin canvas SecurityError and readable pixels
+  const prevDoc = global.document;
+  try {
+    global.document = {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          drawImage: () => {},
+          getImageData: () => {
+            throw new Error('SecurityError: tainted canvas');
+          },
+        }),
+      }),
+    };
+    assert.strictEqual(
+      sampleLogoToneFromImage({ naturalWidth: 64, naturalHeight: 64 }),
+      'dual',
+      'cross-origin unreadable logo falls back to dual light-and-dark contour'
+    );
+
+    global.document = {
+      createElement: () => ({
+        width: 0,
+        height: 0,
+        getContext: () => ({
+          drawImage: () => {},
+          getImageData: () => makePixelBuffer([[255, 255, 255, 255], [0, 0, 0, 0]]),
+        }),
+      }),
+    };
+    assert.strictEqual(
+      sampleLogoToneFromImage({ naturalWidth: 64, naturalHeight: 64 }),
+      'light',
+      'readable white logo resolves to light tone'
+    );
+  } finally {
+    if (prevDoc === undefined) delete global.document;
+    else global.document = prevDoc;
+  }
+
   const overlayLogoHtml = ReactDOMServer.renderToStaticMarkup(
     React.createElement(BrandCutout, {
       src: '/api/brand-icon/asl',
@@ -345,9 +446,12 @@ function run() {
       className: 'h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0',
     })
   );
-  assert.ok(overlayLogoHtml.includes('data-brand-logo-surface="overlay"'), 'overlay logo renders uniform neutral backdrop');
-  assert.ok(overlayLogoHtml.includes('bg-slate-50/92') && overlayLogoHtml.includes('rounded-xl'));
-  assert.ok(overlayLogoHtml.includes('h-10 sm:h-11'), 'overlay logo keeps 40/44px inner logo sizing');
+  assert.ok(overlayLogoHtml.includes('data-brand-logo-surface="overlay"'), 'overlay logo marks overlay surface');
+  assert.ok(overlayLogoHtml.includes('data-brand-logo-tone="dual"'), 'overlay logo defaults to dual contour before client pixel analysis');
+  assert.ok(!overlayLogoHtml.includes('bg-slate-50'), 'overlay logo must not use almost-white solid backing that hides white logos');
+  assert.ok(!overlayLogoHtml.includes('px-1.5') && !overlayLogoHtml.includes('px-2'), 'overlay logo adds no extra horizontal width on mobile');
+  assert.ok(!overlayLogoHtml.includes('crossOrigin') && !overlayLogoHtml.includes('crossorigin'), 'overlay logo must not break cross-origin loading with forced CORS mode');
+  assert.ok(overlayLogoHtml.includes('h-10 sm:h-11'), 'overlay logo keeps 40/44px sizing');
   assert.ok(overlayLogoHtml.includes('object-contain') && overlayLogoHtml.includes('h-full w-auto'));
   assert.ok(!/(invert|brightness-|contrast-|hue-rotate|saturate-|grayscale)/.test(overlayLogoHtml), 'overlay logo must not apply color filters');
 
@@ -359,8 +463,21 @@ function run() {
       className: 'h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0',
     })
   );
-  assert.ok(!solidLogoHtml.includes('data-brand-logo-surface="overlay"'), 'solid/card header logo has no overlay backdrop');
-  assert.ok(!solidLogoHtml.includes('bg-slate-50/92'));
+  assert.ok(!solidLogoHtml.includes('data-brand-logo-surface'), 'solid/scrolled/card header logo has no overlay surface');
+  assert.ok(!solidLogoHtml.includes('data-brand-logo-tone'), 'solid/scrolled/card header logo has no overlay tone');
+  assert.ok(!solidLogoHtml.includes('bg-slate-50'));
+
+  // Verify header state switches headerOverlay to false for scrolled solid state
+  assert.strictEqual(
+    hero.headerOverlayActive(true, hero.HEADER_SOLID_AFTER_PX + 1),
+    false,
+    'headerOverlay must be false in the scrolled solid state'
+  );
+  assert.ok(
+    frame.includes('const headerOverlay = headerOverlayActive(\n    fullBleedHome,\n    pastHeaderThreshold ? HEADER_SOLID_AFTER_PX + 1 : 0\n  );') ||
+      frame.includes('const headerOverlay = headerOverlayActive(\r\n    fullBleedHome,\r\n    pastHeaderThreshold ? HEADER_SOLID_AFTER_PX + 1 : 0\r\n  );'),
+    'StorefrontFrame must compute headerOverlay via headerOverlayActive so scrolled state sets headerOverlay=false'
+  );
 
   const home = read('mkn-theme/src/app/subscriber/[slug]/page.tsx');
   assert.ok(home.includes('pages.home.heroStyle === "fullbleed"'));
