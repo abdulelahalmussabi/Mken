@@ -39,6 +39,10 @@
       "schedule": "30 7 * * *"
     },
     {
+      "path": "/api/cron/google-calendar-sync",
+      "schedule": "45 7 * * *"
+    },
+    {
       "path": "/api/cron/delivery-retry",
       "schedule": "0 3 * * *"
     }

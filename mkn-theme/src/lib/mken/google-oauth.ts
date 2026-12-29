@@ -54,12 +54,25 @@ function oauthStateSecret(): string {
   return secret;
 }
 
+const SAFE_RETURN_HOST_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
 export function gbpReturnHost(hostname: string, slug: string): string {
-  const host = hostnameFromHostHeader(hostname);
-  const key = slug.trim().toLowerCase();
+  const first = String(hostname || "").split(",")[0]?.trim() || "";
+  if (!first || /[\s/\\@#?'"<>]/.test(first)) return "www.mken.live";
+  const host = first.replace(/:\d+$/, "").replace(/\.$/, "").toLowerCase();
+  if (!host || host.length > 253 || !SAFE_RETURN_HOST_RE.test(host)) {
+    return "www.mken.live";
+  }
+  const key = String(slug || "").trim().toLowerCase();
   if (isPlatformHostname(host)) return host;
-  const bound = tenantSlugFromSubdomain(host) || slugFromCustomHostname(host);
-  if (bound && bound === key) return host;
+  if (!key) return "www.mken.live";
+  const sub = tenantSlugFromSubdomain(host);
+  if (sub && sub === key && (host === `${key}.mken.live` || host === `www.${key}.mken.live`)) {
+    return host;
+  }
+  const custom = slugFromCustomHostname(host);
+  if (custom && custom === key) return host;
   return "www.mken.live";
 }
 
