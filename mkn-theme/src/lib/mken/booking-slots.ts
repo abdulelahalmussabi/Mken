@@ -55,6 +55,113 @@ export interface OpenStatusResult {
   labelEn: string;
 }
 
+export interface LodgingDetectionInput {
+  config?: {
+    booking?: { mode?: unknown; showOpenStatus?: unknown } | null;
+    enabledActivities?: unknown;
+    featuredActivity?: unknown;
+    type?: unknown;
+  } | null;
+  tenantType?: string | null;
+  storefrontKind?: string | null;
+}
+
+export interface ResolvedOpenStatusSetting {
+  isLodging: boolean;
+  explicit: boolean | undefined;
+  defaultShowOpenStatus: boolean;
+  showOpenStatus: boolean;
+}
+
+const SPECIFIC_NON_HOTEL_TYPES = new Set(["salon", "restaurant", "cafe", "commerce"]);
+
+/**
+ * Detects hotel/lodging tenants (e.g. almahrusa, rewaq) whose `booking.workingHours`
+ * represents a check-in window rather than business opening hours.
+ *
+ * Detection order:
+ * 1. `config.booking.mode === "stay"`
+ * 2. Tenant type `"hotel"` (DB row `type` column, seed/client `type`, or `config.type`)
+ * 3. Storefront kind `"hotel"`
+ * 4. Primary `config.featuredActivity === "hotels"`
+ * 5. `config.enabledActivities` includes `"hotels"` when `"hotels"` is the sole/primary
+ *    activity (multi-activity non-hotel tenants such as `rewa`, which is typed `"salon"` /
+ *    featured `"healthcare"` with `"hotels"` only as one ancillary department, are NOT
+ *    classified as lodging).
+ */
+export function isLodgingTenant(input: LodgingDetectionInput): boolean {
+  const config = input.config || undefined;
+
+  const bookingMode =
+    typeof config?.booking?.mode === "string" ? config.booking.mode.trim().toLowerCase() : "";
+  if (bookingMode === "stay") return true;
+
+  const rowType =
+    typeof input.tenantType === "string" ? input.tenantType.trim().toLowerCase() : "";
+  const cfgType =
+    typeof config?.type === "string" ? config.type.trim().toLowerCase() : "";
+  const effectiveType = rowType || cfgType;
+  if (effectiveType === "hotel") return true;
+
+  const kind =
+    typeof input.storefrontKind === "string" ? input.storefrontKind.trim().toLowerCase() : "";
+  if (kind === "hotel") return true;
+
+  const featured =
+    typeof config?.featuredActivity === "string" ? config.featuredActivity.trim().toLowerCase() : "";
+  if (featured === "hotels") return true;
+
+  const activities = Array.isArray(config?.enabledActivities)
+    ? config.enabledActivities
+        .filter((a): a is string => typeof a === "string")
+        .map((a) => a.trim().toLowerCase())
+        .filter(Boolean)
+    : [];
+
+  if (activities.includes("hotels")) {
+    if (SPECIFIC_NON_HOTEL_TYPES.has(effectiveType)) {
+      return false;
+    }
+    const hasOtherActivities = activities.some((a) => a !== "hotels");
+    if (!hasOtherActivities) {
+      return true;
+    }
+    const hasNonHotelPrimary =
+      (Boolean(featured) && featured !== "hotels") ||
+      (Boolean(kind) && kind !== "hotel");
+    if (!hasNonHotelPrimary) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Resolves the effective `config_data.booking.showOpenStatus` setting:
+ * - Explicit `true` / `false` always wins.
+ * - When unset: `false` for lodging/hotel tenants, `true` for everyone else.
+ */
+export function resolveShowOpenStatus(
+  input: LodgingDetectionInput & { showOpenStatus?: boolean | null }
+): ResolvedOpenStatusSetting {
+  const isLodging = isLodgingTenant(input);
+  const explicit =
+    typeof input.showOpenStatus === "boolean"
+      ? input.showOpenStatus
+      : typeof input.config?.booking?.showOpenStatus === "boolean"
+        ? input.config.booking.showOpenStatus
+        : undefined;
+  const defaultShowOpenStatus = !isLodging;
+  const showOpenStatus = explicit !== undefined ? explicit : defaultShowOpenStatus;
+  return {
+    isLodging,
+    explicit,
+    defaultShowOpenStatus,
+    showOpenStatus,
+  };
+}
+
 const DEFAULT_BOOKING_SLOT_MINUTES = [540, 660, 780, 840, 960, 1080, 1200, 1320] as const;
 
 export const DEFAULT_BOOKING_SLOTS: BookingTimeSlot[] = [
@@ -506,9 +613,10 @@ export function buildBookingSlotsForDate(
   workingHours: TenantWorkingHoursConfig | null | undefined,
   dateStr?: string | null,
   stepMinutes = 60,
-  locale: "ar" | "en" = "ar"
+  locale: "ar" | "en" = "ar",
+  options?: { isLodging?: boolean }
 ): { slots: BookingTimeSlot[]; closed: boolean; usingDefault: boolean } {
-  if (!hasAnyConfiguredHours(workingHours)) {
+  if (options?.isLodging || !hasAnyConfiguredHours(workingHours)) {
     return { slots: defaultBookingSlotsForLocale(locale), closed: false, usingDefault: true };
   }
 
@@ -786,9 +894,10 @@ export function getOpenStatusNow(
 export function isDateTimeWithinWorkingHours(
   workingHours: TenantWorkingHoursConfig | null | undefined,
   dateStr: string,
-  timeStr: string
+  timeStr: string,
+  options?: { isLodging?: boolean }
 ): { allowed: boolean; reason?: string } {
-  if (!hasAnyConfiguredHours(workingHours)) {
+  if (options?.isLodging || !hasAnyConfiguredHours(workingHours)) {
     return { allowed: true };
   }
 

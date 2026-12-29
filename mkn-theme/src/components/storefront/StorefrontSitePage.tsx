@@ -31,7 +31,11 @@ import {
   resolveGalleryCaption,
   resolveMerchantText,
 } from "@/lib/i18n";
-import { formatWorkingHoursRows, hasAnyConfiguredHours } from "@/lib/mken/booking-slots";
+import {
+  formatWorkingHoursRows,
+  hasAnyConfiguredHours,
+  isLodgingTenant,
+} from "@/lib/mken/booking-slots";
 
 function SectionTitle({ title, intro }: { title: string; intro?: string }) {
   return (
@@ -378,12 +382,30 @@ function WorkBody() {
 
 function ContactBody() {
   const { locale, t: _t } = useLanguage();
-  const { storeInfo, pages, contactExtras, accentColor, whatsappHref, tenantTranslations } = useStorefront();
+  const {
+    storeInfo,
+    pages,
+    contactExtras,
+    accentColor,
+    whatsappHref,
+    tenantTranslations,
+    isHotel,
+    storeClient,
+    kind,
+  } = useStorefront();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
 
+  const isLodging =
+    typeof contactExtras.isLodging === "boolean"
+      ? contactExtras.isLodging
+      : isHotel ||
+        isLodgingTenant({
+          tenantType: storeClient?.type,
+          storefrontKind: kind,
+        });
   const enEntry = getTenantTranslationEntry(tenantTranslations, locale);
   const resolvedHoursNote = resolveMerchantText(pages.contact.hoursNote, locale, enEntry?.hoursNote);
   const workingHoursRows =
@@ -396,6 +418,8 @@ function ContactBody() {
     (workingHoursRows.length === 0 && contactExtras.hoursStart && contactExtras.hoursEnd
       ? _t("storefront.contact.hoursRange", { start: contactExtras.hoursStart, end: contactExtras.hoursEnd })
       : "");
+  const hoursHeadingLabel = isLodging ? _t("storefront.contact.checkInTime") : _t("ui.s1447");
+  const hoursInlineLabel = isLodging ? `${_t("storefront.contact.checkInTime")}:` : _t("ui.s1447");
 
   const send = (e: React.FormEvent) => {
     e.preventDefault();
@@ -456,13 +480,13 @@ function ContactBody() {
             {hours ? (
               <p className="flex items-center gap-2">
                 <Clock className="w-4 h-4 text-amber-400 shrink-0" />
-                {_t("ui.s1447")} {hours}
+                {hoursInlineLabel} {hours}
               </p>
             ) : workingHoursRows.length > 0 ? (
               <div className="space-y-2 pt-1">
                 <p className="flex items-center gap-2 text-foreground font-bold text-xs">
                   <Clock className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span>{_t("ui.s1447")}</span>
+                  <span>{hoursHeadingLabel}</span>
                 </p>
                 <div className="space-y-1.5 ps-6 text-xs">
                   {workingHoursRows.map((row) => (

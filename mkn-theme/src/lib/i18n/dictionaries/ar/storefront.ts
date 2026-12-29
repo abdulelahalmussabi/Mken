@@ -153,6 +153,7 @@ export const storefrontAr = {
   "storefront.contact.intro": "يسعدنا تواصلك عبر النموذج أو واتساب أو بيانات الاتصال المباشرة.",
   "storefront.contact.hoursRange": "من {start} إلى {end}",
   "storefront.contact.workingHours": "ساعات العمل",
+  "storefront.contact.checkInTime": "وقت تسجيل الوصول",
   "storefront.steps.1.title": "اطلب الخدمة",
   "storefront.steps.1.text": "تواصل معنا أو احجز موعدك أونلاين.",
   "storefront.steps.2.title": "نؤكد التفاصيل",

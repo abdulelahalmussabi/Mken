@@ -148,6 +148,7 @@ export default function AdminSettingsPage() {
   const [primaryAbout, setPrimaryAbout] = useState<TranslationAboutSummary | undefined>(undefined);
   const [primaryHoursNote, setPrimaryHoursNote] = useState("");
   const [workingHoursTouched, setWorkingHoursTouched] = useState(false);
+  const [showOpenStatusTouched, setShowOpenStatusTouched] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -188,6 +189,7 @@ export default function AdminSettingsPage() {
       } else {
         setSettings(data.settings);
         setWorkingHoursTouched(false);
+        setShowOpenStatusTouched(false);
       }
 
       if (servicesRes && servicesRes.ok) {
@@ -306,6 +308,9 @@ export default function AdminSettingsPage() {
           ...(workingHoursTouched || next.bookingWorkingHours !== undefined
             ? { bookingWorkingHours: next.bookingWorkingHours ?? null }
             : {}),
+          ...(showOpenStatusTouched
+            ? { bookingShowOpenStatus: next.bookingShowOpenStatus ?? null }
+            : {}),
         }),
       });
       const data = await res.json();
@@ -315,6 +320,7 @@ export default function AdminSettingsPage() {
       }
       setSettings(data.settings);
       setWorkingHoursTouched(false);
+      setShowOpenStatusTouched(false);
       if (toast) showToast(_t("ui.s1061"), "success");
     } catch {
       showToast(_t("ui.s0948"), "error");
@@ -1358,10 +1364,23 @@ export default function AdminSettingsPage() {
 
             <WorkingHoursEditor
               value={settings.bookingWorkingHours}
+              showOpenStatus={settings.bookingShowOpenStatus}
+              effectiveShowOpenStatus={settings.effectiveShowOpenStatus}
+              isLodging={settings.isLodging}
               disabled={saving}
               onChange={(nextWorkingHours) => {
                 setWorkingHoursTouched(true);
                 patch({ bookingWorkingHours: nextWorkingHours });
+              }}
+              onShowOpenStatusChange={(nextShowOpenStatus) => {
+                setShowOpenStatusTouched(true);
+                patch({
+                  bookingShowOpenStatus: nextShowOpenStatus,
+                  effectiveShowOpenStatus:
+                    typeof nextShowOpenStatus === "boolean"
+                      ? nextShowOpenStatus
+                      : !settings.isLodging,
+                });
               }}
             />
 

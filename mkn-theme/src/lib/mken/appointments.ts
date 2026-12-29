@@ -1,8 +1,9 @@
+import { DEFAULT_CLIENTS } from "@/data/default-clients";
 import { upsertCustomerFromBooking } from "@/lib/mken/customer-directory";
 import { notifyCustomerContacts } from "@/lib/mken/google-contacts";
 import { fetchTenantRow, getServiceRoleDb, getTenantDb } from "@/lib/mken/tenant";
 import { isSlotFree } from "@/lib/mken/slots";
-import { isDateTimeWithinWorkingHours } from "@/lib/mken/booking-slots";
+import { isDateTimeWithinWorkingHours, isLodgingTenant } from "@/lib/mken/booking-slots";
 import { applyRewaDefaults } from "@/lib/mken/rewa-content";
 import { applyAlmahrusaDefaults } from "@/lib/mken/almahrusa-content";
 import { applyRewaqDefaults } from "@/lib/mken/rewaq-content";
@@ -303,10 +304,16 @@ export async function createPublicAppointment(
         : tenantSlug === "rewaq"
           ? applyRewaqDefaults(rawConfig)
           : rawConfig;
+  const seed = DEFAULT_CLIENTS.find((c) => c.slug === tenantSlug);
+  const lodging = isLodgingTenant({
+    config: effectiveConfig,
+    tenantType: tenantRow?.type || seed?.type,
+  });
   const workingHoursCheck = isDateTimeWithinWorkingHours(
     effectiveConfig.booking?.workingHours,
     date,
-    time
+    time,
+    { isLodging: lodging }
   );
   if (!workingHoursCheck.allowed) {
     return { error: workingHoursCheck.reason || "الوقت المختار خارج ساعات العمل المتاحة" };

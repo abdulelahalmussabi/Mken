@@ -1,8 +1,13 @@
+import { DEFAULT_CLIENTS } from "@/data/default-clients";
 import { getServiceRoleDb, fetchTenantRow } from "@/lib/mken/tenant";
 import {
   buildBookingSlotsForDate,
+  isLodgingTenant,
   type TenantWorkingHoursConfig,
 } from "@/lib/mken/booking-slots";
+import { applyRewaDefaults } from "@/lib/mken/rewa-content";
+import { applyAlmahrusaDefaults } from "@/lib/mken/almahrusa-content";
+import { applyRewaqDefaults } from "@/lib/mken/rewaq-content";
 
 function parseTime(time: string): number {
   const [h, m] = time.split(':').map(Number);
@@ -35,24 +40,43 @@ export async function listOpenSlots({
   if (!db) return [];
 
   // Read config from tenant if available
-  const tenant = await fetchTenantRow(tenantSlug);
+  const normalizedSlug = tenantSlug.trim().toLowerCase();
+  const tenant = await fetchTenantRow(normalizedSlug);
+  const rawConfig = tenant?.config_data || {};
+  const effectiveConfig =
+    normalizedSlug === "rewa"
+      ? applyRewaDefaults(rawConfig)
+      : normalizedSlug === "almahrusa"
+        ? applyAlmahrusaDefaults(rawConfig)
+        : normalizedSlug === "rewaq"
+          ? applyRewaqDefaults(rawConfig)
+          : rawConfig;
+  const seed = DEFAULT_CLIENTS.find((c) => c.slug === normalizedSlug);
+  const lodging = isLodgingTenant({
+    config: effectiveConfig,
+    tenantType: tenant?.type || seed?.type,
+  });
+
   let finalStart = hoursStart;
   let finalEnd = hoursEnd;
   let finalDuration = slotDurationMinutes;
   let workingHours: TenantWorkingHoursConfig | undefined;
 
-  if (tenant?.config_data?.booking) {
-    const booking = tenant.config_data.booking;
-    workingHours = booking.workingHours as TenantWorkingHoursConfig | undefined;
-    if (workingHours?.start) finalStart = workingHours.start;
-    if (workingHours?.end) finalEnd = workingHours.end;
+  if (effectiveConfig.booking) {
+    const booking = effectiveConfig.booking;
     if (typeof booking.slotDurationMinutes === 'number') {
       finalDuration = booking.slotDurationMinutes;
+    }
+    if (!lodging) {
+      workingHours = booking.workingHours as TenantWorkingHoursConfig | undefined;
+      if (workingHours?.start) finalStart = workingHours.start;
+      if (workingHours?.end) finalEnd = workingHours.end;
     }
   }
 
   const hasStructuredRules = Boolean(
-    workingHours &&
+    !lodging &&
+      workingHours &&
       ((workingHours.days && Object.keys(workingHours.days).length > 0) ||
         workingHours.friday ||
         (Array.isArray(workingHours.shifts) && workingHours.shifts.length > 0))

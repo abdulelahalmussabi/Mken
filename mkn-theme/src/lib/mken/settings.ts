@@ -18,6 +18,7 @@ import {
 } from "@/lib/i18n";
 import {
   normalizeWorkingHours,
+  resolveShowOpenStatus,
   validateWorkingHours,
   type TenantWorkingHoursConfig,
 } from "@/lib/mken/booking-slots";
@@ -90,6 +91,12 @@ export interface TenantSettings {
   serviceArea: ServiceArea;
   locationConfig: TenantLocationConfig;
   bookingWorkingHours?: TenantWorkingHoursConfig;
+  /** Explicit override stored at `config_data.booking.showOpenStatus` (`undefined` when using default). */
+  bookingShowOpenStatus?: boolean | null;
+  /** Effective state after applying tenant-type defaults (OFF for lodging, ON for others). */
+  effectiveShowOpenStatus: boolean;
+  /** Whether this tenant is detected as hotel/lodging. */
+  isLodging: boolean;
   i18n: TenantI18nConfig;
   translations?: TenantTranslations;
   updatedAt: string;
@@ -271,8 +278,15 @@ export function normalizeLocationConfig(raw: unknown, fallbackCity = "الريا
   };
 }
 
-export function resolveSettings(config: MkenConfig): TenantSettings {
+export function resolveSettings(
+  config: MkenConfig,
+  options?: { tenantType?: string | null }
+): TenantSettings {
   const brand = (config.brand || {}) as Record<string, unknown>;
+  const openStatus = resolveShowOpenStatus({
+    config,
+    tenantType: options?.tenantType,
+  });
 
   return {
     brand: {
@@ -293,6 +307,9 @@ export function resolveSettings(config: MkenConfig): TenantSettings {
       str(brand.name)
     ),
     bookingWorkingHours: normalizeWorkingHours(config.booking?.workingHours),
+    bookingShowOpenStatus: openStatus.explicit,
+    effectiveShowOpenStatus: openStatus.showOpenStatus,
+    isLodging: openStatus.isLodging,
     i18n: normalizeTenantI18n(config.i18n),
     translations: sanitizeTenantTranslations(config.translations),
     updatedAt: str(config.updatedAt),
@@ -303,9 +320,20 @@ export async function fetchTenantSettings(
   slug: string
 ): Promise<{ settings?: TenantSettings; error?: string }> {
   const ensured = await ensureTenantRow(slug);
+  const seed = DEFAULT_CLIENTS.find((c) => c.slug === slug);
   if (ensured.error || !ensured.row) {
-    const seed = DEFAULT_CLIENTS.find((c) => c.slug === slug);
-    if (seed) return { settings: resolveSettings(mergeIntoConfig({}, seed)) };
+    if (seed) {
+      const seedBase = mergeIntoConfig({}, seed);
+      const seedConfig =
+        slug === "rewa"
+          ? applyRewaDefaults(seedBase)
+          : slug === "almahrusa"
+            ? applyAlmahrusaDefaults(seedBase)
+            : slug === "rewaq"
+              ? applyRewaqDefaults(seedBase)
+              : seedBase;
+      return { settings: resolveSettings(seedConfig, { tenantType: seed.type }) };
+    }
     return { error: ensured.error || "المنشأة غير موجودة" };
   }
   const config =
@@ -316,7 +344,9 @@ export async function fetchTenantSettings(
         : slug === "rewaq"
           ? applyRewaqDefaults(ensured.row.config_data || {})
           : ensured.row.config_data || {};
-  return { settings: resolveSettings(config) };
+  return {
+    settings: resolveSettings(config, { tenantType: ensured.row.type || seed?.type }),
+  };
 }
 
 export interface SettingsUpdate {
@@ -332,6 +362,7 @@ export interface SettingsUpdate {
   };
   locationConfig?: TenantLocationConfig;
   bookingWorkingHours?: TenantWorkingHoursConfig | null;
+  bookingShowOpenStatus?: boolean | null;
   i18n?: Partial<TenantI18nConfig>;
   translations?: TenantTranslations | null;
 }
@@ -384,6 +415,14 @@ export function validateSettings(update: SettingsUpdate): string | null {
     if (whError) return whError;
   }
 
+  if (
+    update.bookingShowOpenStatus !== undefined &&
+    update.bookingShowOpenStatus !== null &&
+    typeof update.bookingShowOpenStatus !== "boolean"
+  ) {
+    return "قيمة إظهار حالة المفتوح/المغلق يجب أن تكون منطقية (true أو false) أو null";
+  }
+
   return null;
 }
 
@@ -392,6 +431,8 @@ export async function updateTenantSettings(
   update: SettingsUpdate
 ): Promise<{ settings?: TenantSettings; error?: string }> {
   const ensured = await ensureTenantRow(slug);
+  const seed = DEFAULT_CLIENTS.find((c) => c.slug === slug);
+  const tenantType = ensured.row?.type || seed?.type;
   const base = ensured.row?.config_data || {};
   const config: MkenConfig = {
     ...(slug === "rewa"
@@ -402,7 +443,7 @@ export async function updateTenantSettings(
           ? applyRewaqDefaults(base)
           : base),
   };
-  const current = resolveSettings(config);
+  const current = resolveSettings(config, { tenantType });
 
   if (update.brand) {
     config.brand = {
@@ -416,19 +457,28 @@ export async function updateTenantSettings(
   if (update.phone !== undefined) config.phone = update.phone.trim();
   if (update.heroImage !== undefined) config.heroImage = update.heroImage.trim();
   if (update.locationConfig !== undefined) config.locationConfig = update.locationConfig;
-  if (update.bookingWorkingHours !== undefined) {
+  if (update.bookingWorkingHours !== undefined || update.bookingShowOpenStatus !== undefined) {
     const currentBooking =
       config.booking && typeof config.booking === "object" && !Array.isArray(config.booking)
         ? { ...config.booking }
         : {};
-    if (update.bookingWorkingHours === null) {
-      delete currentBooking.workingHours;
-    } else {
-      const normalized = normalizeWorkingHours(update.bookingWorkingHours);
-      if (normalized) {
-        currentBooking.workingHours = normalized;
-      } else {
+    if (update.bookingWorkingHours !== undefined) {
+      if (update.bookingWorkingHours === null) {
         delete currentBooking.workingHours;
+      } else {
+        const normalized = normalizeWorkingHours(update.bookingWorkingHours);
+        if (normalized) {
+          currentBooking.workingHours = normalized;
+        } else {
+          delete currentBooking.workingHours;
+        }
+      }
+    }
+    if (update.bookingShowOpenStatus !== undefined) {
+      if (update.bookingShowOpenStatus === null) {
+        delete currentBooking.showOpenStatus;
+      } else {
+        currentBooking.showOpenStatus = update.bookingShowOpenStatus;
       }
     }
     config.booking = currentBooking;
@@ -508,6 +558,10 @@ export async function updateTenantSettings(
   config.updatedAt = new Date().toISOString();
 
   const written = await writeTenantConfig(slug, config);
-  const updatedRow = written.row || { tenant_slug: slug, config_data: config };
-  return { settings: resolveSettings(updatedRow.config_data || config) };
+  const updatedRow = written.row || { tenant_slug: slug, type: tenantType, config_data: config };
+  return {
+    settings: resolveSettings(updatedRow.config_data || config, {
+      tenantType: updatedRow.type || tenantType,
+    }),
+  };
 }

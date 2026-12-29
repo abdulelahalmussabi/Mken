@@ -965,7 +965,10 @@ export async function loadPublicStorefrontResult(
     client.theme = publicAppearance.resolvedTheme;
   }
 
-  const contactExtras = publicContactFromConfig(merged);
+  const contactExtras = publicContactFromConfig(merged, {
+    tenantType: row?.type || fallback?.type || client.type,
+    storefrontKind: catalog.kind,
+  });
   if (key === "rewa") {
     contactExtras.map = rewaStorefrontMap();
   }

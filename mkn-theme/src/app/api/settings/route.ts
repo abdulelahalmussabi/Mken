@@ -64,6 +64,12 @@ export async function PUT(request: Request) {
     if (body.bookingWorkingHours === null || isObject(body.bookingWorkingHours)) {
       update.bookingWorkingHours = body.bookingWorkingHours as SettingsUpdate["bookingWorkingHours"];
     }
+    if (
+      Object.prototype.hasOwnProperty.call(body, "bookingShowOpenStatus") &&
+      body.bookingShowOpenStatus !== undefined
+    ) {
+      update.bookingShowOpenStatus = body.bookingShowOpenStatus as SettingsUpdate["bookingShowOpenStatus"];
+    }
     if (isObject(body.i18n)) {
       update.i18n = body.i18n as SettingsUpdate["i18n"];
     }

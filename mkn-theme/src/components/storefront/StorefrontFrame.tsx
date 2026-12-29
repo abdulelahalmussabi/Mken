@@ -19,7 +19,7 @@ import {
   type StorefrontPageId,
   type StorefrontPagesPublic,
 } from "@/lib/mken/pages";
-import { buildBookingSlotsForDate } from "@/lib/mken/booking-slots";
+import { buildBookingSlotsForDate, isLodgingTenant } from "@/lib/mken/booking-slots";
 import {
   getServiceSelectorMode,
   resolveInitialBookingService,
@@ -925,9 +925,20 @@ export function StorefrontFrame({
     applyDocumentIcon(brandIconPath(slug));
   }, [slug]);
 
+  const isLodging = useMemo(() => {
+    if (typeof contactExtras.isLodging === "boolean") return contactExtras.isLodging;
+    return (
+      isHotel ||
+      isLodgingTenant({
+        tenantType: storeClient?.type,
+        storefrontKind: kind,
+      })
+    );
+  }, [contactExtras.isLodging, isHotel, storeClient?.type, kind]);
+
   const bookingSchedule = useMemo(
-    () => buildBookingSlotsForDate(contactExtras.workingHours, bookingDate, 60, locale),
-    [contactExtras.workingHours, bookingDate, locale]
+    () => buildBookingSlotsForDate(contactExtras.workingHours, bookingDate, 60, locale, { isLodging }),
+    [contactExtras.workingHours, bookingDate, locale, isLodging]
   );
   const effectiveBookingTime = bookingSchedule.slots.some((slot) => slot.value === bookingTime)
     ? bookingTime
