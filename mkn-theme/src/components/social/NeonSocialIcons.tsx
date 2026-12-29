@@ -559,7 +559,9 @@ export function WhatsappCta({
   const resolvedLabel = label !== undefined ? label : _t("storefront.cta.whatsapp");
   const glyph = floating ? 32 : { sm: 18, md: 22, lg: 24 }[size];
   const pad = {
-    sm: "px-3 py-2 text-xs rounded-xl gap-1.5",
+    sm: compactOnMobile
+      ? "w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-2 text-xs rounded-xl gap-1.5 shrink-0"
+      : "px-3 py-2 text-xs rounded-xl gap-1.5",
     md: "px-5 py-3 text-sm rounded-2xl gap-2",
     lg: "px-5 py-4 text-sm rounded-2xl gap-2",
   }[size];
@@ -586,6 +588,7 @@ export function WhatsappCta({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
+      title={resolvedLabel}
       aria-label={resolvedLabel}
       className={`inline-flex items-center justify-center font-bold border shadow-md transition hover:-translate-y-0.5 ${pad} ${className}`}
       style={{

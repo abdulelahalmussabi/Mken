@@ -9,7 +9,7 @@ import { useLanguage } from "@/context/LanguageContext";
 export function BrandCutout({
   src,
   alt,
-  className = "h-11 sm:h-12",
+  className = "h-10 sm:h-11",
 }: {
   src: string;
   alt: string;
@@ -23,12 +23,18 @@ export function BrandCutout({
           alt={alt}
           width={64}
           height={64}
-          className="brand-cutout max-h-full w-auto max-w-full h-auto"
+          className="brand-cutout h-full w-auto max-h-full max-w-full object-contain shrink-0"
         />
       ) : (
         // data URLs and tenant CDNs are not in next/image remotePatterns
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={alt} width={64} height={64} className="brand-cutout max-h-full w-auto max-w-full" />
+        <img
+          src={src}
+          alt={alt}
+          width={64}
+          height={64}
+          className="brand-cutout h-full w-auto max-h-full max-w-full object-contain shrink-0"
+        />
       )}
     </span>
   );
