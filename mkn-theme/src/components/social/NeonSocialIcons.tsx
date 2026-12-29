@@ -546,6 +546,7 @@ export function WhatsappCta({
   size = "md",
   floating = false,
   compactOnMobile = false,
+  tightMobile = false,
   className = "",
 }: {
   href: string;
@@ -553,14 +554,16 @@ export function WhatsappCta({
   size?: "sm" | "md" | "lg";
   floating?: boolean;
   compactOnMobile?: boolean;
+  tightMobile?: boolean;
   className?: string;
 }) {
   const { t: _t } = useLanguage();
   const resolvedLabel = label !== undefined ? label : _t("storefront.cta.whatsapp");
   const glyph = floating ? 32 : { sm: 18, md: 22, lg: 24 }[size];
+  const mobileBox = tightMobile ? "w-8 h-9" : "w-10 h-10";
   const pad = {
     sm: compactOnMobile
-      ? "w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-2 text-xs rounded-xl gap-1.5 shrink-0"
+      ? `${mobileBox} sm:w-auto sm:h-auto sm:px-3 sm:py-2 text-xs rounded-xl gap-1.5 shrink-0`
       : "px-3 py-2 text-xs rounded-xl gap-1.5",
     md: "px-5 py-3 text-sm rounded-2xl gap-2",
     lg: "px-5 py-4 text-sm rounded-2xl gap-2",

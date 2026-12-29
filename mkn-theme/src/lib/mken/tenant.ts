@@ -204,7 +204,7 @@ export interface MkenConfig {
   /** Public Google Maps listing URL (maps.app.goo.gl or maps.google.com). */
   mapsUrl?: string;
   booking?: {
-    workingHours?: { start?: string; end?: string };
+    workingHours?: import("@/lib/mken/booking-slots").TenantWorkingHoursConfig;
     [key: string]: unknown;
   };
   /** Per-merchant delivery integrations (e.g. Ronaq Al-Khayal). Secrets stay encrypted server-side. */

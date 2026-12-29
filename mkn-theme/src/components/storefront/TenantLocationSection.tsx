@@ -32,6 +32,11 @@ import {
 } from "@/lib/mken/location-resolver";
 import { useLanguage } from "@/context/LanguageContext";
 import type { TranslationKey } from "@/lib/i18n";
+import {
+  formatWorkingHoursRows,
+  getOpenStatusNow,
+  hasAnyConfiguredHours,
+} from "@/lib/mken/booking-slots";
 
 export {
   extractCoordinatesFromMapsUrl,
@@ -87,12 +92,23 @@ export interface TenantLocationSectionProps {
 }
 
 export function TenantLocationSection(props: TenantLocationSectionProps) {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   // Pull from Storefront Context if props are omitted
   const storefront = useStorefront();
   const storeInfo = props.storeInfo || storefront.storeInfo;
   const accentColor = props.accentColor || storefront.accentColor || "#10B981";
   const locationConfig = props.locationConfig !== undefined ? props.locationConfig : storefront.storeClient?.locationConfig;
+
+  const configuredWorkingHours = storefront.contactExtras?.workingHours;
+  const hasConfiguredHours = hasAnyConfiguredHours(configuredWorkingHours);
+  const workingHoursRows = useMemo(
+    () => (hasConfiguredHours ? formatWorkingHoursRows(configuredWorkingHours, locale) : []),
+    [hasConfiguredHours, configuredWorkingHours, locale]
+  );
+  const openStatusNow = useMemo(
+    () => (hasConfiguredHours ? getOpenStatusNow(configuredWorkingHours) : null),
+    [hasConfiguredHours, configuredWorkingHours]
+  );
 
   // Normalized location config fallback
   const config = useMemo<TenantLocationConfig>(() => {
@@ -380,10 +396,22 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                       <span>{activeMapLocation.displayLocation}</span>
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 shadow-xs">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>{_t("ui.s1911")}</span>
-                  </span>
+                  {openStatusNow ? (
+                    <span
+                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border shadow-xs ${
+                        openStatusNow.isOpen
+                          ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60"
+                          : "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/50"
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          openStatusNow.isOpen ? "bg-emerald-500 animate-pulse" : "bg-rose-500"
+                        }`}
+                      />
+                      <span>{locale === "en" ? openStatusNow.labelEn : openStatusNow.labelAr}</span>
+                    </span>
+                  ) : null}
                 </div>
 
                 {/* Detailed Address Card */}
@@ -418,22 +446,58 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                   </div>
                 ) : null}
 
-                {/* Working hours box: clean vertical flex stack formatting weekdays and Friday on two clean lines */}
+                {/* Working hours box: configured weekly schedule -> saved location string -> fallback */}
                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-200/70 dark:border-white/5 space-y-3">
                   <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                     <Clock className="w-4 h-4 text-amber-500" />
                     <span>{_t("ui.s0167")}</span>
                   </div>
-                  <div className="flex flex-col space-y-2 text-xs text-slate-600 dark:text-zinc-400 pt-1">
-                    <div className="flex items-center justify-between border-b border-slate-200/40 dark:border-white/5 pb-2">
-                      <span className="font-medium text-slate-700 dark:text-zinc-300">{_t("ui.s0624")}</span>
-                      <span className="font-bold text-slate-900 dark:text-zinc-100">{_t("ui.s2107")}</span>
+                  {hasConfiguredHours && workingHoursRows.length > 0 ? (
+                    <div className="flex flex-col space-y-2 text-xs text-slate-600 dark:text-zinc-400 pt-1">
+                      {workingHoursRows.map((row, idx) => (
+                        <div
+                          key={row.daysLabel}
+                          className={`flex items-center justify-between gap-3 ${
+                            idx < workingHoursRows.length - 1
+                              ? "border-b border-slate-200/40 dark:border-white/5 pb-2"
+                              : "pt-0.5"
+                          }`}
+                        >
+                          <span className="font-medium text-slate-700 dark:text-zinc-300">{row.daysLabel}</span>
+                          <span
+                            className={`font-bold text-end ${
+                              row.closed
+                                ? "text-rose-600 dark:text-rose-400"
+                                : "text-slate-900 dark:text-zinc-100"
+                            }`}
+                          >
+                            {row.hoursLabel}
+                          </span>
+                        </div>
+                      ))}
                     </div>
-                    <div className="flex items-center justify-between pt-0.5">
-                      <span className="font-medium text-slate-700 dark:text-zinc-300">{_t("ui.s0560")}</span>
-                      <span className="font-bold text-slate-900 dark:text-zinc-100">{_t("ui.s2106")}</span>
+                  ) : config.primaryLocation?.workingHours?.trim() ? (
+                    <div className="flex flex-col space-y-1.5 text-xs text-slate-700 dark:text-zinc-200 font-medium pt-1">
+                      {config.primaryLocation.workingHours
+                        .split("|")
+                        .map((part) => part.trim())
+                        .filter(Boolean)
+                        .map((part, idx) => (
+                          <p key={idx} className="leading-relaxed">
+                            {part}
+                          </p>
+                        ))}
                     </div>
-                  </div>
+                  ) : (
+                    <p className="text-xs text-slate-600 dark:text-zinc-400 font-medium pt-1">
+                      {storefront.contactExtras?.hoursStart && storefront.contactExtras?.hoursEnd
+                        ? _t("storefront.contact.hoursRange", {
+                            start: storefront.contactExtras.hoursStart,
+                            end: storefront.contactExtras.hoursEnd,
+                          })
+                        : _t("ui.s1950")}
+                    </p>
+                  )}
                 </div>
               </div>
 

@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
 
 interface CatalogService {
   id: string;
@@ -540,12 +541,11 @@ export default function CustomerTenantCalendarPage() {
                   </option>
                 ))}
               </select>
-              <input
-                type="date"
+              <LocalizedDateInput
                 value={editDate}
                 min={riyadhTodayIsoDate()}
-                onChange={(e) => setEditDate(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2"
+                onChange={setEditDate}
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-slate-100"
               />
               <div className="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto">
                 {editSlots.map((slot) => (

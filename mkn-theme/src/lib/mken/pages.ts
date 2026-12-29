@@ -107,6 +107,11 @@ export interface ContentTestimonial {
 }
 
 export type HeroStyle = "card" | "fullbleed";
+export type HeaderSize = "default" | "large";
+
+export function normalizeHeaderSize(value: unknown): HeaderSize {
+  return value === "large" ? "large" : "default";
+}
 
 export interface StorefrontPagesPublic {
   enabled: Record<StorefrontPageId, boolean>;
@@ -114,6 +119,7 @@ export interface StorefrontPagesPublic {
   labels: Record<StorefrontPageId, string>;
   home: {
     heroStyle: HeroStyle;
+    headerSize: HeaderSize;
     heroVideoUrl: string;
     heroPosterUrl: string;
     heroVideoMobileUrl: string;
@@ -185,6 +191,7 @@ const EMPTY_PAGES: StorefrontPagesPublic = {
   labels: { ...EMPTY_LABELS },
   home: {
     heroStyle: "card",
+    headerSize: "default",
     heroVideoUrl: "",
     heroPosterUrl: "",
     heroVideoMobileUrl: "",
@@ -330,6 +337,7 @@ export function pagesFromConfig(config: MkenConfig): StorefrontPagesPublic {
     labels: readLabels(raw.labels),
     home: {
       heroStyle: home.heroStyle === "fullbleed" ? "fullbleed" : "card",
+      headerSize: normalizeHeaderSize(home.headerSize),
       heroVideoUrl: clip(home.heroVideoUrl, 500),
       heroPosterUrl: clip(home.heroPosterUrl, 500),
       heroVideoMobileUrl: clip(home.heroVideoMobileUrl, 500),
@@ -556,6 +564,14 @@ export function validatePages(update: PagesUpdate): string | null {
     update.home.heroStyle !== "fullbleed"
   ) {
     return "نمط الواجهة غير صالح";
+  }
+  if (
+    update.home &&
+    Object.prototype.hasOwnProperty.call(update.home, "headerSize") &&
+    update.home.headerSize !== "default" &&
+    update.home.headerSize !== "large"
+  ) {
+    return "حجم الهيدر غير صالح";
   }
   const video = update.home?.heroVideoUrl;
   if (video && video.trim() && !isValidHeroMediaUrl(clip(video, 500))) {

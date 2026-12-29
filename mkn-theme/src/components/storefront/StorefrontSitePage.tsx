@@ -24,6 +24,7 @@ import {
   openWhatsappClick,
 } from "@/lib/mken/wa-click";
 import { useLanguage } from "@/context/LanguageContext";
+import { formatWorkingHoursRows, hasAnyConfiguredHours } from "@/lib/mken/booking-slots";
 
 function SectionTitle({ title, intro }: { title: string; intro?: string }) {
   return (
@@ -367,9 +368,14 @@ function ContactBody() {
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
 
+  const workingHoursRows =
+    !pages.contact.hoursNote && hasAnyConfiguredHours(contactExtras.workingHours)
+      ? formatWorkingHoursRows(contactExtras.workingHours, locale)
+      : [];
+
   const hours =
     pages.contact.hoursNote ||
-    (contactExtras.hoursStart && contactExtras.hoursEnd
+    (workingHoursRows.length === 0 && contactExtras.hoursStart && contactExtras.hoursEnd
       ? _t("storefront.contact.hoursRange", { start: contactExtras.hoursStart, end: contactExtras.hoursEnd })
       : "");
 
@@ -429,9 +435,26 @@ function ContactBody() {
             ))}
             {hours ? (
               <p className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-400" />
+                <Clock className="w-4 h-4 text-amber-400 shrink-0" />
                 {_t("ui.s1447")} {hours}
               </p>
+            ) : workingHoursRows.length > 0 ? (
+              <div className="space-y-2 pt-1">
+                <p className="flex items-center gap-2 text-foreground font-bold text-xs">
+                  <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>{_t("ui.s1447")}</span>
+                </p>
+                <div className="space-y-1.5 ps-6 text-xs">
+                  {workingHoursRows.map((row) => (
+                    <div key={row.daysLabel} className="flex items-center justify-between gap-3">
+                      <span>{row.daysLabel}</span>
+                      <span className={row.closed ? "font-bold text-rose-400" : "font-semibold text-foreground"}>
+                        {row.hoursLabel}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
             ) : null}
             {contactExtras.social.some((row) => row.id !== "whatsapp" && row.url) ? (
               <div className="pt-2 space-y-2">
