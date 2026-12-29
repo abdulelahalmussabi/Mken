@@ -15,6 +15,9 @@
 --     hash of the channel token is stored.
 --   * cal_google_events      — cached, normalized external events (recurring
 --     events expanded into instances). Never written into cal_appointments.
+--   * cal_google_oauth_states — short-lived, single-use OAuth flow state rows
+--     binding each Google Calendar connection attempt to the initiating
+--     authenticated session and browser nonce (SHA-256 hash only).
 --
 -- Security: RLS ENABLE + FORCE, all privileges revoked from PUBLIC/anon/
 -- authenticated, service_role-only policies. Tokens and events are server-only.
@@ -127,7 +130,28 @@ CREATE INDEX IF NOT EXISTS idx_cal_google_events_calendar
   ON public.cal_google_events (calendar_id);
 
 -- -----------------------------------------------------------------------------
--- 4) RLS (ENABLE + FORCE), revoke client roles, service_role-only policies
+-- 4) Short-lived OAuth pending flows (single-use session + browser binding)
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.cal_google_oauth_states (
+  id text PRIMARY KEY,
+  tenant_slug text NOT NULL,
+  staff_id text NULL,
+  initiator_identity text NOT NULL,
+  nonce_hash text NOT NULL,
+  return_host text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  consumed_at timestamptz NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_cal_google_oauth_states_expires_at
+  ON public.cal_google_oauth_states (expires_at);
+
+CREATE INDEX IF NOT EXISTS idx_cal_google_oauth_states_tenant_created
+  ON public.cal_google_oauth_states (tenant_slug, created_at DESC);
+
+-- -----------------------------------------------------------------------------
+-- 5) RLS (ENABLE + FORCE), revoke client roles, service_role-only policies
 -- -----------------------------------------------------------------------------
 DO $$
 DECLARE
@@ -135,7 +159,8 @@ DECLARE
   tables text[] := ARRAY[
     'cal_google_connections',
     'cal_google_calendars',
-    'cal_google_events'
+    'cal_google_events',
+    'cal_google_oauth_states'
   ];
 BEGIN
   FOREACH tbl IN ARRAY tables LOOP

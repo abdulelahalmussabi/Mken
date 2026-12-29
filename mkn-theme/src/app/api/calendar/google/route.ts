@@ -9,6 +9,12 @@ import {
   selectGcalCalendars,
   syncGcalNow,
 } from "@/lib/calendar/google-calendar";
+import {
+  GCAL_OAUTH_NONCE_COOKIE,
+  GCAL_OAUTH_NONCE_COOKIE_PATH,
+  deriveGcalInitiatorIdentity,
+  gcalNonceCookieSecure,
+} from "@/lib/calendar/google-calendar-sync";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -101,21 +107,47 @@ export async function POST(request: Request) {
   const action = String(body.action || "").trim();
 
   if (action === "connect") {
+    const initiatorIdentity = deriveGcalInitiatorIdentity(scope.session);
+    if (!initiatorIdentity) {
+      return NextResponse.json(
+        { success: false, message: "الجلسة غير صالحة" },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
+    }
     const rawStaffId = body.staffId;
     const staffId =
       typeof rawStaffId === "string" && rawStaffId.trim() && rawStaffId.trim() !== "owner"
         ? rawStaffId.trim()
         : null;
     const requestHost =
-      request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
-    const result = await beginGcalConnect(scope.slug, staffId, requestHost);
-    if (result.error || !result.url) {
+      request.headers.get("x-forwarded-host") ||
+      request.headers.get("host") ||
+      new URL(request.url).host ||
+      "";
+    const result = await beginGcalConnect({
+      tenantSlug: scope.slug,
+      staffId,
+      requestHost,
+      initiatorIdentity,
+    });
+    if (result.error || !result.url || !result.browserNonce) {
       return NextResponse.json(
         { success: false, message: result.error || "تعذّر بدء ربط Google Calendar" },
-        { status: result.status || 400 }
+        { status: result.status || 400, headers: { "Cache-Control": "no-store" } }
       );
     }
-    return NextResponse.json({ success: true, url: result.url });
+    const response = NextResponse.json(
+      { success: true, url: result.url },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+    response.cookies.set(GCAL_OAUTH_NONCE_COOKIE, result.browserNonce, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: gcalNonceCookieSecure(request, result.returnHost),
+      path: GCAL_OAUTH_NONCE_COOKIE_PATH,
+      maxAge: result.maxAgeSeconds,
+    });
+    return response;
   }
 
   if (action === "select_calendars") {

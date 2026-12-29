@@ -4,6 +4,7 @@
 -- (Mken shares one OAuth client with Google Business Profile and Google Contacts).
 BEGIN;
 
+DROP TABLE IF EXISTS public.cal_google_oauth_states;
 DROP TABLE IF EXISTS public.cal_google_events;
 DROP TABLE IF EXISTS public.cal_google_calendars;
 DROP TABLE IF EXISTS public.cal_google_connections;

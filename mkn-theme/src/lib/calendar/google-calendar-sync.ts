@@ -21,10 +21,14 @@ export const GCAL_SCOPES = [
 ] as const;
 
 export const GCAL_OAUTH_CALLBACK_PATH = "/api/google-calendar/callback";
+export const GCAL_OAUTH_COMPLETE_PATH = "/api/calendar/google/complete";
+export const GCAL_OAUTH_NONCE_COOKIE = "mken_gcal_oauth_nonce";
+export const GCAL_OAUTH_NONCE_COOKIE_PATH = "/api/calendar/google";
 export const GCAL_WEBHOOK_PATH = "/api/webhooks/google-calendar";
-export const GCAL_STATE_PURPOSE = "gcal";
+export const GCAL_STATE_PURPOSE = "gcal2";
 export const GCAL_OWNER_STAFF_KEY = "owner";
 export const GCAL_STATE_TTL_MS = 20 * 60 * 1000;
+export const GCAL_STATE_TTL_SECONDS = Math.floor(GCAL_STATE_TTL_MS / 1000);
 
 /** Initial windowed sync: 30 days back, 180 days ahead. */
 export const GCAL_INITIAL_PAST_DAYS = 30;
@@ -187,7 +191,7 @@ function signStatePayload(payload: string, secret: string): string {
   return createHmac("sha256", secret).update(payload).digest("hex").slice(0, 32);
 }
 
-function constantTimeEqualStrings(expected: string, provided: string): boolean {
+export function constantTimeEqualStrings(expected: string, provided: string): boolean {
   if (!expected || !provided) return false;
   const a = Buffer.from(expected, "utf8");
   const b = Buffer.from(provided, "utf8");
@@ -195,28 +199,117 @@ function constantTimeEqualStrings(expected: string, provided: string): boolean {
   return timingSafeEqual(a, b);
 }
 
+export function generateGcalFlowId(): string {
+  return randomBytes(24).toString("base64url");
+}
+
+export function generateGcalOAuthNonce(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export function hashGcalOAuthNonce(nonce: string): string {
+  return createHash("sha256").update(String(nonce || ""), "utf8").digest("hex");
+}
+
+export function verifyGcalOAuthNonceHash(
+  providedNonce: string | null | undefined,
+  storedHash: string | null | undefined
+): boolean {
+  const nonce = String(providedNonce || "");
+  const hash = String(storedHash || "").toLowerCase();
+  if (!nonce || !/^[0-9a-f]{64}$/.test(hash)) return false;
+  const a = Buffer.from(hashGcalOAuthNonce(nonce), "hex");
+  const b = Buffer.from(hash, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Derives a stable, collision-resistant principal identifier from an authenticated
+ * AdminSession so OAuth completion is bound to the exact initiating user and role.
+ */
+export function deriveGcalInitiatorIdentity(
+  session:
+    | {
+        email?: string | null;
+        role?: string | null;
+        clientSlug?: string | null;
+        access?: string | null;
+      }
+    | null
+    | undefined
+): string | null {
+  if (!session) return null;
+  const role = String(session.role || "").trim().toLowerCase();
+  const email = String(session.email || "").trim().toLowerCase();
+  if (!role || !email) return null;
+  const clientSlug = String(session.clientSlug || "").trim().toLowerCase();
+  const access = String(session.access || "").trim().toLowerCase();
+  return `v1:${role}:${encodeURIComponent(email)}:${encodeURIComponent(clientSlug)}:${encodeURIComponent(access)}`;
+}
+
+export function isLocalhostReturnHost(host: string): boolean {
+  const clean = String(host || "").trim().toLowerCase().replace(/:\d+$/, "");
+  return clean === "localhost" || clean === "127.0.0.1" || clean.endsWith(".localhost");
+}
+
+/** Builds a safe origin for a pre-validated returnHost (`http://` only for localhost). */
+export function gcalReturnOrigin(validatedReturnHost: string): string {
+  const host = String(validatedReturnHost || "").trim().toLowerCase() || "www.mken.live";
+  const proto = isLocalhostReturnHost(host) ? "http" : "https";
+  return `${proto}://${host}`;
+}
+
+/** Cookie `Secure` attribute: always true on non-localhost hosts or HTTPS requests. */
+export function gcalNonceCookieSecure(
+  request: { url?: string; headers: { get(name: string): string | null } },
+  validatedReturnHost?: string
+): boolean {
+  const host =
+    String(validatedReturnHost || "").trim().toLowerCase() ||
+    String(request.headers.get("x-forwarded-host") || request.headers.get("host") || "")
+      .split(",")[0]
+      ?.trim()
+      .split(":")[0]
+      .toLowerCase() ||
+    "";
+  if (!isLocalhostReturnHost(host)) return true;
+  const forwardedProto = String(request.headers.get("x-forwarded-proto") || "")
+    .split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (forwardedProto === "https") return true;
+  return String(request.url || "").toLowerCase().startsWith("https://");
+}
+
 const STATE_SAFE_RE = /^[A-Za-z0-9._:-]{1,253}$/;
 
 /**
- * Signed state: base64url("gcal|tenantSlug|staffId-or-owner|returnHost|exp|hmac").
- * The caller passes an already-sanitized returnHost (see gbpReturnHost).
+ * Signed state (defense-in-depth):
+ * base64url("gcal2|flowId|tenantSlug|returnHost|exp|hmac").
+ * Authoritative state (staffId, initiatorIdentity, nonceHash, single-use) lives
+ * server-side in `cal_google_oauth_states`.
  */
 export function encodeGcalState(input: {
+  flowId: string;
   tenantSlug: string;
-  staffId: string | null;
   returnHost: string;
   secret: string;
   now?: number;
+  expiresAtMs?: number;
 }): string {
   if (!input.secret) throw new Error("OAuth state secret is required");
+  const flowId = String(input.flowId || "").trim();
   const slug = String(input.tenantSlug || "").trim().toLowerCase();
-  const staff = input.staffId ? String(input.staffId).trim() : GCAL_OWNER_STAFF_KEY;
   const host = String(input.returnHost || "").trim().toLowerCase();
-  if (!STATE_SAFE_RE.test(slug) || !STATE_SAFE_RE.test(staff) || !STATE_SAFE_RE.test(host)) {
+  if (!STATE_SAFE_RE.test(flowId) || !STATE_SAFE_RE.test(slug) || !STATE_SAFE_RE.test(host)) {
     throw new Error("Invalid OAuth state input");
   }
-  const exp = String((input.now ?? Date.now()) + GCAL_STATE_TTL_MS);
-  const payload = `${GCAL_STATE_PURPOSE}|${slug}|${staff}|${host}|${exp}`;
+  const expNum =
+    typeof input.expiresAtMs === "number" && Number.isFinite(input.expiresAtMs)
+      ? Math.floor(input.expiresAtMs)
+      : (input.now ?? Date.now()) + GCAL_STATE_TTL_MS;
+  const exp = String(expNum);
+  const payload = `${GCAL_STATE_PURPOSE}|${flowId}|${slug}|${host}|${exp}`;
   return Buffer.from(`${payload}|${signStatePayload(payload, input.secret)}`).toString("base64url");
 }
 
@@ -224,7 +317,13 @@ export function parseGcalState(
   state: string,
   secret: string,
   now: number = Date.now()
-): { tenantSlug?: string; staffId?: string | null; returnHost?: string; error?: "missing" | "invalid" | "expired" } {
+): {
+  flowId?: string;
+  tenantSlug?: string;
+  returnHost?: string;
+  expiresAtMs?: number;
+  error?: "missing" | "invalid" | "expired";
+} {
   const raw = String(state || "").trim();
   if (!raw) return { error: "missing" };
   if (!secret) return { error: "invalid" };
@@ -236,16 +335,22 @@ export function parseGcalState(
   }
   const parts = decoded.split("|");
   if (parts.length !== 6) return { error: "invalid" };
-  const [purpose, slug, staff, host, exp, sig] = parts;
-  if (purpose !== GCAL_STATE_PURPOSE || !slug || !staff || !host || !exp || !sig) return { error: "invalid" };
-  const expected = signStatePayload(`${purpose}|${slug}|${staff}|${host}|${exp}`, secret);
+  const [purpose, flowId, slug, host, exp, sig] = parts;
+  if (purpose !== GCAL_STATE_PURPOSE || !flowId || !slug || !host || !exp || !sig) {
+    return { error: "invalid" };
+  }
+  if (!STATE_SAFE_RE.test(flowId) || !STATE_SAFE_RE.test(slug) || !STATE_SAFE_RE.test(host)) {
+    return { error: "invalid" };
+  }
+  const expected = signStatePayload(`${purpose}|${flowId}|${slug}|${host}|${exp}`, secret);
   if (!constantTimeEqualStrings(expected, sig)) return { error: "invalid" };
   const expNum = Number(exp);
   if (!Number.isFinite(expNum) || expNum < now) return { error: "expired" };
   return {
+    flowId,
     tenantSlug: slug.toLowerCase(),
-    staffId: staff === GCAL_OWNER_STAFF_KEY ? null : staff,
-    returnHost: host,
+    returnHost: host.toLowerCase(),
+    expiresAtMs: expNum,
   };
 }
 

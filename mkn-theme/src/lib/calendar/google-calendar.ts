@@ -15,16 +15,22 @@ import {
 import { canonicalTenantSlug, getServiceRoleDb } from "@/lib/mken/tenant";
 import {
   GCAL_SCOPES,
+  GCAL_STATE_TTL_MS,
+  GCAL_STATE_TTL_SECONDS,
   GCAL_WATCH_TTL_SECONDS,
   GCAL_WEBHOOK_PATH,
   buildEventsListQuery,
   buildExternalBusyBlocks,
   buildGcalAuthUrl,
   buildGcalRedirectUri,
+  constantTimeEqualStrings,
   detectAppointmentOverlaps,
   encodeGcalState,
   generateChannelToken,
+  generateGcalFlowId,
+  generateGcalOAuthNonce,
   hashChannelToken,
+  hashGcalOAuthNonce,
   isBusyExternalEvent,
   isMissingGcalTableError,
   isWithinStorageWindow,
@@ -32,6 +38,7 @@ import {
   parseGcalState,
   publicHttpsOrigin,
   shouldThrottleSync,
+  verifyGcalOAuthNonceHash,
   verifyWebhookNotification,
   watchNeedsRenewal,
   type ExternalBusyBlock,
@@ -64,12 +71,27 @@ type Db = SupabaseClient;
 const CONN_TABLE = "cal_google_connections";
 const CAL_TABLE = "cal_google_calendars";
 const EVENT_TABLE = "cal_google_events";
+const OAUTH_STATE_TABLE = "cal_google_oauth_states";
+const DOMAINS_TABLE = "mken_tenant_domains";
 const GCAL_API = "https://www.googleapis.com/calendar/v3";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const GOOGLE_FETCH_TIMEOUT_MS = 15_000;
 const MAX_PAGES_PER_SYNC = 40;
 const UPSERT_CHUNK = 200;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CUSTOM_HOST_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+interface OAuthStateRow {
+  id: string;
+  tenant_slug: string;
+  staff_id: string | null;
+  initiator_identity: string;
+  nonce_hash: string;
+  return_host: string;
+  expires_at: string;
+  consumed_at: string | null;
+}
 
 export const GCAL_MIGRATION_PENDING_MESSAGE =
   "جداول مزامنة Google Calendar غير مُنشأة بعد. طبّق ترحيل قاعدة البيانات 20261229100000_google_calendar_sync.sql.";
@@ -283,41 +305,146 @@ async function findConnectionForStaff(db: Db, tenantId: string, staffId: string 
 }
 
 // ---------------------------------------------------------------------------
-// OAuth connect + callback
+// OAuth connect + callback state validation + atomic completion consumption
 // ---------------------------------------------------------------------------
 
-export async function beginGcalConnect(
+function extractStrictHostname(raw: string): string | null {
+  const first = String(raw || "").split(",")[0]?.trim() || "";
+  if (!first || /[\s/\\@#?'"<>]/.test(first)) return null;
+  const host = first.replace(/:\d+$/, "").replace(/\.$/, "").toLowerCase();
+  if (!host || host.length > 253) return null;
+  return host;
+}
+
+/**
+ * Validates an OAuth return host via `gbpReturnHost` (platform hosts, tenant
+ * subdomains, known custom hosts), and additionally permits active custom
+ * domains registered to `tenantSlug` in `mken_tenant_domains`. Never returns
+ * an untrusted or cross-tenant host.
+ */
+export async function resolveGcalReturnHost(
+  hostname: string,
   tenantSlug: string,
-  staffId: string | null,
-  requestHost: string
-): Promise<{ url?: string; error?: string; status?: number }> {
+  db?: Db | null
+): Promise<string> {
+  const tid = tenantSlug ? tenantKey(tenantSlug) : "";
+  const validated = gbpReturnHost(hostname || "", tid);
+  const candidate = extractStrictHostname(hostname || "");
+  if (!candidate || candidate === validated) return validated;
+
+  if (
+    !tid ||
+    !CUSTOM_HOST_RE.test(candidate) ||
+    candidate === "mken.live" ||
+    candidate === "www.mken.live" ||
+    candidate.endsWith(".mken.live") ||
+    candidate.endsWith(".vercel.app") ||
+    candidate.endsWith(".localhost") ||
+    candidate === "localhost" ||
+    candidate === "127.0.0.1"
+  ) {
+    return validated;
+  }
+
+  const client = db ?? requireDb();
+  if (!client) return validated;
+  try {
+    const { data, error } = await client
+      .from(DOMAINS_TABLE)
+      .select("tenant_slug")
+      .eq("hostname", candidate)
+      .eq("status", "active")
+      .maybeSingle();
+    if (!error && data) {
+      const boundSlug = tenantKey(String((data as { tenant_slug?: string | null }).tenant_slug || ""));
+      if (boundSlug && boundSlug === tid) return candidate;
+    }
+  } catch {
+    // Fail closed to gbpReturnHost fallback
+  }
+  return validated;
+}
+
+export async function beginGcalConnect(input: {
+  tenantSlug: string;
+  staffId: string | null;
+  requestHost: string;
+  initiatorIdentity: string;
+  now?: number;
+}): Promise<{
+  url?: string;
+  browserNonce?: string;
+  returnHost?: string;
+  maxAgeSeconds?: number;
+  error?: string;
+  status?: number;
+}> {
   const db = requireDb();
   if (!db) return { error: "قاعدة البيانات غير مهيأة على الخادم", status: 500 };
   if (!isGcalOAuthConfigured()) {
     return { error: "إعدادات Google OAuth أو مفتاح تشفير التوكنات غير مهيأة على الخادم", status: 503 };
   }
   if (await isGcalMigrationPending(db)) return { error: GCAL_MIGRATION_PENDING_MESSAGE, status: 409 };
-  const tid = tenantKey(tenantSlug);
-  if (staffId && !(await staffBelongsToTenant(db, tid, staffId))) {
+  const tid = tenantKey(input.tenantSlug);
+  const initiatorIdentity = String(input.initiatorIdentity || "").trim();
+  if (!tid || !initiatorIdentity) {
+    return { error: "الجلسة غير صالحة لبدء ربط Google Calendar", status: 401 };
+  }
+  if (input.staffId && !(await staffBelongsToTenant(db, tid, input.staffId))) {
     return { error: "الموظف غير موجود في هذه المنشأة", status: 404 };
   }
+
+  const returnHost = await resolveGcalReturnHost(input.requestHost || "www.mken.live", tid, db);
+  const flowId = generateGcalFlowId();
+  const browserNonce = generateGcalOAuthNonce();
+  const nonceHash = hashGcalOAuthNonce(browserNonce);
+  const nowMs = input.now ?? Date.now();
+  const expiresAtMs = nowMs + GCAL_STATE_TTL_MS;
+  const expiresAtIso = new Date(expiresAtMs).toISOString();
+
+  const { error: insertErr } = await db.from(OAUTH_STATE_TABLE).insert({
+    id: flowId,
+    tenant_slug: tid,
+    staff_id: input.staffId || null,
+    initiator_identity: initiatorIdentity,
+    nonce_hash: nonceHash,
+    return_host: returnHost,
+    expires_at: expiresAtIso,
+    consumed_at: null,
+  });
+  if (insertErr) {
+    if (isMissingGcalTableError(insertErr)) {
+      return { error: GCAL_MIGRATION_PENDING_MESSAGE, status: 409 };
+    }
+    return { error: safeError(insertErr.message), status: 500 };
+  }
+
   const { clientId } = oauthClient();
   const state = encodeGcalState({
+    flowId,
     tenantSlug: tid,
-    staffId,
-    returnHost: gbpReturnHost(requestHost || "www.mken.live", tid),
+    returnHost,
     secret: stateSecret(),
+    expiresAtMs,
   });
-  return { url: buildGcalAuthUrl({ clientId, redirectUri: gcalRedirectUri(), state }) };
+  return {
+    url: buildGcalAuthUrl({ clientId, redirectUri: gcalRedirectUri(), state }),
+    browserNonce,
+    returnHost,
+    maxAgeSeconds: GCAL_STATE_TTL_SECONDS,
+  };
 }
 
-export function parseGcalCallbackState(state: string): {
+export async function parseGcalCallbackState(
+  state: string,
+  now: number = Date.now()
+): Promise<{
+  flowId?: string;
   tenantSlug?: string;
-  staffId?: string | null;
   returnHost?: string;
   error?: string;
-} {
-  const parsed = parseGcalState(state, stateSecret());
+}> {
+  const parsed = parseGcalState(state, stateSecret(), now);
   if (parsed.error) {
     const message =
       parsed.error === "expired"
@@ -327,11 +454,113 @@ export function parseGcalCallbackState(state: string): {
           : "حالة الربط غير صالحة";
     return { error: message };
   }
-  const tenantSlug = parsed.tenantSlug || "";
+  const tenantSlug = tenantKey(parsed.tenantSlug || "");
+  const returnHost = await resolveGcalReturnHost(parsed.returnHost || "", tenantSlug);
   return {
+    flowId: parsed.flowId,
     tenantSlug,
-    staffId: parsed.staffId ?? null,
-    returnHost: gbpReturnHost(parsed.returnHost || "", tenantSlug),
+    returnHost,
+  };
+}
+
+/**
+ * Verifies session + browser nonce binding and atomically marks the pending
+ * server-side OAuth state row as consumed BEFORE exchanging the authorization code.
+ */
+export async function consumeGcalOAuthState(input: {
+  flowId: string;
+  tenantSlug: string;
+  initiatorIdentity: string;
+  cookieNonce: string;
+  returnHost: string;
+  now?: Date;
+}): Promise<
+  | { ok: true; staffId: string | null; returnHost: string }
+  | { ok: false; error: string }
+> {
+  const db = requireDb();
+  if (!db) return { ok: false, error: "قاعدة البيانات غير مهيأة على الخادم" };
+
+  const flowId = String(input.flowId || "").trim();
+  const tid = tenantKey(input.tenantSlug);
+  const initiatorIdentity = String(input.initiatorIdentity || "").trim();
+  const cookieNonce = String(input.cookieNonce || "").trim();
+  if (!flowId || !tid || !initiatorIdentity || !cookieNonce) {
+    return { ok: false, error: "تعذّر التحقق من جلسة الربط. أعد المحاولة." };
+  }
+
+  const validatedReturnHost = await resolveGcalReturnHost(input.returnHost || "", tid, db);
+  const nowDate = input.now ?? new Date();
+  const nowIsoStr = nowDate.toISOString();
+
+  // Read pending row first to perform constant-time checks on principal + nonce hash
+  const { data: pending, error: readErr } = await db
+    .from(OAUTH_STATE_TABLE)
+    .select("id, tenant_slug, staff_id, initiator_identity, nonce_hash, return_host, expires_at, consumed_at")
+    .eq("id", flowId)
+    .maybeSingle();
+
+  if (readErr) {
+    if (isMissingGcalTableError(readErr)) {
+      return { ok: false, error: GCAL_MIGRATION_PENDING_MESSAGE };
+    }
+    return { ok: false, error: safeError(readErr.message) };
+  }
+  if (!pending) {
+    return { ok: false, error: "طلب الربط غير موجود أو منتهي الصلاحية. أعد المحاولة." };
+  }
+
+  const row = pending as OAuthStateRow;
+  if (row.consumed_at !== null && row.consumed_at !== undefined) {
+    return { ok: false, error: "تم استخدام طلب الربط مسبقاً. أعد المحاولة." };
+  }
+  const expMs = Date.parse(row.expires_at);
+  if (!Number.isFinite(expMs) || expMs <= nowDate.getTime()) {
+    return { ok: false, error: "انتهت صلاحية طلب الربط. أعد المحاولة." };
+  }
+  if (tenantKey(row.tenant_slug) !== tid) {
+    return { ok: false, error: "طلب الربط لا يطابق المنشأة الحالية." };
+  }
+  if (!constantTimeEqualStrings(row.initiator_identity, initiatorIdentity)) {
+    return { ok: false, error: "جلسة المستخدم لا تطابق الجلسة التي بدأت الربط." };
+  }
+  if (!verifyGcalOAuthNonceHash(cookieNonce, row.nonce_hash)) {
+    return { ok: false, error: "متصفح إكمال الربط لا يطابق المتصفح الذي بدأ الطلب." };
+  }
+  if (row.return_host !== validatedReturnHost) {
+    return { ok: false, error: "نطاق إكمال الربط غير مطابق." };
+  }
+
+  // Atomic single-use conditional update before exchanging any Google OAuth code
+  const cookieNonceHash = hashGcalOAuthNonce(cookieNonce);
+  const { data: updated, error: updateErr } = await db
+    .from(OAUTH_STATE_TABLE)
+    .update({ consumed_at: nowIsoStr })
+    .eq("id", flowId)
+    .eq("tenant_slug", tid)
+    .eq("initiator_identity", initiatorIdentity)
+    .eq("nonce_hash", cookieNonceHash)
+    .eq("return_host", validatedReturnHost)
+    .is("consumed_at", null)
+    .gt("expires_at", nowIsoStr)
+    .select("id, tenant_slug, staff_id, return_host, consumed_at");
+
+  if (updateErr) {
+    if (isMissingGcalTableError(updateErr)) {
+      return { ok: false, error: GCAL_MIGRATION_PENDING_MESSAGE };
+    }
+    return { ok: false, error: safeError(updateErr.message) };
+  }
+
+  const rows = Array.isArray(updated) ? (updated as Array<{ staff_id?: string | null; return_host?: string }>) : [];
+  if (rows.length !== 1) {
+    return { ok: false, error: "تم استخدام طلب الربط مسبقاً أو انتهت صلاحيته. أعد المحاولة." };
+  }
+
+  return {
+    ok: true,
+    staffId: rows[0].staff_id || null,
+    returnHost: rows[0].return_host || validatedReturnHost,
   };
 }
 
@@ -1305,6 +1534,14 @@ export async function runGcalCron(options: { budgetMs?: number } = {}): Promise<
       .update({ last_sync_at: nowIso(), updated_at: nowIso() })
       .eq("tenant_id", conn.tenant_id)
       .eq("id", conn.id);
+  }
+
+  // Best-effort cleanup of expired OAuth state rows older than 24 hours
+  try {
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    await db.from(OAUTH_STATE_TABLE).delete().lt("expires_at", cutoff);
+  } catch {
+    /* non-fatal */
   }
 
   return { success: true, processed, renewed, synced, failed };

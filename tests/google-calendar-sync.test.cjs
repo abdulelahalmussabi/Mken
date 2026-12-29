@@ -2,6 +2,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { PGlite } = require("@electric-sql/pglite");
@@ -96,6 +97,8 @@ function createMockDb(initialTables = {}, options = {}) {
     cal_google_connections: [],
     cal_google_calendars: [],
     cal_google_events: [],
+    cal_google_oauth_states: [],
+    mken_tenant_domains: [],
     cal_appointments: [],
     cal_staff: [],
     ...initialTables,
@@ -108,7 +111,7 @@ function createMockDb(initialTables = {}, options = {}) {
       const val = row[f.col];
       if (f.op === "eq" && val !== f.val) return false;
       if (f.op === "neq" && val === f.val) return false;
-      if (f.op === "is" && val !== f.val) return false;
+      if (f.op === "is" && (val ?? null) !== f.val) return false;
       if (f.op === "in" && (!Array.isArray(f.val) || !f.val.includes(val))) return false;
       if (f.op === "lt" && !(Date.parse(val) < Date.parse(f.val))) return false;
       if (f.op === "gt" && !(Date.parse(val) > Date.parse(f.val))) return false;
@@ -144,7 +147,7 @@ function createMockDb(initialTables = {}, options = {}) {
         if (state.op === "insert") {
           const items = Array.isArray(state.payload) ? state.payload : [state.payload];
           const inserted = items.map((item) => {
-            const copy = { id: item.id || `row-${seq++}`, ...item };
+            const copy = { id: item.id || randomUUID(), ...item };
             rows.push(copy);
             return { ...copy };
           });
@@ -168,7 +171,7 @@ function createMockDb(initialTables = {}, options = {}) {
               rows[idx] = { ...rows[idx], ...item };
               out.push({ ...rows[idx] });
             } else {
-              const copy = { id: item.id || `row-${seq++}`, ...item };
+              const copy = { id: item.id || randomUUID(), ...item };
               rows.push(copy);
               out.push({ ...copy });
             }
@@ -183,6 +186,9 @@ function createMockDb(initialTables = {}, options = {}) {
               rows[i] = { ...rows[i], ...state.payload };
               updated.push({ ...rows[i] });
             }
+          }
+          if (state.singleMode === "maybeSingle" || state.singleMode === "single") {
+            return { data: updated[0] || null, error: null };
           }
           return { data: updated, error: null };
         }
@@ -292,6 +298,108 @@ function createMockDb(initialTables = {}, options = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// Minimal `next/server` NextResponse mock for route handler integration tests
+// ---------------------------------------------------------------------------
+
+function createNextServerMock() {
+  function formatSetCookie(name, value, opts = {}) {
+    const parts = [`${name}=${encodeURIComponent(String(value ?? ""))}`];
+    if (opts.path) parts.push(`Path=${opts.path}`);
+    if (typeof opts.maxAge === "number") parts.push(`Max-Age=${opts.maxAge}`);
+    if (opts.httpOnly) parts.push("HttpOnly");
+    if (opts.secure) parts.push("Secure");
+    if (opts.sameSite) {
+      const s = String(opts.sameSite).toLowerCase();
+      parts.push(`SameSite=${s === "lax" ? "Lax" : s === "strict" ? "Strict" : "None"}`);
+    }
+    if (opts.domain) parts.push(`Domain=${opts.domain}`);
+    return parts.join("; ");
+  }
+
+  class MockNextResponse {
+    constructor(body, init = {}) {
+      this._body = body;
+      this.status = init.status ?? 200;
+      this.headers = new Headers(init.headers || {});
+      this._setCookies = [];
+      this.cookies = {
+        set: (name, value, opts = {}) => {
+          const serialized = formatSetCookie(name, value, opts);
+          this._setCookies.push({ name, value: String(value ?? ""), opts, raw: serialized });
+          this.headers.append("set-cookie", serialized);
+        },
+      };
+    }
+
+    async json() {
+      return typeof this._body === "string" ? JSON.parse(this._body) : this._body;
+    }
+
+    static json(data, init = {}) {
+      const headers = new Headers(init.headers || {});
+      if (!headers.has("content-type")) headers.set("content-type", "application/json");
+      return new MockNextResponse(JSON.stringify(data), { ...init, headers });
+    }
+
+    static redirect(url, status = 307) {
+      const headers = new Headers({ location: typeof url === "string" ? url : url.toString() });
+      return new MockNextResponse(null, { status, headers });
+    }
+  }
+
+  return { NextResponse: MockNextResponse };
+}
+
+function buildOAuthRouteHarness({ db, scopeResolver }) {
+  const nextServer = createNextServerMock();
+  const loader = createTsLoader({
+    "next/server": nextServer,
+    "@/lib/mken/tenant": {
+      canonicalTenantSlug: (s) => String(s || "").trim().toLowerCase(),
+      getServiceRoleDb: () => db,
+    },
+    "@/lib/mken/saas-guard": {
+      gatedTenantScope: async (req, feature) => scopeResolver(req, feature),
+    },
+  });
+  return {
+    googleRoute: loader(path.join(THEME_SRC, "app", "api", "calendar", "google", "route.ts")),
+    callbackRoute: loader(path.join(THEME_SRC, "app", "api", "google-calendar", "callback", "route.ts")),
+    completeRoute: loader(path.join(THEME_SRC, "app", "api", "calendar", "google", "complete", "route.ts")),
+    gcalMod: loader(path.join(THEME_SRC, "lib", "calendar", "google-calendar.ts")),
+    oauthMod: loader(path.join(THEME_SRC, "lib", "mken", "google-oauth.ts")),
+  };
+}
+
+function withGcalOAuthEnv(fn) {
+  const keys = [
+    "TOKEN_ENCRYPTION_KEY",
+    "ADMIN_SESSION_SECRET",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "NEXT_PUBLIC_SITE_URL",
+    "GOOGLE_CALENDAR_REDIRECT_URI",
+  ];
+  const prev = {};
+  for (const k of keys) prev[k] = process.env[k];
+  process.env.TOKEN_ENCRYPTION_KEY = "unit-test-encryption-key-for-gcal-sync";
+  process.env.ADMIN_SESSION_SECRET = "unit-test-admin-session-secret-for-gcal";
+  process.env.GOOGLE_CLIENT_ID = "unit-gcal-client-id.apps.googleusercontent.com";
+  process.env.GOOGLE_CLIENT_SECRET = "unit-gcal-client-secret";
+  process.env.NEXT_PUBLIC_SITE_URL = "https://www.mken.live";
+  delete process.env.GOOGLE_CALENDAR_REDIRECT_URI;
+
+  return Promise.resolve()
+    .then(fn)
+    .finally(() => {
+      for (const k of keys) {
+        if (prev[k] === undefined) delete process.env[k];
+        else process.env[k] = prev[k];
+      }
+    });
+}
+
+// ---------------------------------------------------------------------------
 // Test runner
 // ---------------------------------------------------------------------------
 
@@ -354,52 +462,626 @@ async function main() {
     ]);
   });
 
-  await test("signed HMAC state encodes owner/staff, verifies timing-safe, rejects tamper & expiry", () => {
+  await test("signed HMAC state encodes flowId/tenant/host, verifies timing-safe, rejects tamper, legacy v1 & expiry", () => {
     const signingKey = "test-hmac-signing-key-for-gcal-unit";
     const now = 1_800_000_000_000;
+    const flowId = syncMod.generateGcalFlowId();
 
-    // Owner-level state
-    const ownerState = syncMod.encodeGcalState({
+    const signedState = syncMod.encodeGcalState({
+      flowId,
       tenantSlug: "LawFirm",
-      staffId: null,
       returnHost: "lawfirm.mken.live",
       secret: signingKey,
       now,
     });
-    const parsedOwner = syncMod.parseGcalState(ownerState, signingKey, now + 5 * 60_000);
-    assert.equal(parsedOwner.error, undefined);
-    assert.equal(parsedOwner.tenantSlug, "lawfirm");
-    assert.equal(parsedOwner.staffId, null);
-    assert.equal(parsedOwner.returnHost, "lawfirm.mken.live");
-
-    // Staff-level state
-    const staffUuid = "11111111-1111-4111-8111-111111111111";
-    const staffState = syncMod.encodeGcalState({
-      tenantSlug: "lawfirm",
-      staffId: staffUuid,
-      returnHost: "www.mken.live",
-      secret: signingKey,
-      now,
-    });
-    const parsedStaff = syncMod.parseGcalState(staffState, signingKey, now + 1000);
-    assert.equal(parsedStaff.tenantSlug, "lawfirm");
-    assert.equal(parsedStaff.staffId, staffUuid);
+    const parsed = syncMod.parseGcalState(signedState, signingKey, now + 5 * 60_000);
+    assert.equal(parsed.error, undefined);
+    assert.equal(parsed.flowId, flowId);
+    assert.equal(parsed.tenantSlug, "lawfirm");
+    assert.equal(parsed.returnHost, "lawfirm.mken.live");
 
     // Expired after 20 min
-    const expired = syncMod.parseGcalState(ownerState, signingKey, now + 21 * 60_000);
+    const expired = syncMod.parseGcalState(signedState, signingKey, now + 21 * 60_000);
     assert.equal(expired.error, "expired");
 
     // Wrong signing key
-    const wrongKey = syncMod.parseGcalState(ownerState, "wrong-key", now + 1000);
+    const wrongKey = syncMod.parseGcalState(signedState, "wrong-key", now + 1000);
     assert.equal(wrongKey.error, "invalid");
 
     // Tampered payload
-    const rawDecoded = Buffer.from(ownerState, "base64url").toString("utf8");
+    const rawDecoded = Buffer.from(signedState, "base64url").toString("utf8");
     const tampered = Buffer.from(rawDecoded.replace("lawfirm", "other"), "utf8").toString("base64url");
     assert.equal(syncMod.parseGcalState(tampered, signingKey, now + 1000).error, "invalid");
 
+    // Legacy v1 purpose ("gcal|...") rejected
+    const legacyState = Buffer.from(rawDecoded.replace(/^gcal2\|/, "gcal|"), "utf8").toString("base64url");
+    assert.equal(syncMod.parseGcalState(legacyState, signingKey, now + 1000).error, "invalid");
+
     // Missing state
     assert.equal(syncMod.parseGcalState("", signingKey, now).error, "missing");
+
+    // Nonce hash & initiator identity helpers
+    const nonce = syncMod.generateGcalOAuthNonce();
+    const hash = syncMod.hashGcalOAuthNonce(nonce);
+    assert.match(hash, /^[0-9a-f]{64}$/);
+    assert.equal(syncMod.verifyGcalOAuthNonceHash(nonce, hash), true);
+    assert.equal(syncMod.verifyGcalOAuthNonceHash("wrong-nonce", hash), false);
+    assert.equal(syncMod.verifyGcalOAuthNonceHash("", hash), false);
+
+    const idA = syncMod.deriveGcalInitiatorIdentity({ email: "Owner@Firm.sa", role: "client", clientSlug: "firm" });
+    const idB = syncMod.deriveGcalInitiatorIdentity({ email: "other@firm.sa", role: "client", clientSlug: "firm" });
+    const idSuper = syncMod.deriveGcalInitiatorIdentity({ email: "owner@firm.sa", role: "super" });
+    assert.ok(idA);
+    assert.notEqual(idA, idB);
+    assert.notEqual(idA, idSuper);
+    assert.equal(syncMod.deriveGcalInitiatorIdentity(null), null);
+  });
+
+  // -------------------------------------------------------------------------
+  // 1b. Hardened OAuth flow binding integration tests
+  // -------------------------------------------------------------------------
+
+  await test("OAuth binding happy path: start -> callback forward (no exchange) -> complete consumes atomically before token exchange", async () => {
+    await withGcalOAuthEnv(async () => {
+      const staffUuid = "11111111-1111-4111-8111-111111111111";
+      const db = createMockDb({
+        cal_staff: [{ id: staffUuid, tenant_id: "lawfirm", name: "Lawyer One" }],
+      });
+      const currentSession = { email: "owner@lawfirm.sa", role: "client", clientSlug: "lawfirm" };
+      const { googleRoute, callbackRoute, completeRoute } = buildOAuthRouteHarness({
+        db,
+        scopeResolver: () => ({ slug: "lawfirm", session: currentSession }),
+      });
+
+      let tokenExchangeCalls = 0;
+      let consumedBeforeExchange = false;
+      const origFetch = globalThis.fetch;
+      globalThis.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes("oauth2.googleapis.com/token")) {
+          tokenExchangeCalls++;
+          consumedBeforeExchange = Boolean(db.tables.cal_google_oauth_states[0]?.consumed_at);
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              access_token: "gcal-access-tok",
+              refresh_token: "gcal-refresh-tok",
+              expires_in: 3600,
+              scope: syncMod.GCAL_SCOPES.join(" "),
+            }),
+            text: async () => "{}",
+          };
+        }
+        if (u.includes("/users/me/calendarList")) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                items: [{ id: "lawyer@lawfirm.sa", summary: "Lawyer Primary", primary: true }],
+              }),
+          };
+        }
+        if (u.includes("/events/watch")) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({ resourceId: "res-1", expiration: String(Date.now() + 86400_000) }),
+          };
+        }
+        if (u.includes("/events?")) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({ items: [], nextSyncToken: "sync-v1" }),
+          };
+        }
+        throw new Error(`Unexpected fetch URL: ${u}`);
+      };
+
+      try {
+        // 1. Initiate OAuth flow
+        const startReq = new Request("https://www.mken.live/api/calendar/google?client=lawfirm", {
+          method: "POST",
+          headers: { "content-type": "application/json", host: "www.mken.live" },
+          body: JSON.stringify({ action: "connect", staffId: staffUuid }),
+        });
+        const startRes = await googleRoute.POST(startReq);
+        assert.equal(startRes.status, 200);
+        assert.equal(startRes.headers.get("cache-control"), "no-store");
+        const startBody = await startRes.json();
+        assert.equal(startBody.success, true);
+
+        const authUrl = new URL(startBody.url);
+        assert.equal(authUrl.searchParams.get("redirect_uri"), "https://www.mken.live/api/google-calendar/callback");
+        const state = authUrl.searchParams.get("state");
+        assert.ok(state);
+
+        // Verify browser nonce cookie attributes and hashed server-side row
+        const nonceCookie = startRes._setCookies.find((c) => c.name === syncMod.GCAL_OAUTH_NONCE_COOKIE);
+        assert.ok(nonceCookie, "connect must set mken_gcal_oauth_nonce cookie");
+        assert.equal(nonceCookie.opts.httpOnly, true);
+        assert.equal(nonceCookie.opts.sameSite, "lax");
+        assert.equal(nonceCookie.opts.secure, true);
+        assert.equal(nonceCookie.opts.path, "/api/calendar/google");
+        assert.equal(nonceCookie.opts.maxAge, syncMod.GCAL_STATE_TTL_SECONDS);
+
+        assert.equal(db.tables.cal_google_oauth_states.length, 1);
+        const stateRow = db.tables.cal_google_oauth_states[0];
+        assert.equal(stateRow.tenant_slug, "lawfirm");
+        assert.equal(stateRow.staff_id, staffUuid);
+        assert.equal(stateRow.return_host, "www.mken.live");
+        assert.equal(stateRow.consumed_at, null);
+        assert.notEqual(stateRow.nonce_hash, nonceCookie.value, "raw nonce must never be stored in DB");
+        assert.equal(stateRow.nonce_hash, syncMod.hashGcalOAuthNonce(nonceCookie.value));
+
+        // 2. Callback on www.mken.live forwards ONLY (no token exchange)
+        const cbReq = new Request(
+          `https://www.mken.live/api/google-calendar/callback?code=auth-code-123&state=${encodeURIComponent(state)}`,
+          { headers: { host: "www.mken.live" } }
+        );
+        const cbRes = await callbackRoute.GET(cbReq);
+        assert.equal(cbRes.status, 302);
+        assert.equal(cbRes.headers.get("cache-control"), "no-store");
+        assert.equal(tokenExchangeCalls, 0, "callback must never exchange OAuth code");
+        assert.equal(db.tables.cal_google_connections.length, 0);
+        assert.equal(db.tables.cal_google_oauth_states[0].consumed_at, null);
+
+        const forwardUrl = new URL(cbRes.headers.get("location"));
+        assert.equal(forwardUrl.origin, "https://www.mken.live");
+        assert.equal(forwardUrl.pathname, "/api/calendar/google/complete");
+        assert.equal(forwardUrl.searchParams.get("code"), "auth-code-123");
+        assert.equal(forwardUrl.searchParams.get("state"), state);
+
+        // 3. Complete on originating host with matching session + nonce cookie
+        const completeReq = new Request(forwardUrl.toString(), {
+          headers: {
+            host: "www.mken.live",
+            cookie: `${syncMod.GCAL_OAUTH_NONCE_COOKIE}=${encodeURIComponent(nonceCookie.value)}`,
+          },
+        });
+        const completeRes = await completeRoute.GET(completeReq);
+        assert.equal(completeRes.status, 302);
+        assert.equal(completeRes.headers.get("cache-control"), "no-store");
+        assert.equal(tokenExchangeCalls, 1);
+        assert.equal(consumedBeforeExchange, true, "state row must be atomically consumed BEFORE token exchange");
+        assert.ok(db.tables.cal_google_oauth_states[0].consumed_at);
+        assert.equal(db.tables.cal_google_connections.length, 1);
+        assert.equal(db.tables.cal_google_connections[0].tenant_id, "lawfirm");
+        assert.equal(db.tables.cal_google_connections[0].staff_id, staffUuid);
+
+        const clearedCookie = completeRes._setCookies.find((c) => c.name === syncMod.GCAL_OAUTH_NONCE_COOKIE);
+        assert.ok(clearedCookie, "complete must clear mken_gcal_oauth_nonce cookie");
+        assert.equal(clearedCookie.opts.maxAge, 0);
+        assert.equal(clearedCookie.opts.path, "/api/calendar/google");
+
+        const doneUrl = new URL(completeRes.headers.get("location"));
+        assert.equal(doneUrl.origin, "https://www.mken.live");
+        assert.equal(doneUrl.pathname, "/admin/calendar");
+        assert.equal(doneUrl.searchParams.get("client"), "lawfirm");
+        assert.equal(doneUrl.searchParams.get("gcal_connect"), "success");
+      } finally {
+        globalThis.fetch = origFetch;
+      }
+    });
+  });
+
+  await test("OAuth binding supports super-admin on www.mken.live, subdomain handoff, custom domain handoff, and localhost", async () => {
+    await withGcalOAuthEnv(async () => {
+      const scenarios = [
+        {
+          label: "super-admin on www.mken.live",
+          slug: "lawfirm",
+          originHost: "www.mken.live",
+          expectedOrigin: "https://www.mken.live",
+          expectSecure: true,
+          session: { email: "super@mken.live", role: "super" },
+        },
+        {
+          label: "tenant subdomain",
+          slug: "lawfirm",
+          originHost: "lawfirm.mken.live",
+          expectedOrigin: "https://lawfirm.mken.live",
+          expectSecure: true,
+          session: { email: "owner@lawfirm.sa", role: "client", clientSlug: "lawfirm" },
+        },
+        {
+          label: "known custom domain (rewa.care)",
+          slug: "rewa",
+          originHost: "rewa.care",
+          expectedOrigin: "https://rewa.care",
+          expectSecure: true,
+          session: { email: "owner@rewa.care", role: "client", clientSlug: "rewa" },
+        },
+        {
+          label: "DB active custom domain",
+          slug: "clinic",
+          originHost: "clinic.example.sa",
+          expectedOrigin: "https://clinic.example.sa",
+          expectSecure: true,
+          session: { email: "owner@clinic.example.sa", role: "client", clientSlug: "clinic" },
+          customDomains: [{ tenant_slug: "clinic", hostname: "clinic.example.sa", status: "active" }],
+        },
+        {
+          label: "localhost HTTP dev",
+          slug: "lawfirm",
+          originHost: "localhost:3000",
+          expectedOrigin: "http://localhost",
+          expectSecure: false,
+          session: { email: "owner@lawfirm.sa", role: "client", clientSlug: "lawfirm" },
+        },
+      ];
+
+      for (const sc of scenarios) {
+        const db = createMockDb({
+          mken_tenant_domains: sc.customDomains || [],
+        });
+        const { googleRoute, callbackRoute, completeRoute } = buildOAuthRouteHarness({
+          db,
+          scopeResolver: (req) => {
+            // Simulate super-admin requiring ?client= on platform host
+            if (sc.session.role === "super") {
+              const clientParam = new URL(req.url).searchParams.get("client");
+              if (!clientParam) return { status: 400, message: "missing client" };
+              return { slug: clientParam, session: sc.session };
+            }
+            return { slug: sc.slug, session: sc.session };
+          },
+        });
+
+        let exchanges = 0;
+        const origFetch = globalThis.fetch;
+        globalThis.fetch = async (url) => {
+          const u = String(url);
+          if (u.includes("oauth2.googleapis.com/token")) {
+            exchanges++;
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                access_token: "at",
+                refresh_token: "rt",
+                expires_in: 3600,
+                scope: syncMod.GCAL_SCOPES.join(" "),
+              }),
+              text: async () => "{}",
+            };
+          }
+          if (u.includes("/users/me/calendarList")) {
+            return { ok: true, status: 200, text: async () => JSON.stringify({ items: [] }) };
+          }
+          return { ok: true, status: 200, text: async () => JSON.stringify({ items: [] }) };
+        };
+
+        try {
+          const startProto = sc.expectSecure ? "https" : "http";
+          const startRes = await googleRoute.POST(
+            new Request(`${startProto}://${sc.originHost}/api/calendar/google?client=${sc.slug}`, {
+              method: "POST",
+              headers: { "content-type": "application/json", host: sc.originHost },
+              body: JSON.stringify({ action: "connect" }),
+            })
+          );
+          assert.equal(startRes.status, 200, sc.label);
+          const nonceCookie = startRes._setCookies.find((c) => c.name === syncMod.GCAL_OAUTH_NONCE_COOKIE);
+          assert.equal(nonceCookie.opts.secure, sc.expectSecure, sc.label);
+          const state = new URL((await startRes.json()).url).searchParams.get("state");
+
+          // Callback always arrives at www.mken.live and forwards without exchanging code
+          const cbRes = await callbackRoute.GET(
+            new Request(
+              `https://www.mken.live/api/google-calendar/callback?code=c-${sc.slug}&state=${encodeURIComponent(state)}`,
+              { headers: { host: "www.mken.live" } }
+            )
+          );
+          assert.equal(cbRes.status, 302, sc.label);
+          assert.equal(cbRes.headers.get("cache-control"), "no-store", sc.label);
+          assert.equal(exchanges, 0, `${sc.label}: callback must not exchange code`);
+
+          const forwardUrl = new URL(cbRes.headers.get("location"));
+          assert.equal(forwardUrl.origin, sc.expectedOrigin, sc.label);
+          assert.equal(forwardUrl.pathname, "/api/calendar/google/complete", sc.label);
+
+          // Complete on originating host
+          const completeRes = await completeRoute.GET(
+            new Request(forwardUrl.toString(), {
+              headers: {
+                host: sc.originHost,
+                cookie: `${syncMod.GCAL_OAUTH_NONCE_COOKIE}=${encodeURIComponent(nonceCookie.value)}`,
+              },
+            })
+          );
+          assert.equal(completeRes.status, 302, sc.label);
+          assert.equal(exchanges, 1, sc.label);
+          const doneUrl = new URL(completeRes.headers.get("location"));
+          assert.equal(doneUrl.origin, sc.expectedOrigin, sc.label);
+          assert.equal(doneUrl.searchParams.get("gcal_connect"), "success", sc.label);
+        } finally {
+          globalThis.fetch = origFetch;
+        }
+      }
+    });
+  });
+
+  await test("OAuth binding rejects foreign browser, missing/different session, different tenant, wrong host, replay, and expired state without exchanging code", async () => {
+    await withGcalOAuthEnv(async () => {
+      const db = createMockDb();
+      let activeScope = {
+        slug: "lawfirm",
+        session: { email: "owner@lawfirm.sa", role: "client", clientSlug: "lawfirm" },
+      };
+      const { googleRoute, completeRoute } = buildOAuthRouteHarness({
+        db,
+        scopeResolver: () => activeScope,
+      });
+
+      let tokenExchanges = 0;
+      const origFetch = globalThis.fetch;
+      globalThis.fetch = async (url) => {
+        const u = String(url);
+        if (u.includes("oauth2.googleapis.com/token")) {
+          tokenExchanges++;
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              access_token: "at",
+              refresh_token: "rt",
+              expires_in: 3600,
+              scope: syncMod.GCAL_SCOPES.join(" "),
+            }),
+            text: async () => "{}",
+          };
+        }
+        return { ok: true, status: 200, text: async () => JSON.stringify({ items: [] }) };
+      };
+
+      try {
+        const startRes = await googleRoute.POST(
+          new Request("https://lawfirm.mken.live/api/calendar/google", {
+            method: "POST",
+            headers: { "content-type": "application/json", host: "lawfirm.mken.live" },
+            body: JSON.stringify({ action: "connect" }),
+          })
+        );
+        const nonce = startRes._setCookies.find((c) => c.name === syncMod.GCAL_OAUTH_NONCE_COOKIE).value;
+        const state = new URL((await startRes.json()).url).searchParams.get("state");
+        const completeUrl = `https://lawfirm.mken.live/api/calendar/google/complete?code=code-1&state=${encodeURIComponent(state)}`;
+
+        // 1. Foreign browser — missing cookie
+        const missingCookieRes = await completeRoute.GET(
+          new Request(completeUrl, { headers: { host: "lawfirm.mken.live" } })
+        );
+        assert.equal(missingCookieRes.status, 302);
+        assert.equal(missingCookieRes.headers.get("cache-control"), "no-store");
+        assert.equal(new URL(missingCookieRes.headers.get("location")).searchParams.get("gcal_connect"), "error");
+        assert.equal(tokenExchanges, 0);
+
+        // 2. Foreign browser — wrong nonce cookie
+        const wrongCookieRes = await completeRoute.GET(
+          new Request(completeUrl, {
+            headers: {
+              host: "lawfirm.mken.live",
+              cookie: `${syncMod.GCAL_OAUTH_NONCE_COOKIE}=forged-other-browser-nonce`,
+            },
+          })
+        );
+        assert.equal(new URL(wrongCookieRes.headers.get("location")).searchParams.get("gcal_connect"), "error");
+        assert.equal(tokenExchanges, 0);
+
+        // 3. Missing session
+        activeScope = { status: 401, message: "unauthenticated" };
+        const noSessionRes = await completeRoute.GET(
+          new Request(completeUrl, {
+            headers: {
+              host: "lawfirm.mken.live",
+              cookie: `${syncMod.GCAL_OAUTH_NONCE_COOKIE}=${encodeURIComponent(nonce)}`,
+            },
+          })
+        );
+        assert.equal(new URL(noSessionRes.headers.get("location")).searchParams.get("gcal_connect"), "error");
+        assert.equal(tokenExchanges, 0);
+
+        // 4. Different logged-in user in same tenant
+        activeScope = {
+          slug: "lawfirm",
+          session: { email: "colleague@lawfirm.sa", role: "client", clientSlug: "lawfirm" },
+        };
+        const diffUserRes = await completeRoute.GET(
+          new Request(completeUrl, {
+            headers: {
+              host: "lawfirm.mken.live",
+              cookie: `${syncMod.GCAL_OAUTH_NONCE_COOKIE}=${encodeURIComponent(nonce)}`,
+            },
+          })
+        );
+        assert.equal(new URL(diffUserRes.headers.get("location")).searchParams.get("gcal_connect"), "error");
+        assert.equal(tokenExchanges, 0);
+
+        // 5. Different tenant
+        activeScope = {
+          slug: "otherfirm",
+          session: { email: "owner@otherfirm.sa", role: "client", clientSlug: "otherfirm" },
+        };
+        const diffTenantRes = await completeRoute.GET(
+          new Request(completeUrl, {
+            headers: {
+              host: "lawfirm.mken.live",
+              cookie: `${syncMod.GCAL_OAUTH_NONCE_COOKIE}=${encodeURIComponent(nonce)}`,
+            },
+          })
+        );
+        assert.equal(new URL(diffTenantRes.headers.get("location")).searchParams.get("gcal_connect"), "error");
+        assert.equal(tokenExchanges, 0);
+
+        // 6. Wrong completion host (www.mken.live instead of lawfirm.mken.live)
+        activeScope = {
+          slug: "lawfirm",
+          session: { email: "owner@lawfirm.sa", role: "client", clientSlug: "lawfirm" },
+        };
+        const wrongHostRes = await completeRoute.GET(
+          new Request(
+            `https://www.mken.live/api/calendar/google/complete?code=code-1&state=${encodeURIComponent(state)}`,
+            {
+              headers: {
+                host: "www.mken.live",
+                cookie: `${syncMod.GCAL_OAUTH_NONCE_COOKIE}=${encodeURIComponent(nonce)}`,
+              },
+            }
+          )
+        );
+        assert.equal(new URL(wrongHostRes.headers.get("location")).searchParams.get("gcal_connect"), "error");
+        assert.equal(tokenExchanges, 0);
+
+        // 7. Legitimate completion succeeds (1st use)
+        const okRes = await completeRoute.GET(
+          new Request(completeUrl, {
+            headers: {
+              host: "lawfirm.mken.live",
+              cookie: `${syncMod.GCAL_OAUTH_NONCE_COOKIE}=${encodeURIComponent(nonce)}`,
+            },
+          })
+        );
+        assert.equal(new URL(okRes.headers.get("location")).searchParams.get("gcal_connect"), "success");
+        assert.equal(tokenExchanges, 1);
+
+        // 8. Replay attack with identical state, code, session, and saved cookie -> rejected
+        const replayRes = await completeRoute.GET(
+          new Request(completeUrl, {
+            headers: {
+              host: "lawfirm.mken.live",
+              cookie: `${syncMod.GCAL_OAUTH_NONCE_COOKIE}=${encodeURIComponent(nonce)}`,
+            },
+          })
+        );
+        assert.equal(replayRes.status, 302);
+        assert.equal(replayRes.headers.get("cache-control"), "no-store");
+        assert.equal(new URL(replayRes.headers.get("location")).searchParams.get("gcal_connect"), "error");
+        assert.equal(tokenExchanges, 1, "replay must never trigger a second token exchange");
+
+        // 9. Expired server-side row -> rejected even if HMAC state has not expired
+        const startRes2 = await googleRoute.POST(
+          new Request("https://lawfirm.mken.live/api/calendar/google", {
+            method: "POST",
+            headers: { "content-type": "application/json", host: "lawfirm.mken.live" },
+            body: JSON.stringify({ action: "connect" }),
+          })
+        );
+        const nonce2 = startRes2._setCookies.find((c) => c.name === syncMod.GCAL_OAUTH_NONCE_COOKIE).value;
+        const state2 = new URL((await startRes2.json()).url).searchParams.get("state");
+        db.tables.cal_google_oauth_states[1].expires_at = new Date(Date.now() - 5_000).toISOString();
+
+        const expiredRowRes = await completeRoute.GET(
+          new Request(
+            `https://lawfirm.mken.live/api/calendar/google/complete?code=code-2&state=${encodeURIComponent(state2)}`,
+            {
+              headers: {
+                host: "lawfirm.mken.live",
+                cookie: `${syncMod.GCAL_OAUTH_NONCE_COOKIE}=${encodeURIComponent(nonce2)}`,
+              },
+            }
+          )
+        );
+        assert.equal(new URL(expiredRowRes.headers.get("location")).searchParams.get("gcal_connect"), "error");
+        assert.equal(tokenExchanges, 1, "expired state row must not exchange code");
+      } finally {
+        globalThis.fetch = origFetch;
+      }
+    });
+  });
+
+  await test("OAuth binding prevents open redirects for arbitrary, cross-tenant, and URL-smuggled returnHost values", async () => {
+    await withGcalOAuthEnv(async () => {
+      const db = createMockDb();
+      const { googleRoute, callbackRoute, completeRoute, oauthMod } = buildOAuthRouteHarness({
+        db,
+        scopeResolver: () => ({
+          slug: "lawfirm",
+          session: { email: "owner@lawfirm.sa", role: "client", clientSlug: "lawfirm" },
+        }),
+      });
+
+      const maliciousHosts = [
+        "evil.example.com",
+        "otherfirm.mken.live",
+        "rewa.care", // belongs to rewa, not lawfirm
+        "lawfirm.evil.com/.mken.live",
+        "evil.com/.vercel.app",
+        "evil.com@www.mken.live",
+        "https://evil.com",
+        "lawfirm.evil.mken.live",
+      ];
+      for (const badHost of maliciousHosts) {
+        assert.equal(
+          oauthMod.gbpReturnHost(badHost, "lawfirm"),
+          "www.mken.live",
+          `gbpReturnHost must reject untrusted host: ${badHost}`
+        );
+      }
+
+      // Spoofed X-Forwarded-Host during initiation must be normalized to www.mken.live
+      const startRes = await googleRoute.POST(
+        new Request("https://www.mken.live/api/calendar/google", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            host: "www.mken.live",
+            "x-forwarded-host": "evil.example.com",
+          },
+          body: JSON.stringify({ action: "connect" }),
+        })
+      );
+      assert.equal(startRes.status, 200);
+      assert.equal(db.tables.cal_google_oauth_states[0].return_host, "www.mken.live");
+
+      // Even a validly signed state carrying an untrusted returnHost must never redirect there
+      const forgedSignedState = syncMod.encodeGcalState({
+        flowId: syncMod.generateGcalFlowId(),
+        tenantSlug: "lawfirm",
+        returnHost: "evil.example.com",
+        secret: process.env.ADMIN_SESSION_SECRET,
+      });
+
+      const cbRes = await callbackRoute.GET(
+        new Request(
+          `https://www.mken.live/api/google-calendar/callback?code=c-1&state=${encodeURIComponent(forgedSignedState)}`,
+          { headers: { host: "www.mken.live" } }
+        )
+      );
+      assert.equal(cbRes.status, 302);
+      assert.equal(cbRes.headers.get("cache-control"), "no-store");
+      const cbLoc = new URL(cbRes.headers.get("location"));
+      assert.equal(cbLoc.hostname, "www.mken.live");
+      assert.notEqual(cbLoc.hostname, "evil.example.com");
+
+      // Callback with tampered/malformed state or Google error never redirects to untrusted host
+      const badStateCb = await callbackRoute.GET(
+        new Request("https://www.mken.live/api/google-calendar/callback?code=c-1&state=tampered-state", {
+          headers: { host: "www.mken.live", "x-forwarded-host": "evil.example.com" },
+        })
+      );
+      assert.equal(badStateCb.status, 302);
+      assert.equal(badStateCb.headers.get("cache-control"), "no-store");
+      const badLoc = new URL(badStateCb.headers.get("location"));
+      assert.equal(badLoc.hostname, "www.mken.live");
+      assert.equal(badLoc.pathname, "/admin/calendar");
+      assert.equal(badLoc.searchParams.get("gcal_connect"), "error");
+
+      // Complete endpoint with untrusted state returnHost also never redirects to evil.example.com
+      const badComplete = await completeRoute.GET(
+        new Request(
+          `https://www.mken.live/api/calendar/google/complete?code=c-1&state=${encodeURIComponent(forgedSignedState)}`,
+          { headers: { host: "www.mken.live" } }
+        )
+      );
+      assert.equal(badComplete.status, 302);
+      assert.equal(badComplete.headers.get("cache-control"), "no-store");
+      const badCompleteLoc = new URL(badComplete.headers.get("location"));
+      assert.equal(badCompleteLoc.hostname, "www.mken.live");
+      assert.equal(badCompleteLoc.searchParams.get("gcal_connect"), "error");
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -1241,6 +1923,12 @@ async function main() {
 
     const pg = new PGlite();
     await pg.exec(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+      END $$;
       CREATE TABLE public.cal_staff (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id text NOT NULL);
       CREATE TABLE public.cal_appointments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id text NOT NULL);
       INSERT INTO public.cal_appointments (tenant_id) VALUES ('firm-sql');
@@ -1280,30 +1968,116 @@ async function main() {
       /unique/i
     );
 
-    // RLS enabled + forced on all 3 tables
-    const rlsRows = (
+    // Verify cal_google_oauth_states schema, indexes, and atomic single-use conditional UPDATE
+    await pg.query(
+      `INSERT INTO public.cal_google_oauth_states
+         (id, tenant_slug, staff_id, initiator_identity, nonce_hash, return_host, expires_at)
+       VALUES
+         ('flow-sql-1', 'firm-sql', $1, 'v1:client:owner%40firm.sa:firm-sql:', repeat('a', 64), 'firm-sql.mken.live', now() + interval '15 minutes')`,
+      [staff1]
+    );
+    const firstConsume = await pg.query(
+      `UPDATE public.cal_google_oauth_states
+         SET consumed_at = now()
+       WHERE id = 'flow-sql-1'
+         AND tenant_slug = 'firm-sql'
+         AND initiator_identity = 'v1:client:owner%40firm.sa:firm-sql:'
+         AND nonce_hash = repeat('a', 64)
+         AND consumed_at IS NULL
+         AND expires_at > now()
+       RETURNING id, staff_id, consumed_at`
+    );
+    assert.equal(firstConsume.rows.length, 1);
+    assert.equal(firstConsume.rows[0].staff_id, staff1);
+
+    const replayConsume = await pg.query(
+      `UPDATE public.cal_google_oauth_states
+         SET consumed_at = now()
+       WHERE id = 'flow-sql-1'
+         AND tenant_slug = 'firm-sql'
+         AND initiator_identity = 'v1:client:owner%40firm.sa:firm-sql:'
+         AND nonce_hash = repeat('a', 64)
+         AND consumed_at IS NULL
+         AND expires_at > now()
+       RETURNING id`
+    );
+    assert.equal(replayConsume.rows.length, 0, "second conditional UPDATE must match 0 rows");
+
+    const stateIndexes = (
       await pg.query(`
-        SELECT relname, relrowsecurity, relforcerowsecurity
-        FROM pg_class
-        WHERE relname IN ('cal_google_connections', 'cal_google_calendars', 'cal_google_events')
-        ORDER BY relname
+        SELECT indexname FROM pg_indexes
+        WHERE schemaname = 'public' AND tablename = 'cal_google_oauth_states'
       `)
+    ).rows.map((r) => r.indexname);
+    assert.ok(stateIndexes.includes("idx_cal_google_oauth_states_expires_at"));
+    assert.ok(stateIndexes.includes("idx_cal_google_oauth_states_tenant_created"));
+
+    // RLS enabled + forced, privileges revoked from PUBLIC/anon/authenticated, granted + policy for service_role
+    const gcalTables = [
+      "cal_google_connections",
+      "cal_google_calendars",
+      "cal_google_events",
+      "cal_google_oauth_states",
+    ];
+    const rlsRows = (
+      await pg.query(
+        `SELECT relname, relrowsecurity, relforcerowsecurity
+         FROM pg_class
+         WHERE relname = ANY($1::text[])
+         ORDER BY relname`,
+        [gcalTables]
+      )
     ).rows;
-    assert.equal(rlsRows.length, 3);
+    assert.equal(rlsRows.length, 4);
     for (const r of rlsRows) {
       assert.equal(r.relrowsecurity, true, `${r.relname} must have RLS enabled`);
       assert.equal(r.relforcerowsecurity, true, `${r.relname} must have FORCE RLS`);
     }
 
-    // Rollback drops only Google Calendar sync tables and leaves cal_appointments intact
+    const privRow = (
+      await pg.query(`
+        SELECT
+          has_table_privilege('public', 'public.cal_google_oauth_states', 'SELECT') AS pub_sel,
+          has_table_privilege('anon', 'public.cal_google_oauth_states', 'SELECT') AS anon_sel,
+          has_table_privilege('anon', 'public.cal_google_oauth_states', 'INSERT') AS anon_ins,
+          has_table_privilege('authenticated', 'public.cal_google_oauth_states', 'SELECT') AS auth_sel,
+          has_table_privilege('authenticated', 'public.cal_google_oauth_states', 'UPDATE') AS auth_upd,
+          has_table_privilege('service_role', 'public.cal_google_oauth_states', 'SELECT') AS svc_sel,
+          has_table_privilege('service_role', 'public.cal_google_oauth_states', 'INSERT') AS svc_ins,
+          has_table_privilege('service_role', 'public.cal_google_oauth_states', 'UPDATE') AS svc_upd,
+          has_table_privilege('service_role', 'public.cal_google_oauth_states', 'DELETE') AS svc_del
+      `)
+    ).rows[0];
+    assert.equal(privRow.pub_sel, false);
+    assert.equal(privRow.anon_sel, false);
+    assert.equal(privRow.anon_ins, false);
+    assert.equal(privRow.auth_sel, false);
+    assert.equal(privRow.auth_upd, false);
+    assert.equal(privRow.svc_sel, true);
+    assert.equal(privRow.svc_ins, true);
+    assert.equal(privRow.svc_upd, true);
+    assert.equal(privRow.svc_del, true);
+
+    const policies = (
+      await pg.query(`
+        SELECT policyname, roles
+        FROM pg_policies
+        WHERE schemaname = 'public' AND tablename = 'cal_google_oauth_states'
+      `)
+    ).rows;
+    assert.equal(policies.length, 1);
+    assert.equal(policies[0].policyname, "cal_google_oauth_states_service_role_only");
+    assert.ok(String(policies[0].roles).includes("service_role"));
+
+    // Rollback drops only Google Calendar sync tables (including cal_google_oauth_states) and leaves cal_appointments intact
     await pg.exec(rollback);
     const apptCount = (await pg.query("SELECT count(*)::int AS cnt FROM public.cal_appointments")).rows[0].cnt;
     assert.equal(apptCount, 1);
     const remainingGcal = (
-      await pg.query(`
-        SELECT relname FROM pg_class
-        WHERE relname IN ('cal_google_connections', 'cal_google_calendars', 'cal_google_events')
-      `)
+      await pg.query(
+        `SELECT relname FROM pg_class WHERE relname = ANY($1::text[])`,
+        [gcalTables]
+      )
     ).rows;
     assert.equal(remainingGcal.length, 0);
     await pg.close();
@@ -1313,6 +2087,7 @@ async function main() {
     const requiredRoutes = [
       "src/app/api/google-calendar/callback/route.ts",
       "src/app/api/calendar/google/route.ts",
+      "src/app/api/calendar/google/complete/route.ts",
       "src/app/api/webhooks/google-calendar/route.ts",
       "src/app/api/cron/google-calendar-sync/route.ts",
     ];
@@ -1320,6 +2095,16 @@ async function main() {
       const full = path.join(THEME, rel);
       assert.ok(fs.existsSync(full), `Missing required route: ${rel}`);
     }
+
+    const callbackSrc = fs.readFileSync(
+      path.join(THEME, "src/app/api/google-calendar/callback/route.ts"),
+      "utf8"
+    );
+    assert.equal(
+      callbackSrc.includes("completeGcalOAuth"),
+      false,
+      "google-calendar/callback must never import or invoke completeGcalOAuth"
+    );
 
     const vercelConfig = JSON.parse(fs.readFileSync(path.join(THEME, "vercel.json"), "utf8"));
     const cronEntry = (vercelConfig.crons || []).find(
