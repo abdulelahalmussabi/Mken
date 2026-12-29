@@ -10,7 +10,9 @@ import {
   STOREFRONT_PAGE_META,
   emptyPages,
   isToggleablePageId,
+  normalizeHeaderSize,
   resolvePageLabel,
+  type HeaderSize,
   type HeroStyle,
   type StorefrontPageId,
   type StorefrontPagesPublic,
@@ -71,6 +73,7 @@ export default function InterfacePagesPage() {
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
   const [heroStyle, setHeroStyle] = useState<HeroStyle>("card");
+  const [headerSize, setHeaderSize] = useState<HeaderSize>("default");
   const [heroVideoUrl, setHeroVideoUrl] = useState("");
   const [heroPosterUrl, setHeroPosterUrl] = useState("");
   const [heroVideoMobileUrl, setHeroVideoMobileUrl] = useState("");
@@ -98,6 +101,7 @@ export default function InterfacePagesPage() {
   const hydrate = (data: StorefrontPagesPublic) => {
     setPages(data);
     setHeroStyle(data.home.heroStyle === "fullbleed" ? "fullbleed" : "card");
+    setHeaderSize(normalizeHeaderSize(data.home.headerSize));
     setHeroVideoUrl(data.home.heroVideoUrl);
     setHeroPosterUrl(data.home.heroPosterUrl);
     setHeroVideoMobileUrl(data.home.heroVideoMobileUrl);
@@ -279,6 +283,7 @@ export default function InterfacePagesPage() {
                 {
                   home: {
                     heroStyle,
+                    headerSize,
                     heroVideoUrl,
                     heroPosterUrl,
                     heroVideoMobileUrl,
@@ -312,6 +317,21 @@ export default function InterfacePagesPage() {
               <option value="card">{_t("ui.s0842")}</option>
               <option value="fullbleed">{_t("ui.s1335")}</option>
             </select>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-300" htmlFor="home-header-size">
+                {_t("admin.pages.headerSize")}
+              </label>
+              <select
+                id="home-header-size"
+                className={ADMIN_INPUT}
+                value={headerSize}
+                onChange={(e) => setHeaderSize(normalizeHeaderSize(e.target.value))}
+              >
+                <option value="default">{_t("admin.pages.headerSizeDefault")}</option>
+                <option value="large">{_t("admin.pages.headerSizeLarge")}</option>
+              </select>
+              <p className="text-[11px] text-slate-400">{_t("admin.pages.headerSizeHint")}</p>
+            </div>
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s1378")}</label>
             <div className="flex flex-wrap items-center gap-2">
               <input

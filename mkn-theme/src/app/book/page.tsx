@@ -35,6 +35,7 @@ import {
   resolveMerchantText,
   type TenantTranslations,
 } from "@/lib/i18n";
+import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
 
 interface RawCatalogService {
   id: string;
@@ -390,7 +391,7 @@ function BookAppointmentContent() {
     );
   }
 
-  const slotSchedule = buildBookingSlotsForDate(workingHours, selectedDate);
+  const slotSchedule = buildBookingSlotsForDate(workingHours, selectedDate, 60, locale);
   const effectiveTime =
     slotSchedule.slots.some((s) => s.value === selectedTime)
       ? selectedTime
@@ -601,16 +602,13 @@ function BookAppointmentContent() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
                 <label htmlFor="booking-date" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">{_t("ui.s0883")}</label>
-                <div className="relative">
-                  <input
-                    id="booking-date"
-                    type="date"
-                    required
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground focus:outline-none focus:border-amber-500"
-                  />
-                </div>
+                <LocalizedDateInput
+                  id="booking-date"
+                  required
+                  value={selectedDate}
+                  onChange={setSelectedDate}
+                  className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground"
+                />
               </div>
 
               <div>
@@ -757,7 +755,7 @@ function BookAppointmentContent() {
           <div className="pt-2">
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || slotSchedule.closed || !effectiveTime}
               className="w-full min-h-14 py-4 font-black text-base rounded-2xl shadow-xl flex items-center justify-center gap-2 disabled:opacity-60"
               style={{ backgroundColor: occasionDetails.accentColor, color: readableOn(occasionDetails.accentColor) }}
             >

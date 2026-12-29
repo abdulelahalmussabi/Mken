@@ -1,5 +1,6 @@
 import type { MkenConfig } from "@/lib/mken/tenant";
 import { publicBrandSrc } from "@/lib/mken/logo-crop";
+import { hasAnyConfiguredHours } from "@/lib/mken/booking-slots";
 
 /** Exact Google Business name — keep NAP in sync with Maps. */
 export const ALMAHRUSA_NAME = "المحروسة للشقق المفروشة | Mahrousa Apartment";
@@ -487,11 +488,14 @@ export function applyAlmahrusaDefaults(config: MkenConfig): MkenConfig {
     secondary: refreshedSecondary,
   };
 
+  const existingBooking = asRecord(next.booking) as MkenConfig["booking"];
   next.booking = {
-    ...(asRecord(next.booking) as MkenConfig["booking"]),
+    ...existingBooking,
     enabled: true,
     mode: "stay",
-    workingHours: { start: "16:00", end: "23:30" },
+    workingHours: hasAnyConfiguredHours(existingBooking?.workingHours)
+      ? existingBooking!.workingHours
+      : { start: "16:00", end: "23:30" },
   };
 
   if (!next.demoNotice || /قريبة من الحرم/.test(String(next.demoNotice))) {

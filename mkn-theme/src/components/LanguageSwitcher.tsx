@@ -8,12 +8,14 @@ import { LOCALE_META, type Locale } from "@/lib/i18n";
 export interface LanguageSwitcherProps {
   variant?: "header" | "compact" | "pill" | "light";
   iconOnlyOnMobile?: boolean;
+  tightMobile?: boolean;
   className?: string;
 }
 
 export function LanguageSwitcher({
   variant = "header",
   iconOnlyOnMobile = false,
+  tightMobile = false,
   className = "",
 }: LanguageSwitcherProps) {
   const { locale, allowedLocales, setLocale, toggleLocale, t } = useLanguage();
@@ -21,14 +23,15 @@ export function LanguageSwitcher({
   // If a merchant restricted their storefront to a single language, hide the switcher.
   if (allowedLocales.length <= 1) return null;
 
+  const mobileBox = tightMobile ? "w-8 h-9" : "w-10 h-10";
   const sizeStyles = iconOnlyOnMobile
     ? variant === "compact"
-      ? "w-10 h-10 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 justify-center shrink-0 rounded-xl sm:rounded-lg"
+      ? `${mobileBox} sm:w-auto sm:h-auto sm:px-2.5 sm:py-1.5 justify-center shrink-0 rounded-xl sm:rounded-lg`
       : variant === "pill"
-        ? "w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 justify-center shrink-0 rounded-full"
+        ? `${mobileBox} sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 justify-center shrink-0 rounded-full`
         : variant === "light"
-          ? "w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 justify-center shrink-0 rounded-xl"
-          : "w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-2 justify-center shrink-0 rounded-xl"
+          ? `${mobileBox} sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 justify-center shrink-0 rounded-xl`
+          : `${mobileBox} sm:w-auto sm:h-auto sm:px-3 sm:py-2 justify-center shrink-0 rounded-xl`
     : variant === "compact"
       ? "px-2.5 py-1.5 rounded-lg"
       : variant === "pill"

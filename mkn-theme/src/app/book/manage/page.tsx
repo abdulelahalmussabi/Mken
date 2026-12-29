@@ -6,6 +6,7 @@ import type { AvailableSlot } from "@/lib/calendar/types";
 import { riyadhTodayIsoDate } from "@/lib/calendar/riyadh-date";
 import { Calendar, CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
 
 function ManageBookingContent() {
   const { t: _t } = useLanguage();
@@ -166,12 +167,11 @@ function ManageBookingContent() {
               <div className="space-y-4">
                 <div className="space-y-2">
                   <div className="text-xs font-semibold text-slate-300">{_t("ui.s0272")}</div>
-                  <input
-                    type="date"
+                  <LocalizedDateInput
                     value={newDate}
                     min={riyadhTodayIsoDate()}
-                    onChange={(e) => setNewDate(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm"
+                    onChange={setNewDate}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100"
                   />
                   {slotsLoading ? (
                     <div className="text-xs text-slate-400 py-2">{_t("storefront.booking.checkingSlots")}</div>

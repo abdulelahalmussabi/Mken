@@ -12,12 +12,20 @@ import {
   STOREFRONT_PAGE_IDS,
   STOREFRONT_PAGE_META,
   emptyPages,
+  normalizeHeaderSize,
   resolvePageLabel,
   storefrontPageHref,
   type StorefrontContactPublic,
   type StorefrontPageId,
   type StorefrontPagesPublic,
 } from "@/lib/mken/pages";
+import { buildBookingSlotsForDate } from "@/lib/mken/booking-slots";
+import {
+  getServiceSelectorMode,
+  resolveInitialBookingService,
+  validateBookingServiceSelection,
+} from "@/lib/mken/booking-service-selection";
+import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
 import type { AppearancePublic } from "@/lib/mken/appearance";
 import type {
   StorefrontCatalog,
@@ -47,9 +55,15 @@ import {
   HEADER_SOLID_AFTER_PX,
   brandTaglineClass,
   brandTitleClass,
+  desktopNavBookLinkClass,
   desktopNavLinkClass,
   desktopNavShellClass,
+  headerBarContainerClass,
+  headerBookCtaSizeClass,
+  headerLogoClass,
+  headerLogoFallbackClass,
   headerOverlayActive,
+  headerUtilityActionsClass,
   isFullBleedHero,
   mobileNavLinkClass,
   mobileNavShellClass,
@@ -911,8 +925,25 @@ export function StorefrontFrame({
     applyDocumentIcon(brandIconPath(slug));
   }, [slug]);
 
+  const bookingSchedule = useMemo(
+    () => buildBookingSlotsForDate(contactExtras.workingHours, bookingDate, 60, locale),
+    [contactExtras.workingHours, bookingDate, locale]
+  );
+  const effectiveBookingTime = bookingSchedule.slots.some((slot) => slot.value === bookingTime)
+    ? bookingTime
+    : bookingSchedule.slots[0]?.value || "";
+
+  useEffect(() => {
+    const nextTime = bookingSchedule.slots.some((slot) => slot.value === bookingTime)
+      ? bookingTime
+      : bookingSchedule.slots[0]?.value || "";
+    if (nextTime !== bookingTime) {
+      setBookingTime(nextTime);
+    }
+  }, [bookingSchedule, bookingTime]);
+
   const openBooking = (srv?: StorefrontServiceOption) => {
-    setSelectedService(srv || currentServices[0] || null);
+    setSelectedService(resolveInitialBookingService(currentServices, srv));
     setBookingOpen(true);
   };
 
@@ -962,21 +993,31 @@ export function StorefrontFrame({
   const handleBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!storeInfo || isSubmitting) return;
+    if (bookingSchedule.closed || !effectiveBookingTime) {
+      showToast(_t("ui.s0772"), "error");
+      return;
+    }
+    const serviceCheck = validateBookingServiceSelection(currentServices, selectedService, locale);
+    if (!serviceCheck.ok) {
+      showToast(serviceCheck.error || _t("ui.s2087"), "error");
+      return;
+    }
     if (!clientName.trim() || !clientPhone.trim()) {
       showToast(_t("ui.s2087"), "error");
       return;
     }
 
+    const activeService = serviceCheck.service;
     setIsSubmitting(true);
     const appointmentId = newBookingId();
     const fields = {
       businessName: storeInfo.name,
       customerName: clientName,
       customerPhone: clientPhone,
-      serviceName: selectedService?.name || t("storefront.services.generalService"),
-      servicePrice: selectedService?.price,
+      serviceName: activeService?.name || t("storefront.services.generalService"),
+      servicePrice: activeService?.price,
       date: bookingDate || t("storefront.booking.today"),
-      time: bookingTime,
+      time: effectiveBookingTime,
       appointmentId,
     };
     const result = await submitPublicBooking({
@@ -985,10 +1026,10 @@ export function StorefrontFrame({
       customerName: clientName,
       customerPhone: clientPhone,
       date: bookingDate || new Date().toISOString().slice(0, 10),
-      time: bookingTime.slice(0, 5),
-      serviceId: selectedService?.id,
-      serviceName: selectedService?.name,
-      servicePrice: selectedService?.price,
+      time: effectiveBookingTime.slice(0, 5),
+      serviceId: activeService?.id,
+      serviceName: activeService?.name,
+      servicePrice: activeService?.price,
     });
     setIsSubmitting(false);
     if (result.error) {
@@ -1090,6 +1131,9 @@ export function StorefrontFrame({
   });
   const bookHref = `/book?tenant=${slug}`;
   const dynamicAccent = accentColor || "#10B981";
+  const headerSize = normalizeHeaderSize(pages.home.headerSize);
+  const largeHeader = headerSize === "large";
+  const serviceSelectorMode = getServiceSelectorMode(currentServices);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -1123,30 +1167,39 @@ export function StorefrontFrame({
         <header
           ref={headerRef}
           data-header-overlay={headerOverlay ? "true" : "false"}
+          data-header-size={headerSize}
           className={storefrontHeaderClass(fullBleedHome, pastHeaderThreshold ? HEADER_SOLID_AFTER_PX + 1 : 0)}
         >
-          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-20 py-2 flex items-center justify-between gap-2 sm:gap-3">
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 lg:flex-initial">
-              <Link href={href("home") as Route} className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 sm:flex-initial">
+          <div className={headerBarContainerClass(headerSize)}>
+            <div className={`flex items-center ${largeHeader ? "gap-1 sm:gap-2" : "gap-1.5 sm:gap-2"} min-w-0 flex-1 lg:flex-initial`}>
+              <Link href={href("home") as Route} className={`flex items-center ${largeHeader ? "gap-2 sm:gap-3" : "gap-2 sm:gap-2.5"} min-w-0 flex-1 sm:flex-initial`}>
                 {isUsableLogoSrc(storeInfo.logo) ? (
-                  <BrandCutout
-                    src={resolveLogoRenderSrc(storeInfo.logo, slug)}
-                    alt={storeInfo.name}
-                    className={`h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0${headerOverlay ? " drop-shadow-[0_2px_10px_rgba(0,0,0,0.72)]" : ""}`}
-                  />
+                  largeHeader ? (
+                    <BrandCutout
+                      src={resolveLogoRenderSrc(storeInfo.logo, slug)}
+                      alt={storeInfo.name}
+                      className={`${headerLogoClass("large")}${headerOverlay ? " drop-shadow-[0_2px_10px_rgba(0,0,0,0.72)]" : ""}`}
+                    />
+                  ) : (
+                    <BrandCutout
+                      src={resolveLogoRenderSrc(storeInfo.logo, slug)}
+                      alt={storeInfo.name}
+                      className={`h-10 sm:h-11 max-w-[5.5rem] sm:max-w-[7rem] shrink-0${headerOverlay ? " drop-shadow-[0_2px_10px_rgba(0,0,0,0.72)]" : ""}`}
+                    />
+                  )
                 ) : (
                   <div
-                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center font-black text-xl text-white shadow-lg shrink-0 ring-1 ring-white/20"
+                    className={headerLogoFallbackClass(headerSize)}
                     style={{ backgroundColor: dynamicAccent }}
                   >
                     {isSalon ? "💈" : isCommerce ? "📦" : "🏢"}
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <h1 className={brandTitleClass(headerOverlay)}>
+                  <h1 className={brandTitleClass(headerOverlay, headerSize)}>
                     {storeInfo.name}
                   </h1>
-                  <p className={brandTaglineClass(headerOverlay)}>
+                  <p className={brandTaglineClass(headerOverlay, headerSize)}>
                     {storeInfo.tagline}
                   </p>
                 </div>
@@ -1154,8 +1207,10 @@ export function StorefrontFrame({
               <LanguageSwitcher
                 variant={headerOverlay ? "pill" : "compact"}
                 iconOnlyOnMobile
+                tightMobile={largeHeader}
               />
               <ColorSchemeToggle
+                tightMobile={largeHeader}
                 className={
                   headerOverlay
                     ? "border-white/40 bg-white/15 text-white shadow-[0_1px_4px_rgba(0,0,0,0.35)]"
@@ -1169,21 +1224,21 @@ export function StorefrontFrame({
                 <Link
                   key={item.id}
                   href={item.href as Route}
-                  className={desktopNavLinkClass(headerOverlay, isActive(item.id))}
+                  className={desktopNavLinkClass(headerOverlay, isActive(item.id), headerSize)}
                 >
                   {item.label}
                 </Link>
               ))}
               <Link
                 href={bookHref as Route}
-                className="px-3.5 py-1.5 text-xs font-bold text-amber-950 dark:text-amber-100 bg-amber-100 dark:bg-amber-950/40 hover:bg-amber-200 border border-amber-300 dark:border-amber-700 rounded-full transition flex items-center gap-1"
+                className={desktopNavBookLinkClass(headerSize)}
               >
                 <CalendarCheck className="w-3.5 h-3.5" />
                 {t("storefront.cta.bookNow")}
               </Link>
             </nav>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className={headerUtilityActionsClass(headerSize)}>
               {user ? (
                 <div className="hidden sm:flex items-center gap-1.5">
                   <span className={`max-w-[7rem] truncate text-[11px] font-bold ${headerOverlay ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]" : "text-foreground"}`}>
@@ -1212,23 +1267,27 @@ export function StorefrontFrame({
                 href={bookHref as Route}
                 aria-label={_t("ui.s0333")}
                 title={_t("ui.s0333")}
-                className="w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-2 text-xs font-bold text-white rounded-xl shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0"
+                className={
+                  largeHeader
+                    ? `${headerBookCtaSizeClass("large")} text-xs font-bold text-white rounded-xl shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0`
+                    : "w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-2 text-xs font-bold text-white rounded-xl shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0"
+                }
                 style={{ backgroundColor: dynamicAccent }}
               >
                 <CalendarCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline">{_t("ui.s0333")}</span>
               </Link>
               {storeInfo.whatsapp ? (
-                <WhatsappCta href={inquiryWaHref} size="sm" compactOnMobile />
+                <WhatsappCta href={inquiryWaHref} size="sm" compactOnMobile tightMobile={largeHeader} />
               ) : null}
             </div>
           </div>
-          <nav className={mobileNavShellClass(headerOverlay)}>
+          <nav className={mobileNavShellClass(headerOverlay, headerSize)}>
             {navItems.map((item) => (
               <Link
                 key={item.id}
                 href={item.href as Route}
-                className={mobileNavLinkClass(headerOverlay, isActive(item.id))}
+                className={mobileNavLinkClass(headerOverlay, isActive(item.id), headerSize)}
               >
                 {item.label}
               </Link>
@@ -1381,11 +1440,15 @@ export function StorefrontFrame({
         {bookingOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
             <div className="bg-surface border border-line rounded-3xl max-w-lg w-full p-6 space-y-6 shadow-2xl text-start relative">
-              <button onClick={() => setBookingOpen(false)} className="absolute top-5 left-5 text-muted hover:text-foreground">
+              <button
+                type="button"
+                onClick={() => setBookingOpen(false)}
+                className="absolute top-5 end-5 text-muted hover:text-foreground"
+              >
                 <X className="w-5 h-5" />
               </button>
-              <h3 className="text-xl font-extrabold text-foreground flex items-center gap-2">
-                <CalendarCheck className="w-5 h-5 text-amber-400" />
+              <h3 className="text-xl font-extrabold text-foreground flex items-center gap-2 pe-10">
+                <CalendarCheck className="w-5 h-5 text-amber-400 shrink-0" />
                 {_t("ui.s1241")} {storeInfo.name}
               </h3>
               <form onSubmit={handleBookingSubmit} className="space-y-4">
@@ -1405,6 +1468,37 @@ export function StorefrontFrame({
                     {user.provider === "google" ? _t("ui.s1557") : user.provider === "apple" ? _t("ui.s1555") : ""}
                   </p>
                 )}
+                {serviceSelectorMode === "select" ? (
+                  <div>
+                    <label htmlFor="storefront-booking-service" className="block text-xs font-bold text-muted mb-1">
+                      {locale === "en" ? "Service *" : "الخدمة *"}
+                    </label>
+                    <select
+                      id="storefront-booking-service"
+                      required
+                      value={selectedService?.id || ""}
+                      onChange={(e) => {
+                        const picked = currentServices.find((item) => item.id === e.target.value) || null;
+                        setSelectedService(picked);
+                      }}
+                      className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm"
+                    >
+                      <option value="">{locale === "en" ? "Select a service" : "اختر الخدمة"}</option>
+                      {currentServices.map((srv) => (
+                        <option key={srv.id} value={srv.id}>
+                          {srv.price ? `${srv.name} — ${srv.price}` : srv.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : serviceSelectorMode === "single" ? (
+                  <div className="px-4 py-2.5 bg-background border border-line rounded-xl flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-muted">{locale === "en" ? "Service" : "الخدمة"}</span>
+                    <span className="font-extrabold text-foreground truncate">
+                      {(selectedService || currentServices[0]).name}
+                    </span>
+                  </div>
+                ) : null}
                 <div>
                   <label className="block text-xs font-bold text-muted mb-1">{_t("ui.s0486")}</label>
                   <input
@@ -1424,29 +1518,46 @@ export function StorefrontFrame({
                     className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm"
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <input
-                    type="date"
-                    required
-                    value={bookingDate}
-                    onChange={(e) => setBookingDate(e.target.value)}
-                    className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm"
-                  />
-                  <select
-                    value={bookingTime}
-                    onChange={(e) => setBookingTime(e.target.value)}
-                    className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm"
-                  >
-                    <option value="14:00">{_t("ui.s0020")}</option>
-                    <option value="16:00">{_t("ui.s0021")}</option>
-                    <option value="18:00">{_t("ui.s0022")}</option>
-                    <option value="20:00">{_t("ui.s0023")}</option>
-                    <option value="22:00">{_t("ui.s0028")}</option>
-                  </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="storefront-booking-date" className="block text-xs font-bold text-muted mb-1">
+                      {_t("ui.s0883")}
+                    </label>
+                    <LocalizedDateInput
+                      id="storefront-booking-date"
+                      required
+                      value={bookingDate}
+                      onChange={setBookingDate}
+                      className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="storefront-booking-time" className="block text-xs font-bold text-muted mb-1">
+                      {_t("ui.s0809")}
+                    </label>
+                    {bookingSchedule.closed ? (
+                      <p className="px-4 py-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs font-bold text-rose-400">
+                        {_t("ui.s2036")}
+                      </p>
+                    ) : (
+                      <select
+                        id="storefront-booking-time"
+                        value={effectiveBookingTime}
+                        onChange={(e) => setBookingTime(e.target.value)}
+                        className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm"
+                      >
+                        {bookingSchedule.slots.map((slot) => (
+                          <option key={slot.value} value={slot.value}>
+                            {slot.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
                 </div>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || bookingSchedule.closed || !effectiveBookingTime}
                   className="w-full py-3.5 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-60"
                   style={{ backgroundColor: accentColor }}
                 >

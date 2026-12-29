@@ -38,6 +38,7 @@ import {
   type TranslationGallerySummary,
   type TranslationServiceSummary,
 } from "@/components/admin/StorefrontLanguageSettingsCard";
+import { WorkingHoursEditor } from "@/components/admin/WorkingHoursEditor";
 import { useLanguage } from "@/context/LanguageContext";
 import { resolveEmailTypeLabel } from "@/lib/i18n";
 
@@ -146,6 +147,7 @@ export default function AdminSettingsPage() {
   const [galleryItems, setGalleryItems] = useState<TranslationGallerySummary[]>([]);
   const [primaryAbout, setPrimaryAbout] = useState<TranslationAboutSummary | undefined>(undefined);
   const [primaryHoursNote, setPrimaryHoursNote] = useState("");
+  const [workingHoursTouched, setWorkingHoursTouched] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -185,6 +187,7 @@ export default function AdminSettingsPage() {
         setError(data.message || "تعذّر تحميل الإعدادات");
       } else {
         setSettings(data.settings);
+        setWorkingHoursTouched(false);
       }
 
       if (servicesRes && servicesRes.ok) {
@@ -300,6 +303,9 @@ export default function AdminSettingsPage() {
           emails: next.emails,
           serviceArea: next.serviceArea,
           locationConfig: next.locationConfig,
+          ...(workingHoursTouched || next.bookingWorkingHours !== undefined
+            ? { bookingWorkingHours: next.bookingWorkingHours ?? null }
+            : {}),
         }),
       });
       const data = await res.json();
@@ -308,6 +314,7 @@ export default function AdminSettingsPage() {
         return;
       }
       setSettings(data.settings);
+      setWorkingHoursTouched(false);
       if (toast) showToast(_t("ui.s1061"), "success");
     } catch {
       showToast(_t("ui.s0948"), "error");
@@ -1348,6 +1355,15 @@ export default function AdminSettingsPage() {
                 </div>
               </div>
             </Section>
+
+            <WorkingHoursEditor
+              value={settings.bookingWorkingHours}
+              disabled={saving}
+              onChange={(nextWorkingHours) => {
+                setWorkingHoursTouched(true);
+                patch({ bookingWorkingHours: nextWorkingHours });
+              }}
+            />
 
             <StorefrontLanguageSettingsCard
               tenantSlug={tenant}

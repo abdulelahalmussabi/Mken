@@ -526,5 +526,101 @@ describe("PR 2 — Per-Tenant Full Translations", () => {
       assert.ok(frameSrc.includes('t("storefront.services.generalService")'));
       assert.equal(frameSrc.includes('"خدمة عامة"'), false);
     });
+
+    it("renders full comma-separated English address in FullBleedHero without truncating to plus code", () => {
+      const iconStub = () => React.createElement("svg");
+      const { FullBleedHero } = loadTs("mkn-theme/src/components/storefront/FullBleedHero.tsx", {
+        "next/link": {
+          __esModule: true,
+          default: function MockNextLink({ href, children, ...rest }) {
+            return React.createElement("a", { href, ...rest }, children);
+          },
+        },
+        "lucide-react": {
+          CalendarCheck: iconStub,
+          Clock: iconStub,
+          MapPin: iconStub,
+          Sparkles: iconStub,
+          Star: iconStub,
+        },
+        "@/components/occasions/OccasionSymbolsStrip": {
+          OccasionSymbolsStrip: () => null,
+        },
+        "@/components/social/NeonSocialIcons": {
+          WhatsappCta: () => null,
+        },
+        "@/context/LanguageContext": {
+          useLanguage: () => ({
+            locale: "en",
+            allowedLocales: ["ar", "en"],
+            setLocale: () => {},
+            toggleLocale: () => {},
+            t: i18nIndex.createTranslator("en"),
+          }),
+        },
+      });
+
+      const fullAddress = "FJ9V+JM3, Dawood Al-Basri St, Al-Iskan, Madinah 42317";
+      const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(FullBleedHero, {
+          name: "Al-Mahrusa Suites",
+          tagline: "Boutique Suites in Madinah",
+          subtitle: "",
+          location: `  ${fullAddress}  `,
+          kicker: "Madinah Hospitality",
+          accentColor: "#10B981",
+          primaryCta: "Book Stay",
+          ctaHref: "",
+          bookHref: "/book?tenant=almahrusa",
+          whatsappHref: "",
+          onBook: () => {},
+          ratingLabel: null,
+          promo: null,
+          filters: null,
+          media: null,
+          sectionClassName: "",
+          scrimClassName: "",
+        })
+      );
+
+      assert.ok(
+        html.includes(fullAddress),
+        `Expected FullBleedHero address pill to render full address "${fullAddress}", got: ${html}`
+      );
+      const heroSrc = fs.readFileSync(
+        path.join(THEME, "src/components/storefront/FullBleedHero.tsx"),
+        "utf8"
+      );
+      assert.equal(heroSrc.includes("location.split("), false);
+
+      const fallbackHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(FullBleedHero, {
+          name: "Al-Mahrusa Suites",
+          tagline: "Boutique Suites in Madinah",
+          subtitle: "",
+          location: "   ",
+          kicker: "Madinah Hospitality",
+          accentColor: "#10B981",
+          primaryCta: "Book Stay",
+          ctaHref: "",
+          bookHref: "/book?tenant=almahrusa",
+          whatsappHref: "",
+          onBook: () => {},
+          ratingLabel: null,
+          promo: null,
+          filters: null,
+          media: null,
+          sectionClassName: "",
+          scrimClassName: "",
+        })
+      );
+      const expectedFallback = i18nIndex
+        .t("en", "storefront.location.ourLocations")
+        .replace(/&/g, "&amp;");
+      assert.ok(
+        fallbackHtml.includes(expectedFallback),
+        `Expected empty location to fall back to "${expectedFallback}", got: ${fallbackHtml}`
+      );
+    });
   });
 });

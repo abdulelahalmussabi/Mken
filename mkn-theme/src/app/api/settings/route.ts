@@ -61,6 +61,9 @@ export async function PUT(request: Request) {
     if (isObject(body.locationConfig)) {
       update.locationConfig = body.locationConfig as SettingsUpdate["locationConfig"];
     }
+    if (body.bookingWorkingHours === null || isObject(body.bookingWorkingHours)) {
+      update.bookingWorkingHours = body.bookingWorkingHours as SettingsUpdate["bookingWorkingHours"];
+    }
     if (isObject(body.i18n)) {
       update.i18n = body.i18n as SettingsUpdate["i18n"];
     }
