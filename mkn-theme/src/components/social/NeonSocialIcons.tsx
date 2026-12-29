@@ -540,6 +540,20 @@ export function WhatsappMark({ size = 20, className = "" }: { size?: number; cla
   );
 }
 
+const WA_COMPACT_EXPAND: Record<"sm" | "md" | "lg" | "xl", string> = {
+  sm: "sm:w-auto sm:h-auto sm:px-3 sm:py-2",
+  md: "sm:w-10 sm:h-10 md:w-auto md:h-auto md:px-3 md:py-2",
+  lg: "sm:w-10 sm:h-10 lg:w-auto lg:h-auto lg:px-3 lg:py-2",
+  xl: "sm:w-10 sm:h-10 xl:w-auto xl:h-auto xl:px-3 xl:py-2",
+};
+
+const WA_COMPACT_LABEL: Record<"sm" | "md" | "lg" | "xl", string> = {
+  sm: "hidden sm:inline",
+  md: "hidden md:inline",
+  lg: "hidden lg:inline",
+  xl: "hidden xl:inline",
+};
+
 export function WhatsappCta({
   href,
   label,
@@ -547,6 +561,7 @@ export function WhatsappCta({
   floating = false,
   compactOnMobile = false,
   tightMobile = false,
+  labelFrom = "sm",
   className = "",
 }: {
   href: string;
@@ -555,6 +570,7 @@ export function WhatsappCta({
   floating?: boolean;
   compactOnMobile?: boolean;
   tightMobile?: boolean;
+  labelFrom?: "sm" | "md" | "lg" | "xl";
   className?: string;
 }) {
   const { t: _t } = useLanguage();
@@ -563,7 +579,7 @@ export function WhatsappCta({
   const mobileBox = tightMobile ? "w-8 h-9" : "w-10 h-10";
   const pad = {
     sm: compactOnMobile
-      ? `${mobileBox} sm:w-auto sm:h-auto sm:px-3 sm:py-2 text-xs rounded-xl gap-1.5 shrink-0`
+      ? `${mobileBox} ${WA_COMPACT_EXPAND[labelFrom]} text-xs rounded-xl gap-1.5 shrink-0`
       : "px-3 py-2 text-xs rounded-xl gap-1.5",
     md: "px-5 py-3 text-sm rounded-2xl gap-2",
     lg: "px-5 py-4 text-sm rounded-2xl gap-2",
@@ -601,7 +617,7 @@ export function WhatsappCta({
       }}
     >
       <WhatsappMark size={glyph} />
-      {resolvedLabel ? <span className={compactOnMobile ? "hidden sm:inline" : undefined}>{resolvedLabel}</span> : null}
+      {resolvedLabel ? <span className={compactOnMobile ? WA_COMPACT_LABEL[labelFrom] : undefined}>{resolvedLabel}</span> : null}
     </a>
   );
 }

@@ -60,11 +60,14 @@ import {
   desktopNavShellClass,
   headerBarContainerClass,
   headerBookCtaSizeClass,
+  headerBrandClusterClass,
+  headerBrandLinkClass,
   headerLogoClass,
   headerLogoFallbackClass,
   headerOverlayActive,
   headerUtilityActionsClass,
   isFullBleedHero,
+  largeDesktopNavRowClass,
   mobileNavLinkClass,
   mobileNavShellClass,
   storefrontHeaderClass,
@@ -1182,8 +1185,8 @@ export function StorefrontFrame({
           className={storefrontHeaderClass(fullBleedHome, pastHeaderThreshold ? HEADER_SOLID_AFTER_PX + 1 : 0)}
         >
           <div className={headerBarContainerClass(headerSize)}>
-            <div className={`flex items-center ${largeHeader ? "gap-1 sm:gap-2" : "gap-1.5 sm:gap-2"} min-w-0 flex-1 lg:flex-initial`}>
-              <Link href={href("home") as Route} className={`flex items-center ${largeHeader ? "gap-2 sm:gap-3" : "gap-2 sm:gap-2.5"} min-w-0 flex-1 sm:flex-initial`}>
+            <div className={headerBrandClusterClass(headerSize)}>
+              <Link href={href("home") as Route} className={headerBrandLinkClass(headerSize)}>
                 {isUsableLogoSrc(storeInfo.logo) ? (
                   largeHeader ? (
                     <BrandCutout
@@ -1215,63 +1218,88 @@ export function StorefrontFrame({
                   </p>
                 </div>
               </Link>
-              <LanguageSwitcher
-                variant={headerOverlay ? "pill" : "compact"}
-                iconOnlyOnMobile
-                tightMobile={largeHeader}
-              />
-              <ColorSchemeToggle
-                tightMobile={largeHeader}
-                className={
-                  headerOverlay
-                    ? "border-white/40 bg-white/15 text-white shadow-[0_1px_4px_rgba(0,0,0,0.35)]"
-                    : ""
-                }
-              />
+              {!largeHeader ? (
+                <>
+                  <LanguageSwitcher
+                    variant={headerOverlay ? "pill" : "compact"}
+                    iconOnlyOnMobile
+                  />
+                  <ColorSchemeToggle
+                    className={
+                      headerOverlay
+                        ? "border-white/40 bg-white/15 text-white shadow-[0_1px_4px_rgba(0,0,0,0.35)]"
+                        : ""
+                    }
+                  />
+                </>
+              ) : null}
             </div>
 
-            <nav className={desktopNavShellClass(headerOverlay)}>
-              {navItems.map((item) => (
+            {!largeHeader ? (
+              <nav className={desktopNavShellClass(headerOverlay)}>
+                {navItems.map((item) => (
+                  <Link
+                    key={item.id}
+                    href={item.href as Route}
+                    className={desktopNavLinkClass(headerOverlay, isActive(item.id), headerSize)}
+                  >
+                    {item.label}
+                  </Link>
+                ))}
                 <Link
-                  key={item.id}
-                  href={item.href as Route}
-                  className={desktopNavLinkClass(headerOverlay, isActive(item.id), headerSize)}
+                  href={bookHref as Route}
+                  className={desktopNavBookLinkClass(headerSize)}
                 >
-                  {item.label}
+                  <CalendarCheck className="w-3.5 h-3.5" />
+                  {t("storefront.cta.bookNow")}
                 </Link>
-              ))}
-              <Link
-                href={bookHref as Route}
-                className={desktopNavBookLinkClass(headerSize)}
-              >
-                <CalendarCheck className="w-3.5 h-3.5" />
-                {t("storefront.cta.bookNow")}
-              </Link>
-            </nav>
+              </nav>
+            ) : null}
 
             <div className={headerUtilityActionsClass(headerSize)}>
+              {largeHeader ? (
+                <>
+                  <LanguageSwitcher
+                    variant={headerOverlay ? "pill" : "compact"}
+                    iconOnlyOnMobile
+                    tightMobile
+                    labelFrom="md"
+                    className="whitespace-nowrap"
+                  />
+                  <ColorSchemeToggle
+                    tightMobile
+                    className={
+                      headerOverlay
+                        ? "border-white/40 bg-white/15 text-white shadow-[0_1px_4px_rgba(0,0,0,0.35)]"
+                        : ""
+                    }
+                  />
+                </>
+              ) : null}
               {user ? (
-                <div className="hidden sm:flex items-center gap-1.5">
-                  <span className={`max-w-[7rem] truncate text-[11px] font-bold ${headerOverlay ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]" : "text-foreground"}`}>
+                <div className={`hidden sm:flex items-center gap-1.5${largeHeader ? " shrink-0" : ""}`}>
+                  <span className={`${largeHeader ? "hidden xl:inline " : ""}max-w-[7rem] truncate text-[11px] font-bold ${headerOverlay ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]" : "text-foreground"}`}>
                     {user.full_name}
                   </span>
                   <button
                     type="button"
                     onClick={logout}
-                    className={`p-2 rounded-xl border cursor-pointer ${headerOverlay ? "bg-white/10 border-white/30 text-white" : "bg-surface border-line text-muted hover:text-foreground"}`}
+                    className={`${largeHeader ? "w-10 h-10 inline-flex items-center justify-center shrink-0" : "p-2"} rounded-xl border cursor-pointer ${headerOverlay ? "bg-white/10 border-white/30 text-white" : "bg-surface border-line text-muted hover:text-foreground"}`}
                     aria-label={t("nav.logout")}
                     title={t("nav.logout")}
                   >
-                    <LogOut className="w-4 h-4" />
+                    <LogOut className="w-4 h-4 shrink-0" />
                   </button>
                 </div>
               ) : (
                 <Link
                   href={`/login?next=${encodeURIComponent("/")}` as Route}
-                  className={visitorLoginClass(headerOverlay)}
+                  aria-label={largeHeader ? t("nav.login") : undefined}
+                  title={largeHeader ? t("nav.login") : undefined}
+                  className={visitorLoginClass(headerOverlay, headerSize)}
                 >
-                  <LogIn className="w-3.5 h-3.5" />
-                  {t("nav.login")}
+                  <LogIn className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className={largeHeader ? "hidden xl:inline" : undefined}>{t("nav.login")}</span>
                 </Link>
               )}
               <Link
@@ -1286,13 +1314,44 @@ export function StorefrontFrame({
                 style={{ backgroundColor: dynamicAccent }}
               >
                 <CalendarCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">{_t("ui.s0333")}</span>
+                <span className={largeHeader ? "hidden lg:inline" : "hidden sm:inline"}>{_t("ui.s0333")}</span>
               </Link>
               {storeInfo.whatsapp ? (
-                <WhatsappCta href={inquiryWaHref} size="sm" compactOnMobile tightMobile={largeHeader} />
+                <WhatsappCta
+                  href={inquiryWaHref}
+                  size="sm"
+                  compactOnMobile
+                  tightMobile={largeHeader}
+                  labelFrom={largeHeader ? "xl" : "sm"}
+                  className={largeHeader ? "whitespace-nowrap" : ""}
+                />
               ) : null}
             </div>
           </div>
+          {largeHeader ? (
+            <div className={largeDesktopNavRowClass(headerOverlay)} data-large-desktop-nav-row="true">
+              <div className="max-w-7xl mx-auto px-6 lg:px-8 py-2 flex items-center justify-center">
+                <nav className={desktopNavShellClass(headerOverlay, headerSize)}>
+                  {navItems.map((item) => (
+                    <Link
+                      key={item.id}
+                      href={item.href as Route}
+                      className={desktopNavLinkClass(headerOverlay, isActive(item.id), headerSize)}
+                    >
+                      {item.label}
+                    </Link>
+                  ))}
+                  <Link
+                    href={bookHref as Route}
+                    className={desktopNavBookLinkClass(headerSize)}
+                  >
+                    <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
+                    {t("storefront.cta.bookNow")}
+                  </Link>
+                </nav>
+              </div>
+            </div>
+          ) : null}
           <nav className={mobileNavShellClass(headerOverlay, headerSize)}>
             {navItems.map((item) => (
               <Link
