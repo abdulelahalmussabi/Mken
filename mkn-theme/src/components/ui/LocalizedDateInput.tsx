@@ -5,6 +5,7 @@ import { Calendar } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 import {
   formatLocalizedGregorianDate,
+  formatNumericGregorianDate,
   getLocalizedDatePlaceholder,
 } from "@/lib/i18n/date-display";
 
@@ -21,6 +22,8 @@ export interface LocalizedDateInputProps {
   "aria-label"?: string;
   className?: string;
   locale?: "ar" | "en";
+  /** Display style for the overlay text: default localized month name, or numeric dd/mm/yyyy. */
+  displayFormat?: "localized" | "numeric";
 }
 
 export function LocalizedDateInput({
@@ -36,12 +39,16 @@ export function LocalizedDateInput({
   "aria-label": ariaLabel,
   className = "w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground",
   locale: localeOverride,
+  displayFormat = "localized",
 }: LocalizedDateInputProps) {
   const { locale: contextLocale } = useLanguage();
   const locale = localeOverride || contextLocale;
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const formatted = formatLocalizedGregorianDate(value, locale);
+  const formatted =
+    displayFormat === "numeric"
+      ? formatNumericGregorianDate(value)
+      : formatLocalizedGregorianDate(value, locale);
   const placeholderText = placeholder || getLocalizedDatePlaceholder(locale);
 
   const openPicker = () => {
@@ -61,6 +68,7 @@ export function LocalizedDateInput({
       } ${className}`}
     >
       <span
+        dir={displayFormat === "numeric" && formatted ? "ltr" : undefined}
         className={`pointer-events-none truncate ${
           formatted ? "font-medium" : "opacity-60"
         }`}

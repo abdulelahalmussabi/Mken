@@ -277,7 +277,7 @@ export function fillRewaSocial(social: unknown): Record<string, { enabled?: bool
     }
     const usable = Boolean(saved);
     next[id] = {
-      enabled: usable ? current?.enabled !== false : def.enabled,
+      enabled: typeof current?.enabled === "boolean" ? current.enabled : def.enabled,
       value: usable ? saved : def.value,
     };
   }

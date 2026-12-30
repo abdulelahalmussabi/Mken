@@ -41,6 +41,7 @@ export const storefrontAr = {
   "storefront.booking.selectTime": "اختر الوقت",
   "storefront.booking.yourDetails": "بياناتك",
   "storefront.booking.confirmBooking": "تأكيد الحجز",
+  "storefront.booking.confirmNoWhatsapp": "تأكيد الحجز",
   "storefront.booking.confirmed": "تم تأكيد حجزك بنجاح",
   "storefront.booking.noSlots": "لا توجد مواعيد متاحة في هذا اليوم",
   "storefront.booking.manageTitle": "إدارة الحجز",
@@ -112,6 +113,7 @@ export const storefrontAr = {
   "storefront.kicker.hotel": "احجز إقامتك — تأكيد فوري",
   "storefront.kicker.salon": "احجز موعدك اليوم — بدون انتظار",
   "storefront.kicker.default": "اطلب خدمتك اليوم — رد سريع عبر واتساب",
+  "storefront.kicker.defaultNeutral": "اطلب خدمتك اليوم — استجابة سريعة",
   "storefront.cta.orderNow": "اطلب الآن",
   "storefront.cta.bookStay": "احجز إقامتك",
   "storefront.cta.bookServiceNow": "احجز هذه الخدمة الآن",
@@ -151,6 +153,8 @@ export const storefrontAr = {
   "storefront.location.mapTitle": "خريطة موقع {name}",
   "storefront.location.ourLocations": "مواقعنا وفروعنا",
   "storefront.contact.intro": "يسعدنا تواصلك عبر النموذج أو واتساب أو بيانات الاتصال المباشرة.",
+  "storefront.contact.introNoWhatsapp": "يسعدنا تواصلك عبر بيانات الاتصال المباشرة.",
+  "storefront.contact.directOnly": "يرجى التواصل معنا عبر بيانات الاتصال المباشرة.",
   "storefront.contact.hoursRange": "من {start} إلى {end}",
   "storefront.contact.workingHours": "ساعات العمل",
   "storefront.contact.checkInTime": "وقت تسجيل الوصول",
@@ -170,6 +174,10 @@ export const storefrontAr = {
   "storefront.demoNotice": "صفحة {name} على منصة مكّن",
   "storefront.services.generalService": "خدمة عامة",
   "storefront.booking.today": "اليوم",
+  "storefront.booking.unavailableTitle": "الحجز غير متاح حالياً",
+  "storefront.booking.unavailableDesc": "هذا النشاط لا يستقبل حجوزات أونلاين في الوقت الحالي.",
+  "storefront.booking.backToSite": "العودة إلى الصفحة الرئيسية",
+  "storefront.booking.homeLinkAria": "الصفحة الرئيسية لـ {name}",
 } as const;
 
 export type StorefrontKey = keyof typeof storefrontAr;

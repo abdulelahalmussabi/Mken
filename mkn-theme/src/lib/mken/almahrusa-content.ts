@@ -304,7 +304,7 @@ function fillAlmahrusaSocial(social: unknown): Record<string, { enabled?: boolea
       : {};
   const saved = typeof next.whatsapp?.value === "string" ? next.whatsapp.value.trim() : "";
   next.whatsapp = {
-    enabled: true,
+    enabled: next.whatsapp?.enabled === false ? false : true,
     value: isStaleAlmahrusaPhone(saved) ? ALMAHRUSA_WHATSAPP : saved,
   };
   return next;
@@ -491,7 +491,7 @@ export function applyAlmahrusaDefaults(config: MkenConfig): MkenConfig {
   const existingBooking = asRecord(next.booking) as MkenConfig["booking"];
   next.booking = {
     ...existingBooking,
-    enabled: true,
+    enabled: typeof existingBooking?.enabled === "boolean" ? existingBooking.enabled : true,
     mode: "stay",
     workingHours: hasAnyConfiguredHours(existingBooking?.workingHours)
       ? existingBooking!.workingHours

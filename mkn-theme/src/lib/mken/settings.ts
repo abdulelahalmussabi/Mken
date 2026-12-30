@@ -18,10 +18,15 @@ import {
 } from "@/lib/i18n";
 import {
   normalizeWorkingHours,
+  resolveBookingEnabled,
   resolveShowOpenStatus,
   validateWorkingHours,
   type TenantWorkingHoursConfig,
 } from "@/lib/mken/booking-slots";
+import {
+  resolveShowLocation,
+  resolveValidCoordinates,
+} from "@/lib/mken/location-resolver";
 
 /**
  * Tenant identity settings stored in `config_data`: brand, phone, social
@@ -90,6 +95,14 @@ export interface TenantSettings {
   emails: Record<string, Toggle>;
   serviceArea: ServiceArea;
   locationConfig: TenantLocationConfig;
+  /** Explicit override stored at `config_data.pages.home.showLocation` (`undefined` = automatic). */
+  showLocation?: boolean | null;
+  /** Effective location/map visibility after applying automatic detection when unset. */
+  effectiveShowLocation: boolean;
+  /** What automatic mode evaluates to for this tenant (used when resetting to automatic). */
+  autoShowLocation: boolean;
+  /** Storefront booking toggle stored at `config_data.booking.enabled` (defaults to `true`). */
+  bookingEnabled: boolean;
   bookingWorkingHours?: TenantWorkingHoursConfig;
   /** Explicit override stored at `config_data.booking.showOpenStatus` (`undefined` when using default). */
   bookingShowOpenStatus?: boolean | null;
@@ -116,6 +129,25 @@ function str(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value.trim() : fallback;
 }
 
+export function isSocialToggleEnabled(rawEntry: unknown): boolean {
+  if (typeof rawEntry === "string") {
+    return Boolean(str(rawEntry));
+  }
+  const entry = (rawEntry || {}) as { enabled?: unknown };
+  return (
+    entry.enabled === true ||
+    entry.enabled === "true" ||
+    entry.enabled === 1
+  );
+}
+
+export function resolveWhatsappEnabled(
+  config: Pick<MkenConfig, "social"> | null | undefined
+): boolean {
+  const social = config?.social as Record<string, unknown> | undefined;
+  return isSocialToggleEnabled(social?.whatsapp);
+}
+
 function toggleMap(raw: unknown, ids: string[]): Record<string, Toggle> {
   const incoming = (raw || {}) as Record<string, unknown>;
   const out: Record<string, Toggle> = {};
@@ -127,11 +159,7 @@ function toggleMap(raw: unknown, ids: string[]): Record<string, Toggle> {
       continue;
     }
     const entry = (rawEntry || {}) as { enabled?: unknown; value?: unknown };
-    const on =
-      entry.enabled === true ||
-      entry.enabled === "true" ||
-      entry.enabled === 1;
-    out[id] = { enabled: on, value: str(entry.value) };
+    out[id] = { enabled: isSocialToggleEnabled(entry), value: str(entry.value) };
   }
   return out;
 }
@@ -230,33 +258,41 @@ export function normalizeLocationConfig(raw: unknown, fallbackCity = "الريا
   };
 
   const branches: TenantBranch[] = Array.isArray(incoming.branches)
-    ? incoming.branches.map((b, idx) => ({
-        id: b.id || `branch-${idx + 1}`,
-        name: str(b.name, `فرع ${idx + 1}`),
-        city: str(b.city, fallbackCity),
-        district: str(b.district),
-        address: str(b.address),
-        googleMapsUrl: str(b.googleMapsUrl),
-        latitude: typeof b.latitude === "number" ? b.latitude : typeof b.lat === "number" ? b.lat : undefined,
-        longitude: typeof b.longitude === "number" ? b.longitude : typeof b.lng === "number" ? b.lng : undefined,
-        placeId: str(b.placeId),
-        phone: str(b.phone),
-        whatsapp: str(b.whatsapp),
-        workingHours: str(b.workingHours, "09:00 ص - 10:00 م"),
-        isOpen: b.isOpen !== false,
-        isMain: Boolean(b.isMain || idx === 0),
-      }))
+    ? incoming.branches.map((b, idx) => {
+        const coords = resolveValidCoordinates(b.latitude ?? b.lat, b.longitude ?? b.lng);
+        return {
+          id: b.id || `branch-${idx + 1}`,
+          name: str(b.name, `فرع ${idx + 1}`),
+          city: str(b.city, fallbackCity),
+          district: str(b.district),
+          address: str(b.address),
+          googleMapsUrl: str(b.googleMapsUrl),
+          latitude: coords?.lat,
+          longitude: coords?.lng,
+          placeId: str(b.placeId),
+          phone: str(b.phone),
+          whatsapp: str(b.whatsapp),
+          workingHours: str(b.workingHours, "09:00 ص - 10:00 م"),
+          isOpen: b.isOpen !== false,
+          isMain: Boolean(b.isMain || idx === 0),
+        };
+      })
     : [];
 
-  const coverageRegions =
-    Array.isArray(incoming.coverageRegions) && incoming.coverageRegions.length > 0
-      ? incoming.coverageRegions.map(String).filter(Boolean)
-      : [fallbackCity, "جدة", "مكة المكرمة", "الدمام"];
+  const coverageRegions = Array.isArray(incoming.coverageRegions)
+    ? incoming.coverageRegions.map((r) => String(r).trim()).filter(Boolean)
+    : mode === "coverage"
+      ? [fallbackCity, "جدة", "مكة المكرمة", "الدمام"].filter(Boolean)
+      : [];
 
   const primaryName = str(primary.name);
   const resolvedPrimaryName = (primaryName === "الفرع الرئيسي" && fallbackBusinessName.trim())
     ? fallbackBusinessName.trim()
     : (primaryName || defaultName);
+  const primaryCoords = resolveValidCoordinates(
+    primary.latitude ?? primary.lat,
+    primary.longitude ?? primary.lng
+  );
 
   return {
     mode,
@@ -266,8 +302,8 @@ export function normalizeLocationConfig(raw: unknown, fallbackCity = "الريا
       district: str(primary.district),
       address: str(primary.address),
       googleMapsUrl: str(primary.googleMapsUrl),
-      latitude: typeof primary.latitude === "number" ? primary.latitude : typeof primary.lat === "number" ? primary.lat : undefined,
-      longitude: typeof primary.longitude === "number" ? primary.longitude : typeof primary.lng === "number" ? primary.lng : undefined,
+      latitude: primaryCoords?.lat,
+      longitude: primaryCoords?.lng,
       placeId: str(primary.placeId),
       workingHours: str(primary.workingHours, "09:00 ص - 10:00 م"),
       isOpen: primary.isOpen !== false,
@@ -280,13 +316,23 @@ export function normalizeLocationConfig(raw: unknown, fallbackCity = "الريا
 
 export function resolveSettings(
   config: MkenConfig,
-  options?: { tenantType?: string | null }
+  options?: {
+    tenantType?: string | null;
+    seedLocationConfig?: TenantLocationConfig | null;
+    seedLocation?: string | null;
+  }
 ): TenantSettings {
   const brand = (config.brand || {}) as Record<string, unknown>;
   const openStatus = resolveShowOpenStatus({
     config,
     tenantType: options?.tenantType,
   });
+  const locationVisibility = resolveShowLocation({
+    config: config as Parameters<typeof resolveShowLocation>[0]["config"],
+    seedLocationConfig: options?.seedLocationConfig,
+    seedLocation: options?.seedLocation,
+  });
+  const bookingEnabled = resolveBookingEnabled(config);
 
   return {
     brand: {
@@ -306,6 +352,10 @@ export function resolveSettings(
       config.serviceArea?.city || (typeof (config as Record<string, unknown>).location === "string" ? String((config as Record<string, unknown>).location) : "الرياض"),
       str(brand.name)
     ),
+    showLocation: locationVisibility.explicit,
+    effectiveShowLocation: locationVisibility.showLocation,
+    autoShowLocation: locationVisibility.autoShowLocation,
+    bookingEnabled,
     bookingWorkingHours: normalizeWorkingHours(config.booking?.workingHours),
     bookingShowOpenStatus: openStatus.explicit,
     effectiveShowOpenStatus: openStatus.showOpenStatus,
@@ -332,7 +382,13 @@ export async function fetchTenantSettings(
             : slug === "rewaq"
               ? applyRewaqDefaults(seedBase)
               : seedBase;
-      return { settings: resolveSettings(seedConfig, { tenantType: seed.type }) };
+      return {
+        settings: resolveSettings(seedConfig, {
+          tenantType: seed.type,
+          seedLocationConfig: seed.locationConfig,
+          seedLocation: seed.location,
+        }),
+      };
     }
     return { error: ensured.error || "المنشأة غير موجودة" };
   }
@@ -361,6 +417,8 @@ export interface SettingsUpdate {
     center?: { lat?: number; lng?: number };
   };
   locationConfig?: TenantLocationConfig;
+  showLocation?: boolean | null;
+  bookingEnabled?: boolean;
   bookingWorkingHours?: TenantWorkingHoursConfig | null;
   bookingShowOpenStatus?: boolean | null;
   i18n?: Partial<TenantI18nConfig>;
@@ -423,6 +481,21 @@ export function validateSettings(update: SettingsUpdate): string | null {
     return "قيمة إظهار حالة المفتوح/المغلق يجب أن تكون منطقية (true أو false) أو null";
   }
 
+  if (
+    update.showLocation !== undefined &&
+    update.showLocation !== null &&
+    typeof update.showLocation !== "boolean"
+  ) {
+    return "قيمة إظهار قسم الموقع والخريطة يجب أن تكون منطقية (true أو false) أو null";
+  }
+
+  if (
+    update.bookingEnabled !== undefined &&
+    typeof update.bookingEnabled !== "boolean"
+  ) {
+    return "قيمة تفعيل الحجز في الموقع يجب أن تكون منطقية (true أو false)";
+  }
+
   return null;
 }
 
@@ -457,11 +530,35 @@ export async function updateTenantSettings(
   if (update.phone !== undefined) config.phone = update.phone.trim();
   if (update.heroImage !== undefined) config.heroImage = update.heroImage.trim();
   if (update.locationConfig !== undefined) config.locationConfig = update.locationConfig;
-  if (update.bookingWorkingHours !== undefined || update.bookingShowOpenStatus !== undefined) {
+  if (update.showLocation !== undefined) {
+    const currentPages =
+      config.pages && typeof config.pages === "object" && !Array.isArray(config.pages)
+        ? { ...(config.pages as Record<string, unknown>) }
+        : {};
+    const currentHome =
+      currentPages.home && typeof currentPages.home === "object" && !Array.isArray(currentPages.home)
+        ? { ...(currentPages.home as Record<string, unknown>) }
+        : {};
+    if (update.showLocation === null) {
+      delete currentHome.showLocation;
+    } else {
+      currentHome.showLocation = update.showLocation;
+    }
+    currentPages.home = currentHome;
+    config.pages = currentPages;
+  }
+  if (
+    update.bookingWorkingHours !== undefined ||
+    update.bookingShowOpenStatus !== undefined ||
+    update.bookingEnabled !== undefined
+  ) {
     const currentBooking =
       config.booking && typeof config.booking === "object" && !Array.isArray(config.booking)
         ? { ...config.booking }
         : {};
+    if (update.bookingEnabled !== undefined) {
+      currentBooking.enabled = update.bookingEnabled;
+    }
     if (update.bookingWorkingHours !== undefined) {
       if (update.bookingWorkingHours === null) {
         delete currentBooking.workingHours;

@@ -38,6 +38,7 @@ interface TenantLocationSelectorProps {
   variant?: "navbar" | "hero";
   className?: string;
   translations?: TenantTranslations;
+  whatsappEnabled?: boolean;
 }
 
 export function TenantLocationSelector({
@@ -47,6 +48,7 @@ export function TenantLocationSelector({
   variant = "navbar",
   className = "",
   translations,
+  whatsappEnabled,
 }: TenantLocationSelectorProps) {
   const { locale, t: _t } = useLanguage();
   const optionalStorefront = useOptionalStorefront();
@@ -230,15 +232,40 @@ export function TenantLocationSelector({
     _t,
   ]);
 
-  // WhatsApp CTA for coverage mode
+  // WhatsApp CTA for coverage mode (tenant-only, never falls back to Mken's number)
+  const effectiveWhatsappEnabled =
+    whatsappEnabled !== undefined
+      ? whatsappEnabled
+      : optionalStorefront?.contactExtras?.whatsappEnabled !== false;
+  const singleWaHref = effectiveWhatsappEnabled
+    ? buildWhatsappClickUrl(
+        storeInfo.whatsapp || storeInfo.phone || "",
+        `السلام عليكم، أود الاستفسار عن موقع ${storeInfo.name}`
+      )
+    : "";
+  const activeBranchWaHref =
+    effectiveWhatsappEnabled && activeBranch
+      ? buildWhatsappClickUrl(
+          activeBranch.whatsapp || activeBranch.phone || storeInfo.whatsapp || storeInfo.phone || "",
+          `السلام عليكم، أود التواصل مع ${activeBranch.name}`
+        )
+      : "";
+  const coverageWaNumber = activeBranch?.whatsapp || storeInfo.whatsapp || storeInfo.phone || "";
+  const hasCoverageWhatsapp =
+    effectiveWhatsappEnabled && Boolean(buildWhatsappClickUrl(coverageWaNumber, ""));
+
   const handleCoverageWhatsApp = (city: string) => {
-    const wa = activeBranch?.whatsapp || storeInfo.whatsapp || storeInfo.phone || "";
+    if (!effectiveWhatsappEnabled) return;
     const text = `السلام عليكم، أود الاستفسار وطلب الخدمة من ${storeInfo.name} في منطقة ${city}.`;
-    const url = buildWhatsappClickUrl(wa, text);
+    const url = buildWhatsappClickUrl(coverageWaNumber, text);
     if (url) {
       openWhatsappClick(url);
     }
   };
+
+  if (optionalStorefront?.contactExtras?.showLocation === false) {
+    return null;
+  }
 
   return (
     <div ref={containerRef} className={`relative inline-block text-start ${className}`}>
@@ -371,12 +398,9 @@ export function TenantLocationSelector({
                   <ExternalLink className="w-3 h-3 opacity-80" />
                 </a>
 
-                {(storeInfo.whatsapp || storeInfo.phone) && (
+                {singleWaHref && (
                   <a
-                    href={buildWhatsappClickUrl(
-                      storeInfo.whatsapp || storeInfo.phone || "",
-                      `السلام عليكم، أود الاستفسار عن موقع ${storeInfo.name}`
-                    )}
+                    href={singleWaHref}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="p-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 rounded-xl transition-colors"
@@ -507,12 +531,9 @@ export function TenantLocationSelector({
                     <Navigation className="w-3.5 h-3.5" />
                     <span>{_t("ui.s1322")}{translateCity(activeBranch.city)})</span>
                   </a>
-                  {activeBranch.whatsapp || storeInfo.whatsapp ? (
+                  {activeBranchWaHref ? (
                     <a
-                      href={buildWhatsappClickUrl(
-                        activeBranch.whatsapp || storeInfo.whatsapp || "",
-                        `السلام عليكم، أود التواصل مع ${activeBranch.name}`
-                      )}
+                      href={activeBranchWaHref}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-colors"
@@ -567,14 +588,16 @@ export function TenantLocationSelector({
               </div>
 
               {/* WhatsApp CTA with pre-filled selected city */}
-              <button
-                type="button"
-                onClick={() => handleCoverageWhatsApp(selectedCoverageCity)}
-                className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
-              >
-                <MessageCircle className="w-4 h-4" />
-                <span>{_t("ui.s0428")}{translateCity(selectedCoverageCity)}{_t("ui.s0005")}</span>
-              </button>
+              {hasCoverageWhatsapp ? (
+                <button
+                  type="button"
+                  onClick={() => handleCoverageWhatsApp(selectedCoverageCity)}
+                  className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>{_t("ui.s0428")}{translateCity(selectedCoverageCity)}{_t("ui.s0005")}</span>
+                </button>
+              ) : null}
             </div>
           )}
         </div>

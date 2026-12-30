@@ -226,7 +226,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           : []),
         { name: t("admin.settings.title"), href: "/admin/settings" as Route, icon: Building2 },
         { name: t("admin.nav.pages"), href: "/admin/interface/pages" as Route, icon: Type },
-        { name: t("admin.nav.services"), href: "/admin/interface/services" as Route, icon: LayoutGrid },
+        { name: t("admin.nav.services"), href: "/admin/services" as Route, icon: LayoutGrid },
       ],
     },
   ];

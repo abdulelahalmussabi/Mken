@@ -7,6 +7,7 @@ import { useOccasion } from "@/context/OccasionContext";
 import { useAdmin } from "@/context/AdminContext";
 import { isolateTenantHref } from "@/lib/mken/tenant-host";
 import { isAdLive, type AppearancePublic } from "@/lib/mken/appearance";
+import { isBookingCtaHref } from "@/lib/mken/booking-slots";
 import { Megaphone, X, Star, Gift, Copy, Check, ArrowLeft, Pencil } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -23,9 +24,11 @@ export interface TenantPublicAd {
 export function adsFromAppearance(
   appearance: AppearancePublic | null,
   slug: string,
-  occasionFallback?: { title: string; subtitle: string; couponCode: string } | null
+  occasionFallback?: { title: string; subtitle: string; couponCode: string } | null,
+  options?: { bookingEnabled?: boolean }
 ): TenantPublicAd[] {
   if (!slug) return [];
+  const bookingEnabled = options?.bookingEnabled !== false;
   const items: TenantPublicAd[] = [];
   const primary = appearance?.ads.primary;
   const primaryEnabled = primary ? isAdLive(primary) : Boolean(occasionFallback);
@@ -34,11 +37,15 @@ export function adsFromAppearance(
     const subtitle = (primary?.text || "").trim() || occasionFallback?.subtitle || "";
     const couponCode = (primary?.couponCode || "").trim() || occasionFallback?.couponCode || "";
     if (title || subtitle || couponCode) {
+      const rawHref = primary?.ctaHref || (bookingEnabled ? `/book?tenant=${slug}` : "");
+      const safeHref = rawHref && (bookingEnabled || !isBookingCtaHref(rawHref))
+        ? isolateTenantHref(rawHref, slug)
+        : "";
       items.push({
         id: "primary",
         title: title || "عرض المنشأة",
         subtitle,
-        href: isolateTenantHref(primary?.ctaHref || `/book?tenant=${slug}`, slug),
+        href: safeHref,
         ctaLabel: primary?.ctaLabel || "الاستفادة من العرض الآن",
         couponCode,
         image: primary?.image || "",
@@ -47,11 +54,15 @@ export function adsFromAppearance(
   }
   for (const ad of appearance?.ads.secondary || []) {
     if (!isAdLive(ad) || !ad.title.trim()) continue;
+    const rawAdHref = ad.href || "";
+    const safeAdHref = rawAdHref && (bookingEnabled || !isBookingCtaHref(rawAdHref))
+      ? isolateTenantHref(rawAdHref, slug)
+      : "";
     items.push({
       id: ad.id,
       title: ad.title,
       subtitle: ad.text,
-      href: isolateTenantHref(ad.href, slug),
+      href: safeAdHref,
       ctaLabel: ad.ctaLabel || "احجز هذه الخدمة الآن",
       couponCode: "",
       image: ad.image,
@@ -75,11 +86,16 @@ export function useTenantPublicAds(slug: string | null): TenantPublicAd[] {
       .then((data) => {
         if (cancelled || !data?.success) return;
         setTenantAds(
-          adsFromAppearance(data.appearance || null, slug, {
-            title: occasionDetails.slogan,
-            subtitle: occasionDetails.discountText,
-            couponCode: occasionDetails.couponCode,
-          })
+          adsFromAppearance(
+            data.appearance || null,
+            slug,
+            {
+              title: occasionDetails.slogan,
+              subtitle: occasionDetails.discountText,
+              couponCode: occasionDetails.couponCode,
+            },
+            { bookingEnabled: data.contactExtras?.bookingEnabled !== false }
+          )
         );
       })
       .catch(() => {
@@ -203,13 +219,15 @@ export const AdsShowcaseModal: React.FC<{
             </div>
           ) : null}
 
-          <a
-            href={current.href}
-            className="w-full py-3.5 px-6 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs sm:text-sm rounded-2xl shadow-xl transition-all flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-95"
-          >
-            <span>{current.ctaLabel}</span>
-            <ArrowLeft className="w-4 h-4" />
-          </a>
+          {current.href ? (
+            <a
+              href={current.href}
+              className="w-full py-3.5 px-6 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs sm:text-sm rounded-2xl shadow-xl transition-all flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-95"
+            >
+              <span>{current.ctaLabel}</span>
+              <ArrowLeft className="w-4 h-4" />
+            </a>
+          ) : null}
         </div>
 
         <div className="p-4 bg-slate-950 border-t border-slate-800 flex items-center justify-between gap-3">

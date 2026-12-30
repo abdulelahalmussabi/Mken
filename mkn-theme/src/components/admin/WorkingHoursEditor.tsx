@@ -91,6 +91,8 @@ function buildPresetDaily(): TenantWorkingHoursConfig {
 export interface WorkingHoursEditorProps {
   value: TenantWorkingHoursConfig | undefined;
   onChange: (next: TenantWorkingHoursConfig | undefined) => void;
+  bookingEnabled?: boolean;
+  onBookingEnabledChange?: (next: boolean) => void;
   showOpenStatus?: boolean | null;
   effectiveShowOpenStatus?: boolean;
   isLodging?: boolean;
@@ -101,6 +103,8 @@ export interface WorkingHoursEditorProps {
 export function WorkingHoursEditor({
   value,
   onChange,
+  bookingEnabled = true,
+  onBookingEnabledChange,
   showOpenStatus,
   effectiveShowOpenStatus,
   isLodging = false,
@@ -186,6 +190,52 @@ export function WorkingHoursEditor({
           </button>
         )}
       </div>
+
+      {/* Storefront booking enabled toggle */}
+      {onBookingEnabledChange && (
+        <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-2">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={bookingEnabled}
+                aria-label={t("admin.settings.bookingEnabledLabel")}
+                disabled={disabled}
+                onClick={() => onBookingEnabledChange(!bookingEnabled)}
+                className={`relative w-11 h-6 rounded-full transition-colors disabled:opacity-50 shrink-0 cursor-pointer ${
+                  bookingEnabled ? "bg-emerald-500/80" : "bg-slate-700"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${
+                    bookingEnabled ? "start-0.5" : "start-5"
+                  }`}
+                />
+              </button>
+              <span className="text-xs sm:text-sm font-bold text-slate-100">
+                {t("admin.settings.bookingEnabledLabel")}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span
+                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                  bookingEnabled
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : "bg-slate-800 text-slate-300"
+                }`}
+              >
+                {bookingEnabled
+                  ? t("admin.settings.bookingEnabledOn")
+                  : t("admin.settings.bookingEnabledOff")}
+              </span>
+            </div>
+          </div>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            {t("admin.settings.bookingEnabledHint")}
+          </p>
+        </div>
+      )}
 
       {/* Live Open/Closed status badge visibility toggle */}
       {onShowOpenStatusChange && (

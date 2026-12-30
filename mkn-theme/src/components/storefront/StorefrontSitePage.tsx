@@ -52,6 +52,7 @@ function ServiceCard({
   showPrice,
   detailsHref,
   bookLabel,
+  showBookButton = true,
   onBook,
 }: {
   srv: StorefrontServiceOption;
@@ -59,7 +60,8 @@ function ServiceCard({
   showPrice: boolean;
   detailsHref?: string;
   bookLabel?: string;
-  onBook: () => void;
+  showBookButton?: boolean;
+  onBook?: () => void;
 }) {
   const { t: _t } = useLanguage();
   const [imgFailed, setImgFailed] = useState(false);
@@ -114,22 +116,26 @@ function ServiceCard({
           </ul>
         </div>
       </div>
-      <div className="p-6 pt-0 flex flex-col gap-2 relative z-10">
-        <button
-          type="button"
-          onClick={onBook}
-          className="w-full py-3 font-bold text-xs text-white rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 hover:scale-[1.01] active:scale-95 transition-all cursor-pointer"
-          style={{ backgroundColor: dynamicAccent }}
-        >
-          <CalendarCheck className="w-4 h-4" />
-          {bookLabel || _t("ui.s0335")}
-        </button>
-        {detailsHref ? (
-          <Link href={detailsHref as Route} className="w-full py-2 text-center text-xs font-bold text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors">
-            {_t("ui.s0534")}
-          </Link>
-        ) : null}
-      </div>
+      {((showBookButton && Boolean(onBook)) || detailsHref) ? (
+        <div className="p-6 pt-0 flex flex-col gap-2 relative z-10">
+          {showBookButton && onBook ? (
+            <button
+              type="button"
+              onClick={onBook}
+              className="w-full py-3 font-bold text-xs text-white rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 hover:scale-[1.01] active:scale-95 transition-all cursor-pointer"
+              style={{ backgroundColor: dynamicAccent }}
+            >
+              <CalendarCheck className="w-4 h-4" />
+              {bookLabel || _t("ui.s0335")}
+            </button>
+          ) : null}
+          {detailsHref ? (
+            <Link href={detailsHref as Route} className="w-full py-2 text-center text-xs font-bold text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors">
+              {_t("ui.s0534")}
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -238,7 +244,7 @@ function groupedServices(
 
 function ServicesBody() {
   const { locale, t: _t } = useLanguage();
-  const { slug, pages, appearance, currentServices, accentColor, openBooking, servicesNavLabel } = useStorefront();
+  const { slug, pages, appearance, currentServices, accentColor, openBooking, servicesNavLabel, bookingEnabled } = useStorefront();
   const rawHeading = appearance?.interfaceCopy?.servicesHeading?.trim() || "";
   const heading =
     rawHeading && !(locale === "en" && rawHeading === "الخدمات المتوفرة")
@@ -275,7 +281,8 @@ function ServicesBody() {
                     accentColor={accentColor}
                     showPrice={pages.services.showPrices}
                     detailsHref={`/subscriber/${slug}/services/${srv.id}`}
-                    onBook={() => openBooking(srv)}
+                    showBookButton={bookingEnabled}
+                    onBook={bookingEnabled ? () => openBooking(srv) : undefined}
                   />
                 ))}
               </div>
@@ -290,7 +297,8 @@ function ServicesBody() {
                   accentColor={accentColor}
                   showPrice={pages.services.showPrices}
                   detailsHref={`/subscriber/${slug}/services/${srv.id}`}
-                  onBook={() => openBooking(srv)}
+                  showBookButton={bookingEnabled}
+                  onBook={bookingEnabled ? () => openBooking(srv) : undefined}
                 />
               ))}
             </div>
@@ -421,8 +429,12 @@ function ContactBody() {
   const hoursHeadingLabel = isLodging ? _t("storefront.contact.checkInTime") : _t("ui.s1447");
   const hoursInlineLabel = isLodging ? `${_t("storefront.contact.checkInTime")}:` : _t("ui.s1447");
 
+  const whatsappEnabled = contactExtras.whatsappEnabled !== false;
+  const effectiveWhatsappHref = whatsappEnabled ? whatsappHref : "";
+
   const send = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!whatsappEnabled) return;
     const href = buildWhatsappClickUrl(
       storeInfo.whatsapp,
       buildContactWhatsappText({
@@ -437,16 +449,21 @@ function ContactBody() {
     openWhatsappClick(href);
   };
 
-  const map = pages.contact.mapEnabled ? contactExtras.map : null;
+  const showLocation = contactExtras.showLocation !== false;
+  const map = pages.contact.mapEnabled && showLocation ? contactExtras.map : null;
 
   return (
     <div className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 text-start">
       <SectionTitle
         title={locale === "en" ? _t("storefront.nav.contactUs") : resolvePageLabel(pages, "contact")}
-        intro={_t("storefront.contact.intro")}
+        intro={
+          whatsappEnabled
+            ? _t("storefront.contact.intro")
+            : _t("storefront.contact.introNoWhatsapp")
+        }
       />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {pages.contact.formEnabled ? (
+        {pages.contact.formEnabled && whatsappEnabled ? (
           <form onSubmit={send} className="p-6 rounded-3xl bg-surface/80 border border-line space-y-4">
             <h3 className="text-lg font-extrabold text-foreground">{_t("ui.s2022")}</h3>
             <input required value={name} onChange={(e) => setName(e.target.value)} placeholder={_t("ui.s0480")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
@@ -459,15 +476,17 @@ function ContactBody() {
           </form>
         ) : (
           <div className="p-6 rounded-3xl bg-surface/80 border border-line text-sm text-muted">
-            {_t("ui.s0794")}
+            {whatsappEnabled ? _t("ui.s0794") : _t("storefront.contact.directOnly")}
           </div>
         )}
         <div className="space-y-4">
           <div className="p-6 rounded-3xl bg-surface/80 border border-line space-y-3 text-sm text-muted">
-            <p className="flex items-center gap-2"><MapPin className="w-4 h-4 text-amber-400" />{storeInfo.location}</p>
+            {showLocation && storeInfo.location ? (
+              <p className="flex items-center gap-2"><MapPin className="w-4 h-4 text-amber-400" />{storeInfo.location}</p>
+            ) : null}
             {storeInfo.phone ? <p className="flex items-center gap-2"><Phone className="w-4 h-4 text-emerald-400" /><span dir="ltr">{storeInfo.phone}</span></p> : null}
-            {whatsappHref ? (
-              <WhatsappCta href={whatsappHref} size="md" label={_t("ui.s1831")} />
+            {effectiveWhatsappHref ? (
+              <WhatsappCta href={effectiveWhatsappHref} size="md" label={_t("ui.s1831")} />
             ) : null}
             {contactExtras.emails.map((row) => (
               <p key={row.id} className="flex items-center gap-2">

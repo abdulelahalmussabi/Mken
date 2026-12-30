@@ -13,6 +13,7 @@ import {
 } from "@/lib/i18n";
 import { normalizeTenantDisplayName } from "@/lib/mken/book-page-data";
 import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
+import { BookingUnavailableView } from "@/components/storefront/BookingUnavailableView";
 
 interface PublicService {
   id: string;
@@ -57,6 +58,9 @@ function SelfBookingContent() {
     .toLowerCase();
 
   const [rawTenantName, setRawTenantName] = useState("");
+  const [tenantLogo, setTenantLogo] = useState("");
+  const [tenantTagline, setTenantTagline] = useState("");
+  const [bookingEnabled, setBookingEnabled] = useState(true);
   const [tenantTranslations, setTenantTranslations] = useState<TenantTranslations | undefined>(
     undefined
   );
@@ -108,6 +112,9 @@ function SelfBookingContent() {
           setError(data.message || "تعذّر تحميل الخدمات");
         } else {
           setRawTenantName(normalizeTenantDisplayName(tenant, data.tenant?.name));
+          setTenantLogo(typeof data.tenant?.logo === "string" ? data.tenant.logo : "");
+          setTenantTagline(typeof data.tenant?.tagline === "string" ? data.tenant.tagline : "");
+          setBookingEnabled(data.bookingEnabled !== false);
           setTenantTranslations(data.tenant?.translations);
           setServices(data.services || []);
           setStaff(data.staff || []);
@@ -294,6 +301,18 @@ function SelfBookingContent() {
     rawTenantName || enName
       ? resolveMerchantText(rawTenantName || enName, locale, enName || undefined)
       : _t("storefront.booking.title");
+
+  if (tenant && !bookingEnabled) {
+    return (
+      <BookingUnavailableView
+        tenantSlug={tenant}
+        tenantName={tenantName}
+        tenantLogo={tenantLogo}
+        tenantTagline={resolveMerchantText(tenantTagline, locale, enTr?.tagline)}
+        tenantHome={`/subscriber/${tenant}`}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 py-8 px-4">

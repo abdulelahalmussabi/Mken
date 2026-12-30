@@ -421,6 +421,17 @@ export const adminAr = {
   "admin.settings.showOpenStatusOn": "مفعّل",
   "admin.settings.showOpenStatusOff": "متوقف",
   "admin.settings.showOpenStatusResetDefault": "العودة للافتراضي",
+  "admin.settings.showLocationLabel": "إظهار قسم الموقع والخريطة في الموقع",
+  "admin.settings.showLocationHint": "في الوضع التلقائي يظهر قسم الموقع والخريطة عند توفر عنوان حقيقي أو حي أو مدينة أو إحداثيات صحيحة أو رابط خرائط Google، ويُخفى تلقائياً عند عدم وجود موقع حقيقي. مناطق التغطية وحدها لا تُظهر القسم.",
+  "admin.settings.showLocationAutoShown": "تلقائي (ظاهر)",
+  "admin.settings.showLocationAutoHidden": "تلقائي (مخفي)",
+  "admin.settings.showLocationOn": "ظاهر",
+  "admin.settings.showLocationOff": "مخفي",
+  "admin.settings.showLocationResetDefault": "العودة للتلقائي",
+  "admin.settings.bookingEnabledLabel": "تفعيل الحجز وأزرار الحجز في الموقع",
+  "admin.settings.bookingEnabledHint": "عند إيقاف هذا الخيار تختفي أزرار ونموذج الحجز من موقعك وتظهر للزوار رسالة تفيد بأن الحجز غير متاح حالياً.",
+  "admin.settings.bookingEnabledOn": "مفعّل",
+  "admin.settings.bookingEnabledOff": "متوقف",
   "admin.settings.day.sunday": "الأحد",
   "admin.settings.day.monday": "الاثنين",
   "admin.settings.day.tuesday": "الثلاثاء",
@@ -433,6 +444,9 @@ export const adminAr = {
   "admin.pages.headerSizeLarge": "كبير (شعار واسم بارزان)",
   "admin.pages.headerSizeHint": "الوضع الكبير يعرض الشعار بارتفاع أكبر ويعرض اسم المنشأة كاملاً على الجوال مع أزرار مدمجة.",
   "admin.pages.featuredServicesHint": "تُعرض الخدمات المحددة على الصفحة الرئيسية بنفس الترتيب المُدخل (حتى 50 خدمة). عند ترك الحقل فارغاً تُعرض أول 4 خدمات افتراضياً.",
+  "admin.services.operatorActivitiesTitle": "الأنشطة المعتمدة لهذه المنشأة ({count})",
+  "admin.services.operatorActivitiesHint": "يمكنك تفعيل أو تعطيل الخدمات وتحديث أسعارها ضمن الأنشطة المعتمدة فقط. إضافة الأنشطة أو تغيير النشاط الرئيسي صلاحية للسوبر أدمن.",
+  "admin.services.selectTenantFirst": "اختر المنشأة من القائمة أعلاه لعرض وإدارة خدماتها.",
 } as const;
 
 export type AdminKey = keyof typeof adminAr;

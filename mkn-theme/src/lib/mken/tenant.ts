@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_CLIENTS } from "@/data/default-clients";
 import type { ClientRecord, ClientType, SocialLinks } from "@/types/database";
 import { isStaleSeedLogo, logoValidationError, publicBrandSrc } from "@/lib/mken/logo-crop";
+import { resolveValidCoordinates } from "@/lib/mken/location-resolver";
 import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
 import { publicHeroSrc, publicStoreName } from "@/lib/mken/public-name";
 
@@ -390,7 +391,7 @@ function socialConfigFromLinks(links?: SocialLinks): Record<string, Toggle> {
 }
 
 /** Convert `config.social` toggles into public `socialLinks` URLs.
- *  Only links explicitly enabled (`enabled === true`) in config are included. */
+ *  Only links explicitly enabled (`true` / `"true"` / `1`) in config are included. */
 export function buildSocialLinksMap(
   socialConfig: Record<string, Toggle> | undefined
 ): SocialLinks {
@@ -399,8 +400,11 @@ export function buildSocialLinksMap(
   for (const [id, entry] of Object.entries(socialConfig)) {
     if (!entry) continue;
     const raw = typeof entry === "string" ? entry : entry.value;
+    const rawEnabled = typeof entry === "string" ? undefined : (entry as { enabled?: unknown }).enabled;
     const enabled =
-      typeof entry === "string" ? Boolean(String(raw).trim()) : entry.enabled === true;
+      typeof entry === "string"
+        ? Boolean(String(raw).trim())
+        : rawEnabled === true || rawEnabled === "true" || rawEnabled === 1;
     const value = typeof raw === "string" ? raw.trim() : "";
     if (!enabled || !value) continue;
     const href = socialHref(id, value);
@@ -432,9 +436,21 @@ export function toClientRecord(row: TenantRow): ClientRecord {
     seed?.name
   );
   const rawLoc = config.locationConfig || seed?.locationConfig;
-  const fallbackLat = config.serviceArea?.center?.lat ?? seed?.locationConfig?.primaryLocation?.latitude;
-  const fallbackLng = config.serviceArea?.center?.lng ?? seed?.locationConfig?.primaryLocation?.longitude;
+  const serviceAreaCoords = resolveValidCoordinates(
+    config.serviceArea?.center?.lat,
+    config.serviceArea?.center?.lng
+  );
+  const seedCoords = resolveValidCoordinates(
+    seed?.locationConfig?.primaryLocation?.latitude ?? seed?.locationConfig?.primaryLocation?.lat,
+    seed?.locationConfig?.primaryLocation?.longitude ?? seed?.locationConfig?.primaryLocation?.lng
+  );
+  const fallbackCoords = serviceAreaCoords || seedCoords;
   const fallbackMaps = config.mapsUrl || seed?.locationConfig?.primaryLocation?.googleMapsUrl;
+  const rawPrimaryCoords = resolveValidCoordinates(
+    rawLoc?.primaryLocation?.latitude ?? rawLoc?.primaryLocation?.lat,
+    rawLoc?.primaryLocation?.longitude ?? rawLoc?.primaryLocation?.lng
+  );
+  const effectivePrimaryCoords = rawPrimaryCoords || fallbackCoords;
   const resolvedLocConfig = rawLoc
     ? {
         ...rawLoc,
@@ -444,12 +460,37 @@ export function toClientRecord(row: TenantRow): ClientRecord {
           name: (!rawLoc.primaryLocation?.name || rawLoc.primaryLocation.name === "الفرع الرئيسي")
             ? resolvedBusinessName
             : rawLoc.primaryLocation.name,
-          latitude: rawLoc.primaryLocation?.latitude ?? fallbackLat,
-          longitude: rawLoc.primaryLocation?.longitude ?? fallbackLng,
+          latitude: effectivePrimaryCoords?.lat,
+          longitude: effectivePrimaryCoords?.lng,
           googleMapsUrl: rawLoc.primaryLocation?.googleMapsUrl || fallbackMaps,
         },
+        branches: Array.isArray(rawLoc.branches)
+          ? rawLoc.branches.map((branch) => {
+              const branchCoords = resolveValidCoordinates(
+                branch.latitude ?? branch.lat,
+                branch.longitude ?? branch.lng
+              );
+              if (branchCoords) {
+                return {
+                  ...branch,
+                  latitude: branchCoords.lat,
+                  longitude: branchCoords.lng,
+                };
+              }
+              if (
+                "latitude" in branch ||
+                "longitude" in branch ||
+                "lat" in branch ||
+                "lng" in branch
+              ) {
+                const { latitude: _lat1, longitude: _lng1, lat: _lat2, lng: _lng2, ...rest } = branch;
+                return rest;
+              }
+              return branch;
+            })
+          : [],
       }
-    : (fallbackLat && fallbackLng) || fallbackMaps
+    : fallbackCoords || fallbackMaps
       ? {
           mode: "single" as const,
           primaryLocation: {
@@ -458,8 +499,8 @@ export function toClientRecord(row: TenantRow): ClientRecord {
             district: typeof config.location === "string" ? config.location.split(/[-–,]/)[1]?.trim() : "",
             address: typeof config.location === "string" ? config.location : "",
             googleMapsUrl: fallbackMaps || "",
-            latitude: fallbackLat,
-            longitude: fallbackLng,
+            latitude: fallbackCoords?.lat,
+            longitude: fallbackCoords?.lng,
             workingHours: "السبت - الخميس: ٩:٠٠ ص - ١١:٠٠ م",
             isOpen: true,
           },

@@ -240,7 +240,7 @@ function fillRewaqSocial(social: unknown): Record<string, { enabled?: boolean; v
       : {};
   const saved = typeof next.whatsapp?.value === "string" ? next.whatsapp.value.trim() : "";
   next.whatsapp = {
-    enabled: true,
+    enabled: next.whatsapp?.enabled === false ? false : true,
     value: isStaleRewaqPhone(saved) ? REWAQ_WHATSAPP : saved,
   };
   return next;
@@ -396,7 +396,7 @@ export function applyRewaqDefaults(config: MkenConfig): MkenConfig {
   const existingBooking = asRecord(next.booking) as MkenConfig["booking"];
   next.booking = {
     ...existingBooking,
-    enabled: true,
+    enabled: typeof existingBooking?.enabled === "boolean" ? existingBooking.enabled : true,
     mode: "stay",
     workingHours: hasAnyConfiguredHours(existingBooking?.workingHours)
       ? existingBooking!.workingHours

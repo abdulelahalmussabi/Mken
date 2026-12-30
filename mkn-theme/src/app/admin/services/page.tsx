@@ -1,18 +1,30 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useAdmin } from "@/context/AdminContext";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import type { Route } from "next";
 import { useApp } from "@/context/AppContext";
+import { useAdminTenant } from "@/components/AdminPageTabs";
+import { resolveAdminClient, writeStoredAdminClient } from "@/lib/mken/admin-client";
 import type { ResolvedActivity, ResolvedService } from "@/lib/mken/catalog";
 import { LayoutGrid, RefreshCw, Save, Star, Tag, Check, X, ExternalLink, Globe } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
-export default function AdminServicesPage() {
+function AdminServicesContent() {
   const { t: _t } = useLanguage();
-  const { session, isSuperAdmin, clients } = useAdmin();
+  const {
+    tenant,
+    query,
+    isSuperAdmin,
+    isOperator,
+    canPickAnyClient,
+    clients,
+    authLoading,
+  } = useAdminTenant();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { showToast } = useApp();
 
-  const [selectedTenant, setSelectedTenant] = useState("");
   const [activities, setActivities] = useState<ResolvedActivity[]>([]);
   const [services, setServices] = useState<ResolvedService[]>([]);
   const [featuredActivity, setFeaturedActivity] = useState("");
@@ -23,19 +35,18 @@ export default function AdminServicesPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const tenant = isSuperAdmin ? selectedTenant : session?.clientSlug || "";
-  const query = isSuperAdmin && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
-
   useEffect(() => {
-    if (!isSuperAdmin || !clients.length) return;
-    if (selectedTenant) return;
-    const requested =
-      typeof window !== "undefined"
-        ? new URLSearchParams(window.location.search).get("client")?.trim().toLowerCase() || ""
-        : "";
-    const matched = requested ? clients.find((c) => c.slug.toLowerCase() === requested) : null;
-    setSelectedTenant(matched ? matched.slug : clients[0].slug);
-  }, [isSuperAdmin, selectedTenant, clients]);
+    if (!canPickAnyClient || !clients.length) return;
+    if (searchParams.get("client")) return;
+    const stored = resolveAdminClient(
+      "",
+      clients.map((c) => c.slug)
+    );
+    if (!stored) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("client", stored);
+    router.replace(`/admin/services?${params.toString()}` as Route);
+  }, [canPickAnyClient, clients, searchParams, router]);
 
   const applyCatalog = useCallback(
     (data: {
@@ -63,7 +74,13 @@ export default function AdminServicesPage() {
   );
 
   const load = useCallback(async () => {
-    if (!tenant) return;
+    if (authLoading) return;
+    if (!tenant) {
+      setActivities([]);
+      setServices([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
 
@@ -83,7 +100,7 @@ export default function AdminServicesPage() {
     } finally {
       setLoading(false);
     }
-  }, [tenant, query, applyCatalog]);
+  }, [authLoading, tenant, query, applyCatalog]);
 
   useEffect(() => {
     load();
@@ -171,14 +188,28 @@ export default function AdminServicesPage() {
             </p>
           </div>
 
-          {isSuperAdmin && (
+          {canPickAnyClient && (
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
               <select
-                value={selectedTenant}
-                onChange={(e) => setSelectedTenant(e.target.value)}
+                value={
+                  clients.find((c) => c.slug.toLowerCase() === tenant.toLowerCase())?.slug || tenant
+                }
+                onChange={(e) => {
+                  const slug = e.target.value;
+                  writeStoredAdminClient(slug);
+                  const params = new URLSearchParams(searchParams.toString());
+                  if (slug) params.set("client", slug);
+                  else params.delete("client");
+                  const qs = params.toString();
+                  router.replace((qs ? `/admin/services?${qs}` : "/admin/services") as Route);
+                }}
                 className="px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-amber-500"
               >
+                <option value="">{_t("ui.s0353")}</option>
+                {tenant && !clients.some((c) => c.slug.toLowerCase() === tenant.toLowerCase()) && (
+                  <option value={tenant}>{tenant}</option>
+                )}
                 {clients.map((c) => (
                   <option key={c.slug} value={c.slug}>
                     {c.name} ({c.slug})
@@ -198,6 +229,10 @@ export default function AdminServicesPage() {
               />
             ))}
           </div>
+        ) : !tenant ? (
+          <div className="p-6 rounded-3xl bg-slate-900/60 border border-slate-800 text-slate-400 text-sm text-center">
+            {_t("admin.services.selectTenantFirst")}
+          </div>
         ) : error ? (
           <div className="p-6 rounded-3xl bg-rose-950/30 border border-rose-800/50 text-rose-300 text-sm font-bold text-center">
             {error}
@@ -210,9 +245,11 @@ export default function AdminServicesPage() {
                 <h2 className="text-sm font-bold text-slate-300">
                   {isSuperAdmin
                     ? `الأنشطة — صلاحية السوبر أدمن (${enabledActivityIds.length} من ${activities.length})`
-                    : `النشاط المعتمد لحسابك (${activities.length})`}
+                    : isOperator
+                      ? _t("admin.services.operatorActivitiesTitle", { count: activities.length })
+                      : `النشاط المعتمد لحسابك (${activities.length})`}
                 </h2>
-                {!isSuperAdmin && (
+                {!isSuperAdmin && !isOperator && (
                   <a
                     href="/dashboard/requests"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 text-xs font-bold transition-all"
@@ -224,7 +261,7 @@ export default function AdminServicesPage() {
               </div>
               {!isSuperAdmin && (
                 <p className="text-xs text-slate-400 bg-slate-900/60 border border-slate-800 rounded-2xl px-4 py-3 leading-relaxed">
-                  {_t("ui.s2092")}
+                  {isOperator ? _t("admin.services.operatorActivitiesHint") : _t("ui.s2092")}
                 </p>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -436,5 +473,14 @@ export default function AdminServicesPage() {
         )}
       </div>
     </>
+  );
+}
+
+export default function AdminServicesPage() {
+  const { t: _t } = useLanguage();
+  return (
+    <Suspense fallback={<div className="text-slate-400 text-sm">{_t("ui.s1155")}</div>}>
+      <AdminServicesContent />
+    </Suspense>
   );
 }

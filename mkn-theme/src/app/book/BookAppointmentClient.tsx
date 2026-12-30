@@ -31,6 +31,7 @@ import {
   type TenantTranslations,
 } from "@/lib/i18n";
 import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
+import { BookingUnavailableView } from "@/components/storefront/BookingUnavailableView";
 import {
   normalizeTenantDisplayName,
   resolveBookHeaderCopy,
@@ -124,8 +125,14 @@ export default function BookAppointmentClient({
     () => matchedInitial?.workingHours ?? null
   );
   const [isLodging, setIsLodging] = useState<boolean>(() => matchedInitial?.isLodging ?? false);
+  const [bookingEnabled, setBookingEnabled] = useState<boolean>(
+    () => matchedInitial?.bookingEnabled ?? true
+  );
+  const [whatsappEnabled, setWhatsappEnabled] = useState<boolean>(
+    () => matchedInitial?.whatsappEnabled ?? true
+  );
   const [tenantWhatsapp, setTenantWhatsapp] = useState<string>(
-    () => matchedInitial?.whatsapp || ""
+    () => (matchedInitial?.whatsappEnabled === false ? "" : matchedInitial?.whatsapp || "")
   );
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedTime, setSelectedTime] = useState<string>("16:00");
@@ -274,6 +281,8 @@ export default function BookAppointmentClient({
       setTenantTranslations(undefined);
       setWorkingHours(null);
       setIsLodging(false);
+      setBookingEnabled(true);
+      setWhatsappEnabled(true);
       return;
     }
 
@@ -285,7 +294,9 @@ export default function BookAppointmentClient({
       setRawTenantName(initialTenant.name);
       setTenantLogo(initialTenant.logo);
       setRawTenantTagline(initialTenant.tagline);
-      setTenantWhatsapp(initialTenant.whatsapp);
+      const initWaOn = initialTenant.whatsappEnabled !== false;
+      setWhatsappEnabled(initWaOn);
+      setTenantWhatsapp(initWaOn ? initialTenant.whatsapp : "");
       setTenantAccentColor(initialTenant.accentColor || "");
       setTenantTranslations(initialTenant.translations);
       setRawServices(initialTenant.services);
@@ -298,6 +309,7 @@ export default function BookAppointmentClient({
       });
       setWorkingHours(initialTenant.workingHours);
       setIsLodging(initialTenant.isLodging);
+      setBookingEnabled(initialTenant.bookingEnabled !== false);
       setLoadedCatalogSlug(tenantSlug);
       return;
     }
@@ -312,6 +324,7 @@ export default function BookAppointmentClient({
       setTenantTranslations(undefined);
       setWorkingHours(null);
       setIsLodging(false);
+      setBookingEnabled(true);
     }
 
     let cancelled = false;
@@ -337,8 +350,10 @@ export default function BookAppointmentClient({
         setTenantLogo(typeof logo === "string" ? logo : "");
         const tagline = data?.client?.tagline;
         setRawTenantTagline(typeof tagline === "string" ? tagline.trim() : "");
+        const waEnabled = data?.contactExtras?.whatsappEnabled !== false;
+        setWhatsappEnabled(waEnabled);
         const wa = data?.client?.whatsapp;
-        setTenantWhatsapp(typeof wa === "string" ? normalizeClickPhone(wa) : "");
+        setTenantWhatsapp(waEnabled && typeof wa === "string" ? normalizeClickPhone(wa) : "");
         const customAccent =
           data?.appearance?.themeKind === "custom" &&
           typeof data?.appearance?.customTheme?.accentColor === "string"
@@ -374,6 +389,7 @@ export default function BookAppointmentClient({
                 storefrontKind: data?.catalog?.kind,
               });
         setIsLodging(lodging);
+        setBookingEnabled(data?.contactExtras?.bookingEnabled !== false);
       })
       .catch(() => {
         if (cancelled) return;
@@ -386,6 +402,7 @@ export default function BookAppointmentClient({
         setTenantTranslations(undefined);
         setWorkingHours(null);
         setIsLodging(false);
+        setBookingEnabled(true);
       })
       .finally(() => {
         if (!cancelled) setLoadedCatalogSlug(tenantSlug);
@@ -442,7 +459,8 @@ export default function BookAppointmentClient({
     }
   };
 
-  const inquiryWaHref = tenantWhatsapp ? `https://wa.me/${tenantWhatsapp}` : "";
+  const inquiryWaHref =
+    whatsappEnabled && tenantWhatsapp ? `https://wa.me/${tenantWhatsapp}` : "";
 
   if (aptId) {
     return (
@@ -477,6 +495,20 @@ export default function BookAppointmentClient({
           ) : null}
         </main>
       </div>
+    );
+  }
+
+  if (tenantSlug && !bookingEnabled) {
+    return (
+      <BookingUnavailableView
+        tenantSlug={tenantSlug}
+        tenantName={tenantName}
+        tenantLogo={tenantLogo}
+        tenantTagline={tenantTagline}
+        tenantHome={tenantHome}
+        accentColor={effectiveAccentColor}
+        whatsappHref={inquiryWaHref}
+      />
     );
   }
 
@@ -544,7 +576,7 @@ export default function BookAppointmentClient({
     );
 
     showToast(`تم حفظ حجزك في تقويم ${tenantName}`, "success");
-    if (tenantWhatsapp) {
+    if (whatsappEnabled && tenantWhatsapp) {
       window.open(`https://wa.me/${tenantWhatsapp}?text=${text}`, "_blank");
     }
   };

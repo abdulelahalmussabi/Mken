@@ -70,6 +70,18 @@ export async function PUT(request: Request) {
     ) {
       update.bookingShowOpenStatus = body.bookingShowOpenStatus as SettingsUpdate["bookingShowOpenStatus"];
     }
+    if (
+      Object.prototype.hasOwnProperty.call(body, "showLocation") &&
+      body.showLocation !== undefined
+    ) {
+      update.showLocation = body.showLocation as SettingsUpdate["showLocation"];
+    }
+    if (
+      Object.prototype.hasOwnProperty.call(body, "bookingEnabled") &&
+      body.bookingEnabled !== undefined
+    ) {
+      update.bookingEnabled = body.bookingEnabled as SettingsUpdate["bookingEnabled"];
+    }
     if (isObject(body.i18n)) {
       update.i18n = body.i18n as SettingsUpdate["i18n"];
     }
