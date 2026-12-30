@@ -8,7 +8,7 @@ export async function generateMetadata(): Promise<Metadata> {
     "/forgot-password",
     locale === "en" ? "Reset Password" : "استعادة كلمة المرور",
     locale === "en"
-      ? "Enter your Makkan account email to receive a password reset link, then check your inbox or spam folder."
+      ? "Enter your Mken account email to receive a password reset link, then check your inbox or spam folder."
       : "أدخل بريد حساب مكّن لإرسال رابط إعادة تعيين كلمة المرور، ثم راجع الوارد والبريد غير الهام.",
     locale
   );

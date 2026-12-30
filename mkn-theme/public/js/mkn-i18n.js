@@ -1,4 +1,4 @@
-/* Makkan (mken.live) shared i18n runtime for reachable static HTML surfaces.
+/* Mken (mken.live) shared i18n runtime for reachable static HTML surfaces.
  * Keeps cookie (mkn_lang on .mken.live), localStorage, <html lang dir>,
  * and header language switcher synchronized with the Next.js app.
  */
@@ -11,8 +11,8 @@
 
   // Core UI phrase map for operational static HTML surfaces (queue, order, track, KDS, kiosk, prints, portals)
   var AR_TO_EN = {
-    "مكّن": "Makkan",
-    "منصة مكّن": "Makkan Platform",
+    "مكّن": "Mken",
+    "منصة مكّن": "Mken Platform",
     "الرئيسية": "Home",
     "الطلبات": "Orders",
     "تتبع الطلب": "Track Order",

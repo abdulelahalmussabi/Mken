@@ -125,7 +125,7 @@ export function marketingPageMeta(
       ? `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}lang=en`
       : baseUrl;
   const meta = localeMeta(locale);
-  const siteName = locale === "en" ? "Makkan" : SITE_NAME;
+  const siteName = locale === "en" ? "Mken" : SITE_NAME;
   return {
     title,
     description,
@@ -161,8 +161,8 @@ export function platformHomeJsonLd(locale: Locale = "ar") {
       {
         "@type": "Organization",
         "@id": `${origin}/#organization`,
-        name: isEn ? "Makkan" : "منصة مكّن",
-        alternateName: isEn ? ["Mken", "منصة مكّن"] : ["Makkan", "Mken"],
+        name: isEn ? "Mken" : "منصة مكّن",
+        alternateName: isEn ? ["Mken Platform", "منصة مكّن"] : ["Mken", "Mken Platform"],
         url: origin,
         logo: {
           "@type": "ImageObject",
@@ -188,7 +188,7 @@ export function platformHomeJsonLd(locale: Locale = "ar") {
       {
         "@type": "SoftwareApplication",
         "@id": `${origin}/#software`,
-        name: isEn ? "Makkan Platform" : "منصة مكّن",
+        name: isEn ? "Mken Platform" : "منصة مكّن",
         applicationCategory: "BusinessApplication",
         operatingSystem: "Web",
         url: origin,
@@ -282,7 +282,7 @@ export function tenantPageMetadata(
   const images = [{ url: safeOgImage }];
   const hasRichHeroOg = safeOgImage === client.heroImage;
   const meta = localeMeta(locale);
-  const siteName = locale === "en" ? "Makkan" : SITE_NAME;
+  const siteName = locale === "en" ? "Mken" : SITE_NAME;
 
   const localizedKeywords =
     locale === "en"

@@ -786,7 +786,7 @@ export function buildZatcaQrTlv(params: {
     return Buffer.concat([Buffer.from([tag, valBuf.length]), valBuf]);
   };
   const payload = Buffer.concat([
-    encodeField(1, params.sellerName || "Makkan Merchant"),
+    encodeField(1, params.sellerName || "Mken Merchant"),
     encodeField(2, params.vatNumber || "300000000000003"),
     encodeField(3, params.timestampIso),
     encodeField(4, params.totalWithVat.toFixed(2)),

@@ -506,7 +506,7 @@ export function buildUnitIcalFeed(params: {
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Makkan//Hospitality Calendar Feed//EN",
+    "PRODID:-//Mken//Hospitality Calendar Feed//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
   ];

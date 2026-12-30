@@ -8,7 +8,7 @@ export async function generateMetadata(): Promise<Metadata> {
     "/register",
     locale === "en" ? "Create Account" : "إنشاء حساب",
     locale === "en"
-      ? "Create a Makkan merchant account with your name, business name, email, and mobile number to start right away."
+      ? "Create a Mken merchant account with your name, business name, email, and mobile number to start right away."
       : "أنشئ حساب تاجر في مكّن بالاسم واسم النشاط والبريد ورقم الجوال. إذا طُلب تأكيد البريد، افتح الرابط ثم سجّل الدخول.",
     locale
   );
