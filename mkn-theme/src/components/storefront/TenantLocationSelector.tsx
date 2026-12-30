@@ -62,7 +62,9 @@ export function TenantLocationSelector({
   // Derived location config fallback
   const config = useMemo<TenantLocationConfig>(() => {
     if (locationConfig && locationConfig.mode) {
-      return locationConfig;
+      return Array.isArray(locationConfig.branches)
+        ? locationConfig
+        : { ...locationConfig, branches: [] };
     }
     // Fallback if no locationConfig is explicitly defined on the client
     const rawLoc = storeInfo.location || "المملكة العربية السعودية";

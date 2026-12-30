@@ -158,7 +158,9 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
   // Normalized location config fallback
   const config = useMemo<TenantLocationConfig>(() => {
     if (locationConfig && locationConfig.mode) {
-      return locationConfig;
+      return Array.isArray(locationConfig.branches)
+        ? locationConfig
+        : { ...locationConfig, branches: [] };
     }
     const rawLoc = storeInfo.location || "المملكة العربية السعودية";
     const isMultiRegion = /المنطقة الغربية|مناطق|فروع|ومكة|وجدة/.test(rawLoc);

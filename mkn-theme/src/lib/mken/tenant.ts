@@ -438,6 +438,7 @@ export function toClientRecord(row: TenantRow): ClientRecord {
   const resolvedLocConfig = rawLoc
     ? {
         ...rawLoc,
+        branches: Array.isArray(rawLoc.branches) ? rawLoc.branches : [],
         primaryLocation: {
           ...rawLoc.primaryLocation,
           name: (!rawLoc.primaryLocation?.name || rawLoc.primaryLocation.name === "الفرع الرئيسي")
