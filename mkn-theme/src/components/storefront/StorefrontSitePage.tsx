@@ -473,6 +473,10 @@ function ContactBody() {
     hasBrandColors && theme
       ? readableAccentOnSurface(theme.accentColor, theme.surfaceColor)
       : undefined;
+  const mapLinkAccent =
+    hasBrandColors && theme
+      ? readableAccentOnSurface(theme.accentColor, theme.backgroundColor)
+      : undefined;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -623,8 +627,8 @@ function ContactBody() {
                   href={map.mapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 text-sm font-bold text-amber-600 dark:text-amber-300 hover:opacity-80"
-                  style={readableAccent ? { color: readableAccent } : undefined}
+                  className="flex items-center justify-center gap-2 text-sm font-bold text-amber-800 dark:text-amber-300 hover:opacity-80"
+                  style={mapLinkAccent ? { color: mapLinkAccent } : undefined}
                 >
                   <MapPin className="w-4 h-4" />
                   {_t("ui.s0438")}

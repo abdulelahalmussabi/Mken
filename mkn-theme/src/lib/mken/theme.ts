@@ -203,6 +203,44 @@ function blendHex(hexA: string, hexB: string, ratioB: number): string {
 }
 
 /**
+ * Ensures a solid brand fill background + contrasting foreground pair meets
+ * WCAG AA (`minRatio`, default 4.5:1) while preserving the brand hue.
+ * If the color already satisfies `minRatio` with `#0f172a` or `#ffffff`,
+ * the original hex color is returned unchanged.
+ */
+export function readableFillWithContrast(
+  bgHex: string,
+  minRatio = 4.5,
+  fallbackBg = "#047857"
+): { backgroundColor: string; color: "#0f172a" | "#ffffff" } {
+  const clean = sanitizeHexColor(bgHex) || sanitizeHexColor(fallbackBg) || "#047857";
+  const initialFg = getContrastTextColor(clean);
+  if (contrastRatio(clean, initialFg) >= minRatio) {
+    return { backgroundColor: clean, color: initialFg };
+  }
+
+  // Pick the direction (darken for white text vs lighten for dark text) that
+  // reaches `minRatio` in the fewest blend steps so the brand color stays recognizable.
+  for (let step = 1; step <= 16; step++) {
+    const t = step * 0.0625;
+    const darker = blendHex(clean, CONTRAST_DARK_FG, t);
+    const darkPairOk = contrastRatio(darker, CONTRAST_LIGHT_FG) >= minRatio;
+    const lighter = blendHex(clean, CONTRAST_LIGHT_FG, t);
+    const lightPairOk = contrastRatio(lighter, CONTRAST_DARK_FG) >= minRatio;
+
+    if (darkPairOk && lightPairOk) {
+      return initialFg === CONTRAST_LIGHT_FG
+        ? { backgroundColor: darker, color: CONTRAST_LIGHT_FG }
+        : { backgroundColor: lighter, color: CONTRAST_DARK_FG };
+    }
+    if (darkPairOk) return { backgroundColor: darker, color: CONTRAST_LIGHT_FG };
+    if (lightPairOk) return { backgroundColor: lighter, color: CONTRAST_DARK_FG };
+  }
+
+  return { backgroundColor: CONTRAST_DARK_FG, color: CONTRAST_LIGHT_FG };
+}
+
+/**
  * Ensures an accent/link/icon color remains legible on a given surface hex
  * background (e.g. lightening a deep purple on `#181a1f` or darkening bright
  * yellow on `#ffffff`).

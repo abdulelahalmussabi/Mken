@@ -19,7 +19,7 @@ import {
 import type { TenantLocationConfig, TenantBranch } from "@/types/database";
 import { useStorefront } from "@/components/storefront/StorefrontFrame";
 import { buildWhatsappClickUrl, openWhatsappClick } from "@/lib/mken/wa-click";
-import { getContrastTextColor } from "@/lib/mken/theme";
+import { getContrastTextColor, readableFillWithContrast } from "@/lib/mken/theme";
 
 import {
   extractCoordinatesFromMapsUrl,
@@ -110,7 +110,11 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
   const theme = storefront.theme;
   const hasBrandColors = Boolean(theme?.hasBrandColors);
   const useCustomSurface = Boolean(theme?.isDark || theme?.hasCustomSurface);
-  const primaryFg = hasBrandColors && theme ? theme.primaryFg : getContrastTextColor(accentColor);
+  const badgeBrandFill =
+    hasBrandColors && theme ? readableFillWithContrast(theme.secondaryColor) : null;
+  const primaryCtaFill = readableFillWithContrast(accentColor);
+  const customHeadingColor =
+    theme?.hasCustomBackground ? getContrastTextColor(theme.backgroundColor) : undefined;
   const locationConfig = props.locationConfig !== undefined ? props.locationConfig : storefront.storeClient?.locationConfig;
   const translations = props.translations !== undefined ? props.translations : storefront.tenantTranslations;
   const enTr = useMemo(
@@ -478,12 +482,12 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
       {/* 1. SECTION HEADER */}
       <Reveal className="text-center space-y-3 max-w-2xl mx-auto">
         <div
-          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 shadow-xs"
+          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 shadow-xs"
           style={
-            hasBrandColors
+            badgeBrandFill
               ? {
-                  backgroundColor: "var(--tenant-secondary)",
-                  color: "var(--tenant-secondary-fg)",
+                  backgroundColor: badgeBrandFill.backgroundColor,
+                  color: badgeBrandFill.color,
                   borderColor: "transparent",
                 }
               : undefined
@@ -492,10 +496,13 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
           <MapPin className="w-3.5 h-3.5" />
           <span>{_t("ui.s1954")}</span>
         </div>
-        <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 dark:text-white leading-[1.35]">
+        <h2
+          className="text-2xl sm:text-4xl font-extrabold text-slate-900 dark:text-white leading-[1.35]"
+          style={customHeadingColor ? { color: customHeadingColor } : undefined}
+        >
           {sectionHeading}
         </h2>
-        <p className="text-sm text-slate-600 dark:text-zinc-400 leading-relaxed">
+        <p className="text-sm text-slate-600 dark:text-zinc-300 leading-relaxed">
           {sectionSubtitle}
         </p>
       </Reveal>
@@ -655,7 +662,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg hover:opacity-95 active:scale-98 transition-all text-center"
-                  style={{ backgroundColor: accentColor, color: primaryFg }}
+                  style={{ backgroundColor: primaryCtaFill.backgroundColor, color: primaryCtaFill.color }}
                 >
                   <Navigation className="w-4 h-4" />
                   <span>{_t("ui.s0477")}</span>
@@ -792,7 +799,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
 
               {/* Multi-branch footer action */}
               <div className="pt-4 border-t border-slate-100 dark:border-white/5 flex flex-col sm:flex-row items-center justify-between gap-3">
-                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                <p className="text-xs text-slate-600 dark:text-zinc-300">
                   {_t("ui.s0819")}
                 </p>
                 {hasActiveBranchWhatsapp ? (
@@ -848,10 +855,10 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                                   : "bg-slate-50 dark:bg-zinc-900/60 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 hover:border-emerald-500/50"
                               }`}
                               style={
-                                isSelected && hasBrandColors
+                                isSelected && badgeBrandFill
                                   ? {
-                                      backgroundColor: "var(--tenant-secondary)",
-                                      color: "var(--tenant-secondary-fg)",
+                                      backgroundColor: badgeBrandFill.backgroundColor,
+                                      color: badgeBrandFill.color,
                                       borderColor: "transparent",
                                     }
                                   : undefined
@@ -860,7 +867,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                               {isSelected ? (
                                 <CheckCircle2
                                   className="w-3.5 h-3.5 text-white"
-                                  style={hasBrandColors ? { color: "var(--tenant-secondary-fg)" } : undefined}
+                                  style={badgeBrandFill ? { color: badgeBrandFill.color } : undefined}
                                 />
                               ) : (
                                 <Check className="w-3.5 h-3.5 text-emerald-500 opacity-60" />
@@ -887,12 +894,12 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                       )
                     }
                     className="w-full py-4 px-6 rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-xl hover:scale-[1.01] active:scale-95 transition-all cursor-pointer"
-                    style={{ backgroundColor: accentColor, color: primaryFg }}
+                    style={{ backgroundColor: primaryCtaFill.backgroundColor, color: primaryCtaFill.color }}
                   >
                     <MessageCircle className="w-5 h-5" />
                     <span>{_t("ui.s0427")} {translateCity(selectedCoverageCity)} {_t("ui.s1559")}</span>
                   </button>
-                  <p className="text-center text-[11px] text-slate-500 dark:text-zinc-400">
+                  <p className="text-center text-[11px] text-slate-600 dark:text-zinc-300">
                     {_t("ui.s1477")}
                   </p>
                 </div>
