@@ -118,17 +118,89 @@ const DOB_CONFIG = {
     center: { lat: 0, lng: 0 },
   },
   locationConfig: {
-    mode: 'single',
+    mode: 'coverage',
     primaryLocation: {
       name: 'DOB Draw',
       city: '',
       district: '',
       address: '',
       googleMapsUrl: '',
+      placeId: '',
     },
     branches: [],
-    coverageRegions: [],
+    coverageRegions: ['المملكة العربية السعودية'],
+    coverageNote: 'خدمة معتمدة وتغطية لجميع الأحياء',
   },
+  pages: {
+    enabled: { home: true, about: true, services: false, work: true, contact: false },
+    contact: { formEnabled: false, mapEnabled: true, hoursNote: '' },
+  },
+};
+
+const RONAQ_CONFIG = {
+  brand: { name: 'شركة رونق الخيال', tagline: '', logo: '' },
+  location: 'جدة',
+  serviceArea: {
+    enabled: true,
+    displayOnHomepage: true,
+    city: 'جدة',
+    center: { lat: 21.485811, lng: 39.192505 },
+  },
+  locationConfig: {
+    mode: 'coverage',
+    primaryLocation: {
+      name: 'شركة رونق الخيال',
+      city: 'جدة',
+      latitude: 21.485811,
+      longitude: 39.192505,
+      isOpen: true,
+    },
+    branches: [],
+    coverageRegions: ['جدة'],
+  },
+};
+
+const ASL_CONFIG = {
+  brand: { name: 'أصل' },
+  locationConfig: {
+    mode: 'single',
+    primaryLocation: {
+      name: 'أصل',
+      city: 'المدينة المنورة',
+      district: 'الاسكان',
+      address: 'الاسكان، المدينة المنورة',
+      googleMapsUrl: 'https://maps.app.goo.gl/asl-location-link',
+    },
+    branches: [],
+    coverageRegions: ['الاسكان، المدينة المنورة'],
+  },
+};
+
+const ALMAHRUSA_PROD_CONFIG = {
+  mapsUrl: 'https://maps.app.goo.gl/J3yxQx6r4HF6yeYM8',
+  serviceArea: {
+    enabled: true,
+    displayOnHomepage: true,
+    city: 'المدينة المنورة',
+    center: { lat: 24.3512531, lng: 39.5107113 },
+  },
+  booking: { enabled: true, mode: 'stay' },
+};
+
+const REWAQ_PROD_CONFIG = {
+  mapsUrl: 'https://www.google.com/maps?cid=2595755909754175028',
+  serviceArea: {
+    enabled: true,
+    displayOnHomepage: true,
+    city: 'المدينة المنورة',
+    center: { lat: 24.4358546, lng: 39.6748747 },
+  },
+  booking: { enabled: true, mode: 'stay' },
+};
+
+const STORE_6AB4E961_CONFIG = {
+  brand: { name: 'متجر' },
+  booking: { enabled: true },
 };
 
 const SAJ_CONFIG = {
@@ -210,7 +282,7 @@ describe('1. Location coordinate sanitization & auto-hide resolution', () => {
     assert.equal(validRecord.locationConfig.primaryLocation.longitude, 46.6753);
   });
 
-  it('auto-hides dob (no real location, 0,0) and blank configs, and respects explicit true/false overrides', () => {
+  it('auto-hides real prod dob (coverage mode with placeholder coverageRegions, empty primaryLocation, 0,0) and respects explicit true/false overrides', () => {
     const dobAuto = locationResolver.resolveShowLocation({ config: DOB_CONFIG });
     assert.equal(dobAuto.explicit, undefined);
     assert.equal(dobAuto.autoShowLocation, false);
@@ -218,7 +290,7 @@ describe('1. Location coordinate sanitization & auto-hide resolution', () => {
 
     // Explicit show override forces show even for dob
     const dobForcedShow = locationResolver.resolveShowLocation({
-      config: { ...DOB_CONFIG, pages: { home: { showLocation: true } } },
+      config: { ...DOB_CONFIG, pages: { ...DOB_CONFIG.pages, home: { showLocation: true } } },
     });
     assert.equal(dobForcedShow.explicit, true);
     assert.equal(dobForcedShow.autoShowLocation, false);
@@ -228,6 +300,21 @@ describe('1. Location coordinate sanitization & auto-hide resolution', () => {
     const blankAuto = locationResolver.resolveShowLocation({ config: {} });
     assert.equal(blankAuto.showLocation, false);
 
+    // Coverage regions alone with no real place (no city/district/address/coords/maps URL) must auto-hide
+    const coverageRegionsOnly = locationResolver.resolveShowLocation({
+      config: {
+        serviceArea: { enabled: true, displayOnHomepage: true, city: 'جدة', center: { lat: 0, lng: 0 } },
+        locationConfig: {
+          mode: 'coverage',
+          primaryLocation: { city: '', district: '', address: '', googleMapsUrl: '', placeId: '' },
+          branches: [],
+          coverageRegions: ['الرياض', 'جدة'],
+        },
+      },
+    });
+    assert.equal(coverageRegionsOnly.autoShowLocation, false);
+    assert.equal(coverageRegionsOnly.showLocation, false);
+
     // Non-finite coords + empty fields auto-hide
     const nanAuto = locationResolver.resolveShowLocation({
       config: {
@@ -236,7 +323,7 @@ describe('1. Location coordinate sanitization & auto-hide resolution', () => {
           mode: 'single',
           primaryLocation: { city: '', address: '', district: '', latitude: NaN, longitude: Infinity },
           branches: [],
-          coverageRegions: [],
+          coverageRegions: ['المملكة العربية السعودية'],
         },
       },
     });
@@ -249,10 +336,18 @@ describe('1. Location coordinate sanitization & auto-hide resolution', () => {
     assert.equal(sajForcedHide.explicit, false);
     assert.equal(sajForcedHide.autoShowLocation, true);
     assert.equal(sajForcedHide.showLocation, false);
+
+    const ronaqForcedHide = locationResolver.resolveShowLocation({
+      config: { ...RONAQ_CONFIG, pages: { home: { showLocation: false } } },
+    });
+    assert.equal(ronaqForcedHide.explicit, false);
+    assert.equal(ronaqForcedHide.autoShowLocation, true);
+    assert.equal(ronaqForcedHide.showLocation, false);
   });
 
-  it('keeps existing tenants (asl, rewaq, almahrusa, rewa, saj, and all DEFAULT_CLIENTS) visible automatically', () => {
-    // asl variants: city-only in locationConfig, location-only, or serviceArea city
+  it('keeps existing tenants (asl, rewaq, almahrusa, rewa, saj, ronaq, and all DEFAULT_CLIENTS) visible automatically and booking-enabled', () => {
+    // asl real prod shape + legacy variants
+    assert.equal(locationResolver.resolveShowLocation({ config: ASL_CONFIG }).showLocation, true);
     assert.equal(
       locationResolver.resolveShowLocation({
         config: { location: 'الرياض' },
@@ -279,13 +374,15 @@ describe('1. Location coordinate sanitization & auto-hide resolution', () => {
       true
     );
 
-    // almahrusa, rewaq, rewa, saj
+    // almahrusa & rewaq real prod shape (no locationConfig, real serviceArea coords + mapsUrl) + defaults overlay
+    assert.equal(locationResolver.resolveShowLocation({ config: ALMAHRUSA_PROD_CONFIG }).showLocation, true);
+    assert.equal(locationResolver.resolveShowLocation({ config: REWAQ_PROD_CONFIG }).showLocation, true);
     assert.equal(
-      locationResolver.resolveShowLocation({ config: almahrusaContent.applyAlmahrusaDefaults({}) }).showLocation,
+      locationResolver.resolveShowLocation({ config: almahrusaContent.applyAlmahrusaDefaults(ALMAHRUSA_PROD_CONFIG) }).showLocation,
       true
     );
     assert.equal(
-      locationResolver.resolveShowLocation({ config: rewaqContent.applyRewaqDefaults({}) }).showLocation,
+      locationResolver.resolveShowLocation({ config: rewaqContent.applyRewaqDefaults(REWAQ_PROD_CONFIG) }).showLocation,
       true
     );
     assert.equal(
@@ -294,6 +391,37 @@ describe('1. Location coordinate sanitization & auto-hide resolution', () => {
     );
     assert.equal(
       locationResolver.resolveShowLocation({ config: SAJ_CONFIG }).showLocation,
+      true
+    );
+
+    // Genuine coverage-area business (ronaq: mode coverage, city جدة, coords 21.485811, 39.192505) stays visible
+    assert.equal(locationResolver.resolveShowLocation({ config: RONAQ_CONFIG }).showLocation, true);
+    // Coverage-area business with city only (no coords) stays visible
+    assert.equal(
+      locationResolver.resolveShowLocation({
+        config: {
+          locationConfig: {
+            mode: 'coverage',
+            primaryLocation: { city: 'جدة', district: '', address: '' },
+            branches: [],
+            coverageRegions: ['جدة'],
+          },
+        },
+      }).showLocation,
+      true
+    );
+    // Coverage-area business with valid non-zero coords only (no city) stays visible
+    assert.equal(
+      locationResolver.resolveShowLocation({
+        config: {
+          locationConfig: {
+            mode: 'coverage',
+            primaryLocation: { city: '', latitude: 21.485811, longitude: 39.192505 },
+            branches: [],
+            coverageRegions: ['جدة'],
+          },
+        },
+      }).showLocation,
       true
     );
 
@@ -307,21 +435,6 @@ describe('1. Location coordinate sanitization & auto-hide resolution', () => {
       });
       assert.equal(res.showLocation, true, `Seed tenant ${seed.slug} must stay visible automatically`);
     }
-
-    // Coverage regions only -> visible
-    assert.equal(
-      locationResolver.resolveShowLocation({
-        config: {
-          locationConfig: {
-            mode: 'coverage',
-            primaryLocation: { city: '' },
-            branches: [],
-            coverageRegions: ['الرياض', 'جدة'],
-          },
-        },
-      }).showLocation,
-      true
-    );
 
     // Branch location only -> visible
     assert.equal(
@@ -337,6 +450,16 @@ describe('1. Location coordinate sanitization & auto-hide resolution', () => {
       }).showLocation,
       true
     );
+
+    // Confirm booking.enabled = true stays enabled for almahrusa, rewaq, store-6ab4e961 and defaults to true for others
+    assert.equal(bookingSlots.resolveBookingEnabled(ALMAHRUSA_PROD_CONFIG), true);
+    assert.equal(bookingSlots.resolveBookingEnabled(REWAQ_PROD_CONFIG), true);
+    assert.equal(bookingSlots.resolveBookingEnabled(STORE_6AB4E961_CONFIG), true);
+    assert.equal(bookingSlots.resolveBookingEnabled(almahrusaContent.applyAlmahrusaDefaults(ALMAHRUSA_PROD_CONFIG)), true);
+    assert.equal(bookingSlots.resolveBookingEnabled(rewaqContent.applyRewaqDefaults(REWAQ_PROD_CONFIG)), true);
+    assert.equal(bookingSlots.resolveBookingEnabled(ASL_CONFIG), true);
+    assert.equal(bookingSlots.resolveBookingEnabled(RONAQ_CONFIG), true);
+    assert.equal(bookingSlots.resolveBookingEnabled(SAJ_CONFIG), true);
   });
 });
 
@@ -605,13 +728,131 @@ describe('4. Verified badge removed & WhatsApp never falls back to Mken number',
     assert.equal(src.includes('ui.s2121'), false);
   });
 
-  it('hides TenantLocationSection completely when showLocation is false', () => {
-    const html = renderLocationSection({
-      storeInfo: { name: 'DOB', location: 'demo', phone: '', whatsapp: '' },
-      locationConfig: DOB_CONFIG.locationConfig,
-      showLocation: false,
+  it('auto-hides real prod DOB_CONFIG across homepage section, hero link, footer guard, SSR summary, and contact map', () => {
+    const pagesMod = loadTs('mkn-theme/src/lib/mken/pages.ts', {
+      '@/lib/mken/tenant': {
+        ensureTenantRow: async () => ({ row: null }),
+        writeTenantConfig: async () => ({ row: null }),
+      },
     });
-    assert.equal(html, '');
+    const dobContact = pagesMod.publicContactFromConfig(DOB_CONFIG);
+    const dobPages = pagesMod.pagesFromConfig(DOB_CONFIG);
+    assert.equal(dobContact.showLocation, false);
+    assert.equal(dobContact.map, null);
+    assert.equal(dobPages.contact.mapEnabled, true);
+    assert.equal(dobPages.enabled.contact, false);
+
+    // 1. Homepage TenantLocationSection renders nothing
+    const dobSectionHtml = renderLocationSection({
+      storeInfo: { name: DOB_CONFIG.brand.name, location: DOB_CONFIG.location, phone: '', whatsapp: '' },
+      locationConfig: DOB_CONFIG.locationConfig,
+      showLocation: dobContact.showLocation,
+    });
+    assert.equal(dobSectionHtml, '');
+
+    // 2. Contact page hides map & location text even though pages.contact.mapEnabled is true
+    const translator = i18n.createTranslator('ar');
+    const sitePageMod = loadTs(
+      'mkn-theme/src/components/storefront/StorefrontSitePage.tsx',
+      {
+        'next/link': nextLinkStub,
+        'lucide-react': iconProxy,
+        '@/context/LanguageContext': {
+          useLanguage: () => ({ locale: 'ar', t: translator }),
+        },
+        '@/components/social/NeonSocialIcons': {
+          WhatsappCta: ({ href }) => React.createElement('a', { href }, 'WA'),
+        },
+        '@/components/storefront/StorefrontFrame': {
+          StorefrontSocialLinks: () => null,
+          useStorefront: () => ({
+            slug: 'dob',
+            storeInfo: {
+              name: DOB_CONFIG.brand.name,
+              location: DOB_CONFIG.location,
+              phone: '',
+              whatsapp: '',
+            },
+            pages: dobPages,
+            contactExtras: dobContact,
+            accentColor: '#10B981',
+            whatsappHref: '',
+            tenantTranslations: undefined,
+            isHotel: false,
+            storeClient: { type: 'other', locationConfig: DOB_CONFIG.locationConfig },
+            kind: 'generic',
+            bookingEnabled: dobContact.bookingEnabled,
+          }),
+        },
+      },
+      new Map()
+    );
+    const dobContactHtml = ReactDOMServer.renderToStaticMarkup(
+      React.createElement(sitePageMod.StorefrontSitePage, { page: 'contact' })
+    );
+    assert.equal(dobContactHtml.includes('<iframe'), false);
+    assert.equal(dobContactHtml.includes(DOB_CONFIG.location), false);
+
+    // 3. Hero location link hidden for real DOB_CONFIG
+    const { FullBleedHero } = loadTs(
+      'mkn-theme/src/components/storefront/FullBleedHero.tsx',
+      {
+        'next/link': nextLinkStub,
+        'lucide-react': iconProxy,
+        '@/context/LanguageContext': {
+          useLanguage: () => ({ locale: 'ar', t: translator }),
+        },
+        '@/components/occasions/OccasionSymbolsStrip': {
+          OccasionSymbolsStrip: () => null,
+        },
+        '@/components/social/NeonSocialIcons': {
+          WhatsappCta: ({ href }) => React.createElement('a', { href }, 'WA'),
+        },
+      },
+      new Map()
+    );
+    const dobHeroHtml = ReactDOMServer.renderToStaticMarkup(
+      React.createElement(FullBleedHero, {
+        name: DOB_CONFIG.brand.name,
+        tagline: DOB_CONFIG.brand.tagline,
+        subtitle: '',
+        location: DOB_CONFIG.location,
+        kicker: 'تجربة',
+        accentColor: '#10B981',
+        primaryCta: 'ابدأ اللعب',
+        ctaHref: '#play',
+        bookHref: '/book?tenant=dob',
+        whatsappHref: '',
+        onBook: () => {},
+        showLocation: dobContact.showLocation,
+        bookingEnabled: dobContact.bookingEnabled,
+        ratingLabel: null,
+        promo: null,
+        filters: null,
+        media: null,
+        sectionClassName: '',
+        scrimClassName: '',
+      })
+    );
+    assert.equal(dobHeroHtml.includes('#tenant-locations'), false);
+    assert.equal(dobHeroHtml.includes(DOB_CONFIG.location), false);
+
+    // 4. SSR summary omits address when showLocation is false
+    const ssrMod = loadTs('mkn-theme/src/lib/mken/storefront-ssr.ts');
+    const dobClient = tenantMod.toClientRecord({
+      tenant_slug: 'dob',
+      config_data: DOB_CONFIG,
+      subscription_status: 'active',
+    });
+    const dobSsr = ssrMod.buildStorefrontSsrSummary({
+      client: dobClient,
+      catalog: { kind: 'generic', featuredActivity: '', activities: [], services: [] },
+      appearance: {},
+      pages: dobPages,
+      contactExtras: dobContact,
+      source: 'database',
+    });
+    assert.equal(dobSsr.address, '');
   });
 
   it('hides WhatsApp buttons when tenant has no whatsapp/phone and never falls back to Mken number', () => {
@@ -970,7 +1211,7 @@ describe('5. Storefront hero, service cards, frame & /book routes when booking/l
     }
   });
 
-  it('guards openBooking, header/bottom booking links, and footer location in StorefrontFrame', () => {
+  it('guards openBooking, header/bottom booking links, footer location, and /book/[tenant]/calendar new-booking CTA', () => {
     const frameSrc = read('mkn-theme/src/components/storefront/StorefrontFrame.tsx');
     assert.ok(frameSrc.includes('if (!bookingEnabled) return;'));
     assert.ok(frameSrc.includes('{bookingEnabled && bookingOpen && ('));
@@ -980,6 +1221,171 @@ describe('5. Storefront hero, service cards, frame & /book routes when booking/l
     assert.ok(homeSrc.includes('{showLocation ? <TenantLocationSection /> : null}'));
     assert.ok(homeSrc.includes('showLocation={showLocation}'));
     assert.ok(homeSrc.includes('bookingEnabled={bookingEnabled}'));
+
+    // /book/[tenant]/calendar keeps managing existing appointments while hiding "+ Book new appointment" when booking is disabled
+    const customerCalSrc = read('mkn-theme/src/app/book/[tenant]/calendar/page.tsx');
+    assert.ok(customerCalSrc.includes('setBookingEnabled(catJson.bookingEnabled !== false)'));
+    assert.ok(customerCalSrc.includes('{bookingEnabled ? ('));
+    assert.ok(customerCalSrc.includes('/api/customer/calendar/'));
+  });
+
+  it('rejects direct POST requests to public new-booking endpoints with 403 when booking.enabled is false', async () => {
+    const disabledRow = {
+      tenant_slug: 'dob',
+      config_data: { ...DOB_CONFIG, booking: { enabled: false } },
+    };
+    const nextServerStub = {
+      NextResponse: {
+        json: (body, init = {}) => ({
+          status: init.status || 200,
+          headers: init.headers || {},
+          json: async () => body,
+        }),
+      },
+    };
+    let bookAttempted = false;
+    let calBookAttempted = false;
+    let holdAttempted = false;
+    let nightlyAttempted = false;
+
+    const bookRoute = loadTs('mkn-theme/src/app/api/book/route.ts', {
+      'next/server': nextServerStub,
+      '@/lib/mken/appointments': {
+        createPublicAppointment: async () => {
+          bookAttempted = true;
+          return { appointment: { id: 'apt_should_not_run', phone: '', status: 'pending' } };
+        },
+      },
+      '@/lib/mken/tenant': {
+        fetchTenantRow: async () => disabledRow,
+        isPlatformSlug: () => false,
+      },
+      '@/lib/mken/tenant-host': {
+        boundTenantFromHostname: () => null,
+        hostnameFromHeaders: () => '',
+      },
+      '@/lib/mken/meta-ads': {
+        capiIdsFromRequest: () => ({}),
+        sendMetaCapiEvent: async () => {},
+      },
+      '@/lib/mken/custom-domain': {
+        tenantWebsiteUrl: async () => 'https://dob.mken.live',
+      },
+      '@/lib/mken/saas-guard': {
+        gatedPublicTenantFeature: async () => ({ ok: true }),
+      },
+    });
+    const bookRes = await bookRoute.POST(
+      new Request('https://www.mken.live/api/book', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tenant: 'dob', customerName: 'Test', phone: '0551112233' }),
+      })
+    );
+    assert.equal(bookRes.status, 403);
+    assert.equal((await bookRes.json()).success, false);
+    assert.equal(bookAttempted, false);
+
+    const calBookRoute = loadTs('mkn-theme/src/app/api/public/calendar/book/route.ts', {
+      'next/server': nextServerStub,
+      '@/lib/calendar/service': {
+        bookAppointment: async () => {
+          calBookAttempted = true;
+          return {};
+        },
+      },
+      '@/lib/calendar/hospitality-service': {
+        checkPublicRateLimit: () => true,
+      },
+      '@/lib/mken/tenant': {
+        fetchTenantRow: async () => disabledRow,
+        isPlatformSlug: () => false,
+      },
+      '@/lib/mken/bound-host': {
+        resolveBoundTenant: async () => null,
+      },
+      '@/lib/mken/saas-guard': {
+        gatedPublicTenantFeature: async () => ({ ok: true }),
+      },
+    });
+    const calBookRes = await calBookRoute.POST(
+      new Request('https://www.mken.live/api/public/calendar/book', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tenant: 'dob', date: '2026-12-31', serviceId: 'svc-1' }),
+      })
+    );
+    assert.equal(calBookRes.status, 403);
+    assert.equal((await calBookRes.json()).success, false);
+    assert.equal(calBookAttempted, false);
+
+    const holdRoute = loadTs('mkn-theme/src/app/api/public/calendar/hold/route.ts', {
+      'next/server': nextServerStub,
+      '@/lib/calendar/service': {
+        createSlotHold: async () => {
+          holdAttempted = true;
+          return {};
+        },
+      },
+      '@/lib/calendar/hospitality-service': {
+        checkPublicRateLimit: () => true,
+      },
+      '@/lib/mken/tenant': {
+        fetchTenantRow: async () => disabledRow,
+        isPlatformSlug: () => false,
+      },
+      '@/lib/mken/bound-host': {
+        resolveBoundTenant: async () => null,
+      },
+      '@/lib/mken/saas-guard': {
+        gatedPublicTenantFeature: async () => ({ ok: true }),
+      },
+    });
+    const holdRes = await holdRoute.POST(
+      new Request('https://www.mken.live/api/public/calendar/hold', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tenant: 'dob', date: '2026-12-31', serviceId: 'svc-1' }),
+      })
+    );
+    assert.equal(holdRes.status, 403);
+    assert.equal((await holdRes.json()).success, false);
+    assert.equal(holdAttempted, false);
+
+    const nightlyRoute = loadTs('mkn-theme/src/app/api/public/calendar/nightly-book/route.ts', {
+      'next/server': nextServerStub,
+      '@/lib/calendar/hospitality-service': {
+        checkPublicRateLimit: () => true,
+        resolvePublicTenantFailClosed: async () => 'dob',
+        createDirectNightlyBooking: async () => {
+          nightlyAttempted = true;
+          return { ok: true };
+        },
+      },
+      '@/lib/mken/tenant': {
+        fetchTenantRow: async () => disabledRow,
+      },
+      '@/lib/mken/saas-guard': {
+        gatedPublicTenantFeature: async () => ({ ok: true }),
+      },
+    });
+    const nightlyRes = await nightlyRoute.POST(
+      new Request('https://www.mken.live/api/public/calendar/nightly-book', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          tenant: 'dob',
+          resource: 'unit-1',
+          checkin: '2026-12-31',
+          checkout: '2027-01-01',
+          customerName: 'Test',
+          customerEmail: 't@example.com',
+        }),
+      })
+    );
+    assert.equal(nightlyRes.status, 403);
+    assert.equal((await nightlyRes.json()).success, false);
+    assert.equal(nightlyAttempted, false);
   });
 });
 

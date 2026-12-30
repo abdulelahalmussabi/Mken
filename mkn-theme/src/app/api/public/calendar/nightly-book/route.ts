@@ -4,6 +4,8 @@ import {
   createDirectNightlyBooking,
   resolvePublicTenantFailClosed,
 } from "@/lib/calendar/hospitality-service";
+import { resolveBookingEnabled } from "@/lib/mken/booking-slots";
+import { fetchTenantRow } from "@/lib/mken/tenant";
 import { gatedPublicTenantFeature } from "@/lib/mken/saas-guard";
 
 /**
@@ -35,6 +37,11 @@ export async function POST(request: Request) {
   );
   if (!tenantId) {
     return NextResponse.json({ success: false, message: "غير موجود" }, { status: 404 });
+  }
+
+  const tenant = await fetchTenantRow(tenantId);
+  if (tenant && !resolveBookingEnabled(tenant.config_data)) {
+    return NextResponse.json({ success: false, message: "الحجز غير متاح حالياً" }, { status: 403 });
   }
 
   const gate = await gatedPublicTenantFeature(tenantId, "booking");

@@ -73,6 +73,7 @@ export default function CustomerTenantCalendarPage() {
   const [appointments, setAppointments] = useState<CalendarAppointment[]>([]);
   const [services, setServices] = useState<CatalogService[]>([]);
   const [staff, setStaff] = useState<CatalogStaff[]>([]);
+  const [bookingEnabled, setBookingEnabled] = useState(true);
   const [loading, setLoading] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [filter, setFilter] = useState<"upcoming" | "past" | "cancelled">("upcoming");
@@ -103,6 +104,14 @@ export default function CustomerTenantCalendarPage() {
       const calJson = await calRes.json();
       const catJson = await catRes.json();
 
+      if (catJson.success) {
+        setBookingEnabled(catJson.bookingEnabled !== false);
+        setServices(catJson.services || []);
+        setStaff(catJson.staff || []);
+      } else if (catRes.status === 403) {
+        setBookingEnabled(false);
+      }
+
       if (calRes.status === 401) {
         setSignedInEmail(null);
         setAppointments([]);
@@ -112,10 +121,6 @@ export default function CustomerTenantCalendarPage() {
         setSignedInEmail(calJson.customerEmail);
         setAppointments(calJson.appointments || []);
         setNowMs(Date.now());
-      }
-      if (catJson.success) {
-        setServices(catJson.services || []);
-        setStaff(catJson.staff || []);
       }
     } finally {
       setLoading(false);
@@ -369,12 +374,14 @@ export default function CustomerTenantCalendarPage() {
             <p className="text-xs text-slate-400 mt-0.5">{signedInEmail}</p>
           </div>
           <div className="flex items-center gap-2">
-            <Link
-              href={`/book/calendar?tenant=${encodeURIComponent(tenant)}` as Route}
-              className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs"
-            >
-              {_t("ui.s0009")}
-            </Link>
+            {bookingEnabled ? (
+              <Link
+                href={`/book/calendar?tenant=${encodeURIComponent(tenant)}` as Route}
+                className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs"
+              >
+                {_t("ui.s0009")}
+              </Link>
+            ) : null}
             <button
               type="button"
               onClick={handleSignOut}

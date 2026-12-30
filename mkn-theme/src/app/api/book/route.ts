@@ -4,6 +4,7 @@ import { fetchTenantRow, isPlatformSlug } from "@/lib/mken/tenant";
 import { boundTenantFromHostname, hostnameFromHeaders } from "@/lib/mken/tenant-host";
 import { capiIdsFromRequest, sendMetaCapiEvent } from "@/lib/mken/meta-ads";
 import { tenantWebsiteUrl } from "@/lib/mken/custom-domain";
+import { resolveBookingEnabled } from "@/lib/mken/booking-slots";
 import { gatedPublicTenantFeature } from "@/lib/mken/saas-guard";
 
 const CORS = {
@@ -84,6 +85,13 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { success: false, message: "المنشأة غير موجودة" },
       { status: 404, headers: CORS }
+    );
+  }
+
+  if (!resolveBookingEnabled(tenant.config_data)) {
+    return NextResponse.json(
+      { success: false, message: "الحجز غير متاح حالياً" },
+      { status: 403, headers: CORS }
     );
   }
 

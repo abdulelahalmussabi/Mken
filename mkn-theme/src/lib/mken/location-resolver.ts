@@ -184,16 +184,20 @@ function hasEnabledSocialMap(
  * Returns `true` when the tenant has a real location:
  * - Non-empty address, district, city, Google Maps URL, placeId, or valid non-zero
  *   coordinates in `locationConfig.primaryLocation` or any branch.
- * - Non-empty `locationConfig.coverageRegions`.
  * - Top-level `mapsUrl`, `googleBusiness.mapsUrl`, `google_place_id`, enabled social map,
  *   or valid non-zero `serviceArea.center` (when serviceArea is not disabled).
  * - Legacy fallback: when `locationConfig` is not explicitly present and `serviceArea.center`
  *   is not `(0, 0)`, a non-empty `serviceArea.city` (when serviceArea is enabled) or a
  *   non-empty non-placeholder `config.location` / seed `location` keeps existing tenants visible.
  *
- * Returns `false` when none of these exist (e.g. demo tenant `dob` with empty
- * `locationConfig.primaryLocation`, `serviceArea.center { lat: 0, lng: 0 }`, and a
- * descriptive non-address `location`).
+ * `locationConfig.coverageRegions` alone does NOT count as a real location when there is
+ * no real place (city/district/address/maps URL/placeId/valid non-zero coordinates) —
+ * genuine coverage-area businesses with a city or valid coordinates (e.g. `ronaq`) still
+ * evaluate to `true`.
+ *
+ * Returns `false` when none of these exist (e.g. demo tenant `dob` with `mode: "coverage"`,
+ * empty `locationConfig.primaryLocation`, `coverageRegions: ["المملكة العربية السعودية"]`,
+ * `serviceArea.center { lat: 0, lng: 0 }`, and a descriptive non-address `location`).
  */
 export function hasRealTenantLocation(input: LocationVisibilityInput): boolean {
   const cfg = input.config || undefined;
@@ -210,13 +214,6 @@ export function hasRealTenantLocation(input: LocationVisibilityInput): boolean {
       for (const branch of locCfg.branches) {
         if (targetHasRealLocation(branch)) return true;
       }
-    }
-
-    if (
-      Array.isArray(locCfg.coverageRegions) &&
-      locCfg.coverageRegions.some((region) => hasNonEmptyText(region))
-    ) {
-      return true;
     }
   }
 
