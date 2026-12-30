@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { BrandLogoUploader } from "@/components/BrandLogoUploader";
 import { MediaUploadButton } from "@/components/admin/MediaUploadButton";
+import { TenantAdminInviteCard } from "@/components/admin/TenantAdminInviteCard";
 import { useLanguage } from "@/context/LanguageContext";
 
 const occasionsList = Object.values(SAUDI_OCCASIONS);
@@ -53,7 +54,7 @@ export default function ClientDetailPage() {
   const params = useParams();
   const slug = (params?.slug as string) || "";
 
-  const { clients, clientsLoading, getClientTheme, setClientTheme, updateClient, session, authLoading } =
+  const { clients, clientsLoading, getClientTheme, setClientTheme, updateClient, session, authLoading, isSuperAdmin } =
     useAdmin();
   const { showToast } = useApp();
   const router = useRouter();
@@ -189,6 +190,14 @@ export default function ClientDetailPage() {
             {_t("ui.s0748")} <code className="text-slate-300 font-mono">/subscriber/{targetClient.slug}</code>
           </p>
         </div>
+
+        {/* Super-Admin Only: Tenant Admin Password-Setup Invite */}
+        {isSuperAdmin && (
+          <TenantAdminInviteCard
+            slug={targetClient.slug}
+            initialAdminEmail={targetClient.adminEmail}
+          />
+        )}
 
         {/* Form Settings */}
         <form onSubmit={handleSaveSettings} className="p-6 rounded-3xl bg-slate-900/90 border border-slate-800 shadow-xl space-y-6">

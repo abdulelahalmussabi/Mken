@@ -202,6 +202,14 @@ export interface MkenConfig {
   demoNotice?: string;
   adminEmail?: string;
   adminPasswordHash?: string;
+  passwordSetupInvite?: {
+    tokenHash: string;
+    email: string;
+    expiresAt: string;
+    createdAt: string;
+    createdBy?: string;
+  };
+  passwordSetAt?: string;
   /** Five public site pages, enable flags, and custom nav labels. See lib/mken/pages.ts */
   pages?: unknown;
   /** Tenant-only catalog rows (not in the global services.json). */
