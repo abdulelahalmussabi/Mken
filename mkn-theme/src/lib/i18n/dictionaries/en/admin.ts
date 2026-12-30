@@ -434,4 +434,5 @@ export const adminEn: Record<AdminKey, string> = {
   "admin.pages.headerSizeDefault": "Default (Compact)",
   "admin.pages.headerSizeLarge": "Large (Prominent Logo & Name)",
   "admin.pages.headerSizeHint": "Large mode enlarges the logo, displays the full business name on mobile without truncation, and uses compact utility buttons.",
+  "admin.pages.featuredServicesHint": "Listed services appear on the home page in the exact order entered (up to 50 services). Leave blank to show the first 4 services by default.",
 };

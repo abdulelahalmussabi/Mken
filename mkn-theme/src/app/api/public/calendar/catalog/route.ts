@@ -3,6 +3,8 @@ import { getCalendarSetup } from "@/lib/calendar/service";
 import { checkPublicRateLimit } from "@/lib/calendar/hospitality-service";
 import { resolveBoundTenant } from "@/lib/mken/bound-host";
 import { fetchTenantRow, isPlatformSlug } from "@/lib/mken/tenant";
+import { publicStoreName } from "@/lib/mken/public-name";
+import { sanitizeTenantTranslations } from "@/lib/i18n";
 import { gatedPublicTenantFeature } from "@/lib/mken/saas-guard";
 
 /**
@@ -53,13 +55,20 @@ export async function GET(request: Request) {
 
   const cfg = (tenant.config_data || {}) as Record<string, unknown>;
   const brand = (cfg.brand || {}) as Record<string, unknown>;
+  const resolvedTenantName = publicStoreName(
+    slug,
+    typeof brand.name === "string" ? brand.name : undefined,
+    tenant.business_name
+  );
+  const translations = sanitizeTenantTranslations(cfg.translations);
 
   return NextResponse.json({
     success: true,
     tenant: {
       slug,
-      name: String(brand.name || slug),
+      name: resolvedTenantName,
       tagline: String(brand.tagline || ""),
+      ...(translations ? { translations } : {}),
     },
     branches: setup.branches.map((b) => ({
       id: b.id,

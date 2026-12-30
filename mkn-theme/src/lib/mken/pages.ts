@@ -232,10 +232,13 @@ const EMPTY_PAGES: StorefrontPagesPublic = {
   },
 };
 
+export const MAX_FEATURED_SERVICES = 50;
+export const DEFAULT_FEATURED_SERVICES_COUNT = 4;
+
 const LIMITS = {
   stats: 6,
   partners: 12,
-  featured: 4,
+  featured: MAX_FEATURED_SERVICES,
   values: 12,
   team: 12,
   credentials: 8,
@@ -279,6 +282,49 @@ function asArray<T>(value: unknown, map: (item: unknown) => T | null, max: numbe
     if (out.length >= max) break;
   }
   return out;
+}
+
+function uniqueStrings(
+  value: unknown,
+  map: (item: unknown) => string | null,
+  max: number
+): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of value) {
+    const mapped = map(item);
+    if (!mapped || seen.has(mapped)) continue;
+    seen.add(mapped);
+    out.push(mapped);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+export function resolveFeaturedServices<T extends { id: string }>(
+  services: readonly T[],
+  featuredServiceIds: readonly string[],
+  defaultLimit = DEFAULT_FEATURED_SERVICES_COUNT
+): T[] {
+  const normalizedIds = uniqueStrings(
+    featuredServiceIds,
+    (id) => clip(id, 80) || null,
+    LIMITS.featured
+  );
+  if (normalizedIds.length === 0) {
+    return services.slice(0, defaultLimit);
+  }
+  const byId = new Map<string, T>();
+  for (const service of services) {
+    if (!byId.has(service.id)) byId.set(service.id, service);
+  }
+  const ordered: T[] = [];
+  for (const id of normalizedIds) {
+    const match = byId.get(id);
+    if (match) ordered.push(match);
+  }
+  return ordered;
 }
 
 export function isStorefrontPageId(value: string): value is StorefrontPageId {
@@ -350,7 +396,11 @@ export function pagesFromConfig(config: MkenConfig): StorefrontPagesPublic {
       heroVideoMobileUrl: clip(home.heroVideoMobileUrl, 500),
       ctaLabel: clip(home.ctaLabel, LIMITS.short),
       ctaHref: clip(home.ctaHref, 500),
-      featuredServiceIds: asArray(home.featuredServiceIds, (id) => clip(id, 80) || null, LIMITS.featured),
+      featuredServiceIds: uniqueStrings(
+        home.featuredServiceIds,
+        (id) => clip(id, 80) || null,
+        LIMITS.featured
+      ),
       stats: asArray(
         home.stats,
         (item) => {

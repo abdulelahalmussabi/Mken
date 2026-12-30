@@ -432,6 +432,7 @@ export const adminAr = {
   "admin.pages.headerSizeDefault": "افتراضي (مضغوط)",
   "admin.pages.headerSizeLarge": "كبير (شعار واسم بارزان)",
   "admin.pages.headerSizeHint": "الوضع الكبير يعرض الشعار بارتفاع أكبر ويعرض اسم المنشأة كاملاً على الجوال مع أزرار مدمجة.",
+  "admin.pages.featuredServicesHint": "تُعرض الخدمات المحددة على الصفحة الرئيسية بنفس الترتيب المُدخل (حتى 50 خدمة). عند ترك الحقل فارغاً تُعرض أول 4 خدمات افتراضياً.",
 } as const;
 
 export type AdminKey = keyof typeof adminAr;

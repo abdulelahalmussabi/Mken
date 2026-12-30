@@ -1090,10 +1090,13 @@ describe('4. Booking enforcement, listOpenSlots, and client slot lists for lodgi
     assert.equal(nonLodgingFri.closed, true);
     assert.deepEqual(nonLodgingFri.slots, []);
 
-    // Verify StorefrontFrame.tsx and /book/page.tsx pass { isLodging } to buildBookingSlotsForDate
+    // Verify StorefrontFrame.tsx and /book pass { isLodging } to buildBookingSlotsForDate
     const frameSrc = read('mkn-theme/src/components/storefront/StorefrontFrame.tsx');
     assert.ok(frameSrc.includes('buildBookingSlotsForDate(contactExtras.workingHours, bookingDate, 60, locale, { isLodging })'));
-    const bookSrc = read('mkn-theme/src/app/book/page.tsx');
+    const bookSrc =
+      read('mkn-theme/src/app/book/page.tsx') +
+      '\n' +
+      read('mkn-theme/src/app/book/BookAppointmentClient.tsx');
     assert.ok(bookSrc.includes('buildBookingSlotsForDate(workingHours, selectedDate, 60, locale, {'));
     assert.ok(bookSrc.includes('isLodging'));
   });
