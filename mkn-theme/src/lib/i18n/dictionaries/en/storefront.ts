@@ -43,6 +43,7 @@ export const storefrontEn: Record<StorefrontKey, string> = {
   "storefront.booking.selectTime": "Select time",
   "storefront.booking.yourDetails": "Your details",
   "storefront.booking.confirmBooking": "Confirm Booking",
+  "storefront.booking.confirmNoWhatsapp": "Confirm booking",
   "storefront.booking.confirmed": "Your booking is confirmed",
   "storefront.booking.noSlots": "No available slots on this date",
   "storefront.booking.manageTitle": "Manage Booking",

@@ -41,6 +41,7 @@ export const storefrontAr = {
   "storefront.booking.selectTime": "اختر الوقت",
   "storefront.booking.yourDetails": "بياناتك",
   "storefront.booking.confirmBooking": "تأكيد الحجز",
+  "storefront.booking.confirmNoWhatsapp": "تأكيد الحجز",
   "storefront.booking.confirmed": "تم تأكيد حجزك بنجاح",
   "storefront.booking.noSlots": "لا توجد مواعيد متاحة في هذا اليوم",
   "storefront.booking.manageTitle": "إدارة الحجز",

@@ -1706,7 +1706,11 @@ export function StorefrontFrame({
                   className="w-full py-3.5 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-60 disabled:cursor-not-allowed"
                   style={{ backgroundColor: accentColor }}
                 >
-                  {isSubmitting ? _t("ui.s1184") : _t("ui.s0872")}
+                  {isSubmitting
+                    ? _t("ui.s1184")
+                    : whatsappEnabled
+                      ? _t("ui.s0872")
+                      : _t("storefront.booking.confirmNoWhatsapp")}
                 </button>
               </form>
             </div>

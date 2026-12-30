@@ -543,6 +543,29 @@ describe('1. WhatsApp channel switch (config_data.social.whatsapp.enabled)', () 
     assert.equal(onBookData.whatsappEnabled, true);
     assert.equal(onBookData.whatsapp, '966551112233');
   });
+
+  it('uses non-WhatsApp booking modal confirm label when whatsappEnabled is false, keeps ui.s0872 when on and ui.s1184 while submitting', () => {
+    assert.equal(i18n.t('ar', 'storefront.booking.confirmNoWhatsapp'), 'تأكيد الحجز');
+    assert.equal(i18n.t('en', 'storefront.booking.confirmNoWhatsapp'), 'Confirm booking');
+    assert.equal(/واتساب|whatsapp/i.test(i18n.t('ar', 'storefront.booking.confirmNoWhatsapp')), false);
+    assert.equal(/واتساب|whatsapp/i.test(i18n.t('en', 'storefront.booking.confirmNoWhatsapp')), false);
+
+    assert.equal(i18n.t('ar', 'ui.s0872'), 'تأكيد الحجز ومتابعة عبر الواتساب');
+    assert.equal(i18n.t('en', 'ui.s0872'), 'Confirm Booking & Continue on WhatsApp');
+    assert.equal(i18n.t('ar', 'ui.s1184'), 'جاري حفظ الحجز...');
+    assert.equal(i18n.t('en', 'ui.s1184'), 'Saving booking...');
+
+    const frameSrc = read('mkn-theme/src/components/storefront/StorefrontFrame.tsx');
+    assert.equal(
+      frameSrc.includes('{isSubmitting ? _t("ui.s1184") : _t("ui.s0872")}'),
+      false,
+      'StorefrontFrame confirm button must not unconditionally show ui.s0872'
+    );
+    assert.match(
+      frameSrc,
+      /\{isSubmitting\s*\?\s*_t\("ui\.s1184"\)\s*:\s*whatsappEnabled\s*\?\s*_t\("ui\.s0872"\)\s*:\s*_t\("storefront\.booking\.confirmNoWhatsapp"\)\}/
+    );
+  });
 });
 
 describe('2. Booking modal numeric dd/mm/yyyy date display (scoped)', () => {
