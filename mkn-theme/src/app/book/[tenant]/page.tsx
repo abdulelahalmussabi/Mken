@@ -1,70 +1,34 @@
-"use client";
-
 import React, { Suspense } from "react";
-import { useParams, useSearchParams } from "next/navigation";
-import Link from "next/link";
-import type { Route } from "next";
-import { CalendarDays, Loader2, ShieldCheck } from "lucide-react";
-import { useLanguage } from "@/context/LanguageContext";
+import { Loader2 } from "lucide-react";
+import { loadPublicStorefront } from "@/lib/mken/catalog";
+import {
+  buildInitialBookTenantData,
+  type BookInitialTenantData,
+} from "@/lib/mken/book-page-data";
+import TenantDirectReferralClient from "./TenantDirectReferralClient";
 
-function TenantDirectReferralBookingContent() {
-  const { t: _t } = useLanguage();
-  const params = useParams<{ tenant: string }>();
-  const searchParams = useSearchParams();
+export const dynamic = "force-dynamic";
 
-  const tenant = String(params?.tenant || "").trim().toLowerCase();
-  const rawRef = (searchParams.get("ref") || "").trim().toLowerCase();
-  const safeRef = /^[a-z0-9_-]{2,64}$/.test(rawRef) ? rawRef : "";
+export default async function TenantDirectReferralBookingPage({
+  params,
+}: {
+  params: Promise<{ tenant: string }>;
+}) {
+  const { tenant: rawTenant } = await params;
+  const tenant = String(rawTenant || "").trim().toLowerCase();
 
-  const bookSlotsHref = (
-    safeRef
-      ? `/book/calendar?tenant=${encodeURIComponent(tenant)}&ref=${encodeURIComponent(safeRef)}`
-      : `/book/calendar?tenant=${encodeURIComponent(tenant)}`
-  ) as Route;
+  let initialTenant: BookInitialTenantData | null = null;
+  if (tenant) {
+    try {
+      const storefront = await loadPublicStorefront(tenant);
+      if (storefront) {
+        initialTenant = buildInitialBookTenantData(tenant, storefront);
+      }
+    } catch {
+      initialTenant = null;
+    }
+  }
 
-  const customerCalHref = `/book/${encodeURIComponent(tenant)}/calendar` as Route;
-
-  return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8 flex items-center justify-center">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900/80 p-6 space-y-6">
-        <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 text-xs text-emerald-400">
-            <ShieldCheck className="w-4 h-4" />
-            <span>{_t("ui.s1238")}</span>
-          </div>
-          <h1 className="text-2xl font-bold text-white">{_t("ui.s0567")}</h1>
-          <p className="text-sm text-slate-400">
-            {_t("ui.s0331")}
-          </p>
-          {safeRef ? (
-            <p className="text-xs text-sky-300 bg-sky-500/10 border border-sky-500/30 rounded-lg px-3 py-2">
-              {_t("ui.s1429")} <span className="font-mono">{safeRef}</span>
-            </p>
-          ) : null}
-        </div>
-
-        <div className="space-y-3">
-          <Link
-            href={bookSlotsHref}
-            className="w-full rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold py-3 px-4 flex items-center justify-center gap-2 transition"
-          >
-            <CalendarDays className="w-4 h-4" />
-            <span>{_t("ui.s0374")}</span>
-          </Link>
-
-          <Link
-            href={customerCalHref}
-            className="w-full rounded-xl border border-slate-700 hover:border-slate-500 text-slate-200 font-medium py-2.5 px-4 flex items-center justify-center gap-2 transition text-sm"
-          >
-            <span>{_t("ui.s1571")}</span>
-          </Link>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export default function TenantDirectReferralBookingPage() {
   return (
     <Suspense
       fallback={
@@ -73,7 +37,7 @@ export default function TenantDirectReferralBookingPage() {
         </div>
       }
     >
-      <TenantDirectReferralBookingContent />
+      <TenantDirectReferralClient tenant={tenant} initialTenant={initialTenant} />
     </Suspense>
   );
 }

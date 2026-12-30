@@ -149,6 +149,10 @@ export default function AdminSettingsPage() {
   const [primaryHoursNote, setPrimaryHoursNote] = useState("");
   const [workingHoursTouched, setWorkingHoursTouched] = useState(false);
   const [showOpenStatusTouched, setShowOpenStatusTouched] = useState(false);
+  const [showLocationTouched, setShowLocationTouched] = useState(false);
+  const [bookingEnabledTouched, setBookingEnabledTouched] = useState(false);
+  const [locationConfigTouched, setLocationConfigTouched] = useState(false);
+  const [serviceAreaTouched, setServiceAreaTouched] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -190,6 +194,10 @@ export default function AdminSettingsPage() {
         setSettings(data.settings);
         setWorkingHoursTouched(false);
         setShowOpenStatusTouched(false);
+        setShowLocationTouched(false);
+        setBookingEnabledTouched(false);
+        setLocationConfigTouched(false);
+        setServiceAreaTouched(false);
       }
 
       if (servicesRes && servicesRes.ok) {
@@ -303,8 +311,14 @@ export default function AdminSettingsPage() {
           commercialRegistryNumber: next.commercialRegistryNumber,
           social: next.social,
           emails: next.emails,
-          serviceArea: next.serviceArea,
-          locationConfig: next.locationConfig,
+          ...(serviceAreaTouched ? { serviceArea: next.serviceArea } : {}),
+          ...(locationConfigTouched ? { locationConfig: next.locationConfig } : {}),
+          ...(showLocationTouched
+            ? { showLocation: next.showLocation ?? null }
+            : {}),
+          ...(bookingEnabledTouched
+            ? { bookingEnabled: next.bookingEnabled }
+            : {}),
           ...(workingHoursTouched || next.bookingWorkingHours !== undefined
             ? { bookingWorkingHours: next.bookingWorkingHours ?? null }
             : {}),
@@ -321,6 +335,10 @@ export default function AdminSettingsPage() {
       setSettings(data.settings);
       setWorkingHoursTouched(false);
       setShowOpenStatusTouched(false);
+      setShowLocationTouched(false);
+      setBookingEnabledTouched(false);
+      setLocationConfigTouched(false);
+      setServiceAreaTouched(false);
       if (toast) showToast(_t("ui.s1061"), "success");
     } catch {
       showToast(_t("ui.s0948"), "error");
@@ -454,8 +472,11 @@ export default function AdminSettingsPage() {
     }
   };
 
-  const patch = (updates: Partial<TenantSettings>) =>
+  const patch = (updates: Partial<TenantSettings>) => {
+    if ("locationConfig" in updates) setLocationConfigTouched(true);
+    if ("serviceArea" in updates) setServiceAreaTouched(true);
     setSettings((prev) => (prev ? { ...prev, ...updates } : prev));
+  };
 
   return (
     <>
@@ -844,6 +865,86 @@ export default function AdminSettingsPage() {
               <p className="text-xs text-slate-400 leading-relaxed mb-3">
                 {_t("ui.s1247")}
               </p>
+
+              {/* Storefront location & map visibility toggle (tri-state: auto / on / off) */}
+              {(() => {
+                const hasExplicitLocation = typeof settings.showLocation === "boolean";
+                const resolvedShowLocation = hasExplicitLocation
+                  ? Boolean(settings.showLocation)
+                  : settings.effectiveShowLocation;
+                const locationStateLabel = hasExplicitLocation
+                  ? resolvedShowLocation
+                    ? _t("admin.settings.showLocationOn")
+                    : _t("admin.settings.showLocationOff")
+                  : resolvedShowLocation
+                    ? _t("admin.settings.showLocationAutoShown")
+                    : _t("admin.settings.showLocationAutoHidden");
+                return (
+                  <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-2 mb-4">
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={resolvedShowLocation}
+                          aria-label={_t("admin.settings.showLocationLabel")}
+                          disabled={saving}
+                          onClick={() => {
+                            const nextVal = !resolvedShowLocation;
+                            setShowLocationTouched(true);
+                            patch({
+                              showLocation: nextVal,
+                              effectiveShowLocation: nextVal,
+                            });
+                          }}
+                          className={`relative w-11 h-6 rounded-full transition-colors disabled:opacity-50 shrink-0 cursor-pointer ${
+                            resolvedShowLocation ? "bg-emerald-500/80" : "bg-slate-700"
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${
+                              resolvedShowLocation ? "start-0.5" : "start-5"
+                            }`}
+                          />
+                        </button>
+                        <span className="text-xs sm:text-sm font-bold text-slate-100">
+                          {_t("admin.settings.showLocationLabel")}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                            resolvedShowLocation
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "bg-slate-800 text-slate-300"
+                          }`}
+                        >
+                          {locationStateLabel}
+                        </span>
+                        {hasExplicitLocation && (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => {
+                              setShowLocationTouched(true);
+                              patch({
+                                showLocation: null,
+                                effectiveShowLocation: settings.autoShowLocation,
+                              });
+                            }}
+                            className="text-[11px] font-bold text-amber-300 hover:text-amber-200 underline disabled:opacity-50 cursor-pointer"
+                          >
+                            {_t("admin.settings.showLocationResetDefault")}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      {_t("admin.settings.showLocationHint")}
+                    </p>
+                  </div>
+                );
+              })()}
 
               {/* Mode Selection Tabs */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
@@ -1364,6 +1465,7 @@ export default function AdminSettingsPage() {
 
             <WorkingHoursEditor
               value={settings.bookingWorkingHours}
+              bookingEnabled={settings.bookingEnabled}
               showOpenStatus={settings.bookingShowOpenStatus}
               effectiveShowOpenStatus={settings.effectiveShowOpenStatus}
               isLodging={settings.isLodging}
@@ -1371,6 +1473,10 @@ export default function AdminSettingsPage() {
               onChange={(nextWorkingHours) => {
                 setWorkingHoursTouched(true);
                 patch({ bookingWorkingHours: nextWorkingHours });
+              }}
+              onBookingEnabledChange={(nextBookingEnabled) => {
+                setBookingEnabledTouched(true);
+                patch({ bookingEnabled: nextBookingEnabled });
               }}
               onShowOpenStatusChange={(nextShowOpenStatus) => {
                 setShowOpenStatusTouched(true);

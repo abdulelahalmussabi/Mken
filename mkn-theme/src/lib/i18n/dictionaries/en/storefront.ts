@@ -172,4 +172,8 @@ export const storefrontEn: Record<StorefrontKey, string> = {
   "storefront.demoNotice": "{name} page on Mken Platform",
   "storefront.services.generalService": "General Service",
   "storefront.booking.today": "Today",
+  "storefront.booking.unavailableTitle": "Booking is not available right now",
+  "storefront.booking.unavailableDesc": "This business is not accepting online bookings right now.",
+  "storefront.booking.backToSite": "Back to home page",
+  "storefront.booking.homeLinkAria": "{name} home",
 };

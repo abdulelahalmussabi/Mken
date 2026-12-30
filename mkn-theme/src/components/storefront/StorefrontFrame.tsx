@@ -203,6 +203,8 @@ export interface StorefrontContextValue {
   };
   href: (page: StorefrontPageId) => string;
   whatsappHref: string;
+  showLocation: boolean;
+  bookingEnabled: boolean;
   openBooking: (srv?: StorefrontServiceOption) => void;
 }
 
@@ -956,7 +958,17 @@ export function StorefrontFrame({
     }
   }, [bookingSchedule, bookingTime]);
 
+  const showLocation = contactExtras.showLocation !== false;
+  const bookingEnabled = contactExtras.bookingEnabled !== false;
+
+  useEffect(() => {
+    if (!bookingEnabled && bookingOpen) {
+      setBookingOpen(false);
+    }
+  }, [bookingEnabled, bookingOpen]);
+
   const openBooking = (srv?: StorefrontServiceOption) => {
+    if (!bookingEnabled) return;
     setSelectedService(resolveInitialBookingService(currentServices, srv));
     setBookingOpen(true);
   };
@@ -982,6 +994,8 @@ export function StorefrontFrame({
       storeInfo,
       href,
       whatsappHref: inquiryWaHref,
+      showLocation,
+      bookingEnabled,
       openBooking,
     };
   }, [
@@ -1002,6 +1016,8 @@ export function StorefrontFrame({
     currentServices,
     storeInfo,
     inquiryWaHref,
+    showLocation,
+    bookingEnabled,
   ]);
 
   const handleBookingSubmit = async (e: React.FormEvent) => {
@@ -1246,13 +1262,15 @@ export function StorefrontFrame({
                     {item.label}
                   </Link>
                 ))}
-                <Link
-                  href={bookHref as Route}
-                  className={desktopNavBookLinkClass(headerSize)}
-                >
-                  <CalendarCheck className="w-3.5 h-3.5" />
-                  {t("storefront.cta.bookNow")}
-                </Link>
+                {bookingEnabled ? (
+                  <Link
+                    href={bookHref as Route}
+                    className={desktopNavBookLinkClass(headerSize)}
+                  >
+                    <CalendarCheck className="w-3.5 h-3.5" />
+                    {t("storefront.cta.bookNow")}
+                  </Link>
+                ) : null}
               </nav>
             ) : null}
 
@@ -1302,21 +1320,23 @@ export function StorefrontFrame({
                   <span className={largeHeader ? "hidden xl:inline" : undefined}>{t("nav.login")}</span>
                 </Link>
               )}
-              <Link
-                href={bookHref as Route}
-                aria-label={_t("ui.s0333")}
-                title={_t("ui.s0333")}
-                className={
-                  largeHeader
-                    ? `${headerBookCtaSizeClass("large")} text-xs font-bold text-white rounded-xl shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0`
-                    : "w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-2 text-xs font-bold text-white rounded-xl shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0"
-                }
-                style={{ backgroundColor: dynamicAccent }}
-              >
-                <CalendarCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span className={largeHeader ? "hidden lg:inline" : "hidden sm:inline"}>{_t("ui.s0333")}</span>
-              </Link>
-              {storeInfo.whatsapp ? (
+              {bookingEnabled ? (
+                <Link
+                  href={bookHref as Route}
+                  aria-label={_t("ui.s0333")}
+                  title={_t("ui.s0333")}
+                  className={
+                    largeHeader
+                      ? `${headerBookCtaSizeClass("large")} text-xs font-bold text-white rounded-xl shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0`
+                      : "w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-2 text-xs font-bold text-white rounded-xl shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0"
+                  }
+                  style={{ backgroundColor: dynamicAccent }}
+                >
+                  <CalendarCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className={largeHeader ? "hidden lg:inline" : "hidden sm:inline"}>{_t("ui.s0333")}</span>
+                </Link>
+              ) : null}
+              {inquiryWaHref ? (
                 <WhatsappCta
                   href={inquiryWaHref}
                   size="sm"
@@ -1341,13 +1361,15 @@ export function StorefrontFrame({
                       {item.label}
                     </Link>
                   ))}
-                  <Link
-                    href={bookHref as Route}
-                    className={desktopNavBookLinkClass(headerSize)}
-                  >
-                    <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
-                    {t("storefront.cta.bookNow")}
-                  </Link>
+                  {bookingEnabled ? (
+                    <Link
+                      href={bookHref as Route}
+                      className={desktopNavBookLinkClass(headerSize)}
+                    >
+                      <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
+                      {t("storefront.cta.bookNow")}
+                    </Link>
+                  ) : null}
                 </nav>
               </div>
             </div>
@@ -1367,34 +1389,40 @@ export function StorefrontFrame({
 
         {children}
 
-        <Reveal as="section" disabled={!onHome} className="mt-auto border-t border-line bg-surface/70">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => openBooking()}
-              className="px-6 py-3 text-white font-extrabold text-sm rounded-2xl shadow-lg flex items-center gap-2"
-              style={{ backgroundColor: accentColor }}
-            >
-              <CalendarCheck className="w-4 h-4" />
-              {primaryCta}
-            </button>
-            <Link
-              href={bookHref as Route}
-              className="px-5 py-3 bg-background border border-line text-foreground font-bold text-sm rounded-2xl"
-            >
-              {_t("ui.s0332")}
-            </Link>
-            {inquiryWaHref ? <WhatsappCta href={inquiryWaHref} size="md" /> : null}
-            {pages.enabled.contact ? (
-              <Link
-                href={href("contact") as Route}
-                className="px-5 py-3 bg-surface-2 text-foreground font-bold text-sm rounded-2xl"
-              >
-                {_t("ui.s1113")}
-              </Link>
-            ) : null}
-          </div>
-        </Reveal>
+        {bookingEnabled || inquiryWaHref || pages.enabled.contact ? (
+          <Reveal as="section" disabled={!onHome} className="mt-auto border-t border-line bg-surface/70">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-wrap items-center justify-center gap-3">
+              {bookingEnabled ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openBooking()}
+                    className="px-6 py-3 text-white font-extrabold text-sm rounded-2xl shadow-lg flex items-center gap-2"
+                    style={{ backgroundColor: accentColor }}
+                  >
+                    <CalendarCheck className="w-4 h-4" />
+                    {primaryCta}
+                  </button>
+                  <Link
+                    href={bookHref as Route}
+                    className="px-5 py-3 bg-background border border-line text-foreground font-bold text-sm rounded-2xl"
+                  >
+                    {_t("ui.s0332")}
+                  </Link>
+                </>
+              ) : null}
+              {inquiryWaHref ? <WhatsappCta href={inquiryWaHref} size="md" /> : null}
+              {pages.enabled.contact ? (
+                <Link
+                  href={href("contact") as Route}
+                  className="px-5 py-3 bg-surface-2 text-foreground font-bold text-sm rounded-2xl"
+                >
+                  {_t("ui.s1113")}
+                </Link>
+              ) : null}
+            </div>
+          </Reveal>
+        ) : null}
 
         <Reveal as="footer" disabled={!onHome} className="bg-background border-t border-line pt-12 pb-8 text-start">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
@@ -1422,10 +1450,12 @@ export function StorefrontFrame({
               <div className="space-y-3">
                 <h4 className="text-xs font-extrabold text-foreground">{_t("ui.s1113")}</h4>
                 <ul className="space-y-2 text-xs text-muted">
-                  <li className="flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
-                    <span>{storeInfo.location}</span>
-                  </li>
+                  {showLocation && storeInfo.location ? (
+                    <li className="flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span>{storeInfo.location}</span>
+                    </li>
+                  ) : null}
                   {storeInfo.phone ? (
                     <li className="flex items-center gap-2">
                       <Phone className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -1507,7 +1537,7 @@ export function StorefrontFrame({
 
         {inquiryWaHref ? <WhatsappCta href={inquiryWaHref} floating /> : null}
 
-        {bookingOpen && (
+        {bookingEnabled && bookingOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-md p-4">
             <div className="bg-surface border border-line rounded-3xl max-w-lg w-full p-6 space-y-6 shadow-2xl text-start relative">
               <button

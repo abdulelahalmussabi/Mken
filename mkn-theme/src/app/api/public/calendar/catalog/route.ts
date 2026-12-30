@@ -5,6 +5,7 @@ import { resolveBoundTenant } from "@/lib/mken/bound-host";
 import { fetchTenantRow, isPlatformSlug } from "@/lib/mken/tenant";
 import { publicStoreName } from "@/lib/mken/public-name";
 import { sanitizeTenantTranslations } from "@/lib/i18n";
+import { resolveBookingEnabled } from "@/lib/mken/booking-slots";
 import { gatedPublicTenantFeature } from "@/lib/mken/saas-guard";
 
 /**
@@ -61,13 +62,16 @@ export async function GET(request: Request) {
     tenant.business_name
   );
   const translations = sanitizeTenantTranslations(cfg.translations);
+  const bookingEnabled = resolveBookingEnabled(tenant.config_data);
 
   return NextResponse.json({
     success: true,
+    bookingEnabled,
     tenant: {
       slug,
       name: resolvedTenantName,
       tagline: String(brand.tagline || ""),
+      logo: typeof brand.logo === "string" ? brand.logo : "",
       ...(translations ? { translations } : {}),
     },
     branches: setup.branches.map((b) => ({

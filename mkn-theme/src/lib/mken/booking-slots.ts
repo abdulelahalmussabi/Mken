@@ -162,6 +162,39 @@ export function resolveShowOpenStatus(
   };
 }
 
+/**
+ * Resolves the storefront booking toggle stored at `config_data.booking.enabled`.
+ * Defaults to `true` for all existing tenants when unset (`undefined`).
+ * Does NOT read `subscription.customFeatures.hasBooking` (which is a dashboard plan feature).
+ */
+export function resolveBookingEnabled(
+  config?: { booking?: { enabled?: unknown } | null } | null
+): boolean {
+  return config?.booking?.enabled !== false;
+}
+
+/**
+ * Returns true if a custom hero CTA href points to Mken's booking routes (`/book`, `/book/...`, `/book.html`).
+ * Non-booking custom links (e.g. `#services`, `/contact`, external URLs) return false so they stay visible
+ * even when booking is disabled.
+ */
+export function isBookingCtaHref(href?: string | null): boolean {
+  const raw = typeof href === "string" ? href.trim() : "";
+  if (!raw) return false;
+  let pathname = raw;
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      pathname = new URL(raw).pathname;
+    } catch {
+      return false;
+    }
+  } else {
+    pathname = raw.split(/[?#]/)[0] || "";
+  }
+  const normalized = pathname.toLowerCase().replace(/\/+$/, "");
+  return normalized === "/book" || normalized === "/book.html" || normalized.startsWith("/book/");
+}
+
 const DEFAULT_BOOKING_SLOT_MINUTES = [540, 660, 780, 840, 960, 1080, 1200, 1320] as const;
 
 export const DEFAULT_BOOKING_SLOTS: BookingTimeSlot[] = [

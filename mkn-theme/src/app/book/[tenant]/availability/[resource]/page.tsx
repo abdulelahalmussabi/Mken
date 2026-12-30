@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useCallback, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
@@ -8,6 +8,13 @@ import { CalendarDays, CheckCircle2, Clock, Loader2, Users, XCircle } from "luci
 import { riyadhDateOffset } from "@/lib/calendar/riyadh-date";
 import { useLanguage } from "@/context/LanguageContext";
 import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
+import { BookingUnavailableView } from "@/components/storefront/BookingUnavailableView";
+import {
+  normalizeTenantDisplayName,
+  resolveBookHeaderCopy,
+} from "@/lib/mken/book-page-data";
+import { normalizeClickPhone } from "@/lib/mken/wa-click";
+import type { TenantTranslations } from "@/lib/i18n";
 
 interface PublicAvailabilityPayload {
   resourceSlug: string;
@@ -33,13 +40,53 @@ function defaultDateOffset(days: number): string {
 }
 
 function UnitAvailabilityContent() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const params = useParams<{ tenant: string; resource: string }>();
   const searchParams = useSearchParams();
 
   const tenant = String(params?.tenant || "").trim().toLowerCase();
   const resource = String(params?.resource || "").trim().toLowerCase();
   const refCode = (searchParams.get("ref") || "").trim().toLowerCase();
+
+  const [bookingEnabled, setBookingEnabled] = useState(true);
+  const [tenantBrand, setTenantBrand] = useState<{
+    name: string;
+    logo: string;
+    tagline: string;
+    whatsapp: string;
+    accentColor: string;
+    translations?: TenantTranslations;
+  }>({ name: "", logo: "", tagline: "", whatsapp: "", accentColor: "" });
+
+  useEffect(() => {
+    if (!tenant) return;
+    let cancelled = false;
+    fetch(`/api/clients/${encodeURIComponent(tenant)}`, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled || !data?.success || !data.client) return;
+        setBookingEnabled(data.contactExtras?.bookingEnabled !== false);
+        setTenantBrand({
+          name: normalizeTenantDisplayName(tenant, data.client.name),
+          logo: typeof data.client.logo === "string" ? data.client.logo : "",
+          tagline: typeof data.client.tagline === "string" ? data.client.tagline.trim() : "",
+          whatsapp:
+            typeof data.client.whatsapp === "string" ? normalizeClickPhone(data.client.whatsapp) : "",
+          accentColor:
+            data.appearance?.themeKind === "custom" &&
+            typeof data.appearance?.customTheme?.accentColor === "string"
+              ? data.appearance.customTheme.accentColor.trim()
+              : "",
+          translations: data.translations,
+        });
+      })
+      .catch(() => {
+        /* keep default when network fails */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenant]);
 
   const [checkin, setCheckin] = useState(
     () => searchParams.get("checkin") || defaultDateOffset(1)
@@ -97,6 +144,29 @@ function UnitAvailabilityContent() {
   if (refCode) directBookQuery.set("ref", refCode);
   const directBookHref =
     `/book/${encodeURIComponent(tenant)}/${encodeURIComponent(resource)}?${directBookQuery.toString()}` as Route;
+
+  if (tenant && !bookingEnabled) {
+    const headerCopy = resolveBookHeaderCopy({
+      rawTenantName: tenantBrand.name,
+      rawTenantTagline: tenantBrand.tagline,
+      tenantSlug: tenant,
+      locale,
+      translations: tenantBrand.translations,
+      brandName: _t("brand.name"),
+      bookingTitle: _t("storefront.booking.title"),
+    });
+    return (
+      <BookingUnavailableView
+        tenantSlug={tenant}
+        tenantName={headerCopy.tenantName}
+        tenantLogo={tenantBrand.logo}
+        tenantTagline={headerCopy.tenantTagline}
+        tenantHome={`/subscriber/${tenant}`}
+        accentColor={tenantBrand.accentColor || undefined}
+        whatsappHref={tenantBrand.whatsapp ? `https://wa.me/${tenantBrand.whatsapp}` : ""}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8">

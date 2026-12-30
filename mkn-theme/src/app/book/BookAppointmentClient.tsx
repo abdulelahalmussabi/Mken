@@ -31,6 +31,7 @@ import {
   type TenantTranslations,
 } from "@/lib/i18n";
 import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
+import { BookingUnavailableView } from "@/components/storefront/BookingUnavailableView";
 import {
   normalizeTenantDisplayName,
   resolveBookHeaderCopy,
@@ -124,6 +125,9 @@ export default function BookAppointmentClient({
     () => matchedInitial?.workingHours ?? null
   );
   const [isLodging, setIsLodging] = useState<boolean>(() => matchedInitial?.isLodging ?? false);
+  const [bookingEnabled, setBookingEnabled] = useState<boolean>(
+    () => matchedInitial?.bookingEnabled ?? true
+  );
   const [tenantWhatsapp, setTenantWhatsapp] = useState<string>(
     () => matchedInitial?.whatsapp || ""
   );
@@ -274,6 +278,7 @@ export default function BookAppointmentClient({
       setTenantTranslations(undefined);
       setWorkingHours(null);
       setIsLodging(false);
+      setBookingEnabled(true);
       return;
     }
 
@@ -298,6 +303,7 @@ export default function BookAppointmentClient({
       });
       setWorkingHours(initialTenant.workingHours);
       setIsLodging(initialTenant.isLodging);
+      setBookingEnabled(initialTenant.bookingEnabled !== false);
       setLoadedCatalogSlug(tenantSlug);
       return;
     }
@@ -312,6 +318,7 @@ export default function BookAppointmentClient({
       setTenantTranslations(undefined);
       setWorkingHours(null);
       setIsLodging(false);
+      setBookingEnabled(true);
     }
 
     let cancelled = false;
@@ -374,6 +381,7 @@ export default function BookAppointmentClient({
                 storefrontKind: data?.catalog?.kind,
               });
         setIsLodging(lodging);
+        setBookingEnabled(data?.contactExtras?.bookingEnabled !== false);
       })
       .catch(() => {
         if (cancelled) return;
@@ -386,6 +394,7 @@ export default function BookAppointmentClient({
         setTenantTranslations(undefined);
         setWorkingHours(null);
         setIsLodging(false);
+        setBookingEnabled(true);
       })
       .finally(() => {
         if (!cancelled) setLoadedCatalogSlug(tenantSlug);
@@ -477,6 +486,20 @@ export default function BookAppointmentClient({
           ) : null}
         </main>
       </div>
+    );
+  }
+
+  if (tenantSlug && !bookingEnabled) {
+    return (
+      <BookingUnavailableView
+        tenantSlug={tenantSlug}
+        tenantName={tenantName}
+        tenantLogo={tenantLogo}
+        tenantTagline={tenantTagline}
+        tenantHome={tenantHome}
+        accentColor={effectiveAccentColor}
+        whatsappHref={inquiryWaHref}
+      />
     );
   }
 

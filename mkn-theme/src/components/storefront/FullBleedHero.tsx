@@ -7,6 +7,7 @@ import { CalendarCheck, Clock, MapPin, Sparkles, Star } from "lucide-react";
 import { OccasionSymbolsStrip } from "@/components/occasions/OccasionSymbolsStrip";
 import { WhatsappCta } from "@/components/social/NeonSocialIcons";
 import { useLanguage } from "@/context/LanguageContext";
+import { isBookingCtaHref } from "@/lib/mken/booking-slots";
 
 export interface FullBleedHeroProps {
   name: string;
@@ -20,6 +21,8 @@ export interface FullBleedHeroProps {
   bookHref: string;
   whatsappHref: string;
   onBook: () => void;
+  showLocation?: boolean;
+  bookingEnabled?: boolean;
   ratingLabel: string | null;
   promo: ReactNode;
   filters: ReactNode;
@@ -44,6 +47,8 @@ export function FullBleedHero({
   bookHref,
   whatsappHref,
   onBook,
+  showLocation = true,
+  bookingEnabled = true,
   ratingLabel,
   promo,
   filters,
@@ -53,6 +58,9 @@ export function FullBleedHero({
 }: FullBleedHeroProps) {
   const { t: _t } = useLanguage();
   const place = location.trim() || _t("storefront.location.ourLocations");
+  const showCustomCta = Boolean(ctaHref && (bookingEnabled || !isBookingCtaHref(ctaHref)));
+  const showBookingModalCta = !ctaHref && bookingEnabled;
+  const hasAnyCta = showCustomCta || showBookingModalCta || bookingEnabled || Boolean(whatsappHref);
 
   return (
     <section
@@ -87,52 +95,60 @@ export function FullBleedHero({
             </p>
           ) : null}
           {filters}
-          <div className="flex flex-wrap items-center gap-4 pt-2">
-            {ctaHref ? (
-              <a
-                href={ctaHref}
-                className="flex items-center gap-2 rounded-2xl px-7 py-4 text-base font-extrabold text-white shadow-xl ring-1 ring-white/25 transition-transform hover:scale-105 active:scale-95"
-                style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
-              >
-                <CalendarCheck className="h-5 w-5" />
-                {primaryCta}
-              </a>
-            ) : (
-              <button
-                type="button"
-                onClick={onBook}
-                className="flex cursor-pointer items-center gap-2 rounded-2xl px-7 py-4 text-base font-extrabold text-white shadow-xl ring-1 ring-white/25 transition-transform hover:scale-105 active:scale-95"
-                style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
-              >
-                <CalendarCheck className="h-5 w-5" />
-                {primaryCta}
-              </button>
-            )}
-            <Link
-              href={bookHref as Route}
-              className="flex items-center gap-2 rounded-2xl border border-white/25 bg-white/15 px-6 py-4 text-base font-bold text-white shadow-xs backdrop-blur-xl transition-colors hover:bg-white/25"
-            >
-              <Clock className="h-5 w-5 text-amber-200" />
-              {_t("ui.s0332")}
-            </Link>
-            {whatsappHref ? <WhatsappCta href={whatsappHref} size="lg" /> : null}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {ratingLabel ? (
-              <span className="flex items-center gap-1 rounded-full border border-amber-200/40 bg-black/40 px-3 py-1 text-xs font-bold text-amber-100 backdrop-blur-md">
-                <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
-                {ratingLabel}
-              </span>
-            ) : null}
-            <a
-              href="#tenant-locations"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/35 px-3 py-1 text-xs font-bold text-white shadow-xs backdrop-blur-md transition-colors hover:bg-black/50"
-            >
-              <MapPin className="h-3.5 w-3.5 text-emerald-300" />
-              <span>{place}</span>
-              <span className="text-[10px] font-normal text-white/70">{_t("ui.s0060")}</span>
-            </a>
-          </div>
+          {hasAnyCta ? (
+            <div className="flex flex-wrap items-center gap-4 pt-2">
+              {showCustomCta ? (
+                <a
+                  href={ctaHref}
+                  className="flex items-center gap-2 rounded-2xl px-7 py-4 text-base font-extrabold text-white shadow-xl ring-1 ring-white/25 transition-transform hover:scale-105 active:scale-95"
+                  style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
+                >
+                  <CalendarCheck className="h-5 w-5" />
+                  {primaryCta}
+                </a>
+              ) : showBookingModalCta ? (
+                <button
+                  type="button"
+                  onClick={onBook}
+                  className="flex cursor-pointer items-center gap-2 rounded-2xl px-7 py-4 text-base font-extrabold text-white shadow-xl ring-1 ring-white/25 transition-transform hover:scale-105 active:scale-95"
+                  style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
+                >
+                  <CalendarCheck className="h-5 w-5" />
+                  {primaryCta}
+                </button>
+              ) : null}
+              {bookingEnabled ? (
+                <Link
+                  href={bookHref as Route}
+                  className="flex items-center gap-2 rounded-2xl border border-white/25 bg-white/15 px-6 py-4 text-base font-bold text-white shadow-xs backdrop-blur-xl transition-colors hover:bg-white/25"
+                >
+                  <Clock className="h-5 w-5 text-amber-200" />
+                  {_t("ui.s0332")}
+                </Link>
+              ) : null}
+              {whatsappHref ? <WhatsappCta href={whatsappHref} size="lg" /> : null}
+            </div>
+          ) : null}
+          {ratingLabel || showLocation ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {ratingLabel ? (
+                <span className="flex items-center gap-1 rounded-full border border-amber-200/40 bg-black/40 px-3 py-1 text-xs font-bold text-amber-100 backdrop-blur-md">
+                  <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
+                  {ratingLabel}
+                </span>
+              ) : null}
+              {showLocation ? (
+                <a
+                  href="#tenant-locations"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/35 px-3 py-1 text-xs font-bold text-white shadow-xs backdrop-blur-md transition-colors hover:bg-black/50"
+                >
+                  <MapPin className="h-3.5 w-3.5 text-emerald-300" />
+                  <span>{place}</span>
+                  <span className="text-[10px] font-normal text-white/70">{_t("ui.s0060")}</span>
+                </a>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
     </section>

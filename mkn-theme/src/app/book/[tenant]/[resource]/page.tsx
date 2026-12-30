@@ -25,6 +25,13 @@ import {
 } from "@/lib/calendar/types";
 import { useLanguage } from "@/context/LanguageContext";
 import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
+import { BookingUnavailableView } from "@/components/storefront/BookingUnavailableView";
+import {
+  normalizeTenantDisplayName,
+  resolveBookHeaderCopy,
+} from "@/lib/mken/book-page-data";
+import { normalizeClickPhone } from "@/lib/mken/wa-click";
+import type { TenantTranslations } from "@/lib/i18n";
 
 interface PublicUnitBookingInfo {
   resourceSlug: string;
@@ -58,7 +65,7 @@ function defaultDateOffset(days: number): string {
 }
 
 function UnitDirectBookingContent() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const params = useParams<{ tenant: string; resource: string }>();
   const searchParams = useSearchParams();
 
@@ -66,6 +73,46 @@ function UnitDirectBookingContent() {
   const resource = String(params?.resource || "").trim().toLowerCase();
   const rawRef = (searchParams.get("ref") || "").trim().toLowerCase();
   const safeRef = /^[a-z0-9_-]{2,64}$/.test(rawRef) ? rawRef : "";
+
+  const [bookingEnabled, setBookingEnabled] = useState(true);
+  const [tenantBrand, setTenantBrand] = useState<{
+    name: string;
+    logo: string;
+    tagline: string;
+    whatsapp: string;
+    accentColor: string;
+    translations?: TenantTranslations;
+  }>({ name: "", logo: "", tagline: "", whatsapp: "", accentColor: "" });
+
+  useEffect(() => {
+    if (!tenant) return;
+    let cancelled = false;
+    fetch(`/api/clients/${encodeURIComponent(tenant)}`, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled || !data?.success || !data.client) return;
+        setBookingEnabled(data.contactExtras?.bookingEnabled !== false);
+        setTenantBrand({
+          name: normalizeTenantDisplayName(tenant, data.client.name),
+          logo: typeof data.client.logo === "string" ? data.client.logo : "",
+          tagline: typeof data.client.tagline === "string" ? data.client.tagline.trim() : "",
+          whatsapp:
+            typeof data.client.whatsapp === "string" ? normalizeClickPhone(data.client.whatsapp) : "",
+          accentColor:
+            data.appearance?.themeKind === "custom" &&
+            typeof data.appearance?.customTheme?.accentColor === "string"
+              ? data.appearance.customTheme.accentColor.trim()
+              : "",
+          translations: data.translations,
+        });
+      })
+      .catch(() => {
+        /* keep default when network fails */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenant]);
 
   const [checkin, setCheckin] = useState(
     () => searchParams.get("checkin") || defaultDateOffset(1)
@@ -199,6 +246,29 @@ function UnitDirectBookingContent() {
   };
 
   const availabilityHref = `/book/${encodeURIComponent(tenant)}/availability/${encodeURIComponent(resource)}` as Route;
+
+  if (tenant && !bookingEnabled) {
+    const headerCopy = resolveBookHeaderCopy({
+      rawTenantName: tenantBrand.name,
+      rawTenantTagline: tenantBrand.tagline,
+      tenantSlug: tenant,
+      locale,
+      translations: tenantBrand.translations,
+      brandName: _t("brand.name"),
+      bookingTitle: _t("storefront.booking.title"),
+    });
+    return (
+      <BookingUnavailableView
+        tenantSlug={tenant}
+        tenantName={headerCopy.tenantName}
+        tenantLogo={tenantBrand.logo}
+        tenantTagline={headerCopy.tenantTagline}
+        tenantHome={`/subscriber/${tenant}`}
+        accentColor={tenantBrand.accentColor || undefined}
+        whatsappHref={tenantBrand.whatsapp ? `https://wa.me/${tenantBrand.whatsapp}` : ""}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8">

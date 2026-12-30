@@ -968,15 +968,19 @@ export async function loadPublicStorefrontResult(
   const contactExtras = publicContactFromConfig(merged, {
     tenantType: row?.type || fallback?.type || client.type,
     storefrontKind: catalog.kind,
+    seedLocationConfig: !row ? fallback?.locationConfig : undefined,
+    seedLocation: !row ? fallback?.location : undefined,
   });
-  if (key === "rewa") {
-    contactExtras.map = rewaStorefrontMap();
-  }
-  if (key === "almahrusa") {
-    contactExtras.map = almahrusaStorefrontMap();
-  }
-  if (key === "rewaq") {
-    contactExtras.map = rewaqStorefrontMap();
+  if (contactExtras.showLocation !== false) {
+    if (key === "rewa") {
+      contactExtras.map = rewaStorefrontMap();
+    }
+    if (key === "almahrusa") {
+      contactExtras.map = almahrusaStorefrontMap();
+    }
+    if (key === "rewaq") {
+      contactExtras.map = rewaqStorefrontMap();
+    }
   }
 
   const storefront = withPublicMedia({

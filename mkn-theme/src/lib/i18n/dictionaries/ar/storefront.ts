@@ -170,6 +170,10 @@ export const storefrontAr = {
   "storefront.demoNotice": "صفحة {name} على منصة مكّن",
   "storefront.services.generalService": "خدمة عامة",
   "storefront.booking.today": "اليوم",
+  "storefront.booking.unavailableTitle": "الحجز غير متاح حالياً",
+  "storefront.booking.unavailableDesc": "هذا النشاط لا يستقبل حجوزات أونلاين في الوقت الحالي.",
+  "storefront.booking.backToSite": "العودة إلى الصفحة الرئيسية",
+  "storefront.booking.homeLinkAria": "الصفحة الرئيسية لـ {name}",
 } as const;
 
 export type StorefrontKey = keyof typeof storefrontAr;

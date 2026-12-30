@@ -13,6 +13,7 @@ import {
 } from "@/components/storefront/StorefrontFrame";
 import { ServiceCard } from "@/components/storefront/StorefrontSitePage";
 import { resolveFeaturedServices } from "@/lib/mken/pages";
+import { isBookingCtaHref } from "@/lib/mken/booking-slots";
 import { WhatsappCta } from "@/components/social/NeonSocialIcons";
 import { isAdLive, liveAds, type SecondaryAd } from "@/lib/mken/appearance";
 import { hasVerifiedRating } from "@/lib/mken/tenant-health";
@@ -66,6 +67,8 @@ export default function SubscriberStorefrontPage() {
     href,
     openBooking,
     whatsappHref,
+    showLocation,
+    bookingEnabled,
   } = useStorefront();
   const [selectedCategory, setSelectedCategory] = useState("all");
   const servicesPageOn = pages.enabled.services;
@@ -123,6 +126,9 @@ export default function SubscriberStorefrontPage() {
           ]
         : [];
   const ctaHref = pages.home.ctaHref ? isolateTenantHref(pages.home.ctaHref, slug) : "";
+  const showCardCustomCta = Boolean(ctaHref && (bookingEnabled || !isBookingCtaHref(ctaHref)));
+  const showCardBookingModalCta = !ctaHref && bookingEnabled;
+  const hasCardHeroCtas = showCardCustomCta || showCardBookingModalCta || bookingEnabled || Boolean(whatsappHref);
 
   const primaryAd = appearance?.ads?.primary;
   const promoTitle = tenantSafeCopy(primaryAd?.title || "");
@@ -204,6 +210,8 @@ export default function SubscriberStorefrontPage() {
           bookHref={`/book?tenant=${slug}`}
           whatsappHref={whatsappHref}
           onBook={() => openBooking()}
+          showLocation={showLocation}
+          bookingEnabled={bookingEnabled}
           ratingLabel={
             verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null
               ? `${verifiedRating.ratingNum.toFixed(1)} (${verifiedRating.countNum})`
@@ -314,36 +322,40 @@ export default function SubscriberStorefrontPage() {
                   ))}
                 </div>
               ) : null}
-              <div className="flex flex-wrap items-center gap-4 pt-4">
-                {ctaHref ? (
-                  <a
-                    href={ctaHref}
-                    className="px-7 py-4 text-white font-extrabold text-base rounded-2xl shadow-xl shadow-emerald-500/20 ring-1 ring-white/20 flex items-center gap-2 transition-transform hover:scale-105 active:scale-95"
-                    style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
-                  >
-                    <CalendarCheck className="w-5 h-5" />
-                    {primaryCta}
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => openBooking()}
-                    className="px-7 py-4 text-white font-extrabold text-base rounded-2xl shadow-xl shadow-emerald-500/20 ring-1 ring-white/20 flex items-center gap-2 transition-transform hover:scale-105 active:scale-95 cursor-pointer"
-                    style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
-                  >
-                    <CalendarCheck className="w-5 h-5" />
-                    {primaryCta}
-                  </button>
-                )}
-                <Link
-                  href={`/book?tenant=${slug}` as Route}
-                  className="px-6 py-4 bg-white/90 dark:bg-[#141417] hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 font-bold text-base rounded-2xl flex items-center gap-2 shadow-xs transition-colors backdrop-blur-xl"
-                >
-                  <Clock className="w-5 h-5 text-amber-500" />
-                  {_t("ui.s0332")}
-                </Link>
-                {whatsappHref ? <WhatsappCta href={whatsappHref} size="lg" /> : null}
-              </div>
+              {hasCardHeroCtas ? (
+                <div className="flex flex-wrap items-center gap-4 pt-4">
+                  {showCardCustomCta ? (
+                    <a
+                      href={ctaHref}
+                      className="px-7 py-4 text-white font-extrabold text-base rounded-2xl shadow-xl shadow-emerald-500/20 ring-1 ring-white/20 flex items-center gap-2 transition-transform hover:scale-105 active:scale-95"
+                      style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
+                    >
+                      <CalendarCheck className="w-5 h-5" />
+                      {primaryCta}
+                    </a>
+                  ) : showCardBookingModalCta ? (
+                    <button
+                      type="button"
+                      onClick={() => openBooking()}
+                      className="px-7 py-4 text-white font-extrabold text-base rounded-2xl shadow-xl shadow-emerald-500/20 ring-1 ring-white/20 flex items-center gap-2 transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+                      style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
+                    >
+                      <CalendarCheck className="w-5 h-5" />
+                      {primaryCta}
+                    </button>
+                  ) : null}
+                  {bookingEnabled ? (
+                    <Link
+                      href={`/book?tenant=${slug}` as Route}
+                      className="px-6 py-4 bg-white/90 dark:bg-[#141417] hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 font-bold text-base rounded-2xl flex items-center gap-2 shadow-xs transition-colors backdrop-blur-xl"
+                    >
+                      <Clock className="w-5 h-5 text-amber-500" />
+                      {_t("ui.s0332")}
+                    </Link>
+                  ) : null}
+                  {whatsappHref ? <WhatsappCta href={whatsappHref} size="lg" /> : null}
+                </div>
+              ) : null}
             </div>
             <div className="lg:col-span-5">
               <div
@@ -366,23 +378,27 @@ export default function SubscriberStorefrontPage() {
                   alt={storeInfo.name}
                 />
                 <div className="space-y-3 text-start p-2 relative z-10">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    {verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null ? (
-                      <span className="text-xs font-bold px-3 py-1 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 rounded-full border border-amber-200 dark:border-amber-800/60 flex items-center gap-1">
-                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                        {verifiedRating.ratingNum.toFixed(1)} ({verifiedRating.countNum})
-                      </span>
-                    ) : null}
-                    <a
-                      href="#tenant-locations"
-                      className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 rounded-full border border-slate-200 dark:border-white/10 text-xs font-bold transition-all shadow-xs cursor-pointer group"
-                      title={_t("ui.s0496")}
-                    >
-                      <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
-                      <span>{storeInfo.location.split(/[-–,]/)[0]?.trim() || _t("ui.s1953")}</span>
-                      <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-normal">{_t("ui.s0060")}</span>
-                    </a>
-                  </div>
+                  {(verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null) || showLocation ? (
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      {verifiedRating.valid && verifiedRating.ratingNum !== null && verifiedRating.countNum !== null ? (
+                        <span className="text-xs font-bold px-3 py-1 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 rounded-full border border-amber-200 dark:border-amber-800/60 flex items-center gap-1">
+                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                          {verifiedRating.ratingNum.toFixed(1)} ({verifiedRating.countNum})
+                        </span>
+                      ) : null}
+                      {showLocation ? (
+                        <a
+                          href="#tenant-locations"
+                          className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 rounded-full border border-slate-200 dark:border-white/10 text-xs font-bold transition-all shadow-xs cursor-pointer group"
+                          title={_t("ui.s0496")}
+                        >
+                          <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
+                          <span>{storeInfo.location.split(/[-–,]/)[0]?.trim() || _t("ui.s1953")}</span>
+                          <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-normal">{_t("ui.s0060")}</span>
+                        </a>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <h3 className="text-lg font-bold text-slate-900 dark:text-white">{storeInfo.name} {_t("ui.s0011")}</h3>
                   <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">{storeInfo.subtitle || storeInfo.tagline}</p>
                 </div>
@@ -428,7 +444,8 @@ export default function SubscriberStorefrontPage() {
                         ? ad.ctaLabel
                         : _t("ui.s0335")
                     }
-                    onBook={() => openBooking(adToServiceOption(ad, adFallbacks))}
+                    showBookButton={bookingEnabled}
+                    onBook={bookingEnabled ? () => openBooking(adToServiceOption(ad, adFallbacks)) : undefined}
                   />
                 </Reveal>
               ))}
@@ -443,7 +460,8 @@ export default function SubscriberStorefrontPage() {
                     accentColor={accentColor}
                     showPrice={pages.services.showPrices}
                     detailsHref={servicesPageOn ? `${href("services")}` : undefined}
-                    onBook={() => openBooking(srv)}
+                    showBookButton={bookingEnabled}
+                    onBook={bookingEnabled ? () => openBooking(srv) : undefined}
                   />
                 </Reveal>
               ))}
@@ -467,7 +485,7 @@ export default function SubscriberStorefrontPage() {
         translations={tenantTranslations}
       />
 
-      <TenantLocationSection />
+      {showLocation ? <TenantLocationSection /> : null}
     </>
   );
 }

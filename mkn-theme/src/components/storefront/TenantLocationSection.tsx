@@ -25,6 +25,7 @@ import {
   extractPlaceIdFromMapsUrl,
   getCleanBusinessName,
   resolveCoordinates,
+  resolveValidCoordinates,
   resolveMapEmbedSrc,
   resolveGoogleMapsUrl,
   type LocationTarget,
@@ -371,8 +372,11 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
       ? `${resolvedDistrict}, ${resolvedCity}`
       : resolvedDistrict || resolvedCity || resolvedAddress || storeInfo.location || _t("storefront.location.defaultCountry");
 
-    const latitude = prim.latitude ?? (typeof contactMap?.lat === "number" ? contactMap.lat : undefined);
-    const longitude = prim.longitude ?? (typeof contactMap?.lng === "number" ? contactMap.lng : undefined);
+    const resolvedCoords =
+      resolveValidCoordinates(prim.latitude ?? prim.lat, prim.longitude ?? prim.lng) ||
+      resolveValidCoordinates(contactMap?.lat, contactMap?.lng);
+    const latitude = resolvedCoords?.lat;
+    const longitude = resolvedCoords?.lng;
     const googleMapsUrl = prim.googleMapsUrl || contactMap?.mapsUrl || storefront.storeClient?.socialLinks?.map;
 
     return {
@@ -418,12 +422,25 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
     return resolveGoogleMapsUrl(activeMapLocation, storeInfo.name);
   }, [activeMapLocation, storeInfo.name]);
 
-  // WhatsApp click handler
-  const handleWhatsapp = (customMessage: string) => {
-    const rawNumber = storeInfo.whatsapp || storeInfo.phone || "966543530333";
+  // Tenant-only WhatsApp click handler (never falls back to Mken's own number)
+  const singleWaNumber = storeInfo.whatsapp || storeInfo.phone || "";
+  const hasSingleWhatsapp = Boolean(buildWhatsappClickUrl(singleWaNumber, ""));
+  const activeBranchWaNumber =
+    activeBranch?.whatsapp || activeBranch?.phone || storeInfo.whatsapp || storeInfo.phone || "";
+  const hasActiveBranchWhatsapp = Boolean(buildWhatsappClickUrl(activeBranchWaNumber, ""));
+  const coverageWaNumber = storeInfo.whatsapp || storeInfo.phone || "";
+  const hasCoverageWhatsapp = Boolean(buildWhatsappClickUrl(coverageWaNumber, ""));
+
+  const handleWhatsapp = (customMessage: string, explicitNumber?: string) => {
+    const rawNumber = explicitNumber || storeInfo.whatsapp || storeInfo.phone || "";
+    if (!rawNumber.trim()) return;
     const url = buildWhatsappClickUrl(rawNumber, customMessage);
     if (url) openWhatsappClick(url);
   };
+
+  if (storefront.contactExtras?.showLocation === false) {
+    return null;
+  }
 
   return (
     <section
@@ -588,7 +605,9 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
               </div>
 
               {/* Two prominent action buttons */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-slate-100 dark:border-white/5">
+              <div
+                className={`grid grid-cols-1 ${hasSingleWhatsapp ? "sm:grid-cols-2" : ""} gap-3 pt-4 border-t border-slate-100 dark:border-white/5`}
+              >
                 <a
                   href={directionsUrl}
                   target="_blank"
@@ -599,18 +618,21 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                   <Navigation className="w-4 h-4" />
                   <span>{_t("ui.s0477")}</span>
                 </a>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleWhatsapp(
-                      `السلام عليكم ورحمة الله، أود الاستفسار عن تفاصيل الزيارة في موقع ${activeMapLocation.name}.`
-                    )
-                  }
-                  className="w-full py-3.5 px-4 rounded-2xl font-bold text-xs sm:text-sm text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/40 hover:bg-emerald-500/10 flex items-center justify-center gap-2 transition-all cursor-pointer"
-                >
-                  <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>{_t("ui.s1110")}</span>
-                </button>
+                {hasSingleWhatsapp ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleWhatsapp(
+                        `السلام عليكم ورحمة الله، أود الاستفسار عن تفاصيل الزيارة في موقع ${activeMapLocation.name}.`,
+                        singleWaNumber
+                      )
+                    }
+                    className="w-full py-3.5 px-4 rounded-2xl font-bold text-xs sm:text-sm text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/40 hover:bg-emerald-500/10 flex items-center justify-center gap-2 transition-all cursor-pointer"
+                  >
+                    <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>{_t("ui.s1110")}</span>
+                  </button>
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -731,18 +753,21 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                 <p className="text-xs text-slate-500 dark:text-zinc-400">
                   {_t("ui.s0819")}
                 </p>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleWhatsapp(
-                      `السلام عليكم ورحمة الله، أود الاستفسار عن فرع (${activeBranch?.name || _t("ui.s0603")}) في ${storeInfo.name}.`
-                    )
-                  }
-                  className="w-full sm:w-auto py-2.5 px-5 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/40 hover:bg-emerald-500/10 flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>{_t("ui.s1109")}</span>
-                </button>
+                {hasActiveBranchWhatsapp ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleWhatsapp(
+                        `السلام عليكم ورحمة الله، أود الاستفسار عن فرع (${activeBranch?.name || _t("ui.s0603")}) في ${storeInfo.name}.`,
+                        activeBranchWaNumber
+                      )
+                    }
+                    className="w-full sm:w-auto py-2.5 px-5 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/40 hover:bg-emerald-500/10 flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>{_t("ui.s1109")}</span>
+                  </button>
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -797,24 +822,27 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
               </div>
 
               {/* Dynamic Action Button Pre-filling Selected City */}
-              <div className="pt-4 border-t border-slate-100 dark:border-white/5 space-y-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleWhatsapp(
-                      `السلام عليكم ورحمة الله، أود طلب الخدمة في مدينة (${selectedCoverageCity}) من مؤسسة ${storeInfo.name}.`
-                    )
-                  }
-                  className="w-full py-4 px-6 rounded-2xl font-black text-sm text-slate-950 flex items-center justify-center gap-2 shadow-xl hover:scale-[1.01] active:scale-95 transition-all cursor-pointer"
-                  style={{ backgroundColor: accentColor }}
-                >
-                  <MessageCircle className="w-5 h-5" />
-                  <span>{_t("ui.s0427")} {translateCity(selectedCoverageCity)} {_t("ui.s1559")}</span>
-                </button>
-                <p className="text-center text-[11px] text-slate-500 dark:text-zinc-400">
-                  {_t("ui.s1477")}
-                </p>
-              </div>
+              {hasCoverageWhatsapp ? (
+                <div className="pt-4 border-t border-slate-100 dark:border-white/5 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleWhatsapp(
+                        `السلام عليكم ورحمة الله، أود طلب الخدمة في مدينة (${selectedCoverageCity}) من مؤسسة ${storeInfo.name}.`,
+                        coverageWaNumber
+                      )
+                    }
+                    className="w-full py-4 px-6 rounded-2xl font-black text-sm text-slate-950 flex items-center justify-center gap-2 shadow-xl hover:scale-[1.01] active:scale-95 transition-all cursor-pointer"
+                    style={{ backgroundColor: accentColor }}
+                  >
+                    <MessageCircle className="w-5 h-5" />
+                    <span>{_t("ui.s0427")} {translateCity(selectedCoverageCity)} {_t("ui.s1559")}</span>
+                  </button>
+                  <p className="text-center text-[11px] text-slate-500 dark:text-zinc-400">
+                    {_t("ui.s1477")}
+                  </p>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -848,15 +876,12 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
 
           {/* Bottom Floating Glassmorphism Overlay Card (PDPL Compliant - No fake review metrics) */}
           <div className="mt-auto relative z-20 m-3 sm:m-4 p-4 sm:p-5 rounded-2xl backdrop-blur-xl bg-white/92 dark:bg-[#09090B]/92 border border-slate-200/80 dark:border-white/10 shadow-2xl space-y-3 text-start">
-            {/* Real Business / Branch Name + Verified Badge */}
+            {/* Real Business / Branch Name */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
                 <h4 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white truncate">
                   {activeMapLocation.name}
                 </h4>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/60 shrink-0">
-                  {_t("ui.s2121")}
-                </span>
               </div>
             </div>
 

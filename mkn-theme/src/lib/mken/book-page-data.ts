@@ -34,6 +34,7 @@ export interface BookInitialTenantData {
   translations?: TenantTranslations;
   workingHours: TenantWorkingHoursConfig | null;
   isLodging: boolean;
+  bookingEnabled: boolean;
   accentColor?: string;
 }
 
@@ -119,6 +120,7 @@ export function buildInitialBookTenantData(
           tenantType: storefront.client.type,
           storefrontKind: storefront.catalog?.kind,
         });
+  const bookingEnabled = storefront.contactExtras?.bookingEnabled !== false;
   const accentColor =
     storefront.appearance?.themeKind === "custom" &&
     typeof storefront.appearance?.customTheme?.accentColor === "string" &&
@@ -136,6 +138,7 @@ export function buildInitialBookTenantData(
     translations: storefront.translations,
     workingHours,
     isLodging,
+    bookingEnabled,
     ...(accentColor ? { accentColor } : {}),
   };
 }

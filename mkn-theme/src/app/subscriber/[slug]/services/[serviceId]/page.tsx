@@ -140,6 +140,8 @@ export default async function SmartServiceDetailPage({ params }: Props) {
   }
   const pageUrl = `${canonicalBase}/services/${service.id}`;
   const bookUrl = `${canonicalBase}/book?service=${encodeURIComponent(service.id)}`;
+  const bookingEnabled = storefront.contactExtras.bookingEnabled !== false;
+  const showLocation = storefront.contactExtras.showLocation !== false;
 
   // Quality check for Doorway protection banner
   const hasValidPrice = Boolean(service.price && /\d/.test(service.price));
@@ -325,28 +327,32 @@ export default async function SmartServiceDetailPage({ params }: Props) {
               ) : null}
 
               {/* أزرار الحجز والتواصل الفوري */}
-              <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                <a
-                  href={bookUrl}
-                  className="flex-1 py-3.5 px-6 rounded-2xl text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg hover:opacity-90 transition"
-                  style={{ backgroundColor: accentColor }}
-                >
-                  <CalendarCheck className="w-4 h-4" />
-                  {_t("ui.s0335")}
-                </a>
+              {bookingEnabled || waInquiryUrl ? (
+                <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                  {bookingEnabled ? (
+                    <a
+                      href={bookUrl}
+                      className="flex-1 py-3.5 px-6 rounded-2xl text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg hover:opacity-90 transition"
+                      style={{ backgroundColor: accentColor }}
+                    >
+                      <CalendarCheck className="w-4 h-4" />
+                      {_t("ui.s0335")}
+                    </a>
+                  ) : null}
 
-                {waInquiryUrl ? (
-                  <a
-                    href={waInquiryUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="py-3.5 px-6 rounded-2xl bg-emerald-600/90 hover:bg-emerald-600 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    {_t("ui.s0389")}
-                  </a>
-                ) : null}
-              </div>
+                  {waInquiryUrl ? (
+                    <a
+                      href={waInquiryUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="py-3.5 px-6 rounded-2xl bg-emerald-600/90 hover:bg-emerald-600 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      {_t("ui.s0389")}
+                    </a>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -379,7 +385,7 @@ export default async function SmartServiceDetailPage({ params }: Props) {
               {clientTagline ? (
                 <p className="text-xs text-slate-400">{clientTagline}</p>
               ) : null}
-              {clientLocation ? (
+              {showLocation && clientLocation ? (
                 <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-1">
                   <MapPin className="w-3.5 h-3.5 text-amber-400" />
                   {clientLocation}

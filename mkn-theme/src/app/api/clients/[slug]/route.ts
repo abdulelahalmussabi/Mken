@@ -77,20 +77,21 @@ export async function GET(
 
     const client = { ...payload.client };
     const contactExtras = { ...payload.contactExtras };
+    const locationVisible = contactExtras.showLocation !== false;
     if (slug === "rewa") {
-      contactExtras.map = rewaStorefrontMap();
+      if (locationVisible) contactExtras.map = rewaStorefrontMap();
       if (!client.location || client.location.includes("جدة")) {
         client.location = REWA_LOCATION;
       }
     }
     if (slug === "almahrusa") {
-      contactExtras.map = almahrusaStorefrontMap();
+      if (locationVisible) contactExtras.map = almahrusaStorefrontMap();
       if (!client.location || client.location.includes("جدة")) {
         client.location = ALMAHRUSA_LOCATION;
       }
     }
     if (slug === "rewaq") {
-      contactExtras.map = rewaqStorefrontMap();
+      if (locationVisible) contactExtras.map = rewaqStorefrontMap();
       if (!client.location || client.location.includes("جدة") || client.location.includes("الحماوات")) {
         client.location = REWAQ_LOCATION;
       }

@@ -1,9 +1,16 @@
 import { applyAlmahrusaDefaults } from "@/lib/mken/almahrusa-content";
 import { applyRewaqDefaults } from "@/lib/mken/rewaq-content";
 import {
+  resolveBookingEnabled,
   resolveShowOpenStatus,
   type TenantWorkingHoursConfig,
 } from "@/lib/mken/booking-slots";
+import {
+  extractCoordinatesFromMapsUrl,
+  resolveShowLocation,
+  resolveValidCoordinates,
+} from "@/lib/mken/location-resolver";
+import type { TenantLocationConfig } from "@/types/database";
 import { applyRewaDefaults } from "@/lib/mken/rewa-content";
 import { isPlatformHostname } from "@/lib/mken/tenant-host";
 import {
@@ -123,6 +130,8 @@ export interface StorefrontPagesPublic {
   home: {
     heroStyle: HeroStyle;
     headerSize: HeaderSize;
+    /** Explicit tri-state override: `true` = always show, `false` = always hide, omitted/`undefined` = automatic. */
+    showLocation?: boolean;
     heroVideoUrl: string;
     heroPosterUrl: string;
     heroVideoMobileUrl: string;
@@ -166,13 +175,19 @@ export interface StorefrontContactPublic {
   isLodging?: boolean;
   /** Resolved effective flag for rendering the live Open/Closed status badge. */
   showOpenStatus?: boolean;
+  /** Resolved effective flag for rendering storefront location/map surfaces. */
+  showLocation?: boolean;
+  /** Resolved effective flag for storefront booking buttons/modal and /book routes. */
+  bookingEnabled?: boolean;
   map: { lat: number; lng: number; city: string; mapsUrl?: string } | null;
 }
 
 export type PagesUpdate = {
   enabled?: Partial<Record<ToggleablePageId, boolean>>;
   labels?: Partial<Record<StorefrontPageId, string>>;
-  home?: Partial<StorefrontPagesPublic["home"]>;
+  home?: Partial<Omit<StorefrontPagesPublic["home"], "showLocation">> & {
+    showLocation?: boolean | null;
+  };
   about?: Partial<StorefrontPagesPublic["about"]>;
   services?: Partial<StorefrontPagesPublic["services"]>;
   work?: Partial<StorefrontPagesPublic["work"]>;
@@ -391,6 +406,7 @@ export function pagesFromConfig(config: MkenConfig): StorefrontPagesPublic {
     home: {
       heroStyle: home.heroStyle === "fullbleed" ? "fullbleed" : "card",
       headerSize: normalizeHeaderSize(home.headerSize),
+      ...(typeof home.showLocation === "boolean" ? { showLocation: home.showLocation } : {}),
       heroVideoUrl: clip(home.heroVideoUrl, 500),
       heroPosterUrl: clip(home.heroPosterUrl, 500),
       heroVideoMobileUrl: clip(home.heroVideoMobileUrl, 500),
@@ -515,12 +531,22 @@ export function pagesFromConfig(config: MkenConfig): StorefrontPagesPublic {
 
 export function publicContactFromConfig(
   config: MkenConfig,
-  options?: { tenantType?: string | null; storefrontKind?: string | null }
+  options?: {
+    tenantType?: string | null;
+    storefrontKind?: string | null;
+    seedLocationConfig?: TenantLocationConfig | null;
+    seedLocation?: string | null;
+  }
 ): StorefrontContactPublic {
   const settings = resolveSettings(config);
   const booking =
     config.booking && typeof config.booking === "object"
-      ? (config.booking as { workingHours?: TenantWorkingHoursConfig; mode?: unknown; showOpenStatus?: unknown })
+      ? (config.booking as {
+          enabled?: unknown;
+          workingHours?: TenantWorkingHoursConfig;
+          mode?: unknown;
+          showOpenStatus?: unknown;
+        })
       : {};
   const hours = booking.workingHours || {};
   const { isLodging, showOpenStatus } = resolveShowOpenStatus({
@@ -528,6 +554,13 @@ export function publicContactFromConfig(
     tenantType: options?.tenantType,
     storefrontKind: options?.storefrontKind,
   });
+  const bookingEnabled = resolveBookingEnabled(config);
+  const locationVisibility = resolveShowLocation({
+    config: config as Parameters<typeof resolveShowLocation>[0]["config"],
+    seedLocationConfig: options?.seedLocationConfig,
+    seedLocation: options?.seedLocation,
+  });
+  const showLocation = locationVisibility.showLocation;
   const emails = EMAIL_TYPES.map((type) => {
     const entry = settings.emails[type.id];
     if (!entry?.enabled || !entry.value) return null;
@@ -543,18 +576,31 @@ export function publicContactFromConfig(
   }).filter((row): row is NonNullable<typeof row> => row !== null);
 
   const area = settings.serviceArea;
-  const mapsUrl = typeof config.mapsUrl === "string" ? config.mapsUrl.trim() : "";
-  const rawCenter = config.serviceArea?.center;
-  const pinLat = Number(rawCenter?.lat);
-  const pinLng = Number(rawCenter?.lng);
-  const lat = Number.isFinite(pinLat) ? pinLat : area.center.lat;
-  const lng = Number.isFinite(pinLng) ? pinLng : area.center.lng;
+  const rawPrimary = config.locationConfig?.primaryLocation || options?.seedLocationConfig?.primaryLocation;
+  const mapsUrl =
+    (typeof config.mapsUrl === "string" && config.mapsUrl.trim()) ||
+    (typeof rawPrimary?.googleMapsUrl === "string" && rawPrimary.googleMapsUrl.trim()) ||
+    "";
+  const areaCoords =
+    config.serviceArea?.enabled !== false
+      ? resolveValidCoordinates(config.serviceArea?.center?.lat, config.serviceArea?.center?.lng)
+      : null;
+  const primaryCoords = resolveValidCoordinates(
+    rawPrimary?.latitude ?? rawPrimary?.lat,
+    rawPrimary?.longitude ?? rawPrimary?.lng
+  );
+  const urlCoords = mapsUrl ? extractCoordinatesFromMapsUrl(mapsUrl) : null;
+  const resolvedCoords = areaCoords || primaryCoords || urlCoords;
+  const resolvedCity =
+    (typeof rawPrimary?.city === "string" && rawPrimary.city.trim()) ||
+    (typeof config.serviceArea?.city === "string" && config.serviceArea.city.trim()) ||
+    area.city;
   const map =
-    area.enabled && Number.isFinite(lat) && Number.isFinite(lng)
+    showLocation && resolvedCoords
       ? {
-          lat,
-          lng,
-          city: (typeof config.serviceArea?.city === "string" && config.serviceArea.city.trim()) || area.city,
+          lat: resolvedCoords.lat,
+          lng: resolvedCoords.lng,
+          city: resolvedCity,
           ...(mapsUrl ? { mapsUrl } : {}),
         }
       : null;
@@ -567,6 +613,8 @@ export function publicContactFromConfig(
     workingHours: booking.workingHours,
     isLodging,
     showOpenStatus,
+    showLocation,
+    bookingEnabled,
     map,
   };
 }
@@ -597,10 +645,23 @@ function mergeLabels(
 
 export function mergePages(config: MkenConfig, update: PagesUpdate): MkenConfig {
   const current = pagesFromConfig(config);
+  const mergedHome: StorefrontPagesPublic["home"] = {
+    ...current.home,
+    ...(update.home ? { ...update.home, showLocation: update.home.showLocation ?? undefined } : {}),
+  };
+  if (update.home && !Object.prototype.hasOwnProperty.call(update.home, "showLocation")) {
+    if (typeof current.home.showLocation === "boolean") {
+      mergedHome.showLocation = current.home.showLocation;
+    } else {
+      delete mergedHome.showLocation;
+    }
+  } else if (update.home && update.home.showLocation === null) {
+    delete mergedHome.showLocation;
+  }
   const next: StorefrontPagesPublic = {
     enabled: mergeEnabled(current.enabled, update.enabled),
     labels: mergeLabels(current.labels, update.labels),
-    home: { ...current.home, ...(update.home || {}) },
+    home: mergedHome,
     about: { ...current.about, ...(update.about || {}) },
     services: { ...current.services, ...(update.services || {}) },
     work: { ...current.work, ...(update.work || {}) },
@@ -639,6 +700,15 @@ export function validatePages(update: PagesUpdate): string | null {
     update.home.headerSize !== "large"
   ) {
     return "حجم الهيدر غير صالح";
+  }
+  if (
+    update.home &&
+    Object.prototype.hasOwnProperty.call(update.home, "showLocation") &&
+    update.home.showLocation !== undefined &&
+    update.home.showLocation !== null &&
+    typeof update.home.showLocation !== "boolean"
+  ) {
+    return "قيمة إظهار قسم الموقع غير صالحة";
   }
   const video = update.home?.heroVideoUrl;
   if (video && video.trim() && !isValidHeroMediaUrl(clip(video, 500))) {

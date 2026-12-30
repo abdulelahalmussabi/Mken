@@ -104,7 +104,7 @@ export function buildStorefrontSsrSummary(storefront: PublicStorefront): Storefr
   const name = publicStoreName(client.slug, client.name);
   const tagline = (client.tagline || "").trim();
   const description = (client.subtitle || pages.about.story || "").trim();
-  const address = resolveAddress(storefront);
+  const address = contactExtras.showLocation === false ? "" : resolveAddress(storefront);
   const phone = (client.phone || "").trim();
 
   const openingHours =
