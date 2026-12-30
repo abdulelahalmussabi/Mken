@@ -69,6 +69,12 @@ import {
   type TenantI18nConfig,
   type TenantTranslations,
 } from "@/lib/i18n";
+import {
+  normalizeTenantTheme,
+  resolveTenantTheme,
+  type ResolvedTenantTheme,
+  type TenantThemeConfig,
+} from "@/lib/mken/theme";
 
 /**
  * The service catalog is global (exported from js/*-catalog.js via
@@ -718,6 +724,8 @@ export interface PublicStorefront {
   client: StorefrontClient;
   catalog: StorefrontCatalog;
   appearance: AppearancePublic;
+  theme: TenantThemeConfig;
+  resolvedTheme: ResolvedTenantTheme;
   pages: StorefrontPagesPublic;
   contactExtras: StorefrontContactPublic;
   i18n?: TenantI18nConfig;
@@ -983,10 +991,20 @@ export async function loadPublicStorefrontResult(
     }
   }
 
+  const theme = normalizeTenantTheme(merged.theme);
+  const resolvedTheme = resolveTenantTheme({
+    theme,
+    customThemes: publicAppearance.customThemes,
+    forceId: publicAppearance.resolvedTheme,
+    activeCustomTheme: publicAppearance.customTheme,
+  });
+
   const storefront = withPublicMedia({
     client,
     catalog,
     appearance: publicAppearance,
+    theme,
+    resolvedTheme,
     pages: pagesFromConfig(merged),
     contactExtras,
     i18n: normalizeTenantI18n(merged.i18n),

@@ -496,13 +496,27 @@ export const OccasionProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const resolved = data.appearance?.resolvedTheme || data.client?.theme;
         const kind = data.appearance?.themeKind;
         const custom = data.appearance?.customTheme;
+        const resolvedBrand = data.resolvedTheme;
         if (kind === "occasion" && isOccasionId(resolved) && resolved !== "none") {
           setTenantTheme(resolved);
           setSkipPlatformFallback(true);
+          if (resolvedBrand?.hasBrandColors && resolvedBrand.primaryColor) {
+            setBrandTheme({
+              accentColor: String(resolvedBrand.primaryColor),
+              badgeBg: String(resolvedBrand.secondaryColor || resolvedBrand.primaryColor),
+              bgGradient: String(resolvedBrand.backgroundColor || "#020617"),
+            });
+          }
         } else if (kind === "custom" || kind === "none" || data.appearance) {
           setTenantTheme("none");
           setSkipPlatformFallback(true);
-          if (
+          if (resolvedBrand?.hasBrandColors && resolvedBrand.primaryColor) {
+            setBrandTheme({
+              accentColor: String(resolvedBrand.primaryColor),
+              badgeBg: String(resolvedBrand.secondaryColor || resolvedBrand.primaryColor),
+              bgGradient: String(resolvedBrand.backgroundColor || "#020617"),
+            });
+          } else if (
             kind === "custom" &&
             custom &&
             typeof custom.accentColor === "string" &&

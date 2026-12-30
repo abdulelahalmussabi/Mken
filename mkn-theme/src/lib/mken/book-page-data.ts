@@ -12,6 +12,11 @@ import type { PublicStorefront } from "@/lib/mken/catalog";
 import { publicStoreName } from "@/lib/mken/public-name";
 import { isPlatformSlug } from "@/lib/mken/tenant";
 import { normalizeClickPhone } from "@/lib/mken/wa-click";
+import {
+  resolveTenantTheme,
+  type ResolvedTenantTheme,
+  type TenantThemeConfig,
+} from "@/lib/mken/theme";
 
 export interface BookCatalogService {
   id: string;
@@ -37,6 +42,8 @@ export interface BookInitialTenantData {
   bookingEnabled: boolean;
   whatsappEnabled?: boolean;
   accentColor?: string;
+  theme?: TenantThemeConfig;
+  resolvedTheme?: ResolvedTenantTheme;
 }
 
 export function pickFirstQueryParam(value: string | string[] | null | undefined): string {
@@ -123,10 +130,19 @@ export function buildInitialBookTenantData(
           storefrontKind: storefront.catalog?.kind,
         });
   const bookingEnabled = storefront.contactExtras?.bookingEnabled !== false;
-  const accentColor =
-    storefront.appearance?.themeKind === "custom" &&
-    typeof storefront.appearance?.customTheme?.accentColor === "string" &&
-    storefront.appearance.customTheme.accentColor.trim()
+  const resolvedTheme =
+    storefront.resolvedTheme ||
+    resolveTenantTheme({
+      theme: storefront.theme ?? storefront.appearance?.theme,
+      customThemes: storefront.appearance?.customThemes,
+      forceId: storefront.appearance?.resolvedTheme,
+      activeCustomTheme: storefront.appearance?.customTheme,
+    });
+  const accentColor = resolvedTheme.hasBrandColors
+    ? resolvedTheme.primaryColor
+    : storefront.appearance?.themeKind === "custom" &&
+        typeof storefront.appearance?.customTheme?.accentColor === "string" &&
+        storefront.appearance.customTheme.accentColor.trim()
       ? storefront.appearance.customTheme.accentColor.trim()
       : undefined;
 
@@ -143,6 +159,8 @@ export function buildInitialBookTenantData(
     bookingEnabled,
     whatsappEnabled,
     ...(accentColor ? { accentColor } : {}),
+    ...(storefront.theme ? { theme: storefront.theme } : {}),
+    resolvedTheme,
   };
 }
 

@@ -14,6 +14,11 @@ import {
 } from "@/lib/mken/book-page-data";
 import { normalizeClickPhone } from "@/lib/mken/wa-click";
 import type { TenantTranslations } from "@/lib/i18n";
+import {
+  resolveTenantTheme,
+  tenantThemeCssVars,
+  type ResolvedTenantTheme,
+} from "@/lib/mken/theme";
 
 export interface TenantDirectReferralClientProps {
   tenant: string;
@@ -44,6 +49,9 @@ export default function TenantDirectReferralClient({
   const [tenantAccentColor, setTenantAccentColor] = useState<string>(
     () => matchedInitial?.accentColor || ""
   );
+  const [tenantTheme, setTenantTheme] = useState<ResolvedTenantTheme | null>(
+    () => matchedInitial?.resolvedTheme ?? null
+  );
   const [tenantTranslations, setTenantTranslations] = useState<TenantTranslations | undefined>(
     () => matchedInitial?.translations
   );
@@ -66,11 +74,22 @@ export default function TenantDirectReferralClient({
             : ""
         );
         const customAccent =
-          data.appearance?.themeKind === "custom" &&
-          typeof data.appearance?.customTheme?.accentColor === "string"
-            ? data.appearance.customTheme.accentColor.trim()
-            : "";
+          data.resolvedTheme?.hasBrandColors && typeof data.resolvedTheme?.primaryColor === "string"
+            ? data.resolvedTheme.primaryColor.trim()
+            : data.appearance?.themeKind === "custom" &&
+                typeof data.appearance?.customTheme?.accentColor === "string"
+              ? data.appearance.customTheme.accentColor.trim()
+              : "";
         setTenantAccentColor(customAccent);
+        setTenantTheme(
+          data.resolvedTheme ||
+            resolveTenantTheme({
+              theme: data.theme ?? data.appearance?.theme,
+              customThemes: data.appearance?.customThemes,
+              forceId: data.appearance?.resolvedTheme,
+              activeCustomTheme: data.appearance?.customTheme,
+            })
+        );
         setTenantTranslations(data.translations);
       })
       .catch(() => {
@@ -104,6 +123,7 @@ export default function TenantDirectReferralClient({
         tenantTagline={tenantTagline}
         tenantHome={`/subscriber/${normalizedTenant}`}
         accentColor={tenantAccentColor || undefined}
+        theme={tenantTheme}
         whatsappHref={tenantWhatsapp ? `https://wa.me/${tenantWhatsapp}` : ""}
       />
     );
@@ -120,9 +140,26 @@ export default function TenantDirectReferralClient({
 
   const customerCalHref = `/book/${encodeURIComponent(normalizedTenant)}/calendar` as Route;
 
+  const hasBrandColors = Boolean(tenantTheme?.hasBrandColors);
+  const themeVars = tenantTheme ? tenantThemeCssVars(tenantTheme) : undefined;
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8 flex items-center justify-center">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900/80 p-6 space-y-6">
+    <div
+      data-storefront-theme={tenantTheme?.mode || "dark"}
+      className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8 flex items-center justify-center dark"
+      style={{
+        ...themeVars,
+        ...(tenantTheme?.isDark ? { backgroundColor: "var(--tenant-bg)", color: "var(--tenant-text)" } : {}),
+      } as React.CSSProperties}
+    >
+      <div
+        className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900/80 p-6 space-y-6"
+        style={
+          tenantTheme?.isDark
+            ? { backgroundColor: "var(--tenant-surface)", borderColor: "var(--tenant-border)" }
+            : undefined
+        }
+      >
         <div className="space-y-2">
           <div className="inline-flex items-center gap-2 text-xs text-emerald-400">
             <ShieldCheck className="w-4 h-4" />
@@ -143,6 +180,11 @@ export default function TenantDirectReferralClient({
           <Link
             href={bookSlotsHref}
             className="w-full rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold py-3 px-4 flex items-center justify-center gap-2 transition"
+            style={
+              hasBrandColors
+                ? { backgroundColor: "var(--tenant-primary)", color: "var(--tenant-primary-fg)" }
+                : undefined
+            }
           >
             <CalendarDays className="w-4 h-4" />
             <span>{_t("ui.s0374")}</span>

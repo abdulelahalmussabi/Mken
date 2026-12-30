@@ -163,14 +163,20 @@ export function HeroMedia({
   const merchantDirectVideo = !yt && isDirectVideoUrl(trimmedVideoUrl) ? trimmedVideoUrl : "";
   const rawMobileUrl = (heroVideoMobileUrl || "").trim();
   const merchantMobileVideo = rawMobileUrl && isDirectVideoUrl(rawMobileUrl) ? rawMobileUrl : "";
+  const hasMerchantVideo = Boolean(merchantDirectVideo || merchantMobileVideo);
   const posterCandidate = normalizePosterSrc(heroPosterUrl);
   const staticPoster = posterCandidate && isSafeMediaSrc(posterCandidate) ? posterCandidate : "";
   const heroImageNormalized = normalizePosterSrc(heroImage);
 
-  const usingDefaultVideo = !yt && !merchantDirectVideo && !heroImageNormalized && !staticPoster;
-  const directVideo = merchantDirectVideo || (usingDefaultVideo ? DEFAULT_HERO_VIDEO_URL : "");
+  const usingDefaultVideo = !yt && !hasMerchantVideo && !heroImageNormalized && !staticPoster;
+  const directVideo =
+    merchantDirectVideo || merchantMobileVideo || (usingDefaultVideo ? DEFAULT_HERO_VIDEO_URL : "");
   const mobileVideo =
-    merchantMobileVideo || (usingDefaultVideo ? DEFAULT_HERO_VIDEO_MOBILE_URL : "");
+    merchantDirectVideo && merchantMobileVideo
+      ? merchantMobileVideo
+      : usingDefaultVideo
+        ? DEFAULT_HERO_VIDEO_MOBILE_URL
+        : "";
   const videoKey = `${directVideo}|${mobileVideo}`;
   const videoFailed = failedVideoKey === videoKey;
   const defaultPoster = isMobileViewport

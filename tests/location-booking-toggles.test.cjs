@@ -912,6 +912,47 @@ describe('4. Verified badge removed & WhatsApp never falls back to Mken number',
     assert.ok(read('mkn-theme/src/components/Footer.tsx').includes('966543530333'));
     assert.ok(read('mkn-theme/src/app/page.tsx').includes('966543530333'));
   });
+
+  it('renders cleanly without throwing when locationConfig omits branches or has non-array branches (e.g. /subscriber/saj)', () => {
+    // Single mode with missing/undefined branches (reproduces /subscriber/saj crash in useMemo deps)
+    const sajMissingBranches = renderLocationSection({
+      storeInfo: {
+        name: 'مطعم صحن وصاج',
+        location: SAJ_CONFIG.location,
+        phone: '0551112233',
+        whatsapp: '966551112233',
+      },
+      locationConfig: {
+        mode: 'single',
+        primaryLocation: SAJ_CONFIG.locationConfig.primaryLocation,
+        branches: undefined,
+      },
+    });
+    assert.ok(sajMissingBranches.includes('مطعم صحن وصاج'));
+    assert.ok(sajMissingBranches.includes('<iframe'));
+
+    // Multiple mode with missing branches falls back cleanly without throwing
+    const multiMissingBranches = renderLocationSection({
+      storeInfo: { name: 'Multi Missing', location: 'الرياض', phone: '', whatsapp: '' },
+      locationConfig: {
+        mode: 'multiple',
+        primaryLocation: { name: 'Multi Missing', city: 'الرياض', address: 'طريق الملك فهد' },
+      },
+    });
+    assert.ok(multiMissingBranches.includes('Multi Missing'));
+
+    // Coverage mode with missing branches & coverageRegions renders without throwing
+    const coverageMissingArrays = renderLocationSection({
+      storeInfo: { name: 'Coverage Missing', location: 'جدة', phone: '', whatsapp: '' },
+      locationConfig: {
+        mode: 'coverage',
+        primaryLocation: { name: 'Coverage Missing', city: 'جدة' },
+        branches: null,
+        coverageRegions: undefined,
+      },
+    });
+    assert.ok(coverageMissingArrays.includes('Coverage Missing'));
+  });
 });
 
 describe('5. Storefront hero, service cards, frame & /book routes when booking/location are toggled off', () => {

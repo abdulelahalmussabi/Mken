@@ -84,6 +84,16 @@ import { newBookingId, submitPublicBooking } from "@/lib/mken/book-request";
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
 import type { StorefrontSsrSummary } from "@/lib/mken/storefront-ssr";
 import {
+  getContrastTextColor,
+  hexToRgba,
+  normalizeTenantTheme,
+  readableAccentOnSurface,
+  resolveTenantTheme,
+  tenantThemeCssVars,
+  type ResolvedTenantTheme,
+  type TenantThemeConfig,
+} from "@/lib/mken/theme";
+import {
   CalendarCheck,
   Loader2,
   LogIn,
@@ -183,6 +193,7 @@ export interface StorefrontContextValue {
   isHotel: boolean;
   isCommerce: boolean;
   accentColor: string;
+  theme: ResolvedTenantTheme;
   servicesNavLabel: string;
   currentServices: StorefrontServiceOption[];
   storeInfo: {
@@ -281,6 +292,9 @@ export function StorefrontFrame({
   const [storeClient, setStoreClient] = useState<StorefrontClient | null>(null);
   const [catalog, setCatalog] = useState<StorefrontCatalog | null>(null);
   const [appearance, setAppearance] = useState<AppearancePublic | null>(null);
+  const [tenantTheme, setTenantTheme] = useState<TenantThemeConfig | undefined>(
+    () => ssrSummary?.theme
+  );
   const [pages, setPages] = useState<StorefrontPagesPublic>(emptyPages());
   const [contactExtras, setContactExtras] = useState<StorefrontContactPublic>({
     emails: [],
@@ -739,6 +753,11 @@ export function StorefrontFrame({
                 }
               : null
           );
+          if (data.theme || data.appearance?.theme) {
+            setTenantTheme(normalizeTenantTheme(data.theme ?? data.appearance?.theme));
+          } else {
+            setTenantTheme(undefined);
+          }
           const nextPages = data.pages || emptyPages();
           setPages({
             ...nextPages,
@@ -805,7 +824,28 @@ export function StorefrontFrame({
   const isSalon = kind === "salon";
   const isHotel = kind === "hotel";
   const isCommerce = kind === "commerce";
-  const accentColor = appearance?.customTheme?.accentColor || occasionDetails.accentColor;
+  const resolvedTheme = useMemo(
+    () =>
+      resolveTenantTheme({
+        theme: tenantTheme ?? appearance?.theme ?? ssrSummary?.theme,
+        customThemes: appearance?.customThemes,
+        forceId: appearance?.resolvedTheme,
+        activeCustomTheme: appearance?.customTheme,
+        fallbackPrimary: occasionDetails.accentColor,
+      }),
+    [
+      tenantTheme,
+      appearance?.theme,
+      ssrSummary?.theme,
+      appearance?.customThemes,
+      appearance?.resolvedTheme,
+      appearance?.customTheme,
+      occasionDetails.accentColor,
+    ]
+  );
+  const accentColor = resolvedTheme.hasBrandColors
+    ? resolvedTheme.primaryColor
+    : appearance?.customTheme?.accentColor || occasionDetails.accentColor;
   const priceFallback = t("storefront.services.priceOnRequest");
   const enTr = useMemo(
     () => getTenantTranslationEntry(tenantTranslations, locale),
@@ -866,6 +906,7 @@ export function StorefrontFrame({
     storeInfo &&
       isFullBleedHero({
         heroStyle: pages.home.heroStyle,
+        heroVideoAsBackground: pages.home.heroVideoAsBackground,
         isHome: onHome,
         heroVideoUrl: pages.home.heroVideoUrl,
         heroPosterUrl: pages.home.heroPosterUrl,
@@ -1016,6 +1057,7 @@ export function StorefrontFrame({
       isHotel,
       isCommerce,
       accentColor,
+      theme: resolvedTheme,
       servicesNavLabel,
       currentServices,
       storeInfo,
@@ -1040,6 +1082,7 @@ export function StorefrontFrame({
     isHotel,
     isCommerce,
     accentColor,
+    resolvedTheme,
     servicesNavLabel,
     currentServices,
     storeInfo,
@@ -1117,8 +1160,16 @@ export function StorefrontFrame({
   };
 
   if (loadState === "loading" || !storeInfo || !value) {
+    const loadingTheme = ssrSummary?.resolvedTheme || resolvedTheme;
+    const loadingCssVars = tenantThemeCssVars(loadingTheme);
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-background text-foreground">
+      <div
+        data-storefront-theme={loadingTheme.mode}
+        data-storefront-custom-bg={loadingTheme.hasCustomBackground ? "true" : undefined}
+        data-storefront-custom-surface={loadingTheme.hasCustomSurface ? "true" : undefined}
+        className={`min-h-screen flex flex-col items-center justify-center gap-3 bg-background text-foreground${loadingTheme.isDark ? " dark" : ""}`}
+        style={loadingCssVars as React.CSSProperties}
+      >
         {loadState === "missing" ? (
           <>
             <p className="text-lg font-bold">{_t("ui.s0770")}</p>
@@ -1200,6 +1251,33 @@ export function StorefrontFrame({
   });
   const bookHref = `/book?tenant=${slug}`;
   const dynamicAccent = accentColor || "#10B981";
+  const hasBrandColors = resolvedTheme.hasBrandColors;
+  const isDarkStorefront = resolvedTheme.isDark;
+  const themeCssVars = tenantThemeCssVars(resolvedTheme);
+  const primaryBtnBg = hasBrandColors ? "var(--tenant-primary)" : dynamicAccent;
+  const primaryBtnFg = hasBrandColors ? "var(--tenant-primary-fg)" : "#ffffff";
+  const modalSubmitFg = hasBrandColors
+    ? "var(--tenant-primary-fg)"
+    : getContrastTextColor(dynamicAccent);
+  const readableAccent = readableAccentOnSurface(
+    resolvedTheme.accentColor,
+    resolvedTheme.surfaceColor
+  );
+  const darkHeaderStyle: React.CSSProperties | undefined = isDarkStorefront
+    ? headerOverlay
+      ? {
+          backgroundColor: hexToRgba(resolvedTheme.backgroundColor, 0.78),
+          backdropFilter: "blur(14px)",
+          WebkitBackdropFilter: "blur(14px)",
+          borderBottomColor: resolvedTheme.borderColor,
+          color: resolvedTheme.textColor,
+        }
+      : {
+          backgroundColor: hexToRgba(resolvedTheme.backgroundColor, 0.94),
+          borderBottomColor: resolvedTheme.borderColor,
+          color: resolvedTheme.textColor,
+        }
+    : undefined;
   const headerSize = normalizeHeaderSize(pages.home.headerSize);
   const largeHeader = headerSize === "large";
   const serviceSelectorMode = getServiceSelectorMode(currentServices);
@@ -1208,10 +1286,14 @@ export function StorefrontFrame({
     <MotionConfig reducedMotion="user">
     <StorefrontContext.Provider value={value}>
       <div
-        className="min-h-screen flex flex-col bg-theme-main text-foreground font-sans transition-colors duration-500 relative overflow-x-clip"
+        data-storefront-theme={resolvedTheme.mode}
+        data-storefront-custom-bg={resolvedTheme.hasCustomBackground ? "true" : undefined}
+        data-storefront-custom-surface={resolvedTheme.hasCustomSurface ? "true" : undefined}
+        className={`min-h-screen flex flex-col bg-theme-main text-foreground font-sans transition-colors duration-500 relative overflow-x-clip${isDarkStorefront ? " dark" : ""}`}
         data-fullbleed={fullBleedHome ? "true" : "false"}
         style={{
-          "--tenant-accent": dynamicAccent,
+          ...themeCssVars,
+          ...(hasBrandColors ? { "--primary-accent": resolvedTheme.primaryColor } : {}),
           "--specular-top": `${dynamicAccent}55`,
           "--specular-top-light": `${dynamicAccent}40`,
           "--spotlight-color": `${dynamicAccent}20`,
@@ -1223,7 +1305,25 @@ export function StorefrontFrame({
 
         <div
           ref={noticeRef}
-          className={`w-full py-2 bg-gradient-to-r from-cyan-600 via-sky-600 to-blue-700 text-white text-xs font-bold text-center flex items-center justify-center gap-2 px-4 shadow-md relative ${fullBleedHome ? "z-40" : "z-10"}`}
+          className={`w-full py-2 ${
+            hasBrandColors || isDarkStorefront
+              ? ""
+              : "bg-gradient-to-r from-cyan-600 via-sky-600 to-blue-700 text-white"
+          } text-xs font-bold text-center flex items-center justify-center gap-2 px-4 shadow-md relative ${fullBleedHome ? "z-40" : "z-10"}`}
+          style={
+            hasBrandColors
+              ? {
+                  backgroundColor: "var(--tenant-secondary)",
+                  color: "var(--tenant-secondary-fg)",
+                }
+              : isDarkStorefront
+                ? {
+                    backgroundColor: "var(--tenant-surface)",
+                    color: "var(--tenant-text)",
+                    borderBottom: "1px solid var(--tenant-border)",
+                  }
+                : undefined
+          }
         >
           <span>{storeInfo.demoNotice}</span>
         </div>
@@ -1238,6 +1338,7 @@ export function StorefrontFrame({
           data-header-overlay={headerOverlay ? "true" : "false"}
           data-header-size={headerSize}
           className={storefrontHeaderClass(fullBleedHome, pastHeaderThreshold ? HEADER_SOLID_AFTER_PX + 1 : 0)}
+          style={darkHeaderStyle}
         >
           <div className={headerBarContainerClass(headerSize)}>
             <div className={headerBrandClusterClass(headerSize)}>
@@ -1259,7 +1360,7 @@ export function StorefrontFrame({
                 ) : (
                   <div
                     className={headerLogoFallbackClass(headerSize)}
-                    style={{ backgroundColor: dynamicAccent }}
+                    style={{ backgroundColor: primaryBtnBg, color: primaryBtnFg }}
                   >
                     {isSalon ? "💈" : isCommerce ? "📦" : "🏢"}
                   </div>
@@ -1305,6 +1406,15 @@ export function StorefrontFrame({
                   <Link
                     href={bookHref as Route}
                     className={desktopNavBookLinkClass(headerSize)}
+                    style={
+                      hasBrandColors
+                        ? {
+                            backgroundColor: "var(--tenant-secondary)",
+                            color: "var(--tenant-secondary-fg)",
+                            borderColor: "transparent",
+                          }
+                        : undefined
+                    }
                   >
                     <CalendarCheck className="w-3.5 h-3.5" />
                     {t("storefront.cta.bookNow")}
@@ -1366,10 +1476,10 @@ export function StorefrontFrame({
                   title={_t("ui.s0333")}
                   className={
                     largeHeader
-                      ? `${headerBookCtaSizeClass("large")} text-xs font-bold text-white rounded-xl shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0`
-                      : "w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-2 text-xs font-bold text-white rounded-xl shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0"
+                      ? `${headerBookCtaSizeClass("large")} text-xs font-bold rounded-xl shadow-lg ring-1 ring-white/20 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0`
+                      : "w-10 h-10 sm:w-auto sm:h-auto sm:px-4 sm:py-2 text-xs font-bold rounded-xl shadow-lg ring-1 ring-white/20 transition-transform hover:scale-105 inline-flex items-center justify-center gap-1.5 shrink-0"
                   }
-                  style={{ backgroundColor: dynamicAccent }}
+                  style={{ backgroundColor: primaryBtnBg, color: primaryBtnFg }}
                 >
                   <CalendarCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span className={largeHeader ? "hidden lg:inline" : "hidden sm:inline"}>{_t("ui.s0333")}</span>
@@ -1404,6 +1514,15 @@ export function StorefrontFrame({
                     <Link
                       href={bookHref as Route}
                       className={desktopNavBookLinkClass(headerSize)}
+                      style={
+                        hasBrandColors
+                          ? {
+                              backgroundColor: "var(--tenant-secondary)",
+                              color: "var(--tenant-secondary-fg)",
+                              borderColor: "transparent",
+                            }
+                          : undefined
+                      }
                     >
                       <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
                       {t("storefront.cta.bookNow")}
@@ -1436,8 +1555,8 @@ export function StorefrontFrame({
                   <button
                     type="button"
                     onClick={() => openBooking()}
-                    className="px-6 py-3 text-white font-extrabold text-sm rounded-2xl shadow-lg flex items-center gap-2"
-                    style={{ backgroundColor: accentColor }}
+                    className="px-6 py-3 font-extrabold text-sm rounded-2xl shadow-lg flex items-center gap-2 cursor-pointer"
+                    style={{ backgroundColor: primaryBtnBg, color: primaryBtnFg }}
                   >
                     <CalendarCheck className="w-4 h-4" />
                     {primaryCta}
@@ -1491,13 +1610,19 @@ export function StorefrontFrame({
                 <ul className="space-y-2 text-xs text-muted">
                   {showLocation && storeInfo.location ? (
                     <li className="flex items-center gap-2">
-                      <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
+                      <MapPin
+                        className="w-4 h-4 text-amber-400 shrink-0"
+                        style={hasBrandColors ? { color: readableAccent } : undefined}
+                      />
                       <span>{storeInfo.location}</span>
                     </li>
                   ) : null}
                   {storeInfo.phone ? (
                     <li className="flex items-center gap-2">
-                      <Phone className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <Phone
+                        className="w-4 h-4 text-emerald-400 shrink-0"
+                        style={hasBrandColors ? { color: readableAccent } : undefined}
+                      />
                       <span dir="ltr">{storeInfo.phone}</span>
                     </li>
                   ) : null}
@@ -1533,7 +1658,8 @@ export function StorefrontFrame({
                 <h4 className="text-xs font-extrabold text-foreground">{_t("ui.s0209")}</h4>
                 <Link
                   href={`/admin/login?client=${slug}` as Route}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface hover:bg-surface-2 border border-line text-amber-700 text-xs font-bold"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface hover:bg-surface-2 border border-line text-amber-700 dark:text-amber-300 text-xs font-bold"
+                  style={hasBrandColors ? { color: readableAccent } : undefined}
                 >
                   <Zap className="w-4 h-4" />
                   {_t("ui.s0924")}
@@ -1587,7 +1713,10 @@ export function StorefrontFrame({
                 <X className="w-5 h-5" />
               </button>
               <h3 className="text-xl font-extrabold text-foreground flex items-center gap-2 pe-10">
-                <CalendarCheck className="w-5 h-5 text-amber-400 shrink-0" />
+                <CalendarCheck
+                  className="w-5 h-5 text-amber-400 shrink-0"
+                  style={hasBrandColors ? { color: readableAccent } : undefined}
+                />
                 {_t("ui.s1241")} {storeInfo.name}
               </h3>
               <form onSubmit={handleBookingSubmit} className="space-y-4">
@@ -1703,8 +1832,8 @@ export function StorefrontFrame({
                     !effectiveBookingTime ||
                     !bookingValidation.valid
                   }
-                  className="w-full py-3.5 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-60 disabled:cursor-not-allowed"
-                  style={{ backgroundColor: accentColor }}
+                  className="w-full py-3.5 font-extrabold text-sm rounded-xl disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                  style={{ backgroundColor: primaryBtnBg, color: modalSubmitFg }}
                 >
                   {isSubmitting
                     ? _t("ui.s1184")

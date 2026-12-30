@@ -8,6 +8,12 @@ import { BrandCutout } from "@/components/PlatformMark";
 import { WhatsappCta } from "@/components/social/NeonSocialIcons";
 import { isUsableLogoSrc, resolveLogoRenderSrc } from "@/lib/mken/logo-crop";
 import { useLanguage } from "@/context/LanguageContext";
+import {
+  getContrastTextColor,
+  hexToRgba,
+  tenantThemeCssVars,
+  type ResolvedTenantTheme,
+} from "@/lib/mken/theme";
 
 export interface BookingUnavailableViewProps {
   tenantSlug?: string;
@@ -16,6 +22,7 @@ export interface BookingUnavailableViewProps {
   tenantTagline?: string;
   tenantHome: string;
   accentColor?: string;
+  theme?: ResolvedTenantTheme | null;
   whatsappHref?: string;
 }
 
@@ -26,18 +33,37 @@ export function BookingUnavailableView({
   tenantTagline = "",
   tenantHome,
   accentColor = "#10B981",
+  theme = null,
   whatsappHref = "",
 }: BookingUnavailableViewProps) {
   const { t } = useLanguage();
-  const safeAccent = accentColor || "#10B981";
+  const safeAccent = (theme?.hasBrandColors ? theme.primaryColor : accentColor) || "#10B981";
+  const ctaFg = theme?.hasBrandColors ? theme.primaryFg : getContrastTextColor(safeAccent);
+  const isDark = Boolean(theme?.isDark);
+  const themeVars = theme ? tenantThemeCssVars(theme) : undefined;
   const homeAria = t("storefront.booking.homeLinkAria", { name: tenantName });
 
   return (
     <div
-      className="min-h-screen flex flex-col bg-theme-main text-foreground font-sans transition-colors duration-500"
+      data-storefront-theme={theme?.mode || "light"}
+      data-storefront-custom-bg={theme?.hasCustomBackground ? "true" : undefined}
+      data-storefront-custom-surface={theme?.hasCustomSurface ? "true" : undefined}
+      className={`min-h-screen flex flex-col bg-theme-main text-foreground font-sans transition-colors duration-500${isDark ? " dark" : ""}`}
       data-booking-unavailable="true"
+      style={themeVars as React.CSSProperties | undefined}
     >
-      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-line">
+      <header
+        className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-line"
+        style={
+          isDark && theme
+            ? {
+                backgroundColor: hexToRgba(theme.backgroundColor, 0.94),
+                borderBottomColor: theme.borderColor,
+                color: theme.textColor,
+              }
+            : undefined
+        }
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 min-w-0">
             <Link
@@ -53,8 +79,8 @@ export function BookingUnavailableView({
                 />
               ) : (
                 <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center font-extrabold text-xl text-slate-950 shadow-lg transition-transform group-hover:scale-105 shrink-0"
-                  style={{ backgroundColor: safeAccent }}
+                  className="w-10 h-10 rounded-xl flex items-center justify-center font-extrabold text-xl shadow-lg transition-transform group-hover:scale-105 shrink-0"
+                  style={{ backgroundColor: safeAccent, color: ctaFg }}
                 >
                   <Building2 className="w-5 h-5" />
                 </div>
@@ -99,8 +125,8 @@ export function BookingUnavailableView({
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
             <Link
               href={tenantHome as Route}
-              className="w-full sm:w-auto px-6 py-3 rounded-2xl font-extrabold text-sm text-white shadow-lg transition-transform hover:scale-[1.02] active:scale-95"
-              style={{ backgroundColor: safeAccent }}
+              className="w-full sm:w-auto px-6 py-3 rounded-2xl font-extrabold text-sm shadow-lg transition-transform hover:scale-[1.02] active:scale-95"
+              style={{ backgroundColor: safeAccent, color: ctaFg }}
             >
               {t("storefront.booking.backToSite")}
             </Link>

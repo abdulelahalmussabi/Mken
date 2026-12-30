@@ -8,6 +8,7 @@ import {
 } from "@/lib/preview/protocol";
 import { PreviewBridge, type PreviewBridgeState } from "@/lib/preview/preview-bridge";
 import { loadTenantDraft, saveTenantDraft } from "@/lib/preview/indexeddb-draft";
+import { getContrastTextColor } from "@/lib/mken/theme";
 import {
   Smartphone,
   Tablet,
@@ -143,6 +144,13 @@ export function LivePreviewEditor({
       "--accent-color": accentColor,
       "--secondary-color": secondaryColor,
       "--primary-color": accentColor,
+      "--primary-accent": accentColor,
+      "--tenant-primary": accentColor,
+      "--tenant-primary-fg": getContrastTextColor(accentColor),
+      "--tenant-secondary": secondaryColor,
+      "--tenant-secondary-fg": getContrastTextColor(secondaryColor),
+      "--tenant-accent": secondaryColor,
+      "--tenant-accent-fg": getContrastTextColor(secondaryColor),
     });
 
     // 2. Inject DOM Patches

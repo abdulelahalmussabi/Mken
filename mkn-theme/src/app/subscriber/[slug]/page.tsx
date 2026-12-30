@@ -23,7 +23,13 @@ import { HeroMedia } from "@/components/storefront/HeroMedia";
 import { FullBleedHero } from "@/components/storefront/FullBleedHero";
 import { HomeGalleryPreview } from "@/components/storefront/HomeGalleryPreview";
 import { Reveal } from "@/components/storefront/Reveal";
-import { promoBannerClass, promoCouponClass, promoCtaClass } from "@/lib/mken/hero-presentation";
+import {
+  isFullBleedHero,
+  promoBannerClass,
+  promoCouponClass,
+  promoCtaClass,
+} from "@/lib/mken/hero-presentation";
+import { hexToRgba, readableAccentOnSurface, resolveTenantTheme } from "@/lib/mken/theme";
 import { REVEAL_STAGGER } from "@/lib/mken/storefront-reveal";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -61,6 +67,7 @@ export default function SubscriberStorefrontPage() {
     tenantTranslations,
     currentServices,
     accentColor,
+    theme,
     isCommerce,
     isHotel,
     isSalon,
@@ -151,19 +158,52 @@ export default function SubscriberStorefrontPage() {
     locale,
     whatsappEnabled,
   });
-  const fullBleed =
-    pages.home.heroStyle === "fullbleed" &&
-    Boolean(
-      pages.home.heroVideoUrl.trim() ||
-        pages.home.heroPosterUrl.trim() ||
-        pages.home.heroVideoMobileUrl.trim() ||
-        storeInfo.heroImage.trim()
-    );
+  const fullBleed = isFullBleedHero({
+    heroStyle: pages.home.heroStyle,
+    heroVideoAsBackground: pages.home.heroVideoAsBackground,
+    isHome: true,
+    heroVideoUrl: pages.home.heroVideoUrl,
+    heroPosterUrl: pages.home.heroPosterUrl,
+    heroVideoMobileUrl: pages.home.heroVideoMobileUrl,
+    heroImage: storeInfo.heroImage,
+  });
+
+  const resolvedTheme = theme ?? resolveTenantTheme({ fallbackPrimary: accentColor });
+  const hasBrandColors = resolvedTheme.hasBrandColors;
+  const isDarkStorefront = resolvedTheme.isDark;
+  const primaryBg = hasBrandColors ? "var(--tenant-primary)" : accentColor || "var(--primary-accent)";
+  const primaryFg = hasBrandColors ? "var(--tenant-primary-fg)" : "#ffffff";
+  const heroOverlayAccent = readableAccentOnSurface(resolvedTheme.accentColor, "#101114");
+  const surfaceReadableAccent = readableAccentOnSurface(
+    resolvedTheme.accentColor,
+    resolvedTheme.surfaceColor
+  );
 
   const promoBanner = (glass: boolean) =>
     showPromo ? (
-      <div data-promo={glass ? "glass" : "solid"} className={promoBannerClass(glass)}>
-        <Sparkles className={`w-4 h-4 shrink-0 ${glass ? "text-amber-200" : "text-amber-600 dark:text-amber-400"}`} />
+      <div
+        data-promo={glass ? "glass" : "solid"}
+        className={promoBannerClass(glass)}
+        style={
+          !glass && hasBrandColors
+            ? {
+                backgroundColor: "var(--tenant-secondary)",
+                color: "var(--tenant-secondary-fg)",
+                borderColor: "transparent",
+              }
+            : undefined
+        }
+      >
+        <Sparkles
+          className={`w-4 h-4 shrink-0 ${glass ? "text-amber-200" : "text-amber-600 dark:text-amber-400"}`}
+          style={
+            !glass && hasBrandColors
+              ? { color: "var(--tenant-secondary-fg)" }
+              : glass && hasBrandColors
+                ? { color: heroOverlayAccent }
+                : undefined
+          }
+        />
         <span className="font-extrabold">
           {promoTitle || occasionDetails.slogan}
           {(promoText || occasionDetails.discountText) ? (
@@ -178,6 +218,15 @@ export default function SubscriberStorefrontPage() {
             type="button"
             onClick={() => copyCoupon(promoCoupon || occasionDetails.couponCode)}
             className={promoCouponClass(glass)}
+            style={
+              !glass && hasBrandColors
+                ? {
+                    backgroundColor: hexToRgba(resolvedTheme.secondaryFg, 0.14),
+                    color: resolvedTheme.secondaryFg,
+                    borderColor: hexToRgba(resolvedTheme.secondaryFg, 0.3),
+                  }
+                : undefined
+            }
             title={_t("ui.s0820")}
           >
             <span>{_t("ui.s1701")}</span>
@@ -188,6 +237,7 @@ export default function SubscriberStorefrontPage() {
           <a
             href={isolateTenantHref(appearance.ads.primary.ctaHref, slug)}
             className={promoCtaClass(glass)}
+            style={!glass && hasBrandColors ? { color: resolvedTheme.secondaryFg } : undefined}
           >
             {appearance.ads.primary.ctaLabel}
           </a>
@@ -207,6 +257,11 @@ export default function SubscriberStorefrontPage() {
           location={storeInfo.location}
           kicker={heroKicker}
           accentColor={accentColor}
+          primaryFg={primaryFg}
+          secondaryColor={resolvedTheme.secondaryColor}
+          secondaryFg={resolvedTheme.secondaryFg}
+          accentHighlightColor={heroOverlayAccent}
+          hasBrandColors={hasBrandColors}
           primaryCta={primaryCta}
           ctaHref={ctaHref}
           bookHref={`/book?tenant=${slug}`}
@@ -233,6 +288,15 @@ export default function SubscriberStorefrontPage() {
                       ? "bg-white text-slate-950 border-transparent shadow-sm"
                       : "bg-white/10 text-white border-white/25 hover:bg-white/20"
                   }`}
+                  style={
+                    selectedCategory === "all" && hasBrandColors
+                      ? {
+                          backgroundColor: "var(--tenant-secondary)",
+                          color: "var(--tenant-secondary-fg)",
+                          borderColor: "transparent",
+                        }
+                      : undefined
+                  }
                 >
                   {_t("ui.s0582")}
                 </button>
@@ -246,6 +310,15 @@ export default function SubscriberStorefrontPage() {
                         ? "bg-white text-slate-950 border-transparent shadow-sm"
                         : "bg-white/10 text-white border-white/25 hover:bg-white/20"
                     }`}
+                    style={
+                      selectedCategory === srv.id && hasBrandColors
+                        ? {
+                            backgroundColor: "var(--tenant-secondary)",
+                            color: "var(--tenant-secondary-fg)",
+                            borderColor: "transparent",
+                          }
+                        : undefined
+                    }
                   >
                     {srv.badge}
                   </button>
@@ -275,13 +348,25 @@ export default function SubscriberStorefrontPage() {
         />
         <div
           className="ambient-glow-orb-secondary top-1/3 left-6 -z-10 opacity-45"
-          style={{ background: `radial-gradient(circle, ${accentColor}25 0%, transparent 70%)` }}
+          style={{
+            background: `radial-gradient(circle, ${hasBrandColors ? resolvedTheme.secondaryColor : accentColor}25 0%, transparent 70%)`,
+          }}
         />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
             <div className="lg:col-span-7 space-y-6 text-start">
-              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/80 dark:bg-[#141417]/80 backdrop-blur-xl border border-slate-200/80 dark:border-white/10 text-slate-800 dark:text-zinc-200 text-xs font-bold shadow-xs">
-                <Sparkles className="w-4 h-4 text-amber-500" />
+              <div
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/80 dark:bg-[#141417]/80 backdrop-blur-xl border border-slate-200/80 dark:border-white/10 text-slate-800 dark:text-zinc-200 text-xs font-bold shadow-xs"
+                style={
+                  isDarkStorefront
+                    ? { backgroundColor: "var(--tenant-surface)", borderColor: "var(--tenant-border)" }
+                    : undefined
+                }
+              >
+                <Sparkles
+                  className="w-4 h-4 text-amber-500"
+                  style={hasBrandColors ? { color: surfaceReadableAccent } : undefined}
+                />
                 <span>{heroKicker}</span>
               </div>
               <OccasionSymbolsStrip />
@@ -305,6 +390,15 @@ export default function SubscriberStorefrontPage() {
                         ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 border-transparent shadow-sm"
                         : "bg-white/80 dark:bg-[#141417] text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-slate-300"
                     }`}
+                    style={
+                      selectedCategory === "all" && hasBrandColors
+                        ? {
+                            backgroundColor: "var(--tenant-secondary)",
+                            color: "var(--tenant-secondary-fg)",
+                            borderColor: "transparent",
+                          }
+                        : undefined
+                    }
                   >
                     {_t("ui.s0582")}
                   </button>
@@ -318,6 +412,15 @@ export default function SubscriberStorefrontPage() {
                           ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950 border-transparent shadow-sm"
                           : "bg-white/80 dark:bg-[#141417] text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-white/10 hover:border-slate-300"
                       }`}
+                      style={
+                        selectedCategory === srv.id && hasBrandColors
+                          ? {
+                              backgroundColor: "var(--tenant-secondary)",
+                              color: "var(--tenant-secondary-fg)",
+                              borderColor: "transparent",
+                            }
+                          : undefined
+                      }
                     >
                       {srv.badge}
                     </button>
@@ -329,8 +432,8 @@ export default function SubscriberStorefrontPage() {
                   {showCardCustomCta ? (
                     <a
                       href={ctaHref}
-                      className="px-7 py-4 text-white font-extrabold text-base rounded-2xl shadow-xl shadow-emerald-500/20 ring-1 ring-white/20 flex items-center gap-2 transition-transform hover:scale-105 active:scale-95"
-                      style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
+                      className="px-7 py-4 font-extrabold text-base rounded-2xl shadow-xl ring-1 ring-white/20 flex items-center gap-2 transition-transform hover:scale-105 active:scale-95"
+                      style={{ backgroundColor: primaryBg, color: primaryFg }}
                     >
                       <CalendarCheck className="w-5 h-5" />
                       {primaryCta}
@@ -339,8 +442,8 @@ export default function SubscriberStorefrontPage() {
                     <button
                       type="button"
                       onClick={() => openBooking()}
-                      className="px-7 py-4 text-white font-extrabold text-base rounded-2xl shadow-xl shadow-emerald-500/20 ring-1 ring-white/20 flex items-center gap-2 transition-transform hover:scale-105 active:scale-95 cursor-pointer"
-                      style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
+                      className="px-7 py-4 font-extrabold text-base rounded-2xl shadow-xl ring-1 ring-white/20 flex items-center gap-2 transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+                      style={{ backgroundColor: primaryBg, color: primaryFg }}
                     >
                       <CalendarCheck className="w-5 h-5" />
                       {primaryCta}
@@ -350,8 +453,16 @@ export default function SubscriberStorefrontPage() {
                     <Link
                       href={`/book?tenant=${slug}` as Route}
                       className="px-6 py-4 bg-white/90 dark:bg-[#141417] hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 font-bold text-base rounded-2xl flex items-center gap-2 shadow-xs transition-colors backdrop-blur-xl"
+                      style={
+                        isDarkStorefront
+                          ? { backgroundColor: "var(--tenant-surface)", borderColor: "var(--tenant-border)" }
+                          : undefined
+                      }
                     >
-                      <Clock className="w-5 h-5 text-amber-500" />
+                      <Clock
+                        className="w-5 h-5 text-amber-500"
+                        style={hasBrandColors ? { color: surfaceReadableAccent } : undefined}
+                      />
                       {_t("ui.s0332")}
                     </Link>
                   ) : null}
@@ -368,6 +479,9 @@ export default function SubscriberStorefrontPage() {
                 }}
                 className="relative rounded-3xl overflow-hidden bg-white/90 dark:bg-[#141417]/85 backdrop-blur-2xl border-t border-emerald-400/35 border-x border-b border-slate-200/80 dark:border-white/10 shadow-2xl shadow-slate-900/[0.04] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.95)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15)] p-4 space-y-4 spotlight-card"
                 style={{
+                  ...(isDarkStorefront || resolvedTheme.hasCustomSurface
+                    ? { backgroundColor: "var(--tenant-surface)", borderColor: "var(--tenant-border)" }
+                    : {}),
                   borderTopColor: `${accentColor}55`,
                   "--spotlight-color": `${accentColor}18`,
                 } as React.CSSProperties}
@@ -394,7 +508,10 @@ export default function SubscriberStorefrontPage() {
                           className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 rounded-full border border-slate-200 dark:border-white/10 text-xs font-bold transition-all shadow-xs cursor-pointer group"
                           title={_t("ui.s0496")}
                         >
-                          <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform" />
+                          <MapPin
+                            className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform"
+                            style={hasBrandColors ? { color: surfaceReadableAccent } : undefined}
+                          />
                           <span>{storeInfo.location.split(/[-–,]/)[0]?.trim() || _t("ui.s1953")}</span>
                           <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-normal">{_t("ui.s0060")}</span>
                         </a>

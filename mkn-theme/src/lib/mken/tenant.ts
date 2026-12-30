@@ -62,8 +62,12 @@ export interface MkenConfig {
     showAsFullCity?: boolean;
   };
   /**
-   * Occasion theme + promo, as already stored by مكّن. `theme` is the legacy
-   * colour palette (ocean/terracotta/slate) and is left untouched.
+   * Storefront theme mode (light/dark) and brand colors. Legacy string values
+   * (ocean/terracotta/slate) are safely normalized when read.
+   */
+  theme?: import("@/lib/mken/theme").TenantThemeConfig | string;
+  /**
+   * Occasion theme + promo, as already stored by مكّن.
    */
   occasionPack?: {
     enabled?: boolean;

@@ -39,6 +39,7 @@ import {
   type TranslationServiceSummary,
 } from "@/components/admin/StorefrontLanguageSettingsCard";
 import { WorkingHoursEditor } from "@/components/admin/WorkingHoursEditor";
+import { StorefrontThemeSettingsCard } from "@/components/admin/StorefrontThemeSettingsCard";
 import { useLanguage } from "@/context/LanguageContext";
 import { resolveEmailTypeLabel } from "@/lib/i18n";
 
@@ -153,6 +154,8 @@ export default function AdminSettingsPage() {
   const [bookingEnabledTouched, setBookingEnabledTouched] = useState(false);
   const [locationConfigTouched, setLocationConfigTouched] = useState(false);
   const [serviceAreaTouched, setServiceAreaTouched] = useState(false);
+  const [themeTouched, setThemeTouched] = useState(false);
+  const [themeReset, setThemeReset] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -198,6 +201,8 @@ export default function AdminSettingsPage() {
         setBookingEnabledTouched(false);
         setLocationConfigTouched(false);
         setServiceAreaTouched(false);
+        setThemeTouched(false);
+        setThemeReset(false);
       }
 
       if (servicesRes && servicesRes.ok) {
@@ -325,6 +330,20 @@ export default function AdminSettingsPage() {
           ...(showOpenStatusTouched
             ? { bookingShowOpenStatus: next.bookingShowOpenStatus ?? null }
             : {}),
+          ...(themeTouched
+            ? {
+                theme: themeReset
+                  ? null
+                  : {
+                      mode: next.theme?.mode === "dark" ? "dark" : "light",
+                      primaryColor: next.theme?.primaryColor ?? "",
+                      secondaryColor: next.theme?.secondaryColor ?? "",
+                      accentColor: next.theme?.accentColor ?? "",
+                      backgroundColor: next.theme?.backgroundColor ?? "",
+                      surfaceColor: next.theme?.surfaceColor ?? "",
+                    },
+              }
+            : {}),
         }),
       });
       const data = await res.json();
@@ -339,6 +358,8 @@ export default function AdminSettingsPage() {
       setBookingEnabledTouched(false);
       setLocationConfigTouched(false);
       setServiceAreaTouched(false);
+      setThemeTouched(false);
+      setThemeReset(false);
       if (toast) showToast(_t("ui.s1061"), "success");
     } catch {
       showToast(_t("ui.s0948"), "error");
@@ -662,6 +683,21 @@ export default function AdminSettingsPage() {
                 </div>
               </div>
             </Section>
+
+            <StorefrontThemeSettingsCard
+              value={settings.theme || { mode: "light" }}
+              disabled={saving}
+              onChange={(nextTheme) => {
+                setThemeTouched(true);
+                setThemeReset(false);
+                patch({ theme: nextTheme });
+              }}
+              onReset={() => {
+                setThemeTouched(true);
+                setThemeReset(true);
+                patch({ theme: { mode: "light" } });
+              }}
+            />
 
             {!isOperator && (
               <Section title={_t("ui.s0601")} icon={Globe}>

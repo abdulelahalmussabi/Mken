@@ -9,6 +9,7 @@ import { applyAlmahrusaDefaults } from "@/lib/mken/almahrusa-content";
 import { applyRewaqDefaults } from "@/lib/mken/rewaq-content";
 import { applyRewaDefaults } from "@/lib/mken/rewa-content";
 import { isAdLive, liveAds, riyadhTodayYmd } from "@/lib/mken/ad-schedule";
+import { normalizeTenantTheme, type TenantThemeConfig } from "@/lib/mken/theme";
 
 export { isAdLive, liveAds, riyadhTodayYmd };
 
@@ -72,6 +73,7 @@ export interface AppearancePublic {
   schedule: ThemeScheduleItem[];
   customThemes: CustomTheme[];
   customTheme: CustomTheme | null;
+  theme: TenantThemeConfig;
   darkModeEnabled: boolean;
   interfaceCopy: InterfaceCopy;
   ads: {
@@ -284,6 +286,7 @@ export function appearanceFromConfig(config: MkenConfig): AppearancePublic {
     schedule: readSchedule(config),
     customThemes,
     customTheme,
+    theme: normalizeTenantTheme(config.theme),
     darkModeEnabled: config.colorScheme?.darkEnabled !== false,
     interfaceCopy: readInterfaceCopy(config),
     ads: {
