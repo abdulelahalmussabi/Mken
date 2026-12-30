@@ -6,6 +6,12 @@ import type { AvailableSlot } from "@/lib/calendar/types";
 import { riyadhTodayIsoDate } from "@/lib/calendar/riyadh-date";
 import { CheckCircle2, Clock, Loader2, Sparkles, User } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import {
+  getTenantTranslationEntry,
+  resolveMerchantText,
+  type TenantTranslations,
+} from "@/lib/i18n";
+import { normalizeTenantDisplayName } from "@/lib/mken/book-page-data";
 import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
 
 interface PublicService {
@@ -40,7 +46,7 @@ function computeSecondsRemaining(expiresAtIso: string): number {
 }
 
 function SelfBookingContent() {
-  const { t: _t } = useLanguage();
+  const { locale, t: _t } = useLanguage();
   const searchParams = useSearchParams();
   const tenant = (
     searchParams.get("tenant") ||
@@ -50,7 +56,10 @@ function SelfBookingContent() {
     .trim()
     .toLowerCase();
 
-  const [tenantName, setTenantName] = useState("حجز موعد");
+  const [rawTenantName, setRawTenantName] = useState("");
+  const [tenantTranslations, setTenantTranslations] = useState<TenantTranslations | undefined>(
+    undefined
+  );
   const [services, setServices] = useState<PublicService[]>([]);
   const [staff, setStaff] = useState<PublicStaff[]>([]);
   const [loading, setLoading] = useState(() => Boolean(tenant));
@@ -98,7 +107,8 @@ function SelfBookingContent() {
         if (!data.success) {
           setError(data.message || "تعذّر تحميل الخدمات");
         } else {
-          setTenantName(data.tenant?.name || tenant);
+          setRawTenantName(normalizeTenantDisplayName(tenant, data.tenant?.name));
+          setTenantTranslations(data.tenant?.translations);
           setServices(data.services || []);
           setStaff(data.staff || []);
         }
@@ -277,6 +287,13 @@ function SelfBookingContent() {
   const eligibleStaff = selectedService
     ? staff.filter((s) => s.serviceIds.length === 0 || s.serviceIds.includes(selectedService.id))
     : staff;
+
+  const enTr = getTenantTranslationEntry(tenantTranslations, locale);
+  const enName = typeof enTr?.name === "string" ? enTr.name.trim() : "";
+  const tenantName =
+    rawTenantName || enName
+      ? resolveMerchantText(rawTenantName || enName, locale, enName || undefined)
+      : _t("storefront.booking.title");
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 py-8 px-4">

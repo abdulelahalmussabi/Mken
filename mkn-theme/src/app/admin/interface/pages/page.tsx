@@ -387,8 +387,19 @@ export default function InterfacePagesPage() {
             <input className={ADMIN_INPUT} value={ctaLabel} onChange={(e) => setCtaLabel(e.target.value)} placeholder={_t("ui.s0329")} />
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s1369")}</label>
             <input className={ADMIN_INPUT} value={ctaHref} onChange={(e) => setCtaHref(e.target.value)} />
-            <label className="block text-xs font-bold text-slate-300">{_t("ui.s1897")}</label>
-            <textarea className={ADMIN_INPUT} rows={3} value={featuredIds} onChange={(e) => setFeaturedIds(e.target.value)} />
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-300" htmlFor="home-featured-services">
+                {_t("ui.s1897")}
+              </label>
+              <textarea
+                id="home-featured-services"
+                className={ADMIN_INPUT}
+                rows={6}
+                value={featuredIds}
+                onChange={(e) => setFeaturedIds(e.target.value)}
+              />
+              <p className="text-[11px] text-slate-400">{_t("admin.pages.featuredServicesHint")}</p>
+            </div>
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s0466")}</label>
             <textarea className={ADMIN_INPUT} rows={3} value={statsText} onChange={(e) => setStatsText(e.target.value)} placeholder={_t("ui.s0030")} />
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s0646")}</label>

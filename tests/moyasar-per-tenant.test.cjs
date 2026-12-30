@@ -798,10 +798,13 @@ async function runTests() {
     }
   );
 
-  const bookPageSrc = fs.readFileSync(
+  const bookPageSrc = [
     path.join(ROOT, 'mkn-theme/src/app/book/page.tsx'),
-    'utf8'
-  );
+    path.join(ROOT, 'mkn-theme/src/app/book/BookAppointmentClient.tsx'),
+  ]
+    .filter((p) => fs.existsSync(p))
+    .map((p) => fs.readFileSync(p, 'utf8'))
+    .join('\n');
   assert.ok(bookPageSrc.includes('/api/public/appointments/'), 'book page must load checkout config from public appointments API');
   assert.ok(bookPageSrc.includes('publishable_api_key: data.payment.publishableKey'), 'book page must pass resolved publishableKey to Moyasar.init');
   console.log('   ✅ الدفع يستخدم مفتاح المنشأة المنشور المفكوك تشفيره ويرجع للمنصة فقط عند عدم وجوده\n');

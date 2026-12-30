@@ -12,6 +12,7 @@ import {
   type StorefrontServiceOption,
 } from "@/components/storefront/StorefrontFrame";
 import { ServiceCard } from "@/components/storefront/StorefrontSitePage";
+import { resolveFeaturedServices } from "@/lib/mken/pages";
 import { WhatsappCta } from "@/components/social/NeonSocialIcons";
 import { isAdLive, liveAds, type SecondaryAd } from "@/lib/mken/appearance";
 import { hasVerifiedRating } from "@/lib/mken/tenant-health";
@@ -71,7 +72,7 @@ export default function SubscriberStorefrontPage() {
   const featuredIds = pages.home.featuredServiceIds;
   const featured =
     featuredIds.length > 0
-      ? currentServices.filter((srv) => featuredIds.includes(srv.id))
+      ? resolveFeaturedServices(currentServices, featuredIds)
       : currentServices.slice(0, 4);
   const gridServices = servicesPageOn
     ? featured
@@ -434,9 +435,9 @@ export default function SubscriberStorefrontPage() {
             </div>
           ) : null}
           {gridServices.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
               {gridServices.map((srv, index) => (
-                <Reveal key={srv.id} delay={(secondaryAds.length + index) * REVEAL_STAGGER} className="h-full">
+                <Reveal key={srv.id} delay={((secondaryAds.length + index) % 3) * REVEAL_STAGGER} className="h-full">
                   <ServiceCard
                     srv={srv}
                     accentColor={accentColor}

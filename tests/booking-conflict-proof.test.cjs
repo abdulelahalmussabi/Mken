@@ -552,10 +552,13 @@ function runStaticHardeningAssertions() {
   assert.ok(moyasarSrc.includes('type === "cal_booking"'), 'Moyasar webhook must settle cal_payments/cal_appointments');
   assert.ok(moyasarSrc.includes('cal_appointment_audit_logs'), 'Moyasar cal_booking settlement must write audit log');
 
-  const legacyBookPage = fs.readFileSync(
+  const legacyBookPage = [
     path.join(__dirname, '..', 'mkn-theme', 'src', 'app', 'book', 'page.tsx'),
-    'utf8'
-  );
+    path.join(__dirname, '..', 'mkn-theme', 'src', 'app', 'book', 'BookAppointmentClient.tsx'),
+  ]
+    .filter((p) => fs.existsSync(p))
+    .map((p) => fs.readFileSync(p, 'utf8'))
+    .join('\n');
   assert.ok(
     legacyBookPage.includes('catalogLoading ?'),
     'Legacy /book page must gate empty-services state behind catalogLoading'
