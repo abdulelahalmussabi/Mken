@@ -50,7 +50,7 @@ export async function generateMetadata(): Promise<Metadata> {
     keywords:
       locale === "en"
         ? [
-            "Makkan",
+            "Mken",
             "Local SEO",
             "Google Maps",
             "Saudi Arabia businesses",

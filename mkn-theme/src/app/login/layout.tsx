@@ -8,7 +8,7 @@ export async function generateMetadata(): Promise<Metadata> {
     "/login",
     locale === "en" ? "Sign In" : "تسجيل الدخول",
     locale === "en"
-      ? "Sign in to your Makkan merchant account with email and password or via Google and Apple to manage orders."
+      ? "Sign in to your Mken merchant account with email and password or via Google and Apple to manage orders."
       : "ادخل إلى حساب التاجر في مكّن بالبريد وكلمة المرور أو عبر Google وApple لإدارة الطلبات.",
     locale
   );

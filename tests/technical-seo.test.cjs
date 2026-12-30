@@ -319,7 +319,11 @@ async function run() {
   assert.equal(homeSoftwareAr.offers.price, '898', 'AR SoftwareApplication offer price must be 898');
   assert.equal(homeSoftwareEn.offers.price, '898', 'EN SoftwareApplication offer price must be 898');
   assert.equal(JSON.stringify(homeLdAr).includes('data:image/'), false, 'no base64 in homepage JSON-LD');
-  assert.equal(homeLdEn['@graph'].find((n) => n['@type'] === 'Organization').name, 'Makkan');
+  const homeOrgEn = homeLdEn['@graph'].find((n) => n['@type'] === 'Organization');
+  assert.equal(homeOrgEn.name, 'Mken');
+  assert.equal(homeSoftwareEn.name, 'Mken Platform');
+  assert.equal(JSON.stringify(homeLdEn).includes('Makkan'), false, 'EN homepage JSON-LD must not contain Makkan');
+  assert.equal(JSON.stringify(homeLdAr).includes('Makkan'), false, 'AR homepage JSON-LD must not contain Makkan');
   console.log('✓ FIX 3: JSON-LD cleanup + homepage Organization/SoftwareApplication passed');
 
   // -------------------------------------------------------------------------
@@ -331,12 +335,31 @@ async function run() {
   assert.equal(arHomeMeta.alternates.languages.ar, 'https://www.mken.live?lang=ar');
   assert.equal(arHomeMeta.alternates.languages.en, 'https://www.mken.live?lang=en');
 
-  const enHomeMeta = seoMod.marketingPageMeta('/', 'Makkan Platform', 'English desc', 'en');
+  const enHomeMeta = seoMod.marketingPageMeta('/', 'Mken Platform', 'English desc', 'en');
   assert.equal(enHomeMeta.alternates.canonical, 'https://www.mken.live?lang=en');
   assert.equal(enHomeMeta.openGraph.url, 'https://www.mken.live?lang=en');
+  assert.equal(enHomeMeta.openGraph.siteName, 'Mken');
   assert.equal(enHomeMeta.alternates.languages['x-default'], 'https://www.mken.live');
   assert.equal(enHomeMeta.alternates.languages.ar, 'https://www.mken.live?lang=ar');
   assert.equal(enHomeMeta.alternates.languages.en, 'https://www.mken.live?lang=en');
+
+  const enTenantMeta = seoMod.tenantPageMetadata(
+    {
+      slug: 'saj',
+      name: 'Saj Restaurant',
+      type: 'restaurant',
+      heroImage: '/placeholders/restaurant-hero.png',
+      logo: '',
+      location: 'Madinah',
+      subtitle: 'Fresh grilled dishes',
+    },
+    'https://saj.mken.live',
+    'storefront',
+    'en'
+  );
+  assert.equal(enTenantMeta.title.absolute, 'Saj Restaurant | Mken');
+  assert.equal(enTenantMeta.openGraph.siteName, 'Mken');
+  assert.equal(JSON.stringify(enTenantMeta).includes('Makkan'), false, 'EN tenant metadata must not contain Makkan');
 
   const enPricingMeta = seoMod.marketingPageMeta('/pricing', 'Pricing & Plans', 'English pricing desc', 'en');
   assert.equal(enPricingMeta.alternates.canonical, 'https://www.mken.live/pricing?lang=en');
