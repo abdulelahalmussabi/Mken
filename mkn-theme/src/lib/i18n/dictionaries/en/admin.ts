@@ -424,7 +424,7 @@ export const adminEn: Record<AdminKey, string> = {
   "admin.settings.showOpenStatusOff": "Off",
   "admin.settings.showOpenStatusResetDefault": "Reset to default",
   "admin.settings.showLocationLabel": "Show the location and map section on the site",
-  "admin.settings.showLocationHint": "In automatic mode, the location and map section is shown when a real address, city, coordinates, Google Maps link, or coverage area exists, and hidden automatically otherwise.",
+  "admin.settings.showLocationHint": "In automatic mode, the location and map section is shown when there is a real address, district, city, valid coordinates, or a Google Maps link, and hidden automatically when there is no real location. Coverage areas alone do not make it show.",
   "admin.settings.showLocationAutoShown": "Auto (shown)",
   "admin.settings.showLocationAutoHidden": "Auto (hidden)",
   "admin.settings.showLocationOn": "Shown",

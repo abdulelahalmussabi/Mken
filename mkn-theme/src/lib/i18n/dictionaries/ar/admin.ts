@@ -422,7 +422,7 @@ export const adminAr = {
   "admin.settings.showOpenStatusOff": "متوقف",
   "admin.settings.showOpenStatusResetDefault": "العودة للافتراضي",
   "admin.settings.showLocationLabel": "إظهار قسم الموقع والخريطة في الموقع",
-  "admin.settings.showLocationHint": "في الوضع التلقائي يظهر قسم الموقع والخريطة عند توفر عنوان أو مدينة أو إحداثيات أو رابط خرائط أو مناطق تغطية، ويُخفى تلقائياً عند عدم وجود موقع حقيقي.",
+  "admin.settings.showLocationHint": "في الوضع التلقائي يظهر قسم الموقع والخريطة عند توفر عنوان حقيقي أو حي أو مدينة أو إحداثيات صحيحة أو رابط خرائط Google، ويُخفى تلقائياً عند عدم وجود موقع حقيقي. مناطق التغطية وحدها لا تُظهر القسم.",
   "admin.settings.showLocationAutoShown": "تلقائي (ظاهر)",
   "admin.settings.showLocationAutoHidden": "تلقائي (مخفي)",
   "admin.settings.showLocationOn": "ظاهر",
