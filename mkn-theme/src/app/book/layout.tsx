@@ -13,13 +13,14 @@ import {
   tenantCanonicalOrigin,
   tenantPageMetadata,
 } from "@/lib/mken/seo";
-import { loadPublicStorefront } from "@/lib/mken/catalog";
+import { loadPublicStorefrontCached } from "@/lib/mken/catalog-cached";
 import { normalizeTenantDisplayName } from "@/lib/mken/book-page-data";
 import { publicStoreName } from "@/lib/mken/public-name";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { ColorSchemeToggle } from "@/components/ColorSchemeToggle";
+import { StorefrontThemeScope } from "@/components/storefront/StorefrontThemeScope";
 import { getServerI18n } from "@/lib/i18n/server";
 import { getTenantTranslationEntry, resolveMerchantText } from "@/lib/i18n";
-import { hexToRgba, tenantThemeCssVars } from "@/lib/mken/theme";
 
 async function resolveBoundBookSlug(host: string): Promise<string | null> {
   const syncSlug = boundTenantFromHostname(host);
@@ -42,7 +43,7 @@ export async function generateMetadata(): Promise<Metadata> {
       robots: noIndexRobots,
     };
   }
-  const storefront = await loadPublicStorefront(slug).catch(() => null);
+  const storefront = await loadPublicStorefrontCached(slug).catch(() => null);
   const client = storefront?.client ?? (await loadStorefrontSeo(slug));
   if (!client) return { title: t("error.tenantNotFound"), robots: noIndexRobots };
   const enTr = getTenantTranslationEntry(storefront?.translations, locale);
@@ -62,7 +63,7 @@ export default async function BookLayout({ children }: { children: React.ReactNo
   const { locale, t } = await getServerI18n();
   const host = hostnameFromHeaders(await headers());
   const slug = await resolveBoundBookSlug(host);
-  const storefront = slug ? await loadPublicStorefront(slug).catch(() => null) : null;
+  const storefront = slug ? await loadPublicStorefrontCached(slug).catch(() => null) : null;
   const client = storefront?.client ?? (slug ? await loadStorefrontSeo(slug) : null);
   const enTr = getTenantTranslationEntry(storefront?.translations, locale);
   const primaryName = client ? normalizeTenantDisplayName(client.slug, publicStoreName(client.slug, client.name)) : "";
@@ -77,9 +78,8 @@ export default async function BookLayout({ children }: { children: React.ReactNo
   const localizedSubtitle = client ? resolveMerchantText(client.subtitle, locale, enTr?.subtitle).trim() : "";
   const localizedTagline = client ? resolveMerchantText(client.tagline, locale, enTr?.tagline).trim() : "";
   const description = localizedSubtitle || localizedTagline || (name ? `${bookingTitle} — ${name}` : "");
-  const resolvedTheme = storefront?.resolvedTheme;
-  const isDarkTheme = Boolean(resolvedTheme?.isDark);
-  const topBarVars = resolvedTheme ? tenantThemeCssVars(resolvedTheme) : undefined;
+  const resolvedTheme = storefront?.resolvedTheme ?? null;
+  const darkModeEnabled = storefront?.appearance?.darkModeEnabled !== false;
 
   return (
     <>
@@ -93,25 +93,21 @@ export default async function BookLayout({ children }: { children: React.ReactNo
           replaceCanonicals={["https://mken.live/book", "https://www.mken.live/book"]}
         />
       ) : null}
-      <div
-        data-storefront-theme={resolvedTheme?.mode}
-        className={`sticky top-0 z-40 border-b border-line bg-background/90 backdrop-blur-md${isDarkTheme ? " dark" : ""}`}
-        style={
-          isDarkTheme && resolvedTheme
-            ? ({
-                ...topBarVars,
-                backgroundColor: hexToRgba(resolvedTheme.backgroundColor, 0.94),
-                borderBottomColor: resolvedTheme.borderColor,
-                color: resolvedTheme.textColor,
-              } as React.CSSProperties)
-            : (topBarVars as React.CSSProperties | undefined)
-        }
+      <StorefrontThemeScope
+        theme={resolvedTheme}
+        darkModeEnabled={darkModeEnabled}
+        registerSurface={Boolean(resolvedTheme)}
+        headerBar
+        className="sticky top-0 z-40 border-b border-line bg-background/90 backdrop-blur-md"
       >
         <div className="max-w-5xl mx-auto px-4 h-12 flex items-center justify-between gap-2">
           <span className="text-sm font-bold text-foreground truncate">{name || brandName}</span>
-          <LanguageSwitcher variant="compact" />
+          <div className="flex items-center gap-2 shrink-0">
+            <ColorSchemeToggle tightMobile />
+            <LanguageSwitcher variant="compact" />
+          </div>
         </div>
-      </div>
+      </StorefrontThemeScope>
       {children}
     </>
   );

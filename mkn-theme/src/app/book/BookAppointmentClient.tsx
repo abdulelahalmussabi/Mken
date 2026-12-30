@@ -26,6 +26,7 @@ import { WhatsappCta } from "@/components/social/NeonSocialIcons";
 import { submitPublicBooking } from "@/lib/mken/book-request";
 import { normalizeClickPhone } from "@/lib/mken/wa-click";
 import { useLanguage } from "@/context/LanguageContext";
+import { useStorefrontColorSchemeSync } from "@/context/ColorSchemeContext";
 import {
   resolveMerchantService,
   type TenantTranslations,
@@ -39,6 +40,7 @@ import {
   type BookInitialTenantData,
 } from "@/lib/mken/book-page-data";
 import {
+  adaptResolvedTenantTheme,
   getContrastTextColor,
   hexToRgba,
   normalizeTenantTheme,
@@ -161,6 +163,9 @@ export default function BookAppointmentClient({
   const [tenantResolvedTheme, setTenantResolvedTheme] = useState<ResolvedTenantTheme | null>(
     () => matchedInitial?.resolvedTheme ?? null
   );
+  const [tenantDarkModeEnabled, setTenantDarkModeEnabled] = useState<boolean>(
+    () => matchedInitial?.darkModeEnabled ?? true
+  );
   const [payState, setPayState] = useState<"idle" | "loading" | "form" | "paid" | "error">("idle");
   const [payMessage, setPayMessage] = useState("");
   const [payAmount, setPayAmount] = useState<number | null>(null);
@@ -170,7 +175,7 @@ export default function BookAppointmentClient({
   const aptId = (searchParams.get("apt_id") || "").trim();
   const isPaymentCallback = searchParams.get("payment_callback") === "1";
   const catalogLoading = Boolean(tenantSlug && !aptId && loadedCatalogSlug !== tenantSlug);
-  const resolvedTheme = useMemo(
+  const baseResolvedTheme = useMemo(
     () =>
       tenantResolvedTheme ||
       resolveTenantTheme({
@@ -178,6 +183,15 @@ export default function BookAppointmentClient({
         fallbackPrimary: tenantAccentColor || occasionDetails.accentColor,
       }),
     [tenantResolvedTheme, tenantThemeConfig, tenantAccentColor, occasionDetails.accentColor]
+  );
+  const effectiveScheme = useStorefrontColorSchemeSync({
+    defaultScheme: baseResolvedTheme.defaultMode ?? baseResolvedTheme.mode,
+    darkEnabled: tenantDarkModeEnabled,
+    active: Boolean(tenantSlug),
+  });
+  const resolvedTheme = useMemo(
+    () => adaptResolvedTenantTheme(baseResolvedTheme, effectiveScheme),
+    [baseResolvedTheme, effectiveScheme]
   );
   const hasBrandColors = resolvedTheme.hasBrandColors;
   const isDarkStorefront = resolvedTheme.isDark;
@@ -302,6 +316,7 @@ export default function BookAppointmentClient({
       setTenantAccentColor("");
       setTenantThemeConfig(undefined);
       setTenantResolvedTheme(null);
+      setTenantDarkModeEnabled(true);
       setRawServices([]);
       setTenantTranslations(undefined);
       setWorkingHours(null);
@@ -325,6 +340,7 @@ export default function BookAppointmentClient({
       setTenantAccentColor(initialTenant.accentColor || "");
       setTenantThemeConfig(initialTenant.theme);
       setTenantResolvedTheme(initialTenant.resolvedTheme ?? null);
+      setTenantDarkModeEnabled(initialTenant.darkModeEnabled !== false);
       setTenantTranslations(initialTenant.translations);
       setRawServices(initialTenant.services);
       setSelectedServiceId((current) => {
@@ -349,6 +365,7 @@ export default function BookAppointmentClient({
       setTenantAccentColor("");
       setTenantThemeConfig(undefined);
       setTenantResolvedTheme(null);
+      setTenantDarkModeEnabled(true);
       setRawServices([]);
       setTenantTranslations(undefined);
       setWorkingHours(null);
@@ -402,6 +419,7 @@ export default function BookAppointmentClient({
               activeCustomTheme: data?.appearance?.customTheme,
             })
         );
+        setTenantDarkModeEnabled(data?.appearance?.darkModeEnabled !== false);
         setTenantTranslations(data?.translations);
         const services: BookCatalogService[] = Array.isArray(data?.catalog?.services)
           ? data.catalog.services.map((item: BookCatalogService) => ({
@@ -506,7 +524,13 @@ export default function BookAppointmentClient({
 
   if (aptId) {
     return (
-      <div className="min-h-screen flex flex-col bg-theme-main text-foreground font-sans">
+      <div
+        data-storefront-theme={resolvedTheme.mode}
+        data-storefront-custom-bg={resolvedTheme.hasCustomBackground ? "true" : undefined}
+        data-storefront-custom-surface={resolvedTheme.hasCustomSurface ? "true" : undefined}
+        className={`min-h-screen flex flex-col bg-theme-main text-foreground font-sans${isDarkStorefront ? " dark" : ""}`}
+        style={themeCssVars as React.CSSProperties}
+      >
         <header className="sticky top-0 z-40 bg-background/90 border-b border-line">
           <div className="max-w-lg mx-auto px-4 h-16 flex items-center justify-between">
             <span className="font-bold">{_t("ui.s0180")}</span>
@@ -549,7 +573,8 @@ export default function BookAppointmentClient({
         tenantTagline={tenantTagline}
         tenantHome={tenantHome}
         accentColor={effectiveAccentColor}
-        theme={resolvedTheme}
+        theme={baseResolvedTheme}
+        darkModeEnabled={tenantDarkModeEnabled}
         whatsappHref={inquiryWaHref}
       />
     );
@@ -857,7 +882,7 @@ export default function BookAppointmentClient({
               <div>
                 <label htmlFor="booking-time" className="block text-xs font-bold text-slate-700 dark:text-zinc-200 mb-1.5">{_t("ui.s0809")}</label>
                 {slotSchedule.closed ? (
-                  <p className="px-4 py-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs font-bold text-rose-400">
+                  <p className="px-4 py-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400">
                     {_t("ui.s2036")}
                   </p>
                 ) : (
@@ -1004,7 +1029,7 @@ export default function BookAppointmentClient({
               </div>
 
               {couponApplied && (
-                <p className="text-xs text-emerald-400 font-medium flex items-center gap-1">
+                <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   {_t("ui.s1037")}{safePromoDiscount ? `: ${safePromoDiscount}` : ""}
                 </p>

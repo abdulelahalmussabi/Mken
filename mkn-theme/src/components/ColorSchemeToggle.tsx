@@ -1,33 +1,44 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import { useColorScheme } from "@/context/ColorSchemeContext";
+import { useOptionalColorScheme } from "@/context/ColorSchemeContext";
 import { useLanguage } from "@/context/LanguageContext";
 
 export function ColorSchemeToggle({
   className = "",
   tightMobile = false,
+  overlay = false,
 }: {
   className?: string;
   tightMobile?: boolean;
+  overlay?: boolean;
 }) {
   const { t: _t } = useLanguage();
-  const { scheme, darkEnabled, toggleScheme } = useColorScheme();
+  const colorScheme = useOptionalColorScheme();
 
-  if (!darkEnabled) return null;
+  if (!colorScheme || !colorScheme.darkEnabled) return null;
 
+  const { scheme, toggleScheme } = colorScheme;
   const dark = scheme === "dark";
   const boxSize = tightMobile ? "w-8 h-9 sm:w-10 sm:h-10" : "w-10 h-10";
+  const surfaceClasses = overlay
+    ? "border-white/40 bg-black/30 hover:bg-black/45 text-white shadow-[0_1px_4px_rgba(0,0,0,0.35)] backdrop-blur-md"
+    : "border-slate-300 dark:border-emerald-500/40 bg-white dark:bg-emerald-500/10 text-slate-800 dark:text-emerald-400 hover:bg-slate-100 dark:hover:bg-emerald-500/20 shadow-sm";
 
   return (
     <button
       type="button"
       onClick={toggleScheme}
-      className={`inline-flex shrink-0 items-center justify-center ${boxSize} rounded-xl border border-slate-300 dark:border-emerald-500/40 bg-white dark:bg-emerald-500/10 text-slate-800 dark:text-emerald-400 hover:bg-slate-100 dark:hover:bg-emerald-500/20 shadow-sm transition-colors ${className}`}
+      data-scheme-display={scheme}
+      className={`inline-flex shrink-0 items-center justify-center ${boxSize} rounded-xl border transition-colors cursor-pointer ${surfaceClasses} ${className}`}
       aria-label={dark ? _t("ui.s0997") : _t("ui.s0996")}
       title={dark ? _t("ui.s0554") : _t("ui.s0550")}
     >
-      {dark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-800" />}
+      {dark ? (
+        <Sun className={`w-4 h-4 ${overlay ? "text-amber-300" : "text-amber-400"}`} />
+      ) : (
+        <Moon className={`w-4 h-4 ${overlay ? "text-white" : "text-slate-800"}`} />
+      )}
     </button>
   );
 }

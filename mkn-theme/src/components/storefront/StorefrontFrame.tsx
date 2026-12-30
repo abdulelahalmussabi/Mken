@@ -47,7 +47,7 @@ import {
   type TranslationKey,
 } from "@/lib/i18n";
 import { BrandCutout } from "@/components/PlatformMark";
-import { useColorScheme } from "@/context/ColorSchemeContext";
+import { useStorefrontColorSchemeSync } from "@/context/ColorSchemeContext";
 import { applyDocumentIcon, brandIconPath, isUsableLogoSrc, publicMediaSrc, resolveLogoRenderSrc } from "@/lib/mken/logo-crop";
 import { NeonSocialGlyph, WhatsappCta, WhatsappMark, type SocialPlatform } from "@/components/social/NeonSocialIcons";
 import { Reveal } from "@/components/storefront/Reveal";
@@ -84,6 +84,7 @@ import { newBookingId, submitPublicBooking } from "@/lib/mken/book-request";
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
 import type { StorefrontSsrSummary } from "@/lib/mken/storefront-ssr";
 import {
+  adaptResolvedTenantTheme,
   getContrastTextColor,
   hexToRgba,
   normalizeTenantTheme,
@@ -288,7 +289,6 @@ export function StorefrontFrame({
   const { showToast, user, logout } = useApp();
   const { locale, t, setStorefrontLocaleScope } = useLanguage();
   const [tenantTranslations, setTenantTranslations] = useState<TenantTranslations | undefined>(undefined);
-  const { setDarkEnabled } = useColorScheme();
   const [storeClient, setStoreClient] = useState<StorefrontClient | null>(null);
   const [catalog, setCatalog] = useState<StorefrontCatalog | null>(null);
   const [appearance, setAppearance] = useState<AppearancePublic | null>(null);
@@ -317,10 +317,6 @@ export function StorefrontFrame({
     setClientName((current) => current || user.full_name || "");
     setClientPhone((current) => current || user.phone || "");
   }, [user]);
-
-  useEffect(() => {
-    if (appearance) setDarkEnabled(appearance.darkModeEnabled !== false);
-  }, [appearance, setDarkEnabled]);
 
   // Live Preview Event Listener (Micro-Reconciler connection)
   useEffect(() => {
@@ -365,16 +361,13 @@ export function StorefrontFrame({
   }, [slug]);
 
   useEffect(() => {
-    return () => setDarkEnabled(true);
-  }, [setDarkEnabled]);
-
-  useEffect(() => {
     if (!slug) {
       setLoadState("missing");
       return;
     }
     let cancelled = false;
     setLoadState("loading");
+    setTenantTheme(ssrSummary?.theme);
 
     const initSyntheticStore = () => {
       const foundClient = DEFAULT_CLIENTS.find((c) => c.slug === slug);
@@ -824,23 +817,49 @@ export function StorefrontFrame({
   const isSalon = kind === "salon";
   const isHotel = kind === "hotel";
   const isCommerce = kind === "commerce";
-  const resolvedTheme = useMemo(
+  const tenantThemeConfig = tenantTheme ?? appearance?.theme ?? ssrSummary?.theme;
+  const tenantDefaultMode = useMemo(
     () =>
       resolveTenantTheme({
-        theme: tenantTheme ?? appearance?.theme ?? ssrSummary?.theme,
+        theme: tenantThemeConfig,
         customThemes: appearance?.customThemes,
         forceId: appearance?.resolvedTheme,
         activeCustomTheme: appearance?.customTheme,
         fallbackPrimary: occasionDetails.accentColor,
-      }),
+      }).defaultMode,
     [
-      tenantTheme,
-      appearance?.theme,
-      ssrSummary?.theme,
+      tenantThemeConfig,
       appearance?.customThemes,
       appearance?.resolvedTheme,
       appearance?.customTheme,
       occasionDetails.accentColor,
+    ]
+  );
+  const darkModeAllowed = appearance
+    ? appearance.darkModeEnabled !== false
+    : ssrSummary?.darkModeEnabled !== false;
+  const effectiveScheme = useStorefrontColorSchemeSync({
+    defaultScheme: tenantDefaultMode,
+    darkEnabled: darkModeAllowed,
+    active: true,
+  });
+  const resolvedTheme = useMemo(
+    () =>
+      resolveTenantTheme({
+        theme: tenantThemeConfig,
+        customThemes: appearance?.customThemes,
+        forceId: appearance?.resolvedTheme,
+        activeCustomTheme: appearance?.customTheme,
+        fallbackPrimary: occasionDetails.accentColor,
+        displayMode: effectiveScheme,
+      }),
+    [
+      tenantThemeConfig,
+      appearance?.customThemes,
+      appearance?.resolvedTheme,
+      appearance?.customTheme,
+      occasionDetails.accentColor,
+      effectiveScheme,
     ]
   );
   const accentColor = resolvedTheme.hasBrandColors
@@ -1160,7 +1179,9 @@ export function StorefrontFrame({
   };
 
   if (loadState === "loading" || !storeInfo || !value) {
-    const loadingTheme = ssrSummary?.resolvedTheme || resolvedTheme;
+    const loadingTheme = ssrSummary?.resolvedTheme
+      ? adaptResolvedTenantTheme(ssrSummary.resolvedTheme, effectiveScheme)
+      : resolvedTheme;
     const loadingCssVars = tenantThemeCssVars(loadingTheme);
     return (
       <div
@@ -1380,13 +1401,7 @@ export function StorefrontFrame({
                     variant={headerOverlay ? "pill" : "compact"}
                     iconOnlyOnMobile
                   />
-                  <ColorSchemeToggle
-                    className={
-                      headerOverlay
-                        ? "border-white/40 bg-white/15 text-white shadow-[0_1px_4px_rgba(0,0,0,0.35)]"
-                        : ""
-                    }
-                  />
+                  <ColorSchemeToggle overlay={headerOverlay} />
                 </>
               ) : null}
             </div>
@@ -1433,14 +1448,7 @@ export function StorefrontFrame({
                     labelFrom="md"
                     className="whitespace-nowrap"
                   />
-                  <ColorSchemeToggle
-                    tightMobile
-                    className={
-                      headerOverlay
-                        ? "border-white/40 bg-white/15 text-white shadow-[0_1px_4px_rgba(0,0,0,0.35)]"
-                        : ""
-                    }
-                  />
+                  <ColorSchemeToggle tightMobile overlay={headerOverlay} />
                 </>
               ) : null}
               {user ? (
@@ -1731,7 +1739,7 @@ export function StorefrontFrame({
                     </div>
                   </div>
                 ) : (
-                  <p className="text-[11px] text-emerald-600 font-bold">
+                  <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
                     {_t("ui.s1862")} {user.full_name}
                     {user.provider === "google" ? _t("ui.s1557") : user.provider === "apple" ? _t("ui.s1555") : ""}
                   </p>
@@ -1749,7 +1757,7 @@ export function StorefrontFrame({
                         const picked = currentServices.find((item) => item.id === e.target.value) || null;
                         setSelectedService(picked);
                       }}
-                      className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm"
+                      className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground"
                     >
                       <option value="">{locale === "en" ? "Select a service" : "اختر الخدمة"}</option>
                       {currentServices.map((srv) => (
@@ -1773,7 +1781,7 @@ export function StorefrontFrame({
                     required
                     value={clientName}
                     onChange={(e) => setClientName(e.target.value)}
-                    className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm"
+                    className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground"
                   />
                 </div>
                 <div>
@@ -1783,7 +1791,7 @@ export function StorefrontFrame({
                     required
                     value={clientPhone}
                     onChange={(e) => setClientPhone(e.target.value)}
-                    className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm"
+                    className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground"
                   />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1805,7 +1813,7 @@ export function StorefrontFrame({
                       {_t("ui.s0809")}
                     </label>
                     {bookingSchedule.closed ? (
-                      <p className="px-4 py-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs font-bold text-rose-400">
+                      <p className="px-4 py-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400">
                         {_t("ui.s2036")}
                       </p>
                     ) : (
@@ -1813,7 +1821,7 @@ export function StorefrontFrame({
                         id="storefront-booking-time"
                         value={effectiveBookingTime}
                         onChange={(e) => setBookingTime(e.target.value)}
-                        className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm"
+                        className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground"
                       >
                         {bookingSchedule.slots.map((slot) => (
                           <option key={slot.value} value={slot.value}>

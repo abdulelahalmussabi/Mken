@@ -2,7 +2,7 @@ import React, { Suspense } from "react";
 import { headers } from "next/headers";
 import { hostnameFromHeaders, resolveBoundTenantFromHostname } from "@/lib/mken/bound-host";
 import { boundTenantFromHostname } from "@/lib/mken/tenant-host";
-import { loadPublicStorefront } from "@/lib/mken/catalog";
+import { loadPublicStorefrontCached } from "@/lib/mken/catalog-cached";
 import {
   buildInitialBookTenantData,
   pickFirstQueryParam,
@@ -60,7 +60,7 @@ export default async function BookAppointmentPage({
   let initialTenant: BookInitialTenantData | null = null;
   if (initialSlug && !aptId) {
     try {
-      const storefront = await loadPublicStorefront(initialSlug);
+      const storefront = await loadPublicStorefrontCached(initialSlug);
       if (storefront) {
         initialTenant = buildInitialBookTenantData(initialSlug, storefront);
       }

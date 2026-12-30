@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { StorefrontFrame } from "@/components/storefront/StorefrontFrame";
-import { loadPublicStorefront } from "@/lib/mken/catalog";
+import { loadPublicStorefrontCached } from "@/lib/mken/catalog-cached";
 import { buildStorefrontSsrSummary } from "@/lib/mken/storefront-ssr";
 import { hostnameFromHeaders } from "@/lib/mken/tenant-host";
 import { PersistHead } from "@/components/seo/PersistHead";
@@ -46,7 +46,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function SubscriberLayout({ children, params }: Props) {
   const { slug } = await params;
   const reqHost = hostnameFromHeaders(await headers());
-  const storefront = await loadPublicStorefront(slug);
+  const storefront = await loadPublicStorefrontCached(slug);
   const client = storefront?.client ?? (await loadStorefrontSeo(slug));
   const jsonLd =
     client && client.claimStatus !== "unclaimed" && client.claimStatus !== "pending"

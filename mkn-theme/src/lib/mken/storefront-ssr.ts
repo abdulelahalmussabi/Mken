@@ -21,6 +21,7 @@ export interface StorefrontSsrSummary {
   services: StorefrontSsrServiceItem[];
   theme?: TenantThemeConfig;
   resolvedTheme?: ResolvedTenantTheme;
+  darkModeEnabled?: boolean;
 }
 
 const DAY_LABELS: ReadonlyArray<{ key: DayKey; label: string }> = [
@@ -133,5 +134,6 @@ export function buildStorefrontSsrSummary(storefront: PublicStorefront): Storefr
     services,
     ...(storefront.theme ? { theme: storefront.theme } : {}),
     ...(storefront.resolvedTheme ? { resolvedTheme: storefront.resolvedTheme } : {}),
+    darkModeEnabled: storefront.appearance?.darkModeEnabled !== false,
   };
 }

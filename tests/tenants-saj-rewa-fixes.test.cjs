@@ -72,7 +72,11 @@ function loadTs(rel, stubs = {}, cache = new Map()) {
       }
       return loadTs(found, stubs, cache);
     }
-    return require(id);
+    try {
+      return require(id);
+    } catch {
+      return require(path.join(ROOT, 'mkn-theme/node_modules', id));
+    }
   };
 
   const fn = new Function('require', 'module', 'exports', '__filename', '__dirname', transpiled);

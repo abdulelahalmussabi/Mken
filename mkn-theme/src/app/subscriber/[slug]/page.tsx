@@ -178,6 +178,10 @@ export default function SubscriberStorefrontPage() {
     resolvedTheme.accentColor,
     resolvedTheme.surfaceColor
   );
+  const bgReadablePrimary = readableAccentOnSurface(
+    accentColor,
+    resolvedTheme.backgroundColor
+  );
 
   const promoBanner = (glass: boolean) =>
     showPromo ? (
@@ -374,7 +378,7 @@ export default function SubscriberStorefrontPage() {
                 <h2 className="text-3xl sm:text-5xl font-black text-slate-900 dark:text-white leading-tight tracking-tight">{storeInfo.name}</h2>
                 <p
                   className="text-lg sm:text-2xl font-bold bg-clip-text text-transparent leading-snug"
-                  style={{ backgroundImage: `linear-gradient(135deg, var(--foreground) 0%, ${accentColor} 100%)` }}
+                  style={{ backgroundImage: `linear-gradient(135deg, var(--foreground) 0%, ${bgReadablePrimary} 100%)` }}
                 >
                   {storeInfo.tagline}
                 </p>
@@ -600,7 +604,7 @@ export default function SubscriberStorefrontPage() {
         pages={pages}
         workHref={href("work")}
         storeName={storeInfo.name}
-        accentColor={accentColor}
+        accentColor={bgReadablePrimary}
         translations={tenantTranslations}
       />
 

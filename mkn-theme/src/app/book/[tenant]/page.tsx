@@ -1,6 +1,6 @@
 import React, { Suspense } from "react";
 import { Loader2 } from "lucide-react";
-import { loadPublicStorefront } from "@/lib/mken/catalog";
+import { loadPublicStorefrontCached } from "@/lib/mken/catalog-cached";
 import {
   buildInitialBookTenantData,
   type BookInitialTenantData,
@@ -20,7 +20,7 @@ export default async function TenantDirectReferralBookingPage({
   let initialTenant: BookInitialTenantData | null = null;
   if (tenant) {
     try {
-      const storefront = await loadPublicStorefront(tenant);
+      const storefront = await loadPublicStorefrontCached(tenant);
       if (storefront) {
         initialTenant = buildInitialBookTenantData(tenant, storefront);
       }
@@ -32,7 +32,7 @@ export default async function TenantDirectReferralBookingPage({
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center">
+        <div className="min-h-screen bg-theme-main text-muted flex items-center justify-center">
           <Loader2 className="w-6 h-6 animate-spin" />
         </div>
       }

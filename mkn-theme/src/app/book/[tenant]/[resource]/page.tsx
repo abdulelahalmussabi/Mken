@@ -24,6 +24,7 @@ import {
   type NightlyHospitalityPolicies,
 } from "@/lib/calendar/types";
 import { useLanguage } from "@/context/LanguageContext";
+import { useStorefrontColorSchemeSync } from "@/context/ColorSchemeContext";
 import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
 import { BookingUnavailableView } from "@/components/storefront/BookingUnavailableView";
 import {
@@ -32,6 +33,12 @@ import {
 } from "@/lib/mken/book-page-data";
 import { normalizeClickPhone } from "@/lib/mken/wa-click";
 import type { TenantTranslations } from "@/lib/i18n";
+import {
+  adaptResolvedTenantTheme,
+  resolveTenantTheme,
+  tenantThemeCssVars,
+  type ResolvedTenantTheme,
+} from "@/lib/mken/theme";
 
 interface PublicUnitBookingInfo {
   resourceSlug: string;
@@ -75,6 +82,8 @@ function UnitDirectBookingContent() {
   const safeRef = /^[a-z0-9_-]{2,64}$/.test(rawRef) ? rawRef : "";
 
   const [bookingEnabled, setBookingEnabled] = useState(true);
+  const [tenantTheme, setTenantTheme] = useState<ResolvedTenantTheme | null>(null);
+  const [darkModeEnabled, setDarkModeEnabled] = useState(true);
   const [tenantBrand, setTenantBrand] = useState<{
     name: string;
     logo: string;
@@ -92,6 +101,16 @@ function UnitDirectBookingContent() {
       .then((data) => {
         if (cancelled || !data?.success || !data.client) return;
         setBookingEnabled(data.contactExtras?.bookingEnabled !== false);
+        setDarkModeEnabled(data.appearance?.darkModeEnabled !== false);
+        setTenantTheme(
+          data.resolvedTheme ||
+            resolveTenantTheme({
+              theme: data.theme ?? data.appearance?.theme,
+              customThemes: data.appearance?.customThemes,
+              forceId: data.appearance?.resolvedTheme,
+              activeCustomTheme: data.appearance?.customTheme,
+            })
+        );
         const waEnabled = data.contactExtras?.whatsappEnabled !== false;
         setTenantBrand({
           name: normalizeTenantDisplayName(tenant, data.client.name),
@@ -248,6 +267,15 @@ function UnitDirectBookingContent() {
     }
   };
 
+  const effectiveScheme = useStorefrontColorSchemeSync({
+    defaultScheme: tenantTheme?.defaultMode ?? tenantTheme?.mode ?? "light",
+    darkEnabled: darkModeEnabled,
+    active: Boolean(tenant && tenantTheme),
+  });
+  const activeTheme = tenantTheme ? adaptResolvedTenantTheme(tenantTheme, effectiveScheme) : null;
+  const themeVars = activeTheme ? tenantThemeCssVars(activeTheme) : undefined;
+  const isDark = activeTheme ? activeTheme.isDark : effectiveScheme === "dark";
+
   const availabilityHref = `/book/${encodeURIComponent(tenant)}/availability/${encodeURIComponent(resource)}` as Route;
 
   if (tenant && !bookingEnabled) {
@@ -268,16 +296,24 @@ function UnitDirectBookingContent() {
         tenantTagline={headerCopy.tenantTagline}
         tenantHome={`/subscriber/${tenant}`}
         accentColor={tenantBrand.accentColor || undefined}
+        theme={tenantTheme}
+        darkModeEnabled={darkModeEnabled}
         whatsappHref={tenantBrand.whatsapp ? `https://wa.me/${tenantBrand.whatsapp}` : ""}
       />
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8">
+    <div
+      data-storefront-theme={activeTheme?.mode ?? effectiveScheme}
+      data-storefront-custom-bg={activeTheme?.hasCustomBackground ? "true" : undefined}
+      data-storefront-custom-surface={activeTheme?.hasCustomSurface ? "true" : undefined}
+      className={`min-h-screen bg-theme-main text-foreground p-4 sm:p-8 transition-colors duration-300${isDark ? " dark" : ""}`}
+      style={themeVars as React.CSSProperties | undefined}
+    >
       <div className="max-w-xl mx-auto space-y-6">
         <header className="space-y-2">
-          <div className="inline-flex items-center gap-2 text-xs text-emerald-400">
+          <div className="inline-flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
             <ShieldCheck className="w-4 h-4" />
             <span>
               {isPrivateHospitality
@@ -285,26 +321,26 @@ function UnitDirectBookingContent() {
                 : _t("ui.s1239")}
             </span>
           </div>
-          <h1 className="text-2xl font-bold text-white">
+          <h1 className="text-2xl font-bold text-foreground">
             {unitInfo?.unitName || _t("ui.s1233")}
           </h1>
           {unitInfo?.tradeNameAr ? (
-            <div className="text-xs text-slate-300">
+            <div className="text-xs text-foreground/85">
               <span>{unitInfo.tradeNameAr}</span>
               {unitInfo.tradeNameEn && unitInfo.tradeNameEn !== unitInfo.tradeNameAr ? (
-                <span className="text-slate-400"> • {unitInfo.tradeNameEn}</span>
+                <span className="text-muted"> • {unitInfo.tradeNameEn}</span>
               ) : null}
             </div>
           ) : null}
-          <div className="flex items-center justify-between text-xs text-slate-400">
+          <div className="flex items-center justify-between text-xs text-muted">
             <span>{_t("ui.s1437")} {resource}</span>
-            <Link href={availabilityHref} className="text-sky-400 hover:underline inline-flex items-center gap-1">
+            <Link href={availabilityHref} className="text-sky-700 dark:text-sky-400 hover:underline inline-flex items-center gap-1">
               <CalendarDays className="w-3.5 h-3.5" />
               <span>{_t("ui.s1628")}</span>
             </Link>
           </div>
           {safeRef ? (
-            <p className="text-xs text-sky-300 bg-sky-500/10 border border-sky-500/30 rounded-lg px-3 py-2">
+            <p className="text-xs text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/30 rounded-lg px-3 py-2">
               {_t("ui.s1480")} <span className="font-mono">{safeRef}</span>
             </p>
           ) : null}
@@ -313,25 +349,25 @@ function UnitDirectBookingContent() {
         {/* Price (incl. 15% VAT) + Ministry of Tourism License Number & Classification Card */}
         <section
           aria-label={_t("ui.s0638")}
-          className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 space-y-3"
+          className="rounded-2xl border border-line bg-surface p-4 space-y-3 shadow-sm"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <div className="text-xs text-slate-400">
+              <div className="text-xs text-muted">
                 {unitInfo?.vatRegistered
                   ? _t("ui.s0636")
                   : _t("ui.s0635")}
               </div>
               {loadingUnit && !unitInfo ? (
-                <div className="text-sm text-slate-400 inline-flex items-center gap-1.5 mt-0.5">
+                <div className="text-sm text-muted inline-flex items-center gap-1.5 mt-0.5">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   <span>{_t("ui.s1174")}</span>
                 </div>
               ) : unitInfo?.totalInclVat !== null && unitInfo?.totalInclVat !== undefined ? (
                 <div className="space-y-0.5">
-                  <div className="text-xl font-bold text-white">
+                  <div className="text-xl font-bold text-foreground">
                     {unitInfo.totalInclVat.toFixed(2)} {unitInfo.currency || "SAR"}{" "}
-                    <span className="text-xs font-normal text-slate-400">
+                    <span className="text-xs font-normal text-muted">
                       ({unitInfo.nights} {unitInfo.nights === 1 ? _t("ui.s1791") : _t("ui.s1789")}
                       {unitInfo.vatRegistered ? _t("ui.s2112") : ""})
                     </span>
@@ -341,15 +377,15 @@ function UnitDirectBookingContent() {
                   unitInfo.subtotal !== undefined &&
                   unitInfo.vatAmount !== null &&
                   unitInfo.vatAmount !== undefined ? (
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-[11px] text-muted">
                       {_t("ui.s0721")} {unitInfo.subtotal.toFixed(2)} {unitInfo.currency || "SAR"} {_t("ui.s0010")} {unitInfo.vatAmount.toFixed(2)} {unitInfo.currency || "SAR"}
                     </div>
                   ) : null}
                 </div>
               ) : unitInfo?.nightlyRate !== null && unitInfo?.nightlyRate !== undefined ? (
-                <div className="text-xl font-bold text-white">
+                <div className="text-xl font-bold text-foreground">
                   {unitInfo.nightlyRate.toFixed(2)} {unitInfo.currency || "SAR"}{" "}
-                  <span className="text-xs font-normal text-slate-400">
+                  <span className="text-xs font-normal text-muted">
                     {unitInfo.vatRegistered
                       ? unitInfo.pricesIncludeVat === false
                         ? _t("ui.s0018")
@@ -358,7 +394,7 @@ function UnitDirectBookingContent() {
                   </span>
                 </div>
               ) : (
-                <div className="text-sm font-medium text-slate-300">
+                <div className="text-sm font-medium text-foreground/85">
                   {unitInfo?.vatRegistered
                     ? _t("ui.s2100")
                     : _t("ui.s2099")}
@@ -367,26 +403,26 @@ function UnitDirectBookingContent() {
             </div>
 
             {unitInfo?.lodgingType && unitInfo.lodgingType !== "unset" ? (
-              <span className="text-xs px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-200">
+              <span className="text-xs px-2.5 py-1 rounded-full bg-surface-2 border border-line text-foreground">
                 {LODGING_TYPE_LABELS_AR[unitInfo.lodgingType]}
               </span>
             ) : null}
           </div>
 
           {(unitInfo?.licenseNumber || unitInfo?.classification) ? (
-            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-800 text-xs text-slate-300">
+            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-line text-xs text-muted">
               {unitInfo.licenseNumber ? (
                 <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>{_t("ui.s1421")}</span>
-                  <strong className="font-mono text-white">{unitInfo.licenseNumber}</strong>
+                  <strong className="font-mono text-foreground">{unitInfo.licenseNumber}</strong>
                 </span>
               ) : null}
               {unitInfo.classification ? (
                 <span className="inline-flex items-center gap-1.5">
-                  <Award className="w-3.5 h-3.5 text-amber-400" />
+                  <Award className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                   <span>{_t("ui.s0531")}</span>
-                  <strong className="text-white">{unitInfo.classification}</strong>
+                  <strong className="text-foreground">{unitInfo.classification}</strong>
                 </span>
               ) : null}
             </div>
@@ -396,77 +432,77 @@ function UnitDirectBookingContent() {
         {confirmation ? (
           <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-6 space-y-5">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-emerald-300 font-bold text-lg">
+              <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-bold text-lg">
                 <CheckCircle2 className="w-6 h-6" />
                 <span>{_t("ui.s0869")}</span>
               </div>
-              <p className="text-xs text-slate-300">
+              <p className="text-xs text-muted">
                 {_t("ui.s1414")}{" "}
-                <span className="font-mono text-white">{confirmation.bookingId}</span>
+                <span className="font-mono text-foreground">{confirmation.bookingId}</span>
               </p>
             </div>
 
             {/* Bilingual (AR + EN) Compliance Details */}
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs border-t border-emerald-500/20 pt-4">
-              <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-0.5">
-                <dt className="text-slate-400">{_t("ui.s0483")}</dt>
-                <dd className="font-semibold text-white">{confirmation.tradeNameAr}</dd>
+              <div className="rounded-xl bg-surface border border-line p-3 space-y-0.5">
+                <dt className="text-muted">{_t("ui.s0483")}</dt>
+                <dd className="font-semibold text-foreground">{confirmation.tradeNameAr}</dd>
                 {confirmation.tradeNameEn !== confirmation.tradeNameAr ? (
-                  <dd dir="ltr" className="text-slate-300 text-end">{confirmation.tradeNameEn}</dd>
+                  <dd dir="ltr" className="text-muted text-end">{confirmation.tradeNameEn}</dd>
                 ) : null}
               </div>
 
-              <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-0.5">
-                <dt className="text-slate-400">{_t("ui.s1400")}</dt>
-                <dd className="font-mono font-semibold text-white">
+              <div className="rounded-xl bg-surface border border-line p-3 space-y-0.5">
+                <dt className="text-muted">{_t("ui.s1400")}</dt>
+                <dd className="font-mono font-semibold text-foreground">
                   {confirmation.licenseNumber || "—"}
                 </dd>
               </div>
 
-              <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-0.5">
-                <dt className="text-slate-400">{_t("ui.s0530")}</dt>
-                <dd className="font-semibold text-white">{confirmation.classificationAr}</dd>
-                <dd dir="ltr" className="text-slate-300 text-end">{confirmation.classificationEn}</dd>
+              <div className="rounded-xl bg-surface border border-line p-3 space-y-0.5">
+                <dt className="text-muted">{_t("ui.s0530")}</dt>
+                <dd className="font-semibold text-foreground">{confirmation.classificationAr}</dd>
+                <dd dir="ltr" className="text-muted text-end">{confirmation.classificationEn}</dd>
               </div>
 
-              <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-0.5">
-                <dt className="text-slate-400">{_t("ui.s1108")}</dt>
-                <dd className="font-mono font-semibold text-white">
+              <div className="rounded-xl bg-surface border border-line p-3 space-y-0.5">
+                <dt className="text-muted">{_t("ui.s1108")}</dt>
+                <dd className="font-mono font-semibold text-foreground">
                   {confirmation.checkinDate} → {confirmation.checkoutDate}
                 </dd>
-                <dd className="text-slate-300">
+                <dd className="text-muted">
                   {confirmation.nights} {confirmation.nights === 1 ? _t("ui.s1791") : _t("ui.s1789")} / {confirmation.nights}{" "}
                   {confirmation.nights === 1 ? "night" : "nights"}
                 </dd>
               </div>
 
-              <div className="sm:col-span-2 rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-1">
-                <dt className="text-slate-400">
+              <div className="sm:col-span-2 rounded-xl bg-surface border border-line p-3 space-y-1">
+                <dt className="text-muted">
                   {confirmation.vatRegistered
                     ? _t("ui.s0463")
                     : _t("ui.s0461")}
                 </dt>
                 {confirmation.totalInclVat !== null ? (
                   <>
-                    <dd className="text-base font-bold text-emerald-300">
+                    <dd className="text-base font-bold text-emerald-700 dark:text-emerald-300">
                       {confirmation.totalInclVat.toFixed(2)} {confirmation.currency}
                     </dd>
                     {confirmation.vatRegistered &&
                     confirmation.subtotal !== null &&
                     confirmation.vatAmount !== null ? (
-                      <dd className="text-[11px] text-slate-400">
+                      <dd className="text-[11px] text-muted">
                         {_t("ui.s0720")} {confirmation.subtotal.toFixed(2)} {confirmation.currency} {_t("ui.s2115")} {confirmation.vatAmount.toFixed(2)} {confirmation.currency}
                       </dd>
                     ) : null}
                   </>
                 ) : (
                   <>
-                    <dd className="font-semibold text-white">
+                    <dd className="font-semibold text-foreground">
                       {confirmation.vatRegistered
                         ? _t("ui.s2102")
                         : _t("ui.s2101")}
                     </dd>
-                    <dd dir="ltr" className="text-slate-300 text-end">
+                    <dd dir="ltr" className="text-muted text-end">
                       {confirmation.vatRegistered
                         ? "Confirmed by property (inclusive of 15% VAT)"
                         : "Confirmed by property"}
@@ -475,39 +511,39 @@ function UnitDirectBookingContent() {
                 )}
               </div>
 
-              <div className="sm:col-span-2 rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-1.5">
-                <dt className="text-slate-400">
+              <div className="sm:col-span-2 rounded-xl bg-surface border border-line p-3 space-y-1.5">
+                <dt className="text-muted">
                   {_t("ui.s0168")}
                 </dt>
-                <dd className="text-slate-100">
+                <dd className="text-foreground">
                   {_t("ui.s0923")} {confirmation.policies.checkinTimeAr} {_t("ui.s2117")}{" "}
                   {confirmation.policies.checkoutTimeAr}
                 </dd>
-                <dd dir="ltr" className="text-slate-300 text-end">
+                <dd dir="ltr" className="text-muted text-end">
                   Check-in: {confirmation.policies.checkinTimeEn} • Check-out:{" "}
                   {confirmation.policies.checkoutTimeEn}
                 </dd>
               </div>
 
-              <div className="sm:col-span-2 rounded-xl bg-slate-950/60 border border-slate-800 p-3 space-y-1.5">
-                <dt className="text-slate-400">
+              <div className="sm:col-span-2 rounded-xl bg-surface border border-line p-3 space-y-1.5">
+                <dt className="text-muted">
                   {_t("ui.s1473")}
                 </dt>
-                <dd className="text-slate-100">{confirmation.policies.cancellationPolicyAr}</dd>
-                <dd dir="ltr" className="text-slate-300 text-end">
+                <dd className="text-foreground">{confirmation.policies.cancellationPolicyAr}</dd>
+                <dd dir="ltr" className="text-muted text-end">
                   {confirmation.policies.cancellationPolicyEn}
                 </dd>
               </div>
             </dl>
 
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-muted">
               {_t("ui.s0751")} {confirmation.source === "referral" ? _t("ui.s0191") : _t("ui.s1237")}
               {confirmation.referralCode ? ` (${confirmation.referralCode})` : ""}
             </p>
           </div>
         ) : directBookingBlocked ? (
           <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-6 space-y-3">
-            <div className="flex items-center gap-2 text-amber-300 font-bold text-base">
+            <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300 font-bold text-base">
               <AlertTriangle className="w-5 h-5" />
               <span>
                 {isPrivateHospitality
@@ -515,52 +551,52 @@ function UnitDirectBookingContent() {
                   : _t("ui.s0568")}
               </span>
             </div>
-            <p className="text-sm text-slate-200">
+            <p className="text-sm text-foreground/85">
               {isPrivateHospitality
                 ? _t("ui.s2068")
                 : unitInfo?.bookingGateMessage || _t("ui.s2086")}
             </p>
             <Link
               href={availabilityHref}
-              className="inline-flex items-center gap-1.5 text-xs text-sky-300 hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs text-sky-700 dark:text-sky-300 hover:underline"
             >
               <CalendarDays className="w-4 h-4" />
               <span>{_t("ui.s0685")}</span>
             </Link>
           </div>
         ) : loadingUnit ? (
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 flex items-center justify-center gap-2 text-sm text-slate-300">
+          <div className="rounded-2xl border border-line bg-surface p-8 flex items-center justify-center gap-2 text-sm text-muted">
             <Loader2 className="w-4 h-4 animate-spin" />
             <span>{_t("storefront.booking.checkingAvailability")}</span>
           </div>
         ) : (
           <form
             onSubmit={handleSubmit}
-            className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4"
+            className="rounded-2xl border border-line bg-surface p-5 space-y-4 shadow-sm"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="block space-y-1 text-sm">
-                <span className="text-slate-300">{_t("ui.s0885")}</span>
+                <span className="text-foreground/85">{_t("ui.s0885")}</span>
                 <LocalizedDateInput
                   value={checkin}
                   onChange={setCheckin}
                   required
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100"
+                  className="w-full rounded-xl bg-background border border-line px-3 py-2 text-foreground"
                 />
               </label>
               <label className="block space-y-1 text-sm">
-                <span className="text-slate-300">{_t("ui.s0882")}</span>
+                <span className="text-foreground/85">{_t("ui.s0882")}</span>
                 <LocalizedDateInput
                   value={checkout}
                   onChange={setCheckout}
                   required
-                  className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100"
+                  className="w-full rounded-xl bg-background border border-line px-3 py-2 text-foreground"
                 />
               </label>
             </div>
 
             <label className="block space-y-1 text-sm">
-              <span className="text-slate-300">{_t("ui.s1564")}</span>
+              <span className="text-foreground/85">{_t("ui.s1564")}</span>
               <input
                 type="number"
                 min={1}
@@ -568,39 +604,39 @@ function UnitDirectBookingContent() {
                 value={guests}
                 onChange={(e) => setGuests(e.target.value)}
                 required
-                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100"
+                className="w-full rounded-xl bg-background border border-line px-3 py-2 text-foreground"
               />
             </label>
 
             <label className="block space-y-1 text-sm">
-              <span className="text-slate-300">{_t("ui.s0485")}</span>
+              <span className="text-foreground/85">{_t("ui.s0485")}</span>
               <input
                 type="text"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 required
-                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100"
+                className="w-full rounded-xl bg-background border border-line px-3 py-2 text-foreground"
               />
             </label>
 
             <label className="block space-y-1 text-sm">
-              <span className="text-slate-300">{_t("ui.s0507")}</span>
+              <span className="text-foreground/85">{_t("ui.s0507")}</span>
               <input
                 type="email"
                 value={customerEmail}
                 onChange={(e) => setCustomerEmail(e.target.value)}
                 required
-                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100"
+                className="w-full rounded-xl bg-background border border-line px-3 py-2 text-foreground"
               />
             </label>
 
             <label className="block space-y-1 text-sm">
-              <span className="text-slate-300">{_t("ui.s1403")}</span>
+              <span className="text-foreground/85">{_t("ui.s1403")}</span>
               <input
                 type="tel"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
-                className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-100"
+                className="w-full rounded-xl bg-background border border-line px-3 py-2 text-foreground"
               />
             </label>
 
@@ -610,40 +646,40 @@ function UnitDirectBookingContent() {
                 aria-label={_t("ui.s1471")}
                 className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3.5 space-y-2.5 text-xs"
               >
-                <div className="font-semibold text-sky-200 flex items-center gap-1.5">
+                <div className="font-semibold text-sky-800 dark:text-sky-200 flex items-center gap-1.5">
                   <FileText className="w-4 h-4" />
                   <span>{_t("ui.s0643")}</span>
                 </div>
-                <div className="space-y-1 text-slate-200">
-                  <div className="inline-flex items-center gap-1.5 font-medium text-slate-100">
-                    <Clock className="w-3.5 h-3.5 text-sky-400" />
+                <div className="space-y-1 text-foreground/85">
+                  <div className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                    <Clock className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                     <span>{_t("ui.s0169")}</span>
                   </div>
                   <p>
                     {_t("ui.s0596")} {unitInfo.policies.checkinTimeAr} {_t("ui.s2116")} {unitInfo.policies.checkoutTimeAr}
                   </p>
-                  <p dir="ltr" className="text-slate-400 text-end">
+                  <p dir="ltr" className="text-muted text-end">
                     Check-in: {unitInfo.policies.checkinTimeEn} • Check-out: {unitInfo.policies.checkoutTimeEn}
                   </p>
                 </div>
-                <div className="space-y-1 text-slate-200 border-t border-slate-800 pt-2">
-                  <div className="font-medium text-slate-100">
+                <div className="space-y-1 text-foreground/85 border-t border-line pt-2">
+                  <div className="font-medium text-foreground">
                     {_t("ui.s1474")}
                   </div>
                   <p>{unitInfo.policies.cancellationPolicyAr}</p>
-                  <p dir="ltr" className="text-slate-400 text-end">
+                  <p dir="ltr" className="text-muted text-end">
                     {unitInfo.policies.cancellationPolicyEn}
                   </p>
                 </div>
               </section>
             ) : null}
 
-            <label className="flex items-start gap-2.5 text-xs text-slate-300 pt-1">
+            <label className="flex items-start gap-2.5 text-xs text-muted pt-1">
               <input
                 type="checkbox"
                 checked={marketingOptIn}
                 onChange={(e) => setMarketingOptIn(e.target.checked)}
-                className="mt-0.5 rounded border-slate-600 bg-slate-950"
+                className="mt-0.5 rounded border-line bg-background"
               />
               <span>
                 {_t("ui.s0164")}
@@ -651,7 +687,7 @@ function UnitDirectBookingContent() {
             </label>
 
             {error ? (
-              <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-200">
+              <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-sm text-rose-700 dark:text-rose-200">
                 {error}
               </div>
             ) : null}
@@ -659,7 +695,12 @@ function UnitDirectBookingContent() {
             <button
               type="submit"
               disabled={busy}
-              className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-semibold py-2.5 flex items-center justify-center gap-2 transition"
+              className="w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-semibold py-2.5 flex items-center justify-center gap-2 transition cursor-pointer"
+              style={
+                activeTheme?.hasBrandColors
+                  ? { backgroundColor: "var(--tenant-primary)", color: "var(--tenant-primary-fg)" }
+                  : undefined
+              }
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
               <span>{_t("ui.s0871")}</span>
@@ -675,7 +716,7 @@ export default function UnitDirectBookingPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center">
+        <div className="min-h-screen bg-theme-main text-muted flex items-center justify-center">
           <Loader2 className="w-6 h-6 animate-spin" />
         </div>
       }
