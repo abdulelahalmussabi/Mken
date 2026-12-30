@@ -185,6 +185,9 @@ function AboutBody() {
   const readableAccent = theme?.hasBrandColors
     ? readableAccentOnSurface(theme.accentColor, theme.surfaceColor)
     : undefined;
+  const readablePrimaryOnBg = theme
+    ? readableAccentOnSurface(accentColor, theme.backgroundColor)
+    : accentColor;
   const enEntry = getTenantTranslationEntry(tenantTranslations, locale);
   const about = resolveAboutTranslations(pages.about, locale, tenantTranslations);
   const story =
@@ -231,7 +234,7 @@ function AboutBody() {
       {pages.about.team.length > 0 ? (
         <div className="space-y-6">
           <h3 className="text-xl font-extrabold text-foreground flex items-center gap-2">
-            <Users className="w-5 h-5" style={{ color: accentColor }} />
+            <Users className="w-5 h-5" style={{ color: readablePrimaryOnBg }} />
             {_t("ui.s1636")}
           </h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -298,6 +301,9 @@ function ServicesBody() {
   const readableAccent = theme?.hasBrandColors
     ? readableAccentOnSurface(theme.accentColor, theme.surfaceColor)
     : undefined;
+  const readablePrimaryOnBg = theme
+    ? readableAccentOnSurface(accentColor, theme.backgroundColor)
+    : accentColor;
   const rawHeading = appearance?.interfaceCopy?.servicesHeading?.trim() || "";
   const heading =
     rawHeading && !(locale === "en" && rawHeading === "الخدمات المتوفرة")
@@ -418,7 +424,7 @@ function WorkBody() {
               <h3 className="text-lg font-extrabold text-foreground">{item.title}</h3>
               {item.challenge ? <p className="text-xs text-muted"><strong className="text-foreground">{_t("ui.s0523")} </strong>{item.challenge}</p> : null}
               {item.solution ? <p className="text-xs text-muted"><strong className="text-foreground">{_t("ui.s0577")} </strong>{item.solution}</p> : null}
-              {item.result ? <p className="text-xs text-emerald-300"><strong>{_t("ui.s0785")} </strong>{item.result}</p> : null}
+              {item.result ? <p className="text-xs text-emerald-700 dark:text-emerald-300"><strong>{_t("ui.s0785")} </strong>{item.result}</p> : null}
             </article>
           ))}
         </div>
@@ -427,12 +433,12 @@ function WorkBody() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {pages.work.testimonials.map((item) => (
             <blockquote key={`${item.name}-${item.text.slice(0, 12)}`} className="p-6 rounded-3xl border border-line bg-surface/80 text-start">
-              <Quote className="w-5 h-5 text-amber-400 mb-2" />
+              <Quote className="w-5 h-5 text-amber-500 dark:text-amber-400 mb-2" />
               <p className="text-sm text-foreground leading-relaxed">{item.text}</p>
               <footer className="mt-3 text-xs text-muted flex items-center gap-2">
                 <span>{item.name}</span>
                 {item.rating ? (
-                  <span className="flex items-center gap-1 text-amber-300">
+                  <span className="flex items-center gap-1 text-amber-700 dark:text-amber-300">
                     <Star className="w-3 h-3 fill-amber-400" />
                     {item.rating}
                   </span>
@@ -532,10 +538,10 @@ function ContactBody() {
         {pages.contact.formEnabled && whatsappEnabled ? (
           <form onSubmit={send} className="p-6 rounded-3xl bg-surface/80 border border-line space-y-4">
             <h3 className="text-lg font-extrabold text-foreground">{_t("ui.s2022")}</h3>
-            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder={_t("ui.s0480")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={_t("ui.s0507")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
-            <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={_t("ui.s1415")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
-            <textarea required rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={_t("ui.s0608")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
+            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder={_t("ui.s0480")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground placeholder:text-muted" />
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={_t("ui.s0507")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground placeholder:text-muted" />
+            <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={_t("ui.s1415")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground placeholder:text-muted" />
+            <textarea required rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={_t("ui.s0608")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground placeholder:text-muted" />
             <button
               type="submit"
               className="w-full py-3 font-extrabold rounded-xl cursor-pointer"
@@ -589,7 +595,7 @@ function ContactBody() {
                   {workingHoursRows.map((row) => (
                     <div key={row.daysLabel} className="flex items-center justify-between gap-3">
                       <span>{row.daysLabel}</span>
-                      <span className={row.closed ? "font-bold text-rose-400" : "font-semibold text-foreground"}>
+                      <span className={row.closed ? "font-bold text-rose-600 dark:text-rose-400" : "font-semibold text-foreground"}>
                         {row.hoursLabel}
                       </span>
                     </div>

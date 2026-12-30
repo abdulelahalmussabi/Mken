@@ -6,6 +6,7 @@ import type { Route } from "next";
 import { useSearchParams } from "next/navigation";
 import { CalendarDays, ShieldCheck } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { useStorefrontColorSchemeSync } from "@/context/ColorSchemeContext";
 import { BookingUnavailableView } from "@/components/storefront/BookingUnavailableView";
 import {
   normalizeTenantDisplayName,
@@ -15,6 +16,7 @@ import {
 import { normalizeClickPhone } from "@/lib/mken/wa-click";
 import type { TenantTranslations } from "@/lib/i18n";
 import {
+  adaptResolvedTenantTheme,
   resolveTenantTheme,
   tenantThemeCssVars,
   type ResolvedTenantTheme,
@@ -51,6 +53,9 @@ export default function TenantDirectReferralClient({
   );
   const [tenantTheme, setTenantTheme] = useState<ResolvedTenantTheme | null>(
     () => matchedInitial?.resolvedTheme ?? null
+  );
+  const [darkModeEnabled, setDarkModeEnabled] = useState<boolean>(
+    () => matchedInitial?.darkModeEnabled ?? true
   );
   const [tenantTranslations, setTenantTranslations] = useState<TenantTranslations | undefined>(
     () => matchedInitial?.translations
@@ -90,6 +95,7 @@ export default function TenantDirectReferralClient({
               activeCustomTheme: data.appearance?.customTheme,
             })
         );
+        setDarkModeEnabled(data.appearance?.darkModeEnabled !== false);
         setTenantTranslations(data.translations);
       })
       .catch(() => {
@@ -114,6 +120,17 @@ export default function TenantDirectReferralClient({
     [rawTenantName, rawTenantTagline, normalizedTenant, locale, tenantTranslations, _t]
   );
 
+  const effectiveScheme = useStorefrontColorSchemeSync({
+    defaultScheme: tenantTheme?.defaultMode ?? tenantTheme?.mode ?? "light",
+    darkEnabled: darkModeEnabled,
+    active: Boolean(normalizedTenant),
+  });
+
+  const activeTheme = useMemo(
+    () => (tenantTheme ? adaptResolvedTenantTheme(tenantTheme, effectiveScheme) : null),
+    [tenantTheme, effectiveScheme]
+  );
+
   if (normalizedTenant && !bookingEnabled) {
     return (
       <BookingUnavailableView
@@ -124,6 +141,7 @@ export default function TenantDirectReferralClient({
         tenantHome={`/subscriber/${normalizedTenant}`}
         accentColor={tenantAccentColor || undefined}
         theme={tenantTheme}
+        darkModeEnabled={darkModeEnabled}
         whatsappHref={tenantWhatsapp ? `https://wa.me/${tenantWhatsapp}` : ""}
       />
     );
@@ -140,37 +158,37 @@ export default function TenantDirectReferralClient({
 
   const customerCalHref = `/book/${encodeURIComponent(normalizedTenant)}/calendar` as Route;
 
-  const hasBrandColors = Boolean(tenantTheme?.hasBrandColors);
-  const themeVars = tenantTheme ? tenantThemeCssVars(tenantTheme) : undefined;
+  const hasBrandColors = Boolean(activeTheme?.hasBrandColors);
+  const isDark = activeTheme ? activeTheme.isDark : effectiveScheme === "dark";
+  const themeVars = activeTheme ? tenantThemeCssVars(activeTheme) : undefined;
 
   return (
     <div
-      data-storefront-theme={tenantTheme?.mode || "dark"}
-      className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8 flex items-center justify-center dark"
-      style={{
-        ...themeVars,
-        ...(tenantTheme?.isDark ? { backgroundColor: "var(--tenant-bg)", color: "var(--tenant-text)" } : {}),
-      } as React.CSSProperties}
+      data-storefront-theme={activeTheme?.mode ?? effectiveScheme}
+      data-storefront-custom-bg={activeTheme?.hasCustomBackground ? "true" : undefined}
+      data-storefront-custom-surface={activeTheme?.hasCustomSurface ? "true" : undefined}
+      className={`min-h-screen bg-theme-main text-foreground p-4 sm:p-8 flex items-center justify-center transition-colors duration-300${isDark ? " dark" : ""}`}
+      style={themeVars as React.CSSProperties | undefined}
     >
       <div
-        className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900/80 p-6 space-y-6"
+        className="w-full max-w-lg rounded-2xl border border-line bg-surface p-6 space-y-6 shadow-xl"
         style={
-          tenantTheme?.isDark
+          activeTheme && (activeTheme.isDark || activeTheme.hasCustomSurface)
             ? { backgroundColor: "var(--tenant-surface)", borderColor: "var(--tenant-border)" }
             : undefined
         }
       >
         <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 text-xs text-emerald-400">
+          <div className="inline-flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
             <ShieldCheck className="w-4 h-4" />
             <span>{_t("ui.s1238")}</span>
           </div>
-          <h1 className="text-2xl font-bold text-white">{_t("ui.s0567")}</h1>
-          <p className="text-sm text-slate-400">
+          <h1 className="text-2xl font-bold text-foreground">{_t("ui.s0567")}</h1>
+          <p className="text-sm text-muted">
             {_t("ui.s0331")}
           </p>
           {safeRef ? (
-            <p className="text-xs text-sky-300 bg-sky-500/10 border border-sky-500/30 rounded-lg px-3 py-2">
+            <p className="text-xs text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/30 rounded-lg px-3 py-2">
               {_t("ui.s1429")} <span className="font-mono">{safeRef}</span>
             </p>
           ) : null}
@@ -192,7 +210,7 @@ export default function TenantDirectReferralClient({
 
           <Link
             href={customerCalHref}
-            className="w-full rounded-xl border border-slate-700 hover:border-slate-500 text-slate-200 font-medium py-2.5 px-4 flex items-center justify-center gap-2 transition text-sm"
+            className="w-full rounded-xl border border-line hover:bg-surface-2 text-foreground font-medium py-2.5 px-4 flex items-center justify-center gap-2 transition text-sm"
           >
             <span>{_t("ui.s1571")}</span>
           </Link>

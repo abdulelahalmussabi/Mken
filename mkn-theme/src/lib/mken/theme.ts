@@ -42,17 +42,31 @@ export interface ResolveTenantThemeInput {
   activeCustomTheme?: CustomThemeLike | null;
   /** Fallback primary/accent color when neither `config_data.theme` nor an active custom theme defines colors. */
   fallbackPrimary?: string | null;
+  /**
+   * Optional visitor display-mode override (`"light"` or `"dark"`).
+   * When omitted, uses the tenant's configured default mode.
+   * When opposite of the tenant's default mode, custom background/surface for
+   * the default mode are replaced with readable defaults for the displayed mode.
+   */
+  displayMode?: StorefrontThemeMode | null;
 }
 
 export interface ResolvedTenantTheme {
+  /** Effective currently displayed mode (`displayMode` if provided, else `defaultMode`). */
   mode: StorefrontThemeMode;
+  /** Tenant's configured default mode from `config_data.theme.mode` (defaults to `"light"`). */
+  defaultMode: StorefrontThemeMode;
   isDark: boolean;
   /** True when explicit `config_data.theme` brand colors or an active customTheme apply. */
   hasBrandColors: boolean;
-  /** True when `config_data.theme.backgroundColor` was explicitly set. */
+  /** True when the tenant's custom `backgroundColor` is actively applied in the current display mode. */
   hasCustomBackground: boolean;
-  /** True when `config_data.theme.surfaceColor` was explicitly set. */
+  /** True when the tenant's custom `surfaceColor` is actively applied in the current display mode. */
   hasCustomSurface: boolean;
+  /** Saved custom backgroundColor for `defaultMode` (preserved across mode toggles). */
+  customBackgroundColor?: string;
+  /** Saved custom surfaceColor for `defaultMode` (preserved across mode toggles). */
+  customSurfaceColor?: string;
   primaryColor: string;
   primaryFg: string;
   secondaryColor: string;
@@ -196,7 +210,7 @@ function blendHex(hexA: string, hexB: string, ratioB: number): string {
 export function readableAccentOnSurface(
   accentHex: string,
   surfaceHex: string,
-  minRatio = 3.5
+  minRatio = 4.5
 ): string {
   const accent = sanitizeHexColor(accentHex);
   const surface = sanitizeHexColor(surfaceHex);
@@ -204,8 +218,8 @@ export function readableAccentOnSurface(
   if (contrastRatio(accent, surface) >= minRatio) return accent;
 
   const target = relativeLuminance(surface) < 0.25 ? CONTRAST_LIGHT_FG : CONTRAST_DARK_FG;
-  for (let step = 1; step <= 8; step++) {
-    const candidate = blendHex(accent, target, step * 0.12);
+  for (let step = 1; step <= 16; step++) {
+    const candidate = blendHex(accent, target, step * 0.0625);
     if (contrastRatio(candidate, surface) >= minRatio) return candidate;
   }
   return target;
@@ -302,8 +316,13 @@ export function mergeTenantTheme(
  */
 export function resolveTenantTheme(input: ResolveTenantThemeInput = {}): ResolvedTenantTheme {
   const explicit = normalizeTenantTheme(input.theme);
-  const mode: StorefrontThemeMode = explicit.mode === "dark" ? "dark" : "light";
+  const defaultMode: StorefrontThemeMode = explicit.mode === "dark" ? "dark" : "light";
+  const mode: StorefrontThemeMode =
+    input.displayMode === "dark" || input.displayMode === "light"
+      ? input.displayMode
+      : defaultMode;
   const isDark = mode === "dark";
+  const isDefaultMode = mode === defaultMode;
 
   const forceId = typeof input.forceId === "string" ? input.forceId.trim() : "";
   const matchedCustom =
@@ -331,21 +350,39 @@ export function resolveTenantTheme(input: ResolveTenantThemeInput = {}): Resolve
   const secondaryColor = explicitSecondary || customSecondary || primaryColor;
   const accentColor = explicitAccent || secondaryColor;
 
-  const hasCustomBackground = Boolean(explicit.backgroundColor);
-  const hasCustomSurface = Boolean(explicit.surfaceColor);
+  const customBackgroundColor = explicit.backgroundColor;
+  const customSurfaceColor = explicit.surfaceColor;
 
-  const backgroundColor = explicit.backgroundColor || (isDark ? DARK_DEFAULT_BG : LIGHT_DEFAULT_BG);
-  const surfaceColor = explicit.surfaceColor || (isDark ? DARK_DEFAULT_SURFACE : LIGHT_DEFAULT_SURFACE);
+  // Custom background/surface belong to the tenant's configured default mode.
+  // In the opposite display mode, fall back to readable defaults for that mode.
+  const hasCustomBackground = isDefaultMode && Boolean(customBackgroundColor);
+  const hasCustomSurface = isDefaultMode && Boolean(customSurfaceColor);
+
+  const backgroundColor =
+    hasCustomBackground && customBackgroundColor
+      ? customBackgroundColor
+      : isDark
+        ? DARK_DEFAULT_BG
+        : LIGHT_DEFAULT_BG;
+  const surfaceColor =
+    hasCustomSurface && customSurfaceColor
+      ? customSurfaceColor
+      : isDark
+        ? DARK_DEFAULT_SURFACE
+        : LIGHT_DEFAULT_SURFACE;
   const textColor = isDark ? DARK_DEFAULT_TEXT : LIGHT_DEFAULT_TEXT;
   const mutedColor = isDark ? DARK_DEFAULT_MUTED : LIGHT_DEFAULT_MUTED;
   const borderColor = isDark ? DARK_DEFAULT_BORDER : LIGHT_DEFAULT_BORDER;
 
   return {
     mode,
+    defaultMode,
     isDark,
     hasBrandColors,
     hasCustomBackground,
     hasCustomSurface,
+    ...(customBackgroundColor ? { customBackgroundColor } : {}),
+    ...(customSurfaceColor ? { customSurfaceColor } : {}),
     primaryColor,
     primaryFg: getContrastTextColor(primaryColor),
     secondaryColor,
@@ -357,6 +394,82 @@ export function resolveTenantTheme(input: ResolveTenantThemeInput = {}): Resolve
     textColor,
     mutedColor,
     borderColor,
+  };
+}
+
+/**
+ * Adapts an already-resolved tenant theme to a visitor-selected `displayMode`.
+ * - Preserves brand colors (primary/secondary/accent + WCAG foregrounds).
+ * - Uses the tenant's custom background/surface when `displayMode === defaultMode`.
+ * - Uses readable light/dark default backgrounds/surfaces in the opposite mode.
+ * - Losslessly restores the exact custom appearance when switching back.
+ */
+export function adaptResolvedTenantTheme(
+  resolved: ResolvedTenantTheme,
+  displayMode: StorefrontThemeMode
+): ResolvedTenantTheme {
+  const defaultMode: StorefrontThemeMode = resolved.defaultMode === "dark" ? "dark" : resolved.defaultMode === "light" ? "light" : resolved.mode;
+  const customBackgroundColor =
+    resolved.customBackgroundColor ??
+    (resolved.hasCustomBackground ? sanitizeHexColor(resolved.backgroundColor) : undefined);
+  const customSurfaceColor =
+    resolved.customSurfaceColor ??
+    (resolved.hasCustomSurface ? sanitizeHexColor(resolved.surfaceColor) : undefined);
+
+  const isDark = displayMode === "dark";
+  const isDefaultMode = displayMode === defaultMode;
+  const hasCustomBackground = isDefaultMode && Boolean(customBackgroundColor);
+  const hasCustomSurface = isDefaultMode && Boolean(customSurfaceColor);
+
+  let primaryColor = resolved.primaryColor;
+  let secondaryColor = resolved.secondaryColor;
+  let accentColor = resolved.accentColor;
+
+  if (!resolved.hasBrandColors) {
+    if (isDark && primaryColor.toLowerCase() === LIGHT_DEFAULT_PRIMARY) {
+      primaryColor = DARK_DEFAULT_PRIMARY;
+      if (secondaryColor.toLowerCase() === LIGHT_DEFAULT_PRIMARY) secondaryColor = DARK_DEFAULT_PRIMARY;
+      if (accentColor.toLowerCase() === LIGHT_DEFAULT_PRIMARY) accentColor = DARK_DEFAULT_PRIMARY;
+    } else if (!isDark && primaryColor.toLowerCase() === DARK_DEFAULT_PRIMARY) {
+      primaryColor = LIGHT_DEFAULT_PRIMARY;
+      if (secondaryColor.toLowerCase() === DARK_DEFAULT_PRIMARY) secondaryColor = LIGHT_DEFAULT_PRIMARY;
+      if (accentColor.toLowerCase() === DARK_DEFAULT_PRIMARY) accentColor = LIGHT_DEFAULT_PRIMARY;
+    }
+  }
+
+  const backgroundColor =
+    hasCustomBackground && customBackgroundColor
+      ? customBackgroundColor
+      : isDark
+        ? DARK_DEFAULT_BG
+        : LIGHT_DEFAULT_BG;
+  const surfaceColor =
+    hasCustomSurface && customSurfaceColor
+      ? customSurfaceColor
+      : isDark
+        ? DARK_DEFAULT_SURFACE
+        : LIGHT_DEFAULT_SURFACE;
+
+  return {
+    ...resolved,
+    mode: displayMode,
+    defaultMode,
+    isDark,
+    hasCustomBackground,
+    hasCustomSurface,
+    ...(customBackgroundColor ? { customBackgroundColor } : {}),
+    ...(customSurfaceColor ? { customSurfaceColor } : {}),
+    primaryColor,
+    primaryFg: getContrastTextColor(primaryColor),
+    secondaryColor,
+    secondaryFg: getContrastTextColor(secondaryColor),
+    accentColor,
+    accentFg: getContrastTextColor(accentColor),
+    backgroundColor,
+    surfaceColor,
+    textColor: isDark ? DARK_DEFAULT_TEXT : LIGHT_DEFAULT_TEXT,
+    mutedColor: isDark ? DARK_DEFAULT_MUTED : LIGHT_DEFAULT_MUTED,
+    borderColor: isDark ? DARK_DEFAULT_BORDER : LIGHT_DEFAULT_BORDER,
   };
 }
 
@@ -373,6 +486,7 @@ export function resolveTenantThemeFromConfig(
     activeCustomTheme?: CustomThemeLike | null;
     resolvedThemeId?: string | null;
     fallbackPrimary?: string | null;
+    displayMode?: StorefrontThemeMode | null;
   }
 ): ResolvedTenantTheme {
   return resolveTenantTheme({
@@ -381,6 +495,7 @@ export function resolveTenantThemeFromConfig(
     forceId: options?.resolvedThemeId ?? config?.occasionPack?.forceId ?? null,
     activeCustomTheme: options?.activeCustomTheme ?? null,
     fallbackPrimary: options?.fallbackPrimary ?? null,
+    displayMode: options?.displayMode ?? null,
   });
 }
 

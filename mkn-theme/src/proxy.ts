@@ -6,7 +6,9 @@ import { googleHtmlVerificationResponse } from "@/lib/mken/google-html-verificat
 import { attachUnclaimedRobotsHeader } from "@/lib/mken/preview";
 import { activeHostnameForSlug } from "@/lib/mken/custom-domain";
 import {
+  STOREFRONT_SLUG_HEADER,
   extractServiceRouteTarget,
+  extractStorefrontThemeSlug,
   isKnownTenantHostPath,
   isStaticAssetPath,
   subdomainRedirectTarget,
@@ -208,11 +210,22 @@ export async function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers instanceof Headers ? request.headers : undefined);
   requestHeaders.set(LOCALE_HEADER, resolvedLocale);
   requestHeaders.set(DIR_HEADER, resolvedDir);
+  requestHeaders.delete(STOREFRONT_SLUG_HEADER);
   if (queryLocale) {
     requestHeaders.set("x-mken-query-locale", queryLocale);
   } else {
     requestHeaders.delete("x-mken-query-locale");
   }
+
+  let tenant: string | null = null;
+  const applyStorefrontSlugHeader = (targetPath: string, targetParams: URLSearchParams) => {
+    const slug = extractStorefrontThemeSlug(targetPath, targetParams, tenant);
+    if (slug) {
+      requestHeaders.set(STOREFRONT_SLUG_HEADER, slug);
+    } else {
+      requestHeaders.delete(STOREFRONT_SLUG_HEADER);
+    }
+  };
 
   const attachLocale = (res: NextResponse): NextResponse => {
     if (res?.headers && typeof res.headers.set === "function") {
@@ -229,9 +242,14 @@ export async function proxy(request: NextRequest) {
     }
     return res;
   };
-  const nextWithLocale = () => attachLocale(NextResponse.next({ request: { headers: requestHeaders } }));
-  const rewriteWithLocale = (target: URL) =>
-    attachLocale(NextResponse.rewrite(target, { request: { headers: requestHeaders } }));
+  const nextWithLocale = () => {
+    applyStorefrontSlugHeader(pathname, url.searchParams);
+    return attachLocale(NextResponse.next({ request: { headers: requestHeaders } }));
+  };
+  const rewriteWithLocale = (target: URL) => {
+    applyStorefrontSlugHeader(target.pathname, target.searchParams);
+    return attachLocale(NextResponse.rewrite(target, { request: { headers: requestHeaders } }));
+  };
 
   const googleFile = googleHtmlVerificationResponse(pathname);
   if (googleFile) return googleFile;
@@ -279,7 +297,6 @@ export async function proxy(request: NextRequest) {
     dest.port = "";
     return NextResponse.redirect(dest, 308);
   }
-  let tenant: string | null = null;
   try {
     tenant = await resolveBoundTenantFromHostname(hostname);
   } catch {

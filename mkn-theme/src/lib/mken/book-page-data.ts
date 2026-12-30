@@ -44,6 +44,7 @@ export interface BookInitialTenantData {
   accentColor?: string;
   theme?: TenantThemeConfig;
   resolvedTheme?: ResolvedTenantTheme;
+  darkModeEnabled?: boolean;
 }
 
 export function pickFirstQueryParam(value: string | string[] | null | undefined): string {
@@ -161,6 +162,7 @@ export function buildInitialBookTenantData(
     ...(accentColor ? { accentColor } : {}),
     ...(storefront.theme ? { theme: storefront.theme } : {}),
     resolvedTheme,
+    darkModeEnabled: storefront.appearance?.darkModeEnabled !== false,
   };
 }
 

@@ -235,3 +235,95 @@ export function subdomainRedirectTarget(
   const path = pathname.startsWith("/") ? pathname : `/${pathname}`;
   return `https://${custom}${path}${search || ""}`;
 }
+
+export const STOREFRONT_SLUG_HEADER = "x-mken-storefront-slug";
+
+const NON_STOREFRONT_PREFIXES = [
+  "/admin",
+  "/staff",
+  "/dashboard",
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+  "/setup-password",
+  "/auth",
+  "/api",
+  "/license",
+  "/pricing",
+  "/help",
+  "/privacy",
+  "/terms",
+  "/refund",
+  "/preview",
+  "/orders",
+  "/queue",
+  "/display",
+  "/track",
+  "/kiosk",
+  "/kitchen-display",
+  "/ticket-print",
+  "/invoice-print",
+];
+
+const RESERVED_BOOK_SEGMENTS = new Set(["calendar", "manage"]);
+
+/**
+ * Extracts the tenant slug when a request targets a public storefront or public
+ * booking page (used by proxy.ts -> RootLayout to seed the initial SSR default
+ * light/dark scheme without affecting platform, admin, or dashboard pages).
+ */
+export function extractStorefrontThemeSlug(
+  pathname: string,
+  searchParams?: URLSearchParams | null,
+  boundTenant?: string | null
+): string | null {
+  const clean = (pathname || "/").replace(/\/+$/, "") || "/";
+  const lower = clean.toLowerCase();
+
+  if (
+    NON_STOREFRONT_PREFIXES.some(
+      (prefix) =>
+        lower === prefix ||
+        lower.startsWith(`${prefix}/`) ||
+        lower.startsWith(`${prefix}.`)
+    )
+  ) {
+    return null;
+  }
+
+  const normalizedBound = boundTenant?.trim().toLowerCase() || "";
+  if (normalizedBound && normalizedBound !== "_mken_platform") {
+    return normalizedBound;
+  }
+
+  const subscriberMatch = lower.match(/^\/subscriber\/([^/]+)(?:\/|$)/);
+  if (subscriberMatch && subscriberMatch[1] && subscriberMatch[1] !== "_mken_platform") {
+    return subscriberMatch[1];
+  }
+
+  const storeMatch = lower.match(/^\/store\/([^/]+)(?:\/|$)/);
+  if (storeMatch && storeMatch[1] && storeMatch[1] !== "_mken_platform") {
+    return storeMatch[1];
+  }
+
+  if (lower === "/book" || lower.startsWith("/book/")) {
+    const querySlug = (
+      searchParams?.get("tenant") ||
+      searchParams?.get("store") ||
+      searchParams?.get("client") ||
+      ""
+    )
+      .trim()
+      .toLowerCase();
+    if (querySlug && querySlug !== "_mken_platform") {
+      return querySlug;
+    }
+    const bookSeg = lower.match(/^\/book\/([^/]+)(?:\/|$)/)?.[1] || "";
+    if (bookSeg && !RESERVED_BOOK_SEGMENTS.has(bookSeg) && bookSeg !== "_mken_platform") {
+      return bookSeg;
+    }
+  }
+
+  return null;
+}

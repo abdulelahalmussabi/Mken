@@ -8,7 +8,9 @@ import { BrandCutout } from "@/components/PlatformMark";
 import { WhatsappCta } from "@/components/social/NeonSocialIcons";
 import { isUsableLogoSrc, resolveLogoRenderSrc } from "@/lib/mken/logo-crop";
 import { useLanguage } from "@/context/LanguageContext";
+import { useStorefrontColorSchemeSync } from "@/context/ColorSchemeContext";
 import {
+  adaptResolvedTenantTheme,
   getContrastTextColor,
   hexToRgba,
   tenantThemeCssVars,
@@ -23,6 +25,7 @@ export interface BookingUnavailableViewProps {
   tenantHome: string;
   accentColor?: string;
   theme?: ResolvedTenantTheme | null;
+  darkModeEnabled?: boolean;
   whatsappHref?: string;
 }
 
@@ -34,20 +37,27 @@ export function BookingUnavailableView({
   tenantHome,
   accentColor = "#10B981",
   theme = null,
+  darkModeEnabled = true,
   whatsappHref = "",
 }: BookingUnavailableViewProps) {
   const { t } = useLanguage();
-  const safeAccent = (theme?.hasBrandColors ? theme.primaryColor : accentColor) || "#10B981";
-  const ctaFg = theme?.hasBrandColors ? theme.primaryFg : getContrastTextColor(safeAccent);
-  const isDark = Boolean(theme?.isDark);
-  const themeVars = theme ? tenantThemeCssVars(theme) : undefined;
+  const effectiveScheme = useStorefrontColorSchemeSync({
+    defaultScheme: theme?.defaultMode ?? theme?.mode ?? "light",
+    darkEnabled: darkModeEnabled,
+    active: Boolean(theme),
+  });
+  const effectiveTheme = theme ? adaptResolvedTenantTheme(theme, effectiveScheme) : null;
+  const safeAccent = (effectiveTheme?.hasBrandColors ? effectiveTheme.primaryColor : accentColor) || "#10B981";
+  const ctaFg = effectiveTheme?.hasBrandColors ? effectiveTheme.primaryFg : getContrastTextColor(safeAccent);
+  const isDark = effectiveTheme ? effectiveTheme.isDark : effectiveScheme === "dark";
+  const themeVars = effectiveTheme ? tenantThemeCssVars(effectiveTheme) : undefined;
   const homeAria = t("storefront.booking.homeLinkAria", { name: tenantName });
 
   return (
     <div
-      data-storefront-theme={theme?.mode || "light"}
-      data-storefront-custom-bg={theme?.hasCustomBackground ? "true" : undefined}
-      data-storefront-custom-surface={theme?.hasCustomSurface ? "true" : undefined}
+      data-storefront-theme={effectiveTheme?.mode ?? effectiveScheme}
+      data-storefront-custom-bg={effectiveTheme?.hasCustomBackground ? "true" : undefined}
+      data-storefront-custom-surface={effectiveTheme?.hasCustomSurface ? "true" : undefined}
       className={`min-h-screen flex flex-col bg-theme-main text-foreground font-sans transition-colors duration-500${isDark ? " dark" : ""}`}
       data-booking-unavailable="true"
       style={themeVars as React.CSSProperties | undefined}
@@ -55,11 +65,11 @@ export function BookingUnavailableView({
       <header
         className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-line"
         style={
-          isDark && theme
+          isDark && effectiveTheme
             ? {
-                backgroundColor: hexToRgba(theme.backgroundColor, 0.94),
-                borderBottomColor: theme.borderColor,
-                color: theme.textColor,
+                backgroundColor: hexToRgba(effectiveTheme.backgroundColor, 0.94),
+                borderBottomColor: effectiveTheme.borderColor,
+                color: effectiveTheme.textColor,
               }
             : undefined
         }

@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *, [data-storefront-theme="dark"], [data-storefront-theme="dark"] *, .dark, .dark *));
+@custom-variant dark (&:where(html[data-scheme="dark"], html[data-scheme="dark"] *, html:not([data-scheme-explicit="true"][data-scheme="light"]) [data-storefront-theme="dark"], html:not([data-scheme-explicit="true"][data-scheme="light"]) [data-storefront-theme="dark"] *, html:not([data-scheme-explicit="true"][data-scheme="light"]) .dark, html:not([data-scheme-explicit="true"][data-scheme="light"]) .dark *));
 
 /* Regular (light) theme — Soft Alabaster, Dark Slate, Emerald accent */
 :root,
@@ -159,7 +159,7 @@ html[data-scheme="dark"][data-occasion] [data-section="light"] {
   --border-color: rgba(0, 0, 0, 0.12);
 }
 
-/* Tenant dark storefront theme — scoped to storefront root wrapper without mutating <html> */
+/* Tenant dark storefront theme — follows effective display mode (default or visitor toggle) */
 [data-storefront-theme="dark"] {
   color-scheme: dark;
   --background: var(--tenant-bg, #101114);
@@ -185,6 +185,43 @@ html[data-scheme="dark"][data-occasion] [data-section="light"] {
 [data-storefront-custom-surface="true"] {
   --surface: var(--tenant-surface);
   --card-bg: var(--tenant-surface);
+}
+
+/* Pre-hydration flash prevention: explicit visitor choice wins immediately before React hydrates */
+html[data-scheme-explicit="true"][data-scheme="light"] [data-storefront-theme="dark"] {
+  color-scheme: light;
+  --background: #F8FAFC;
+  --foreground: #09090B;
+  --surface: #FFFFFF;
+  --surface-2: #F1F5F9;
+  --muted: #475569;
+  --card-bg: rgba(255, 255, 255, 0.95);
+  --border-color: rgba(0, 0, 0, 0.12);
+  --nav-bg: rgba(248, 250, 252, 0.92);
+  --shadow-rgb: 15, 23, 42;
+  --scrollbar-thumb: #CBD5E1;
+}
+
+html[data-scheme-explicit="true"][data-scheme="light"] [data-storefront-theme="dark"] .brand-cutout {
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.16));
+}
+
+html[data-scheme-explicit="true"][data-scheme="light"] [data-storefront-theme="dark"][data-storefront-custom-bg="true"] {
+  --background: #F8FAFC;
+}
+
+html[data-scheme-explicit="true"][data-scheme="light"] [data-storefront-theme="dark"][data-storefront-custom-surface="true"] {
+  --surface: #FFFFFF;
+  --card-bg: rgba(255, 255, 255, 0.95);
+}
+
+html[data-scheme-explicit="true"][data-scheme="dark"] [data-storefront-theme="light"][data-storefront-custom-bg="true"] {
+  --background: #101114;
+}
+
+html[data-scheme-explicit="true"][data-scheme="dark"] [data-storefront-theme="light"][data-storefront-custom-surface="true"] {
+  --surface: #181a1f;
+  --card-bg: #181a1f;
 }
 
 @theme inline {
