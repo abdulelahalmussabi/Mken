@@ -35,6 +35,7 @@ export interface BookInitialTenantData {
   workingHours: TenantWorkingHoursConfig | null;
   isLodging: boolean;
   bookingEnabled: boolean;
+  whatsappEnabled?: boolean;
   accentColor?: string;
 }
 
@@ -95,8 +96,9 @@ export function buildInitialBookTenantData(
   const name = normalizeTenantDisplayName(normalizedSlug, candidateName);
   const logo = typeof storefront.client.logo === "string" ? storefront.client.logo : "";
   const tagline = typeof storefront.client.tagline === "string" ? storefront.client.tagline.trim() : "";
+  const whatsappEnabled = storefront.contactExtras?.whatsappEnabled !== false;
   const whatsapp =
-    typeof storefront.client.whatsapp === "string"
+    whatsappEnabled && typeof storefront.client.whatsapp === "string"
       ? normalizeClickPhone(storefront.client.whatsapp)
       : "";
   const services: BookCatalogService[] = Array.isArray(storefront.catalog?.services)
@@ -139,6 +141,7 @@ export function buildInitialBookTenantData(
     workingHours,
     isLodging,
     bookingEnabled,
+    whatsappEnabled,
     ...(accentColor ? { accentColor } : {}),
   };
 }

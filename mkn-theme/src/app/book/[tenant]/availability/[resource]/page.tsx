@@ -66,12 +66,15 @@ function UnitAvailabilityContent() {
       .then((data) => {
         if (cancelled || !data?.success || !data.client) return;
         setBookingEnabled(data.contactExtras?.bookingEnabled !== false);
+        const waEnabled = data.contactExtras?.whatsappEnabled !== false;
         setTenantBrand({
           name: normalizeTenantDisplayName(tenant, data.client.name),
           logo: typeof data.client.logo === "string" ? data.client.logo : "",
           tagline: typeof data.client.tagline === "string" ? data.client.tagline.trim() : "",
           whatsapp:
-            typeof data.client.whatsapp === "string" ? normalizeClickPhone(data.client.whatsapp) : "",
+            waEnabled && typeof data.client.whatsapp === "string"
+              ? normalizeClickPhone(data.client.whatsapp)
+              : "",
           accentColor:
             data.appearance?.themeKind === "custom" &&
             typeof data.appearance?.customTheme?.accentColor === "string"

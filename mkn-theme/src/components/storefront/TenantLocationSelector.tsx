@@ -38,6 +38,7 @@ interface TenantLocationSelectorProps {
   variant?: "navbar" | "hero";
   className?: string;
   translations?: TenantTranslations;
+  whatsappEnabled?: boolean;
 }
 
 export function TenantLocationSelector({
@@ -47,6 +48,7 @@ export function TenantLocationSelector({
   variant = "navbar",
   className = "",
   translations,
+  whatsappEnabled,
 }: TenantLocationSelectorProps) {
   const { locale, t: _t } = useLanguage();
   const optionalStorefront = useOptionalStorefront();
@@ -62,7 +64,9 @@ export function TenantLocationSelector({
   // Derived location config fallback
   const config = useMemo<TenantLocationConfig>(() => {
     if (locationConfig && locationConfig.mode) {
-      return locationConfig;
+      return Array.isArray(locationConfig.branches)
+        ? locationConfig
+        : { ...locationConfig, branches: [] };
     }
     // Fallback if no locationConfig is explicitly defined on the client
     const rawLoc = storeInfo.location || "المملكة العربية السعودية";
@@ -229,20 +233,29 @@ export function TenantLocationSelector({
   ]);
 
   // WhatsApp CTA for coverage mode (tenant-only, never falls back to Mken's number)
-  const singleWaHref = buildWhatsappClickUrl(
-    storeInfo.whatsapp || storeInfo.phone || "",
-    `السلام عليكم، أود الاستفسار عن موقع ${storeInfo.name}`
-  );
-  const activeBranchWaHref = activeBranch
+  const effectiveWhatsappEnabled =
+    whatsappEnabled !== undefined
+      ? whatsappEnabled
+      : optionalStorefront?.contactExtras?.whatsappEnabled !== false;
+  const singleWaHref = effectiveWhatsappEnabled
     ? buildWhatsappClickUrl(
-        activeBranch.whatsapp || activeBranch.phone || storeInfo.whatsapp || storeInfo.phone || "",
-        `السلام عليكم، أود التواصل مع ${activeBranch.name}`
+        storeInfo.whatsapp || storeInfo.phone || "",
+        `السلام عليكم، أود الاستفسار عن موقع ${storeInfo.name}`
       )
     : "";
+  const activeBranchWaHref =
+    effectiveWhatsappEnabled && activeBranch
+      ? buildWhatsappClickUrl(
+          activeBranch.whatsapp || activeBranch.phone || storeInfo.whatsapp || storeInfo.phone || "",
+          `السلام عليكم، أود التواصل مع ${activeBranch.name}`
+        )
+      : "";
   const coverageWaNumber = activeBranch?.whatsapp || storeInfo.whatsapp || storeInfo.phone || "";
-  const hasCoverageWhatsapp = Boolean(buildWhatsappClickUrl(coverageWaNumber, ""));
+  const hasCoverageWhatsapp =
+    effectiveWhatsappEnabled && Boolean(buildWhatsappClickUrl(coverageWaNumber, ""));
 
   const handleCoverageWhatsApp = (city: string) => {
+    if (!effectiveWhatsappEnabled) return;
     const text = `السلام عليكم، أود الاستفسار وطلب الخدمة من ${storeInfo.name} في منطقة ${city}.`;
     const url = buildWhatsappClickUrl(coverageWaNumber, text);
     if (url) {

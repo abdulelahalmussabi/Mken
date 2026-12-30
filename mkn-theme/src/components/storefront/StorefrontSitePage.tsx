@@ -429,8 +429,12 @@ function ContactBody() {
   const hoursHeadingLabel = isLodging ? _t("storefront.contact.checkInTime") : _t("ui.s1447");
   const hoursInlineLabel = isLodging ? `${_t("storefront.contact.checkInTime")}:` : _t("ui.s1447");
 
+  const whatsappEnabled = contactExtras.whatsappEnabled !== false;
+  const effectiveWhatsappHref = whatsappEnabled ? whatsappHref : "";
+
   const send = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!whatsappEnabled) return;
     const href = buildWhatsappClickUrl(
       storeInfo.whatsapp,
       buildContactWhatsappText({
@@ -452,10 +456,14 @@ function ContactBody() {
     <div className="py-16 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 text-start">
       <SectionTitle
         title={locale === "en" ? _t("storefront.nav.contactUs") : resolvePageLabel(pages, "contact")}
-        intro={_t("storefront.contact.intro")}
+        intro={
+          whatsappEnabled
+            ? _t("storefront.contact.intro")
+            : _t("storefront.contact.introNoWhatsapp")
+        }
       />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {pages.contact.formEnabled ? (
+        {pages.contact.formEnabled && whatsappEnabled ? (
           <form onSubmit={send} className="p-6 rounded-3xl bg-surface/80 border border-line space-y-4">
             <h3 className="text-lg font-extrabold text-foreground">{_t("ui.s2022")}</h3>
             <input required value={name} onChange={(e) => setName(e.target.value)} placeholder={_t("ui.s0480")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
@@ -468,7 +476,7 @@ function ContactBody() {
           </form>
         ) : (
           <div className="p-6 rounded-3xl bg-surface/80 border border-line text-sm text-muted">
-            {_t("ui.s0794")}
+            {whatsappEnabled ? _t("ui.s0794") : _t("storefront.contact.directOnly")}
           </div>
         )}
         <div className="space-y-4">
@@ -477,8 +485,8 @@ function ContactBody() {
               <p className="flex items-center gap-2"><MapPin className="w-4 h-4 text-amber-400" />{storeInfo.location}</p>
             ) : null}
             {storeInfo.phone ? <p className="flex items-center gap-2"><Phone className="w-4 h-4 text-emerald-400" /><span dir="ltr">{storeInfo.phone}</span></p> : null}
-            {whatsappHref ? (
-              <WhatsappCta href={whatsappHref} size="md" label={_t("ui.s1831")} />
+            {effectiveWhatsappHref ? (
+              <WhatsappCta href={effectiveWhatsappHref} size="md" label={_t("ui.s1831")} />
             ) : null}
             {contactExtras.emails.map((row) => (
               <p key={row.id} className="flex items-center gap-2">

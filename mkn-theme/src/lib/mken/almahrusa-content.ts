@@ -304,7 +304,7 @@ function fillAlmahrusaSocial(social: unknown): Record<string, { enabled?: boolea
       : {};
   const saved = typeof next.whatsapp?.value === "string" ? next.whatsapp.value.trim() : "";
   next.whatsapp = {
-    enabled: true,
+    enabled: next.whatsapp?.enabled === false ? false : true,
     value: isStaleAlmahrusaPhone(saved) ? ALMAHRUSA_WHATSAPP : saved,
   };
   return next;

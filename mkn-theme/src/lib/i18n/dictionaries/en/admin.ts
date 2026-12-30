@@ -446,4 +446,7 @@ export const adminEn: Record<AdminKey, string> = {
   "admin.pages.headerSizeLarge": "Large (Prominent Logo & Name)",
   "admin.pages.headerSizeHint": "Large mode enlarges the logo, displays the full business name on mobile without truncation, and uses compact utility buttons.",
   "admin.pages.featuredServicesHint": "Listed services appear on the home page in the exact order entered (up to 50 services). Leave blank to show the first 4 services by default.",
+  "admin.services.operatorActivitiesTitle": "Approved activities for this business ({count})",
+  "admin.services.operatorActivitiesHint": "You can enable or disable services and update prices within approved activities only. Managing activities or changing the featured activity is restricted to Super Admin.",
+  "admin.services.selectTenantFirst": "Select a business from the list above to view and manage its services.",
 };

@@ -59,8 +59,11 @@ export default function TenantDirectReferralClient({
         setRawTenantName(normalizeTenantDisplayName(normalizedTenant, data.client.name));
         setTenantLogo(typeof data.client.logo === "string" ? data.client.logo : "");
         setRawTenantTagline(typeof data.client.tagline === "string" ? data.client.tagline.trim() : "");
+        const waEnabled = data.contactExtras?.whatsappEnabled !== false;
         setTenantWhatsapp(
-          typeof data.client.whatsapp === "string" ? normalizeClickPhone(data.client.whatsapp) : ""
+          waEnabled && typeof data.client.whatsapp === "string"
+            ? normalizeClickPhone(data.client.whatsapp)
+            : ""
         );
         const customAccent =
           data.appearance?.themeKind === "custom" &&

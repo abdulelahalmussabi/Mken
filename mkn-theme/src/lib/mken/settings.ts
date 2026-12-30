@@ -129,6 +129,25 @@ function str(value: unknown, fallback = ""): string {
   return typeof value === "string" ? value.trim() : fallback;
 }
 
+export function isSocialToggleEnabled(rawEntry: unknown): boolean {
+  if (typeof rawEntry === "string") {
+    return Boolean(str(rawEntry));
+  }
+  const entry = (rawEntry || {}) as { enabled?: unknown };
+  return (
+    entry.enabled === true ||
+    entry.enabled === "true" ||
+    entry.enabled === 1
+  );
+}
+
+export function resolveWhatsappEnabled(
+  config: Pick<MkenConfig, "social"> | null | undefined
+): boolean {
+  const social = config?.social as Record<string, unknown> | undefined;
+  return isSocialToggleEnabled(social?.whatsapp);
+}
+
 function toggleMap(raw: unknown, ids: string[]): Record<string, Toggle> {
   const incoming = (raw || {}) as Record<string, unknown>;
   const out: Record<string, Toggle> = {};
@@ -140,11 +159,7 @@ function toggleMap(raw: unknown, ids: string[]): Record<string, Toggle> {
       continue;
     }
     const entry = (rawEntry || {}) as { enabled?: unknown; value?: unknown };
-    const on =
-      entry.enabled === true ||
-      entry.enabled === "true" ||
-      entry.enabled === 1;
-    out[id] = { enabled: on, value: str(entry.value) };
+    out[id] = { enabled: isSocialToggleEnabled(entry), value: str(entry.value) };
   }
   return out;
 }

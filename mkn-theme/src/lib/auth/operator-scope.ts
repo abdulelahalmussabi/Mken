@@ -47,6 +47,7 @@ export function operatorScopedPageAllowed(pathname: string): boolean {
   if (path === "/admin/requests" || path.startsWith("/admin/requests/")) return true;
   if (/^\/admin\/client\/[^/]+\/?$/.test(path)) return true;
   if (path === "/admin/settings" || path === "/admin/settings/") return true;
+  if (path === "/admin/services" || path === "/admin/services/") return true;
   if (
     path === "/admin/interface" ||
     path === "/admin/interface/" ||

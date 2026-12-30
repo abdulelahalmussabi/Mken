@@ -67,6 +67,7 @@ export default function SubscriberStorefrontPage() {
     href,
     openBooking,
     whatsappHref,
+    whatsappEnabled,
     showLocation,
     bookingEnabled,
   } = useStorefront();
@@ -148,6 +149,7 @@ export default function SubscriberStorefrontPage() {
     isCommerce,
     isSalon,
     locale,
+    whatsappEnabled,
   });
   const fullBleed =
     pages.home.heroStyle === "fullbleed" &&

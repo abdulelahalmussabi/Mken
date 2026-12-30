@@ -391,7 +391,7 @@ function socialConfigFromLinks(links?: SocialLinks): Record<string, Toggle> {
 }
 
 /** Convert `config.social` toggles into public `socialLinks` URLs.
- *  Only links explicitly enabled (`enabled === true`) in config are included. */
+ *  Only links explicitly enabled (`true` / `"true"` / `1`) in config are included. */
 export function buildSocialLinksMap(
   socialConfig: Record<string, Toggle> | undefined
 ): SocialLinks {
@@ -400,8 +400,11 @@ export function buildSocialLinksMap(
   for (const [id, entry] of Object.entries(socialConfig)) {
     if (!entry) continue;
     const raw = typeof entry === "string" ? entry : entry.value;
+    const rawEnabled = typeof entry === "string" ? undefined : (entry as { enabled?: unknown }).enabled;
     const enabled =
-      typeof entry === "string" ? Boolean(String(raw).trim()) : entry.enabled === true;
+      typeof entry === "string"
+        ? Boolean(String(raw).trim())
+        : rawEnabled === true || rawEnabled === "true" || rawEnabled === 1;
     const value = typeof raw === "string" ? raw.trim() : "";
     if (!enabled || !value) continue;
     const href = socialHref(id, value);
@@ -466,11 +469,23 @@ export function toClientRecord(row: TenantRow): ClientRecord {
                 branch.latitude ?? branch.lat,
                 branch.longitude ?? branch.lng
               );
-              return {
-                ...branch,
-                latitude: branchCoords?.lat,
-                longitude: branchCoords?.lng,
-              };
+              if (branchCoords) {
+                return {
+                  ...branch,
+                  latitude: branchCoords.lat,
+                  longitude: branchCoords.lng,
+                };
+              }
+              if (
+                "latitude" in branch ||
+                "longitude" in branch ||
+                "lat" in branch ||
+                "lng" in branch
+              ) {
+                const { latitude: _lat1, longitude: _lng1, lat: _lat2, lng: _lng2, ...rest } = branch;
+                return rest;
+              }
+              return branch;
             })
           : [],
       }

@@ -97,6 +97,7 @@ export interface TenantLocationSectionProps {
   accentColor?: string;
   className?: string;
   translations?: TenantTranslations;
+  whatsappEnabled?: boolean;
 }
 
 export function TenantLocationSection(props: TenantLocationSectionProps) {
@@ -159,7 +160,9 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
   // Normalized location config fallback
   const config = useMemo<TenantLocationConfig>(() => {
     if (locationConfig && locationConfig.mode) {
-      return locationConfig;
+      return Array.isArray(locationConfig.branches)
+        ? locationConfig
+        : { ...locationConfig, branches: [] };
     }
     const rawLoc = storeInfo.location || "المملكة العربية السعودية";
     const isMultiRegion = /المنطقة الغربية|مناطق|فروع|ومكة|وجدة/.test(rawLoc);
@@ -423,15 +426,22 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
   }, [activeMapLocation, storeInfo.name]);
 
   // Tenant-only WhatsApp click handler (never falls back to Mken's own number)
+  const whatsappEnabled =
+    props.whatsappEnabled !== undefined
+      ? props.whatsappEnabled
+      : storefront.contactExtras?.whatsappEnabled !== false;
   const singleWaNumber = storeInfo.whatsapp || storeInfo.phone || "";
-  const hasSingleWhatsapp = Boolean(buildWhatsappClickUrl(singleWaNumber, ""));
+  const hasSingleWhatsapp = whatsappEnabled && Boolean(buildWhatsappClickUrl(singleWaNumber, ""));
   const activeBranchWaNumber =
     activeBranch?.whatsapp || activeBranch?.phone || storeInfo.whatsapp || storeInfo.phone || "";
-  const hasActiveBranchWhatsapp = Boolean(buildWhatsappClickUrl(activeBranchWaNumber, ""));
+  const hasActiveBranchWhatsapp =
+    whatsappEnabled && Boolean(buildWhatsappClickUrl(activeBranchWaNumber, ""));
   const coverageWaNumber = storeInfo.whatsapp || storeInfo.phone || "";
-  const hasCoverageWhatsapp = Boolean(buildWhatsappClickUrl(coverageWaNumber, ""));
+  const hasCoverageWhatsapp =
+    whatsappEnabled && Boolean(buildWhatsappClickUrl(coverageWaNumber, ""));
 
   const handleWhatsapp = (customMessage: string, explicitNumber?: string) => {
+    if (!whatsappEnabled) return;
     const rawNumber = explicitNumber || storeInfo.whatsapp || storeInfo.phone || "";
     if (!rawNumber.trim()) return;
     const url = buildWhatsappClickUrl(rawNumber, customMessage);

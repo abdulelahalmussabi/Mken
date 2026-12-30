@@ -240,7 +240,7 @@ function fillRewaqSocial(social: unknown): Record<string, { enabled?: boolean; v
       : {};
   const saved = typeof next.whatsapp?.value === "string" ? next.whatsapp.value.trim() : "";
   next.whatsapp = {
-    enabled: true,
+    enabled: next.whatsapp?.enabled === false ? false : true,
     value: isStaleRewaqPhone(saved) ? REWAQ_WHATSAPP : saved,
   };
   return next;

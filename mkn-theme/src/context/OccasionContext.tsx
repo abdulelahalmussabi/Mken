@@ -298,6 +298,15 @@ export function tenantSafeCopy(value: string): string {
   return isPlatformMarketingCopy(text) ? "" : text;
 }
 
+function isDefaultWhatsappKickerText(value: string): boolean {
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) return false;
+  return (
+    normalized === t("ar", "storefront.kicker.default").trim().toLowerCase() ||
+    normalized === t("en", "storefront.kicker.default").trim().toLowerCase()
+  );
+}
+
 /**
  * Hero kicker on a tenant site. Speaks to the visitor (book / order / occasion),
  * never the platform pitch ("القياسي", Google Maps SEO, MKN10).
@@ -311,22 +320,29 @@ export function visitorMarketingKicker(opts: {
   isCommerce?: boolean;
   isSalon?: boolean;
   locale?: Locale;
+  whatsappEnabled?: boolean;
 }): string {
   const loc: Locale = opts.locale ?? "ar";
+  const whatsappOff = opts.whatsappEnabled === false;
+  const neutralKicker = t(loc, "storefront.kicker.defaultNeutral");
   const promo = tenantSafeCopy(opts.promoTitle || "");
   const greeting = tenantSafeCopy(opts.slogan);
   const isOccasion = opts.activeOccasion !== "none";
 
   if (promo) {
-    return isOccasion ? `${opts.shortName} — ${promo}` : promo;
+    const safePromo = whatsappOff && isDefaultWhatsappKickerText(promo) ? neutralKicker : promo;
+    return isOccasion ? `${opts.shortName} — ${safePromo}` : safePromo;
   }
   if (isOccasion && (greeting || opts.slogan.trim())) {
-    return `${opts.shortName} — ${greeting || opts.slogan.trim()}`;
+    const displayed = greeting || opts.slogan.trim();
+    const safeDisplayed =
+      whatsappOff && isDefaultWhatsappKickerText(displayed) ? neutralKicker : displayed;
+    return `${opts.shortName} — ${safeDisplayed}`;
   }
   if (opts.isCommerce) return t(loc, "storefront.kicker.commerce");
   if (opts.isHotel) return t(loc, "storefront.kicker.hotel");
   if (opts.isSalon) return t(loc, "storefront.kicker.salon");
-  return t(loc, "storefront.kicker.default");
+  return whatsappOff ? neutralKicker : t(loc, "storefront.kicker.default");
 }
 
 interface OccasionContextType {

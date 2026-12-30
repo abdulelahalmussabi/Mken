@@ -23,7 +23,7 @@ import { buildBookingSlotsForDate, isLodgingTenant } from "@/lib/mken/booking-sl
 import {
   getServiceSelectorMode,
   resolveInitialBookingService,
-  validateBookingServiceSelection,
+  validateBookingModalForm,
 } from "@/lib/mken/booking-service-selection";
 import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
 import type { AppearancePublic } from "@/lib/mken/appearance";
@@ -203,6 +203,7 @@ export interface StorefrontContextValue {
   };
   href: (page: StorefrontPageId) => string;
   whatsappHref: string;
+  whatsappEnabled: boolean;
   showLocation: boolean;
   bookingEnabled: boolean;
   openBooking: (srv?: StorefrontServiceOption) => void;
@@ -918,12 +919,14 @@ export function StorefrontFrame({
     };
   }, [loadState, fullBleedHome]);
 
+  const whatsappEnabled = contactExtras.whatsappEnabled !== false;
+
   const inquiryWaHref = useMemo(
     () =>
-      storeInfo?.whatsapp
+      whatsappEnabled && storeInfo?.whatsapp
         ? buildWhatsappClickUrl(storeInfo.whatsapp, buildInquiryWhatsappText(storeInfo.name))
         : "",
-    [storeInfo?.whatsapp, storeInfo?.name]
+    [whatsappEnabled, storeInfo?.whatsapp, storeInfo?.name]
   );
 
   useEffect(() => {
@@ -957,6 +960,30 @@ export function StorefrontFrame({
       setBookingTime(nextTime);
     }
   }, [bookingSchedule, bookingTime]);
+
+  const bookingValidation = useMemo(
+    () =>
+      validateBookingModalForm({
+        services: currentServices,
+        selectedService,
+        customerName: clientName,
+        customerPhone: clientPhone,
+        date: bookingDate,
+        time: effectiveBookingTime,
+        closed: bookingSchedule.closed,
+        locale,
+      }),
+    [
+      currentServices,
+      selectedService,
+      clientName,
+      clientPhone,
+      bookingDate,
+      effectiveBookingTime,
+      bookingSchedule.closed,
+      locale,
+    ]
+  );
 
   const showLocation = contactExtras.showLocation !== false;
   const bookingEnabled = contactExtras.bookingEnabled !== false;
@@ -994,6 +1021,7 @@ export function StorefrontFrame({
       storeInfo,
       href,
       whatsappHref: inquiryWaHref,
+      whatsappEnabled,
       showLocation,
       bookingEnabled,
       openBooking,
@@ -1016,6 +1044,7 @@ export function StorefrontFrame({
     currentServices,
     storeInfo,
     inquiryWaHref,
+    whatsappEnabled,
     showLocation,
     bookingEnabled,
   ]);
@@ -1027,35 +1056,43 @@ export function StorefrontFrame({
       showToast(_t("ui.s0772"), "error");
       return;
     }
-    const serviceCheck = validateBookingServiceSelection(currentServices, selectedService, locale);
-    if (!serviceCheck.ok) {
-      showToast(serviceCheck.error || _t("ui.s2087"), "error");
-      return;
-    }
-    if (!clientName.trim() || !clientPhone.trim()) {
-      showToast(_t("ui.s2087"), "error");
+    const validation = validateBookingModalForm({
+      services: currentServices,
+      selectedService,
+      customerName: clientName,
+      customerPhone: clientPhone,
+      date: bookingDate,
+      time: effectiveBookingTime,
+      closed: bookingSchedule.closed,
+      locale,
+    });
+    if (!validation.valid) {
+      showToast(validation.error || _t("ui.s2087"), "error");
       return;
     }
 
-    const activeService = serviceCheck.service;
+    const activeService = validation.service;
+    const trimmedDate = bookingDate.trim();
+    const trimmedName = clientName.trim();
+    const trimmedPhone = clientPhone.trim();
     setIsSubmitting(true);
     const appointmentId = newBookingId();
     const fields = {
       businessName: storeInfo.name,
-      customerName: clientName,
-      customerPhone: clientPhone,
+      customerName: trimmedName,
+      customerPhone: trimmedPhone,
       serviceName: activeService?.name || t("storefront.services.generalService"),
       servicePrice: activeService?.price,
-      date: bookingDate || t("storefront.booking.today"),
+      date: trimmedDate,
       time: effectiveBookingTime,
       appointmentId,
     };
     const result = await submitPublicBooking({
       id: appointmentId,
       tenant: slug,
-      customerName: clientName,
-      customerPhone: clientPhone,
-      date: bookingDate || new Date().toISOString().slice(0, 10),
+      customerName: trimmedName,
+      customerPhone: trimmedPhone,
+      date: trimmedDate,
       time: effectiveBookingTime.slice(0, 5),
       serviceId: activeService?.id,
       serviceName: activeService?.name,
@@ -1068,7 +1105,9 @@ export function StorefrontFrame({
     }
 
     setBookingOpen(false);
-    const href = buildWhatsappClickUrl(storeInfo.whatsapp, buildBookingWhatsappText(fields));
+    const href = whatsappEnabled
+      ? buildWhatsappClickUrl(storeInfo.whatsapp, buildBookingWhatsappText(fields))
+      : "";
     if (href) {
       showToast(t("storefront.booking.savedWa", { name: storeInfo.name }), "success");
       openWhatsappClick(href);
@@ -1626,6 +1665,7 @@ export function StorefrontFrame({
                     <LocalizedDateInput
                       id="storefront-booking-date"
                       required
+                      displayFormat="numeric"
                       value={bookingDate}
                       onChange={setBookingDate}
                       className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm text-foreground"
@@ -1657,8 +1697,13 @@ export function StorefrontFrame({
                 </div>
                 <button
                   type="submit"
-                  disabled={isSubmitting || bookingSchedule.closed || !effectiveBookingTime}
-                  className="w-full py-3.5 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-60"
+                  disabled={
+                    isSubmitting ||
+                    bookingSchedule.closed ||
+                    !effectiveBookingTime ||
+                    !bookingValidation.valid
+                  }
+                  className="w-full py-3.5 text-slate-950 font-extrabold text-sm rounded-xl disabled:opacity-60 disabled:cursor-not-allowed"
                   style={{ backgroundColor: accentColor }}
                 >
                   {isSubmitting ? _t("ui.s1184") : _t("ui.s0872")}

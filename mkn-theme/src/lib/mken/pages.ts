@@ -179,6 +179,8 @@ export interface StorefrontContactPublic {
   showLocation?: boolean;
   /** Resolved effective flag for storefront booking buttons/modal and /book routes. */
   bookingEnabled?: boolean;
+  /** Resolved public flag matching /admin/settings social.whatsapp.enabled switch. */
+  whatsappEnabled?: boolean;
   map: { lat: number; lng: number; city: string; mapsUrl?: string } | null;
 }
 
@@ -605,6 +607,8 @@ export function publicContactFromConfig(
         }
       : null;
 
+  const whatsappEnabled = Boolean(settings.social.whatsapp?.enabled);
+
   return {
     emails,
     social,
@@ -615,6 +619,7 @@ export function publicContactFromConfig(
     showOpenStatus,
     showLocation,
     bookingEnabled,
+    whatsappEnabled,
     map,
   };
 }

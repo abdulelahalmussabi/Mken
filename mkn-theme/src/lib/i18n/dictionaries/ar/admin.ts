@@ -444,6 +444,9 @@ export const adminAr = {
   "admin.pages.headerSizeLarge": "كبير (شعار واسم بارزان)",
   "admin.pages.headerSizeHint": "الوضع الكبير يعرض الشعار بارتفاع أكبر ويعرض اسم المنشأة كاملاً على الجوال مع أزرار مدمجة.",
   "admin.pages.featuredServicesHint": "تُعرض الخدمات المحددة على الصفحة الرئيسية بنفس الترتيب المُدخل (حتى 50 خدمة). عند ترك الحقل فارغاً تُعرض أول 4 خدمات افتراضياً.",
+  "admin.services.operatorActivitiesTitle": "الأنشطة المعتمدة لهذه المنشأة ({count})",
+  "admin.services.operatorActivitiesHint": "يمكنك تفعيل أو تعطيل الخدمات وتحديث أسعارها ضمن الأنشطة المعتمدة فقط. إضافة الأنشطة أو تغيير النشاط الرئيسي صلاحية للسوبر أدمن.",
+  "admin.services.selectTenantFirst": "اختر المنشأة من القائمة أعلاه لعرض وإدارة خدماتها.",
 } as const;
 
 export type AdminKey = keyof typeof adminAr;

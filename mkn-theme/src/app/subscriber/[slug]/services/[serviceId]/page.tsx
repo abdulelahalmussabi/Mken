@@ -209,7 +209,10 @@ export default async function SmartServiceDetailPage({ params }: Props) {
     ],
   };
 
-  let waNumber = (client.whatsapp || client.phone || "").replace(/\D/g, "");
+  const whatsappEnabled = storefront.contactExtras.whatsappEnabled !== false;
+  let waNumber = whatsappEnabled
+    ? (client.whatsapp || client.phone || "").replace(/\D/g, "")
+    : "";
   if (waNumber.startsWith("00966")) waNumber = waNumber.slice(2);
   else if (waNumber.startsWith("0")) waNumber = `966${waNumber.slice(1)}`;
   else if (waNumber.length === 9) waNumber = `966${waNumber}`;
@@ -217,9 +220,10 @@ export default async function SmartServiceDetailPage({ params }: Props) {
     locale === "en"
       ? `Hello ${clientName}, I would like to inquire about "${resolvedSvc.name}".`
       : `مرحباً ${clientName}، أود الاستفسار عن خدمة «${resolvedSvc.name}».`;
-  const waInquiryUrl = waNumber
-    ? `https://wa.me/${waNumber}?text=${encodeURIComponent(waInquiryText)}`
-    : "";
+  const waInquiryUrl =
+    whatsappEnabled && waNumber
+      ? `https://wa.me/${waNumber}?text=${encodeURIComponent(waInquiryText)}`
+      : "";
 
   return (
     <>

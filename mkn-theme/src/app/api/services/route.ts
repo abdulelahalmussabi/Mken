@@ -94,12 +94,17 @@ export async function PUT(request: Request) {
   }
 
   const isSuperAdmin = scope.session?.role === "super";
+  const isOperator = scope.session?.role === "operator";
 
   try {
     const body = await request.json();
     const update: CatalogUpdate = {};
 
-    if (body.enabledActivities !== undefined || body.featuredActivity !== undefined) {
+    if (
+      body.enabledActivities !== undefined ||
+      body.featuredActivity !== undefined ||
+      (isOperator && body.activityOverrides !== undefined)
+    ) {
       if (!isSuperAdmin) {
         return NextResponse.json(
           {
@@ -132,12 +137,21 @@ export async function PUT(request: Request) {
       }
       if (!isSuperAdmin) {
         const current = await fetchTenantCatalog(scope.slug);
+        if (current.error || !current.catalog) {
+          return NextResponse.json(
+            { success: false, message: current.error || "تعذّر تحميل الكتالوج" },
+            { status: 500 }
+          );
+        }
         const allowedActivities = new Set(
-          (current.catalog?.activities || []).filter((a) => a.enabled).map((a) => a.id)
+          current.catalog.activities.filter((a) => a.enabled).map((a) => a.id)
         );
-        const allowedServices = new Set(
-          SERVICES.filter((s) => allowedActivities.has(s.activityId)).map((s) => s.id)
-        );
+        const allowedServices = new Set([
+          ...SERVICES.filter((s) => allowedActivities.has(s.activityId)).map((s) => s.id),
+          ...current.catalog.services
+            .filter((s) => s.available && allowedActivities.has(s.activityId))
+            .map((s) => s.id),
+        ]);
         const forbidden = ids.filter((id) => !allowedServices.has(id));
         if (forbidden.length > 0) {
           return NextResponse.json(
