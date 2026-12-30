@@ -178,6 +178,10 @@ export default function SubscriberStorefrontPage() {
     resolvedTheme.accentColor,
     resolvedTheme.surfaceColor
   );
+  const locationPillReadableAccent = readableAccentOnSurface(
+    resolvedTheme.accentColor,
+    isDarkStorefront ? "#27272a" : "#f1f5f9"
+  );
   const bgReadablePrimary = readableAccentOnSurface(
     accentColor,
     resolvedTheme.backgroundColor
@@ -509,15 +513,15 @@ export default function SubscriberStorefrontPage() {
                       {showLocation ? (
                         <a
                           href="#tenant-locations"
-                          className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 rounded-full border border-slate-200 dark:border-white/10 text-xs font-bold transition-all shadow-xs cursor-pointer group"
+                          className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-900 dark:text-zinc-100 rounded-full border border-slate-200 dark:border-white/10 text-xs font-bold transition-all shadow-xs cursor-pointer group"
                           title={_t("ui.s0496")}
                         >
                           <MapPin
-                            className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform"
-                            style={hasBrandColors ? { color: surfaceReadableAccent } : undefined}
+                            className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 group-hover:scale-110 transition-transform"
+                            style={hasBrandColors ? { color: locationPillReadableAccent } : undefined}
                           />
                           <span>{storeInfo.location.split(/[-–,]/)[0]?.trim() || _t("ui.s1953")}</span>
-                          <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-normal">{_t("ui.s0060")}</span>
+                          <span className="text-[10px] text-slate-700 dark:text-zinc-300 font-normal">{_t("ui.s0060")}</span>
                         </a>
                       ) : null}
                     </div>

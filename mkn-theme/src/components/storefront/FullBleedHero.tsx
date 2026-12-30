@@ -154,11 +154,11 @@ export function FullBleedHero({
               {showLocation ? (
                 <a
                   href="#tenant-locations"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/35 px-3 py-1 text-xs font-bold text-white shadow-xs backdrop-blur-md transition-colors hover:bg-black/50"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/55 px-3 py-1 text-xs font-bold text-white shadow-xs backdrop-blur-md transition-colors hover:bg-black/70"
                 >
                   <MapPin className="h-3.5 w-3.5 text-emerald-300" style={iconAccentStyle} />
                   <span>{place}</span>
-                  <span className="text-[10px] font-normal text-white/70">{_t("ui.s0060")}</span>
+                  <span className="text-[10px] font-normal text-white/95">{_t("ui.s0060")}</span>
                 </a>
               ) : null}
             </div>

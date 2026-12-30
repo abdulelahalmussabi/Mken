@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import { readableFillWithContrast } from "@/lib/mken/theme";
 
 type LivePlace = {
   name: string;
@@ -220,8 +221,8 @@ export function UnclaimedClaimBanner({ slug, accentColor }: { slug: string; acce
                 type="button"
                 onClick={verifyClaim}
                 disabled={loading}
-                className="px-3 py-2 rounded-lg text-xs font-bold text-white"
-                style={{ backgroundColor: accentColor }}
+                className="px-3 py-2 rounded-lg text-xs font-bold"
+                style={readableFillWithContrast(accentColor)}
               >
                 {_t("ui.s0877")}
               </button>
@@ -308,6 +309,11 @@ export default function MagicPreviewForm({ compact = false }: { compact?: boolea
     }
   };
 
+  const occasionCtaStyle =
+    activeOccasion !== "none"
+      ? readableFillWithContrast(occasionDetails.accentColor)
+      : undefined;
+
   if (result) {
     return (
       <div className="space-y-4 text-start">
@@ -320,8 +326,8 @@ export default function MagicPreviewForm({ compact = false }: { compact?: boolea
         <p className="text-[11px] text-slate-500">{_t("ui.s0752")}</p>
         <a
           href={result.previewUrl}
-          className="flex items-center justify-center gap-2 w-full py-3 rounded-xl font-bold text-white shadow-lg shadow-emerald-500/20 transition-all hover:brightness-110 active:scale-95"
-          style={{ backgroundColor: activeOccasion === "none" ? "var(--primary-accent)" : occasionDetails.accentColor }}
+          className="flex items-center justify-center gap-2 w-full py-3 rounded-xl font-bold bg-emerald-700 text-white hover:bg-emerald-800 focus-visible:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 shadow-lg shadow-emerald-950/30 transition-colors active:scale-95"
+          style={occasionCtaStyle}
         >
           <span>{_t("ui.s0436")}</span>
           <ArrowLeft className="w-4 h-4" />
@@ -406,8 +412,8 @@ export default function MagicPreviewForm({ compact = false }: { compact?: boolea
       <button
         type="submit"
         disabled={loading || !consent}
-        className="w-full py-3 rounded-xl font-bold text-white shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 disabled:opacity-60 transition-all hover:brightness-110 active:scale-95"
-        style={{ backgroundColor: activeOccasion === "none" ? "var(--primary-accent)" : occasionDetails.accentColor }}
+        className="w-full py-3 rounded-xl font-bold bg-emerald-700 text-white enabled:hover:bg-emerald-800 focus-visible:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 disabled:bg-emerald-800 disabled:text-emerald-100 disabled:cursor-not-allowed disabled:shadow-none shadow-lg shadow-emerald-950/30 flex items-center justify-center gap-2 transition-colors enabled:active:scale-95 cursor-pointer"
+        style={occasionCtaStyle}
       >
         {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
         <span>{_t("ui.s0296")}</span>

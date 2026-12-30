@@ -32,6 +32,10 @@ interface ColorSchemeContextValue {
   scheme: ColorScheme;
   explicitScheme: ColorScheme | null;
   defaultScheme: ColorScheme;
+  /** Immutable SSR-rendered scheme from root layout props (hydration-safe across Suspense). */
+  ssrScheme: ColorScheme;
+  /** Immutable SSR dark-mode allowance from root layout props (hydration-safe across Suspense). */
+  ssrDarkEnabled: boolean;
   hydrated: boolean;
   darkEnabled: boolean;
   setDarkEnabled: (allowed: boolean) => void;
@@ -159,11 +163,17 @@ export function ColorSchemeProvider({
     setScheme(scheme === "dark" ? "light" : "dark");
   }, [scheme, setScheme]);
 
+  const ssrDarkEnabled = initialDarkEnabled !== false;
+  const ssrScheme: ColorScheme =
+    ssrDarkEnabled && initialDefaultScheme === "dark" ? "dark" : "light";
+
   const value = useMemo(
     () => ({
       scheme,
       explicitScheme,
       defaultScheme: activeSurfaceDefault,
+      ssrScheme,
+      ssrDarkEnabled,
       hydrated,
       darkEnabled,
       setDarkEnabled,
@@ -176,6 +186,8 @@ export function ColorSchemeProvider({
       scheme,
       explicitScheme,
       activeSurfaceDefault,
+      ssrScheme,
+      ssrDarkEnabled,
       hydrated,
       darkEnabled,
       setDarkEnabled,
@@ -212,9 +224,14 @@ export function useStorefrontColorSchemeSync(options: {
 }): ColorScheme {
   const ctx = useOptionalColorScheme();
   const id = useId();
+  const [mounted, setMounted] = useState(false);
   const active = options.active !== false;
   const surfaceDefault: ColorScheme = options.defaultScheme === "dark" ? "dark" : "light";
   const surfaceDarkEnabled = options.darkEnabled !== false;
+
+  useIsomorphicLayoutEffect(() => {
+    setMounted(true);
+  }, []);
 
   useIsomorphicLayoutEffect(() => {
     if (!ctx || !active) return;
@@ -233,7 +250,7 @@ export function useStorefrontColorSchemeSync(options: {
 
   return resolveEffectiveColorScheme({
     darkEnabled: effectiveDarkEnabled,
-    explicitPreference: ctx?.hydrated ? ctx.explicitScheme : null,
-    defaultScheme: active ? surfaceDefault : (ctx?.defaultScheme ?? "light"),
+    explicitPreference: mounted && ctx?.hydrated ? ctx.explicitScheme : null,
+    defaultScheme: active ? surfaceDefault : (mounted ? (ctx?.defaultScheme ?? "light") : (ctx?.ssrScheme ?? "light")),
   });
 }
