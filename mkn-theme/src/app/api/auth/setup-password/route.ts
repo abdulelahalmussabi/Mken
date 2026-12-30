@@ -55,82 +55,107 @@ function validateSlugParam(rawSlug: unknown): string | null {
 }
 
 export async function GET(request: Request) {
-  const ip = clientIpFromRequest(request);
-  const url = new URL(request.url);
-  const slug = validateSlugParam(url.searchParams.get("slug"));
-  const headerToken = request.headers.get("x-setup-token");
-  const token = (headerToken ?? url.searchParams.get("token") ?? "").trim();
+  try {
+    const ip = clientIpFromRequest(request);
+    const url = new URL(request.url);
+    const slug = validateSlugParam(url.searchParams.get("slug"));
+    const headerToken = request.headers.get("x-setup-token");
+    const token = (headerToken ?? url.searchParams.get("token") ?? "").trim();
 
-  const limit = await setupPasswordRateLimiter.check(ip, token);
-  if (limit.limited) {
-    return jsonNoStore(
-      { valid: false, message: RATE_LIMITED_MESSAGE },
-      429,
-      { "Retry-After": String(limit.retryAfterSec) }
-    );
-  }
+    const limit = await setupPasswordRateLimiter.check(ip, token);
+    if (limit.limited) {
+      return jsonNoStore(
+        { valid: false, message: RATE_LIMITED_MESSAGE },
+        429,
+        { "Retry-After": String(limit.retryAfterSec) }
+      );
+    }
 
-  if (!slug || !token) {
+    if (!slug || !token) {
+      return jsonNoStore({ valid: false, message: INVALID_INVITE_MESSAGE }, 400);
+    }
+
+    let bound: string | null = null;
+    try {
+      bound = await resolveBoundTenant(request);
+    } catch {
+      return jsonNoStore({ valid: false, message: INVALID_INVITE_MESSAGE }, 400);
+    }
+    if (bound && canonicalTenantSlug(bound) !== slug) {
+      return jsonNoStore({ valid: false, message: CROSS_TENANT_HOST }, 403);
+    }
+
+    let db: ReturnType<typeof getServiceRoleDb> = null;
+    try {
+      db = getServiceRoleDb();
+    } catch {
+      return jsonNoStore({ valid: false, message: INVALID_INVITE_MESSAGE }, 400);
+    }
+    if (!db) {
+      return jsonNoStore({ valid: false, message: INVALID_INVITE_MESSAGE }, 400);
+    }
+
+    const fetched = await fetchInviteTenantRow(db, slug);
+    if (fetched.error || !fetched.row) {
+      // Generic 400 (identical to wrong/used token) so callers cannot enumerate valid slugs
+      // or receive 500 when tenant data cannot be reached.
+      return jsonNoStore({ valid: false, message: INVALID_INVITE_MESSAGE }, 400);
+    }
+
+    const row = fetched.row;
+    const invite = row.config_data?.passwordSetupInvite;
+    const check = await verifyPasswordSetupInvite(invite, token);
+    if (!check.ok) {
+      return jsonNoStore(
+        {
+          valid: false,
+          message: check.reason === "expired" ? EXPIRED_INVITE_MESSAGE : INVALID_INVITE_MESSAGE,
+        },
+        check.reason === "expired" ? 410 : 400
+      );
+    }
+
+    if (!tenantAllowsPasswordSetup(row)) {
+      return jsonNoStore({ valid: false, message: BLOCKED_TENANT_MESSAGE }, 403);
+    }
+
+    return jsonNoStore({
+      valid: true,
+      slug,
+      businessName: row.business_name || row.config_data?.brand?.name || slug,
+      adminEmail: check.email,
+      expiresAt: invite?.expiresAt,
+    });
+  } catch {
     return jsonNoStore({ valid: false, message: INVALID_INVITE_MESSAGE }, 400);
   }
-
-  const bound = await resolveBoundTenant(request);
-  if (bound && canonicalTenantSlug(bound) !== slug) {
-    return jsonNoStore({ valid: false, message: CROSS_TENANT_HOST }, 403);
-  }
-
-  const db = getServiceRoleDb();
-  if (!db) {
-    return jsonNoStore({ valid: false, message: "قاعدة البيانات غير مهيأة على الخادم" }, 503);
-  }
-
-  const fetched = await fetchInviteTenantRow(db, slug);
-  if (fetched.error) {
-    return jsonNoStore({ valid: false, message: "تعذّر التحقق من رابط الدعوة، حاول لاحقاً" }, 500);
-  }
-  if (!fetched.row) {
-    // Generic 400 (identical to wrong/used token) so callers cannot enumerate valid slugs.
-    return jsonNoStore({ valid: false, message: INVALID_INVITE_MESSAGE }, 400);
-  }
-
-  const row = fetched.row;
-  const invite = row.config_data?.passwordSetupInvite;
-  const check = await verifyPasswordSetupInvite(invite, token);
-  if (!check.ok) {
-    return jsonNoStore(
-      {
-        valid: false,
-        message: check.reason === "expired" ? EXPIRED_INVITE_MESSAGE : INVALID_INVITE_MESSAGE,
-      },
-      check.reason === "expired" ? 410 : 400
-    );
-  }
-
-  if (!tenantAllowsPasswordSetup(row)) {
-    return jsonNoStore({ valid: false, message: BLOCKED_TENANT_MESSAGE }, 403);
-  }
-
-  return jsonNoStore({
-    valid: true,
-    slug,
-    businessName: row.business_name || row.config_data?.brand?.name || slug,
-    adminEmail: check.email,
-    expiresAt: invite?.expiresAt,
-  });
 }
 
 export async function POST(request: Request) {
-  const ip = clientIpFromRequest(request);
-
-  let body: {
-    slug?: unknown;
-    token?: unknown;
-    password?: unknown;
-    confirmPassword?: unknown;
-  };
   try {
-    const parsed = await request.json();
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    const ip = clientIpFromRequest(request);
+
+    let body: {
+      slug?: unknown;
+      token?: unknown;
+      password?: unknown;
+      confirmPassword?: unknown;
+    };
+    try {
+      const parsed = await request.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        const rl = await setupPasswordRateLimiter.check(ip, null);
+        if (rl.limited) {
+          return jsonNoStore(
+            { success: false, message: RATE_LIMITED_MESSAGE },
+            429,
+            { "Retry-After": String(rl.retryAfterSec) }
+          );
+        }
+        return jsonNoStore({ success: false, message: "طلب غير صالح" }, 400);
+      }
+      body = parsed as typeof body;
+    } catch {
       const rl = await setupPasswordRateLimiter.check(ip, null);
       if (rl.limited) {
         return jsonNoStore(
@@ -141,155 +166,168 @@ export async function POST(request: Request) {
       }
       return jsonNoStore({ success: false, message: "طلب غير صالح" }, 400);
     }
-    body = parsed as typeof body;
-  } catch {
-    const rl = await setupPasswordRateLimiter.check(ip, null);
-    if (rl.limited) {
+
+    const slug = validateSlugParam(body.slug);
+    const token = typeof body.token === "string" ? body.token.trim() : "";
+
+    const limit = await setupPasswordRateLimiter.check(ip, token);
+    if (limit.limited) {
       return jsonNoStore(
         { success: false, message: RATE_LIMITED_MESSAGE },
         429,
-        { "Retry-After": String(rl.retryAfterSec) }
+        { "Retry-After": String(limit.retryAfterSec) }
       );
     }
-    return jsonNoStore({ success: false, message: "طلب غير صالح" }, 400);
-  }
 
-  const slug = validateSlugParam(body.slug);
-  const token = typeof body.token === "string" ? body.token.trim() : "";
-
-  const limit = await setupPasswordRateLimiter.check(ip, token);
-  if (limit.limited) {
-    return jsonNoStore(
-      { success: false, message: RATE_LIMITED_MESSAGE },
-      429,
-      { "Retry-After": String(limit.retryAfterSec) }
-    );
-  }
-
-  if (!slug || !token) {
-    return jsonNoStore({ success: false, message: INVALID_INVITE_MESSAGE }, 400);
-  }
-
-  const pwCheck = validateNewClientPasswordWithConfirm(body.password, body.confirmPassword);
-  if (!pwCheck.ok) {
-    return jsonNoStore({ success: false, message: pwCheck.message }, 400);
-  }
-
-  const bound = await resolveBoundTenant(request);
-  if (bound && canonicalTenantSlug(bound) !== slug) {
-    return jsonNoStore({ success: false, message: CROSS_TENANT_HOST }, 403);
-  }
-
-  const db = getServiceRoleDb();
-  if (!db) {
-    return jsonNoStore({ success: false, message: "قاعدة البيانات غير مهيأة على الخادم" }, 503);
-  }
-
-  const adminPasswordHash = await sha256Hex(pwCheck.cleanPassword);
-
-  const cas = await casUpdateTenantConfig<
-    { businessName: string; adminEmail: string },
-    { status: number; message: string }
-  >(db, slug, async (row) => {
-    const currentConfig = row.config_data || {};
-    const invite = currentConfig.passwordSetupInvite;
-    const check = await verifyPasswordSetupInvite(invite, token);
-    if (!check.ok) {
-      return {
-        kind: "abort",
-        abort: {
-          status: check.reason === "expired" ? 410 : 400,
-          message:
-            check.reason === "expired" ? EXPIRED_INVITE_MESSAGE : INVALID_INVITE_MESSAGE,
-        },
-      };
-    }
-
-    if (!tenantAllowsPasswordSetup(row)) {
-      return {
-        kind: "abort",
-        abort: { status: 403, message: BLOCKED_TENANT_MESSAGE },
-      };
-    }
-
-    const collision = await checkInviteEmailCollision(db, check.email, slug);
-    if (!collision.ok) {
-      return {
-        kind: "abort",
-        abort: {
-          status: collision.reason === "db_error" ? 500 : 409,
-          message: collision.message || INVALID_INVITE_MESSAGE,
-        },
-      };
-    }
-
-    const nowIso = new Date().toISOString();
-    const { passwordSetupInvite: _consumed, ...restConfig } = currentConfig;
-    const nextConfig: MkenConfig = {
-      ...restConfig,
-      adminEmail: check.email,
-      adminPasswordHash,
-      passwordSetAt: nowIso,
-      updatedAt: nowIso,
-    };
-
-    return {
-      kind: "update",
-      nextConfig,
-      guardTokenHash: invite!.tokenHash,
-      result: {
-        businessName: row.business_name || currentConfig.brand?.name || slug,
-        adminEmail: check.email,
-      },
-    };
-  });
-
-  if (!cas.ok) {
-    if (cas.kind === "not_found") {
+    if (!slug || !token) {
       return jsonNoStore({ success: false, message: INVALID_INVITE_MESSAGE }, 400);
     }
-    if (cas.kind === "abort") {
-      return jsonNoStore({ success: false, message: cas.abort.message }, cas.abort.status);
+
+    const pwCheck = validateNewClientPasswordWithConfirm(body.password, body.confirmPassword);
+    if (!pwCheck.ok) {
+      return jsonNoStore({ success: false, message: pwCheck.message }, 400);
     }
-    if (cas.kind === "conflict") {
+
+    let bound: string | null = null;
+    try {
+      bound = await resolveBoundTenant(request);
+    } catch {
+      return jsonNoStore({ success: false, message: INVALID_INVITE_MESSAGE }, 400);
+    }
+    if (bound && canonicalTenantSlug(bound) !== slug) {
+      return jsonNoStore({ success: false, message: CROSS_TENANT_HOST }, 403);
+    }
+
+    let db: ReturnType<typeof getServiceRoleDb> = null;
+    try {
+      db = getServiceRoleDb();
+    } catch {
+      return jsonNoStore({ success: false, message: INVALID_INVITE_MESSAGE }, 400);
+    }
+    if (!db) {
+      return jsonNoStore({ success: false, message: INVALID_INVITE_MESSAGE }, 400);
+    }
+
+    const adminPasswordHash = await sha256Hex(pwCheck.cleanPassword);
+
+    const cas = await casUpdateTenantConfig<
+      { businessName: string; adminEmail: string },
+      { status: number; message: string }
+    >(db, slug, async (row) => {
+      const currentConfig = row.config_data || {};
+      const invite = currentConfig.passwordSetupInvite;
+      const check = await verifyPasswordSetupInvite(invite, token);
+      if (!check.ok) {
+        return {
+          kind: "abort",
+          abort: {
+            status: check.reason === "expired" ? 410 : 400,
+            message:
+              check.reason === "expired" ? EXPIRED_INVITE_MESSAGE : INVALID_INVITE_MESSAGE,
+          },
+        };
+      }
+
+      if (!tenantAllowsPasswordSetup(row)) {
+        return {
+          kind: "abort",
+          abort: { status: 403, message: BLOCKED_TENANT_MESSAGE },
+        };
+      }
+
+      const collision = await checkInviteEmailCollision(db, check.email, slug);
+      if (!collision.ok) {
+        return {
+          kind: "abort",
+          abort: {
+            status: collision.reason === "db_error" ? 503 : 409,
+            message: collision.message || INVALID_INVITE_MESSAGE,
+          },
+        };
+      }
+
+      const nowIso = new Date().toISOString();
+      const { passwordSetupInvite: _consumed, ...restConfig } = currentConfig;
+      const nextConfig: MkenConfig = {
+        ...restConfig,
+        adminEmail: check.email,
+        adminPasswordHash,
+        passwordSetAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      return {
+        kind: "update",
+        nextConfig,
+        guardTokenHash: invite!.tokenHash,
+        result: {
+          businessName: row.business_name || currentConfig.brand?.name || slug,
+          adminEmail: check.email,
+        },
+      };
+    });
+
+    if (!cas.ok) {
+      if (cas.kind === "not_found" || (cas.kind === "db_error" && cas.phase === "read")) {
+        return jsonNoStore({ success: false, message: INVALID_INVITE_MESSAGE }, 400);
+      }
+      if (cas.kind === "abort") {
+        return jsonNoStore({ success: false, message: cas.abort.message }, cas.abort.status);
+      }
+      if (cas.kind === "conflict") {
+        return jsonNoStore(
+          { success: false, message: "تعذّر حفظ كلمة المرور بسبب تحديث متزامن، حاول مرة أخرى." },
+          409
+        );
+      }
       return jsonNoStore(
-        { success: false, message: "تعذّر حفظ كلمة المرور بسبب تحديث متزامن، حاول مرة أخرى." },
-        409
+        { success: false, message: "تعذّر حفظ كلمة المرور، يرجى المحاولة لاحقاً." },
+        503
       );
     }
-    return jsonNoStore(
-      { success: false, message: "تعذّر حفظ كلمة المرور، يرجى المحاولة لاحقاً." },
-      500
-    );
+
+    const session: AdminSession = {
+      email: cas.result.adminEmail,
+      role: "client",
+      clientSlug: slug,
+    };
+    const pinned = pinAdminSessionToBoundHost(session, bound);
+    let sessionToken: string | null = null;
+    try {
+      sessionToken = pinned ? await createSessionToken(pinned) : null;
+    } catch {
+      sessionToken = null;
+    }
+    let features = null;
+    if (pinned && sessionToken) {
+      try {
+        features = await featuresForSession(pinned);
+      } catch {
+        features = null;
+      }
+    }
+    const redirect = sessionToken
+      ? features
+        ? clientAdminHome(features)
+        : "/admin/client"
+      : "/admin/login";
+
+    const response = jsonNoStore({
+      success: true,
+      slug,
+      businessName: cas.result.businessName,
+      adminEmail: cas.result.adminEmail,
+      loggedIn: Boolean(sessionToken),
+      redirect,
+      message: "تم تعيين كلمة المرور وتفعيل حسابك بنجاح!",
+    });
+
+    if (sessionToken) {
+      await applySessionCookie(response, sessionToken);
+    }
+
+    return response;
+  } catch {
+    return jsonNoStore({ success: false, message: INVALID_INVITE_MESSAGE }, 400);
   }
-
-  const session: AdminSession = {
-    email: cas.result.adminEmail,
-    role: "client",
-    clientSlug: slug,
-  };
-  const pinned = pinAdminSessionToBoundHost(session, bound);
-  const sessionToken = pinned ? await createSessionToken(pinned) : null;
-  const features = pinned && sessionToken ? await featuresForSession(pinned) : null;
-  const redirect = sessionToken
-    ? features
-      ? clientAdminHome(features)
-      : "/admin/client"
-    : "/admin/login";
-
-  const response = jsonNoStore({
-    success: true,
-    slug,
-    businessName: cas.result.businessName,
-    adminEmail: cas.result.adminEmail,
-    loggedIn: Boolean(sessionToken),
-    redirect,
-    message: "تم تعيين كلمة المرور وتفعيل حسابك بنجاح!",
-  });
-
-  if (sessionToken) {
-    await applySessionCookie(response, sessionToken);
-  }
-
-  return response;
 }

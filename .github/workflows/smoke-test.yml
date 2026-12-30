@@ -70,5 +70,8 @@ jobs:
         node tests/merchant-portal-audit.test.cjs
         node tests/tenants-saj-rewa-fixes.test.cjs
 
+    - name: Run Password Setup Invite Test Suite
+      run: node tests/password-setup-invite.test.cjs
+
     - name: Prove legacy and queue URLs resolve in mkn
       run: node scripts/verify-api-routes.cjs

@@ -249,54 +249,62 @@ export async function checkInviteEmailCollision(
   // 1) email column, 2) config_data->>adminEmail, 3) config_data->passwordSetupInvite->>email
   const candidateRows: TenantRow[] = [];
 
-  const byEmailCol = await db
-    .from(TENANT_TABLE)
-    .select("tenant_slug, email, config_data")
-    .ilike("email", email)
-    .limit(25);
-  if (byEmailCol.error) {
-    if (!isMissingRelationOrColumnError(byEmailCol.error)) {
+  try {
+    const byEmailCol = await db
+      .from(TENANT_TABLE)
+      .select("tenant_slug, email, config_data")
+      .ilike("email", email)
+      .limit(25);
+    if (byEmailCol.error) {
+      if (!isMissingRelationOrColumnError(byEmailCol.error)) {
+        return {
+          ok: false,
+          reason: "db_error",
+          message: "تعذّر التحقق من توفر البريد الإلكتروني، حاول مرة أخرى",
+        };
+      }
+    } else if (Array.isArray(byEmailCol.data)) {
+      candidateRows.push(...(byEmailCol.data as TenantRow[]));
+    }
+
+    const byConfigAdminEmail = await db
+      .from(TENANT_TABLE)
+      .select("tenant_slug, config_data")
+      .ilike("config_data->>adminEmail", email)
+      .limit(25);
+    if (byConfigAdminEmail.error) {
       return {
         ok: false,
         reason: "db_error",
         message: "تعذّر التحقق من توفر البريد الإلكتروني، حاول مرة أخرى",
       };
     }
-  } else if (Array.isArray(byEmailCol.data)) {
-    candidateRows.push(...(byEmailCol.data as TenantRow[]));
-  }
+    if (Array.isArray(byConfigAdminEmail.data)) {
+      candidateRows.push(...(byConfigAdminEmail.data as TenantRow[]));
+    }
 
-  const byConfigAdminEmail = await db
-    .from(TENANT_TABLE)
-    .select("tenant_slug, config_data")
-    .ilike("config_data->>adminEmail", email)
-    .limit(25);
-  if (byConfigAdminEmail.error) {
+    const byInviteEmail = await db
+      .from(TENANT_TABLE)
+      .select("tenant_slug, config_data")
+      .ilike("config_data->passwordSetupInvite->>email", email)
+      .limit(25);
+    if (byInviteEmail.error) {
+      if (!isMissingRelationOrColumnError(byInviteEmail.error)) {
+        return {
+          ok: false,
+          reason: "db_error",
+          message: "تعذّر التحقق من توفر البريد الإلكتروني، حاول مرة أخرى",
+        };
+      }
+    } else if (Array.isArray(byInviteEmail.data)) {
+      candidateRows.push(...(byInviteEmail.data as TenantRow[]));
+    }
+  } catch {
     return {
       ok: false,
       reason: "db_error",
       message: "تعذّر التحقق من توفر البريد الإلكتروني، حاول مرة أخرى",
     };
-  }
-  if (Array.isArray(byConfigAdminEmail.data)) {
-    candidateRows.push(...(byConfigAdminEmail.data as TenantRow[]));
-  }
-
-  const byInviteEmail = await db
-    .from(TENANT_TABLE)
-    .select("tenant_slug, config_data")
-    .ilike("config_data->passwordSetupInvite->>email", email)
-    .limit(25);
-  if (byInviteEmail.error) {
-    if (!isMissingRelationOrColumnError(byInviteEmail.error)) {
-      return {
-        ok: false,
-        reason: "db_error",
-        message: "تعذّر التحقق من توفر البريد الإلكتروني، حاول مرة أخرى",
-      };
-    }
-  } else if (Array.isArray(byInviteEmail.data)) {
-    candidateRows.push(...(byInviteEmail.data as TenantRow[]));
   }
 
   for (const row of candidateRows) {
@@ -595,23 +603,29 @@ export async function fetchInviteTenantRow(
   let lastError: string | undefined;
 
   for (const plan of ROW_SELECT_PLANS) {
-    const res = await db
-      .from(TENANT_TABLE)
-      .select(plan.columns)
-      .eq("tenant_slug", cleanSlug)
-      .maybeSingle();
-
-    if (!res.error) {
-      return {
-        row: (res.data as InviteTenantRow | null) ?? null,
-        hasUpdatedAtCol: plan.hasUpdatedAtCol,
-      };
+    let res: { data?: unknown; error?: { code?: string; message?: string } | null } | null;
+    try {
+      res = await db
+        .from(TENANT_TABLE)
+        .select(plan.columns)
+        .eq("tenant_slug", cleanSlug)
+        .maybeSingle();
+    } catch {
+      return { row: null, hasUpdatedAtCol: false, error: "db_error" };
     }
 
-    lastError = res.error.message || "db_error";
-    if (!isMissingRelationOrColumnError(res.error)) {
-      return { row: null, hasUpdatedAtCol: false, error: lastError };
+    if (!res || res.error) {
+      lastError = res?.error?.message || "db_error";
+      if (!res?.error || !isMissingRelationOrColumnError(res.error)) {
+        return { row: null, hasUpdatedAtCol: false, error: lastError };
+      }
+      continue;
     }
+
+    return {
+      row: (res.data as InviteTenantRow | null) ?? null,
+      hasUpdatedAtCol: plan.hasUpdatedAtCol,
+    };
   }
 
   return { row: null, hasUpdatedAtCol: false, error: lastError || "db_error" };
@@ -631,7 +645,12 @@ export type CasMutatorOutcome<TResult, TAbort> =
 
 export type CasUpdateResult<TResult, TAbort> =
   | { ok: true; row: InviteTenantRow; result: TResult }
-  | { ok: false; kind: "not_found" | "conflict" | "db_error"; message?: string }
+  | {
+      ok: false;
+      kind: "not_found" | "conflict" | "db_error";
+      phase?: "read" | "write";
+      message?: string;
+    }
   | { ok: false; kind: "abort"; abort: TAbort };
 
 /**
@@ -652,7 +671,7 @@ export async function casUpdateTenantConfig<TResult, TAbort>(
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const fetched = await fetchInviteTenantRow(db, cleanSlug);
     if (fetched.error) {
-      return { ok: false, kind: "db_error", message: fetched.error };
+      return { ok: false, kind: "db_error", phase: "read", message: fetched.error };
     }
     if (!fetched.row) {
       return { ok: false, kind: "not_found" };
@@ -669,27 +688,36 @@ export async function casUpdateTenantConfig<TResult, TAbort>(
       ? { config_data: outcome.nextConfig, updated_at: nowIso }
       : { config_data: outcome.nextConfig };
 
-    let query = db.from(TENANT_TABLE).update(patch).eq("tenant_slug", cleanSlug);
+    let data: unknown;
+    let error: { message?: string } | null = null;
+    try {
+      let query = db.from(TENANT_TABLE).update(patch).eq("tenant_slug", cleanSlug);
 
-    if (outcome.guardTokenHash) {
-      query = query.filter(
-        "config_data->passwordSetupInvite->>tokenHash",
-        "eq",
-        outcome.guardTokenHash
-      );
-    }
-
-    if (fetched.hasUpdatedAtCol) {
-      if (row.updated_at == null) {
-        query = query.is("updated_at", null);
-      } else {
-        query = query.eq("updated_at", row.updated_at);
+      if (outcome.guardTokenHash) {
+        query = query.filter(
+          "config_data->passwordSetupInvite->>tokenHash",
+          "eq",
+          outcome.guardTokenHash
+        );
       }
+
+      if (fetched.hasUpdatedAtCol) {
+        if (row.updated_at == null) {
+          query = query.is("updated_at", null);
+        } else {
+          query = query.eq("updated_at", row.updated_at);
+        }
+      }
+
+      const res = await query.select("tenant_slug");
+      data = res?.data;
+      error = res?.error ?? null;
+    } catch {
+      return { ok: false, kind: "db_error", phase: "write", message: "db_error" };
     }
 
-    const { data, error } = await query.select("tenant_slug");
     if (error) {
-      return { ok: false, kind: "db_error", message: error.message || "db_error" };
+      return { ok: false, kind: "db_error", phase: "write", message: error.message || "db_error" };
     }
 
     if (Array.isArray(data) && data.length > 0) {

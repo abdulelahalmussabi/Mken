@@ -270,11 +270,48 @@ function createMockSupabase(initialState = {}) {
 
   return {
     from,
+    auth: {
+      signInWithPassword: async () => ({
+        data: { user: null, session: null },
+        error: { message: "Invalid login credentials" },
+      }),
+      signOut: async () => ({ error: null }),
+    },
     tenants,
     setOnBeforeUpdate(fn) {
       onBeforeUpdate = fn;
     },
   };
+}
+
+const SUPABASE_ANON_ENV_KEYS = [
+  "SUPABASE_URL",
+  "NEXT_PUBLIC_SUPABASE_URL",
+  "SUPABASE_KEY",
+  "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+  "SUPABASE_ANON_KEY",
+];
+
+async function withSupabaseAnonEnv(overrides, fn) {
+  const saved = {};
+  for (const key of SUPABASE_ANON_ENV_KEYS) {
+    saved[key] = process.env[key];
+    delete process.env[key];
+  }
+  if (overrides) {
+    for (const [key, value] of Object.entries(overrides)) {
+      if (value === undefined || value === null) delete process.env[key];
+      else process.env[key] = String(value);
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    for (const key of SUPABASE_ANON_ENV_KEYS) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  }
 }
 
 function buildTestHarness(initialState = {}) {
@@ -287,6 +324,9 @@ function buildTestHarness(initialState = {}) {
   let activeSession = null;
   let activeBoundTenant = null;
   let activeRequestHost = "www.mken.live";
+  let serviceDbGetter = () => mockDb;
+  let supabaseClientFactory = () => mockDb;
+  let boundTenantResolver = async () => activeBoundTenant;
 
   const nextHeadersStub = {
     cookies: async () => ({
@@ -299,7 +339,7 @@ function buildTestHarness(initialState = {}) {
   const baseStubs = {
     "next/server": nextServerStub,
     "next/headers": nextHeadersStub,
-    "@supabase/supabase-js": { createClient: () => mockDb },
+    "@supabase/supabase-js": { createClient: (...args) => supabaseClientFactory(...args) },
   };
 
   const sessionMod = loadTs("mkn-theme/src/lib/auth/session.ts", baseStubs, cache);
@@ -316,8 +356,8 @@ function buildTestHarness(initialState = {}) {
     "@/lib/mken/bound-host": {
       CROSS_TENANT_HOST: "هذا النطاق مخصص لمنشأة أخرى. سجّل الدخول من نطاق منشأتك.",
       hostnameFromHeaders: (h) => (h.get("x-forwarded-host") || h.get("host") || "").split(":")[0].toLowerCase(),
-      resolveBoundTenant: async () => activeBoundTenant,
-      resolveBoundTenantFromHostname: async () => activeBoundTenant,
+      resolveBoundTenant: async (...args) => boundTenantResolver(...args),
+      resolveBoundTenantFromHostname: async (...args) => boundTenantResolver(...args),
       pinAdminSessionToBoundHost: (session, boundSlug) => {
         if (!session) return null;
         if (!boundSlug) return session;
@@ -331,10 +371,12 @@ function buildTestHarness(initialState = {}) {
     },
     "@/lib/mken/tenant": {
       ...tenantMod,
-      getServiceRoleDb: () => mockDb,
-      getTenantDb: () => mockDb,
+      getServiceRoleDb: () => serviceDbGetter(),
+      getTenantDb: () => serviceDbGetter(),
       findTenantByAdminEmail: async (email) => {
-        const res = await mockDb
+        const db = serviceDbGetter();
+        if (!db) return null;
+        const res = await db
           .from("mken_saas_clients")
           .select("tenant_slug, config_data")
           .or(`email.ilike.${email},config_data->>adminEmail.ilike.${email}`)
@@ -380,6 +422,15 @@ function buildTestHarness(initialState = {}) {
     },
     setRequestHost: (h) => {
       activeRequestHost = h;
+    },
+    setServiceDbGetter: (fn) => {
+      serviceDbGetter = fn;
+    },
+    setSupabaseClientFactory: (fn) => {
+      supabaseClientFactory = fn;
+    },
+    setBoundTenantResolver: (fn) => {
+      boundTenantResolver = fn;
     },
   };
 }
@@ -903,34 +954,64 @@ describe("6. Regeneration, revocation, single-use atomicity, concurrency & /api/
     const reuseRes = await h.setupRoute.POST(submitReq("10.1.0.3"));
     assert.equal(reuseRes.status, 400);
 
-    // End-to-end verification: the stored hash logs in via /api/admin/login unchanged!
-    const loginOk = await h.loginRoute.POST(
-      new Request("https://www.mken.live/api/admin/login", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-forwarded-for": "10.2.0.1" },
-        body: JSON.stringify({
-          email: "MERCHANT@BESTSTORE.TEST",
-          password: chosenCred,
-        }),
-      })
-    );
-    assert.equal(loginOk.status, 200);
-    const loginOkBody = await loginOk.json();
-    assert.equal(loginOkBody.success, true);
-    assert.equal(loginOkBody.role, "client");
-    assert.equal(loginOkBody.clientSlug, "beststore");
+    // End-to-end verification: the stored hash logs in via /api/admin/login unchanged,
+    // and wrong passwords return 401 deterministically whether Supabase env vars are unset,
+    // set with auth rejection, or throwing inside createClient/signInWithPassword.
+    const postLogin = (email, cred, ip) =>
+      h.loginRoute.POST(
+        new Request("https://www.mken.live/api/admin/login", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-forwarded-for": ip },
+          body: JSON.stringify({ email, password: cred }),
+        })
+      );
 
-    const loginWrong = await h.loginRoute.POST(
-      new Request("https://www.mken.live/api/admin/login", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-forwarded-for": "10.2.0.2" },
-        body: JSON.stringify({
-          email: "merchant@beststore.test",
-          password: "WrongPassword999",
-        }),
-      })
+    await withSupabaseAnonEnv(null, async () => {
+      const loginOk = await postLogin("MERCHANT@BESTSTORE.TEST", chosenCred, "10.2.0.1");
+      assert.equal(loginOk.status, 200);
+      const loginOkBody = await loginOk.json();
+      assert.equal(loginOkBody.success, true);
+      assert.equal(loginOkBody.role, "client");
+      assert.equal(loginOkBody.clientSlug, "beststore");
+
+      const loginWrong = await postLogin("merchant@beststore.test", "WrongPassword999", "10.2.0.2");
+      assert.equal(loginWrong.status, 401);
+    });
+
+    await withSupabaseAnonEnv(
+      { SUPABASE_URL: "https://dummy-project.supabase.test", SUPABASE_KEY: "dummy-anon-key" },
+      async () => {
+        // Mock Supabase client rejecting invalid credentials
+        const loginOk = await postLogin("MERCHANT@BESTSTORE.TEST", chosenCred, "10.2.0.3");
+        assert.equal(loginOk.status, 200);
+
+        const loginWrong = await postLogin("merchant@beststore.test", "WrongPassword999", "10.2.0.4");
+        assert.equal(loginWrong.status, 401);
+
+        // Production fix stands on its own when createClient throws
+        h.setSupabaseClientFactory(() => {
+          throw new Error("Simulated createClient failure");
+        });
+        const loginWrongClientThrow = await postLogin("merchant@beststore.test", "WrongPassword999", "10.2.0.5");
+        assert.equal(loginWrongClientThrow.status, 401);
+        const loginOkClientThrow = await postLogin("MERCHANT@BESTSTORE.TEST", chosenCred, "10.2.0.6");
+        assert.equal(loginOkClientThrow.status, 200);
+
+        // Production fix stands on its own when signInWithPassword throws
+        h.setSupabaseClientFactory(() => ({
+          auth: {
+            signInWithPassword: async () => {
+              throw new Error("Simulated auth network failure");
+            },
+            signOut: async () => ({ error: null }),
+          },
+        }));
+        const loginWrongSignInThrow = await postLogin("merchant@beststore.test", "WrongPassword999", "10.2.0.7");
+        assert.equal(loginWrongSignInThrow.status, 401);
+        const loginOkSignInThrow = await postLogin("MERCHANT@BESTSTORE.TEST", chosenCred, "10.2.0.8");
+        assert.equal(loginOkSignInThrow.status, 200);
+      }
     );
-    assert.equal(loginWrong.status, 401);
   });
 });
 
@@ -1118,5 +1199,222 @@ describe("8. Super-admin-only UI rendering & no token logging", () => {
       const src = readText(rel);
       assert.equal(/\bconsole\.(?:log|warn|error|info|debug)\b/.test(src), false, `Must not console-log in ${rel}`);
     }
+  });
+});
+
+describe("9. Fake/unverifiable tokens return generic 4xx even when DB errors, throws, or is unconfigured", () => {
+  const sampleCred = "ValidPass2026";
+  const fakeTokens = ["fake", "fake-token-0123456789abcdef0123456789abcdef"];
+
+  function createErrorDb(errObj) {
+    const chain = {
+      select: () => chain,
+      update: () => chain,
+      eq: () => chain,
+      is: () => chain,
+      ilike: () => chain,
+      filter: () => chain,
+      limit: () => chain,
+      maybeSingle: async () => ({ data: null, error: errObj }),
+      then: (resolve, reject) => Promise.resolve({ data: null, error: errObj }).then(resolve, reject),
+    };
+    return { from: () => chain };
+  }
+
+  function createAsyncThrowingDb(errMessage) {
+    const chain = {
+      select: () => chain,
+      update: () => chain,
+      eq: () => chain,
+      is: () => chain,
+      ilike: () => chain,
+      filter: () => chain,
+      limit: () => chain,
+      maybeSingle: async () => {
+        throw new Error(errMessage);
+      },
+      then: (resolve, reject) => Promise.reject(new Error(errMessage)).then(resolve, reject),
+    };
+    return { from: () => chain };
+  }
+
+  it("returns generic 400 (no-store, no detail leak) for GET and POST when DB returns an error, throws, or is unconfigured", async () => {
+    const scenarios = [
+      {
+        name: "DB returns permission denied error",
+        secretDetail: "permission denied for table mken_saas_clients",
+        configure: (h) => {
+          h.setServiceDbGetter(() =>
+            createErrorDb({ code: "42501", message: "permission denied for table mken_saas_clients" })
+          );
+        },
+      },
+      {
+        name: "DB returns invalid API key error",
+        secretDetail: "Invalid API key",
+        configure: (h) => {
+          h.setServiceDbGetter(() => createErrorDb({ message: "Invalid API key" }));
+        },
+      },
+      {
+        name: "DB client factory throws synchronously",
+        secretDetail: "Invalid supabaseUrl internal-secret",
+        configure: (h) => {
+          h.setServiceDbGetter(() => {
+            throw new Error("Invalid supabaseUrl internal-secret");
+          });
+        },
+      },
+      {
+        name: "DB client .from() throws synchronously",
+        secretDetail: "sync-from-boom",
+        configure: (h) => {
+          h.setServiceDbGetter(() => ({
+            from: () => {
+              throw new Error("sync-from-boom");
+            },
+          }));
+        },
+      },
+      {
+        name: "DB client query rejects asynchronously",
+        secretDetail: "ECONNREFUSED db.internal",
+        configure: (h) => {
+          h.setServiceDbGetter(() => createAsyncThrowingDb("ECONNREFUSED db.internal"));
+        },
+      },
+      {
+        name: "DB not configured (getServiceRoleDb returns null)",
+        secretDetail: "SUPABASE_SERVICE_ROLE_KEY",
+        configure: (h) => {
+          h.setServiceDbGetter(() => null);
+        },
+      },
+      {
+        name: "bound-host resolution throws",
+        secretDetail: "custom-domain-db-error",
+        configure: (h) => {
+          h.setBoundTenantResolver(async () => {
+            throw new Error("custom-domain-db-error");
+          });
+        },
+      },
+    ];
+
+    let ipCounter = 1;
+    for (const scenario of scenarios) {
+      const h = buildTestHarness();
+      h.inviteLib.setupPasswordRateLimiter.reset();
+      scenario.configure(h);
+
+      for (const fakeTok of fakeTokens) {
+        const getIp = `198.51.100.${ipCounter++}`;
+        const getRes = await h.setupRoute.GET(
+          new Request("https://preview.example.vercel.app/api/auth/setup-password?slug=beststore", {
+            headers: {
+              "x-setup-token": fakeTok,
+              "x-forwarded-for": getIp,
+            },
+          })
+        );
+        assert.equal(
+          getRes.status,
+          400,
+          `GET should return 400 for ${scenario.name} (token=${fakeTok}), got ${getRes.status}`
+        );
+        assertNoStoreHeaders(getRes);
+        const getBody = await getRes.json();
+        assert.equal(getBody.valid, false);
+        assert.equal(getBody.message, h.inviteLib.INVALID_INVITE_MESSAGE);
+        assert.equal(JSON.stringify(getBody).includes(scenario.secretDetail), false);
+
+        const postIp = `198.51.100.${ipCounter++}`;
+        const postRes = await h.setupRoute.POST(
+          new Request("https://preview.example.vercel.app/api/auth/setup-password", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-forwarded-for": postIp,
+            },
+            body: JSON.stringify({
+              slug: "beststore",
+              token: fakeTok,
+              password: sampleCred,
+              confirmPassword: sampleCred,
+            }),
+          })
+        );
+        assert.equal(
+          postRes.status,
+          400,
+          `POST should return 400 for ${scenario.name} (token=${fakeTok}), got ${postRes.status}`
+        );
+        assertNoStoreHeaders(postRes);
+        const postBody = await postRes.json();
+        assert.equal(postBody.success, false);
+        assert.equal(postBody.message, h.inviteLib.INVALID_INVITE_MESSAGE);
+        assert.equal(JSON.stringify(postBody).includes(scenario.secretDetail), false);
+      }
+    }
+  });
+
+  it("keeps rate limiting active on /api/auth/setup-password even when DB is not configured", async () => {
+    const h = buildTestHarness();
+    h.inviteLib.setupPasswordRateLimiter.reset();
+    h.setServiceDbGetter(() => null);
+
+    const sharedTok = "unconfigured-db-probe-token-0123456789";
+    let lastRes = null;
+    for (let i = 0; i < h.inviteLib.SETUP_TOKEN_RATE_LIMIT + 1; i++) {
+      lastRes = await h.setupRoute.GET(
+        new Request("https://preview.example.vercel.app/api/auth/setup-password?slug=beststore", {
+          headers: {
+            "x-setup-token": sharedTok,
+            "x-forwarded-for": `203.0.113.${50 + i}`,
+          },
+        })
+      );
+    }
+    assert.equal(lastRes.status, 429);
+    assertNoStoreHeaders(lastRes);
+    assert.ok(Number(lastRes.headers.get("retry-after")) >= 1);
+  });
+
+  it("keeps 503 on admin invite API for missing/unusable DB and never leaks internal error details", async () => {
+    const h = buildTestHarness();
+    h.setSession({ email: "admin@mken.live", role: "super" });
+    const ctx = { params: Promise.resolve({ slug: "beststore" }) };
+
+    h.setServiceDbGetter(() => null);
+    const missingGet = await h.inviteRoute.GET(
+      new Request("https://www.mken.live/api/clients/beststore/invite", { method: "GET" }),
+      ctx
+    );
+    assert.equal(missingGet.status, 503);
+    assertNoStoreHeaders(missingGet);
+
+    h.setServiceDbGetter(() => {
+      throw new Error("secret-service-url-detail");
+    });
+    const throwingCreatePost = await h.inviteRoute.POST(
+      new Request("https://www.mken.live/api/clients/beststore/invite", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ adminEmail: "owner@beststore.test" }),
+      }),
+      ctx
+    );
+    assert.equal(throwingCreatePost.status, 503);
+    assertNoStoreHeaders(throwingCreatePost);
+    assert.equal(JSON.stringify(await throwingCreatePost.json()).includes("secret-service-url-detail"), false);
+
+    h.setServiceDbGetter(() => createAsyncThrowingDb("secret-postgres-detail"));
+    const throwingQueryDel = await h.inviteRoute.DELETE(
+      new Request("https://www.mken.live/api/clients/beststore/invite", { method: "DELETE" }),
+      ctx
+    );
+    assert.equal(throwingQueryDel.status, 500);
+    assertNoStoreHeaders(throwingQueryDel);
+    assert.equal(JSON.stringify(await throwingQueryDel.json()).includes("secret-postgres-detail"), false);
   });
 });
