@@ -159,6 +159,8 @@ function scrubPublicConfigData(rawConfig) {
   }
   delete data.adminPasswordHash;
   delete data.adminEmail;
+  delete data.passwordSetupInvite;
+  delete data.passwordSetAt;
   delete data.gbp;
   delete data.adsGoogle;
   delete data.adsMeta;
@@ -194,7 +196,7 @@ function mergePreservingServerSecrets(existingConfig, incomingConfig) {
   if (existing.zatca && !next.zatca) {
     next.zatca = existing.zatca;
   }
-  ['adminPasswordHash', 'adminEmail', 'gbp', 'adsGoogle', 'adsMeta', 'preview'].forEach(function (key) {
+  ['adminPasswordHash', 'adminEmail', 'passwordSetupInvite', 'passwordSetAt', 'gbp', 'adsGoogle', 'adsMeta', 'preview'].forEach(function (key) {
     if (existing[key] !== undefined && next[key] === undefined) {
       next[key] = existing[key];
     }
@@ -753,6 +755,8 @@ async function handleAdminOperations(req, res) {
         delete clean.payment.webhookSecret;
       }
       delete clean.moyasar;
+      delete clean.adminPasswordHash;
+      delete clean.passwordSetupInvite;
       if (clean.zatca && typeof clean.zatca === 'object') {
         delete clean.zatca.privateKey;
         delete clean.zatca.certificate;

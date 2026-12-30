@@ -522,6 +522,12 @@ export async function proxy(request: NextRequest) {
   }
 
   const next = nextWithLocale();
+  if (pathname === "/setup-password" || pathname.startsWith("/setup-password/")) {
+    next.headers.set("Referrer-Policy", "no-referrer");
+    next.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    next.headers.set("Pragma", "no-cache");
+    next.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  }
   if (!tenant) return next;
   try {
     return await attachUnclaimedRobotsHeader(next, tenant);

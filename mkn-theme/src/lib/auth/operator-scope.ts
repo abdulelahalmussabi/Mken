@@ -31,6 +31,9 @@ export function operatorScopedRequestAllowed(pathname: string, method: string): 
   if (verb === "DELETE" && path !== "/api/admin/session") {
     return false;
   }
+  if (/^\/api\/clients\/[^/]+\/invite(?:\/|$)/i.test(path)) {
+    return false;
+  }
   return OPERATOR_API_RULES.some(
     (rule) =>
       (path === rule.prefix || path.startsWith(`${rule.prefix}/`)) &&

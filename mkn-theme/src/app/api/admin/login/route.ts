@@ -220,36 +220,47 @@ async function supabasePasswordLogin(
   const env = publicAnonEnv();
   if (!env) return null;
 
-  const sb = createClient(env.url, env.anon, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  });
+  try {
+    const sb = createClient(env.url, env.anon, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
 
-  const signedIn = await withTimeout(sb.auth.signInWithPassword({ email, password }), AUTH_TIMEOUT_MS);
-  if (!signedIn || signedIn.error || !signedIn.data.user) return null;
-
-  const user = signedIn.data.user;
-  const userEmail = (user.email || email).trim().toLowerCase();
-  let tenant: TenantRow | null = null;
-
-  const serviceDb = getServiceRoleDb();
-  if (serviceDb) {
-    const owned = await withTimeout(
-      serviceDb
-        .from(TENANT_TABLE)
-        .select(
-          "tenant_slug, business_name, email, phone, subscription_status, subscription_start, subscription_end, config_data, created_at"
-        )
-        .eq("owner_id", user.id)
-        .limit(1)
-        .maybeSingle(),
-      4_000
+    const signedIn = await withTimeout(
+      sb.auth.signInWithPassword({ email, password }),
+      AUTH_TIMEOUT_MS
     );
+    if (!signedIn || signedIn.error || !signedIn.data?.user) return null;
 
-    if (owned && !owned.error && owned.data) tenant = owned.data as TenantRow;
+    const user = signedIn.data.user;
+    const userEmail = (user.email || email).trim().toLowerCase();
+    let tenant: TenantRow | null = null;
+
+    const serviceDb = getServiceRoleDb();
+    if (serviceDb) {
+      const owned = await withTimeout(
+        serviceDb
+          .from(TENANT_TABLE)
+          .select(
+            "tenant_slug, business_name, email, phone, subscription_status, subscription_start, subscription_end, config_data, created_at"
+          )
+          .eq("owner_id", user.id)
+          .limit(1)
+          .maybeSingle(),
+        4_000
+      );
+
+      if (owned && !owned.error && owned.data) tenant = owned.data as TenantRow;
+    }
+
+    try {
+      await withTimeout(sb.auth.signOut(), 2_000);
+    } catch {
+      // Best-effort sign-out on ephemeral server auth client.
+    }
+    return { id: user.id, email: userEmail, tenant };
+  } catch {
+    return null;
   }
-
-  await withTimeout(sb.auth.signOut(), 2_000);
-  return { id: user.id, email: userEmail, tenant };
 }
 
 export async function POST(request: Request) {

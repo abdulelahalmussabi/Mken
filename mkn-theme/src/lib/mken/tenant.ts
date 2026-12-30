@@ -202,6 +202,14 @@ export interface MkenConfig {
   demoNotice?: string;
   adminEmail?: string;
   adminPasswordHash?: string;
+  passwordSetupInvite?: {
+    tokenHash: string;
+    email: string;
+    expiresAt: string;
+    createdAt: string;
+    createdBy?: string;
+  };
+  passwordSetAt?: string;
   /** Five public site pages, enable flags, and custom nav labels. See lib/mken/pages.ts */
   pages?: unknown;
   /** Tenant-only catalog rows (not in the global services.json). */
@@ -267,7 +275,11 @@ export function getServiceRoleDb(): SupabaseClient | null {
   const url = firstEnv(process.env.SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_URL);
   const key = firstEnv(process.env.SUPABASE_SERVICE_ROLE_KEY, process.env.SUPABASE_SERVICE_KEY);
   if (!url || !key) return null;
-  return createClient(url, key, { auth: { persistSession: false } });
+  try {
+    return createClient(url, key, { auth: { persistSession: false } });
+  } catch {
+    return null;
+  }
 }
 
   const ACTIVITY_TYPES: Record<string, ClientType> = {

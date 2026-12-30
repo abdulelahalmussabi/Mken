@@ -154,6 +154,8 @@ export async function PUT(
       if (
         "adminPassword" in body ||
         "adminPasswordHash" in body ||
+        "passwordSetupInvite" in body ||
+        "passwordSetAt" in body ||
         "subscription" in body ||
         "subscription_tier" in body ||
         "active" in body
@@ -171,6 +173,9 @@ export async function PUT(
       Object.assign(updates, body);
       delete updates.slug;
       delete updates.adminPassword;
+      delete (updates as Record<string, unknown>).adminPasswordHash;
+      delete (updates as Record<string, unknown>).passwordSetupInvite;
+      delete (updates as Record<string, unknown>).passwordSetAt;
     } else {
       for (const field of CLIENT_EDITABLE) {
         if (field in body) {

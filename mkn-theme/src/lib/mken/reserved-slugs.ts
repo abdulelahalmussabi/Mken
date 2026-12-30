@@ -13,6 +13,7 @@ export const PLATFORM_SYSTEM_SLUGS = new Set([
   "register",
   "forgot-password",
   "reset-password",
+  "setup-password",
   "dashboard",
   "book",
   "store",
