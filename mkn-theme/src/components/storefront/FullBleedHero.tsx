@@ -16,6 +16,11 @@ export interface FullBleedHeroProps {
   location: string;
   kicker: string;
   accentColor: string;
+  primaryFg?: string;
+  secondaryColor?: string;
+  secondaryFg?: string;
+  accentHighlightColor?: string;
+  hasBrandColors?: boolean;
   primaryCta: string;
   ctaHref: string;
   bookHref: string;
@@ -42,6 +47,9 @@ export function FullBleedHero({
   location,
   kicker,
   accentColor,
+  primaryFg,
+  accentHighlightColor,
+  hasBrandColors = false,
   primaryCta,
   ctaHref,
   bookHref,
@@ -61,6 +69,9 @@ export function FullBleedHero({
   const showCustomCta = Boolean(ctaHref && (bookingEnabled || !isBookingCtaHref(ctaHref)));
   const showBookingModalCta = !ctaHref && bookingEnabled;
   const hasAnyCta = showCustomCta || showBookingModalCta || bookingEnabled || Boolean(whatsappHref);
+  const ctaBg = hasBrandColors ? "var(--tenant-primary)" : accentColor || "var(--primary-accent)";
+  const ctaFg = primaryFg || (hasBrandColors ? "var(--tenant-primary-fg)" : "#ffffff");
+  const iconAccentStyle = hasBrandColors && accentHighlightColor ? { color: accentHighlightColor } : undefined;
 
   return (
     <section
@@ -77,7 +88,10 @@ export function FullBleedHero({
         {promo}
         <div className="mt-auto space-y-6 pt-8 text-start">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-black/35 px-4 py-2 text-xs font-bold text-white shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-md">
-            <Sparkles className="h-4 w-4 text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]" />
+            <Sparkles
+              className="h-4 w-4 text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]"
+              style={iconAccentStyle}
+            />
             <span className="drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">{kicker}</span>
           </div>
           <OccasionSymbolsStrip />
@@ -100,8 +114,8 @@ export function FullBleedHero({
               {showCustomCta ? (
                 <a
                   href={ctaHref}
-                  className="flex items-center gap-2 rounded-2xl px-7 py-4 text-base font-extrabold text-white shadow-xl ring-1 ring-white/25 transition-transform hover:scale-105 active:scale-95"
-                  style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
+                  className="flex items-center gap-2 rounded-2xl px-7 py-4 text-base font-extrabold shadow-xl ring-1 ring-white/25 transition-transform hover:scale-105 active:scale-95"
+                  style={{ backgroundColor: ctaBg, color: ctaFg }}
                 >
                   <CalendarCheck className="h-5 w-5" />
                   {primaryCta}
@@ -110,8 +124,8 @@ export function FullBleedHero({
                 <button
                   type="button"
                   onClick={onBook}
-                  className="flex cursor-pointer items-center gap-2 rounded-2xl px-7 py-4 text-base font-extrabold text-white shadow-xl ring-1 ring-white/25 transition-transform hover:scale-105 active:scale-95"
-                  style={{ backgroundColor: accentColor || "var(--primary-accent)" }}
+                  className="flex cursor-pointer items-center gap-2 rounded-2xl px-7 py-4 text-base font-extrabold shadow-xl ring-1 ring-white/25 transition-transform hover:scale-105 active:scale-95"
+                  style={{ backgroundColor: ctaBg, color: ctaFg }}
                 >
                   <CalendarCheck className="h-5 w-5" />
                   {primaryCta}
@@ -122,7 +136,7 @@ export function FullBleedHero({
                   href={bookHref as Route}
                   className="flex items-center gap-2 rounded-2xl border border-white/25 bg-white/15 px-6 py-4 text-base font-bold text-white shadow-xs backdrop-blur-xl transition-colors hover:bg-white/25"
                 >
-                  <Clock className="h-5 w-5 text-amber-200" />
+                  <Clock className="h-5 w-5 text-amber-200" style={iconAccentStyle} />
                   {_t("ui.s0332")}
                 </Link>
               ) : null}
@@ -142,7 +156,7 @@ export function FullBleedHero({
                   href="#tenant-locations"
                   className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/35 px-3 py-1 text-xs font-bold text-white shadow-xs backdrop-blur-md transition-colors hover:bg-black/50"
                 >
-                  <MapPin className="h-3.5 w-3.5 text-emerald-300" />
+                  <MapPin className="h-3.5 w-3.5 text-emerald-300" style={iconAccentStyle} />
                   <span>{place}</span>
                   <span className="text-[10px] font-normal text-white/70">{_t("ui.s0060")}</span>
                 </a>

@@ -103,6 +103,8 @@ export async function GET(
         client,
         catalog: payload.catalog,
         appearance: payload.appearance,
+        theme: payload.theme,
+        resolvedTheme: payload.resolvedTheme,
         pages: payload.pages,
         contactExtras,
         i18n: payload.i18n,

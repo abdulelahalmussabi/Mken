@@ -5,6 +5,7 @@ import { motion, animate, useInView, useReducedMotion } from "framer-motion";
 import { Reveal } from "@/components/storefront/Reveal";
 import { REVEAL_STAGGER } from "@/lib/mken/storefront-reveal";
 import { useLanguage } from "@/context/LanguageContext";
+import { useOptionalStorefront } from "@/components/storefront/StorefrontFrame";
 import type { Locale } from "@/lib/i18n";
 
 const ONEPLUS_EASE = [0.16, 1, 0.3, 1] as const;
@@ -169,6 +170,9 @@ export interface TenantStatCardProps {
 export function TenantStatCard({ item, accentColor }: TenantStatCardProps) {
   const [glowPulse, setGlowPulse] = useState(false);
   const reduce = useReducedMotion();
+  const storefront =
+    typeof useOptionalStorefront === "function" ? useOptionalStorefront() : null;
+  const useCustomSurface = Boolean(storefront?.theme?.isDark || storefront?.theme?.hasCustomSurface);
 
   return (
     <div
@@ -183,6 +187,9 @@ export function TenantStatCard({ item, accentColor }: TenantStatCardProps) {
           : ""
       }`}
       style={{
+        ...(useCustomSurface
+          ? { backgroundColor: "var(--tenant-surface)", borderColor: "var(--tenant-border)" }
+          : {}),
         borderTopColor: `${accentColor}55`,
         "--spotlight-color": `${accentColor}18`,
       } as React.CSSProperties}

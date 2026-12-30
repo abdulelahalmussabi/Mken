@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *));
+@custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *, [data-storefront-theme="dark"], [data-storefront-theme="dark"] *, .dark, .dark *));
 
 /* Regular (light) theme — Soft Alabaster, Dark Slate, Emerald accent */
 :root,
@@ -157,6 +157,34 @@ html[data-scheme="dark"][data-occasion] [data-section="light"] {
   --muted: #475569;
   --card-bg: rgba(255, 255, 255, 0.95);
   --border-color: rgba(0, 0, 0, 0.12);
+}
+
+/* Tenant dark storefront theme — scoped to storefront root wrapper without mutating <html> */
+[data-storefront-theme="dark"] {
+  color-scheme: dark;
+  --background: var(--tenant-bg, #101114);
+  --foreground: var(--tenant-text, #f8fafc);
+  --surface: var(--tenant-surface, #181a1f);
+  --surface-2: color-mix(in srgb, var(--tenant-surface, #181a1f) 82%, #ffffff 18%);
+  --muted: var(--tenant-muted, #94a3b8);
+  --card-bg: var(--tenant-surface, #181a1f);
+  --border-color: var(--tenant-border, rgba(255, 255, 255, 0.1));
+  --nav-bg: color-mix(in srgb, var(--tenant-bg, #101114) 92%, transparent);
+  --shadow-rgb: 0, 0, 0;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.22);
+}
+
+[data-storefront-theme="dark"] .brand-cutout {
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.55));
+}
+
+[data-storefront-custom-bg="true"] {
+  --background: var(--tenant-bg);
+}
+
+[data-storefront-custom-surface="true"] {
+  --surface: var(--tenant-surface);
+  --card-bg: var(--tenant-surface);
 }
 
 @theme inline {

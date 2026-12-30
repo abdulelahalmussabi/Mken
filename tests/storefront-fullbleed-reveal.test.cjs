@@ -109,9 +109,19 @@ function run() {
     'a still hero image is enough media'
   );
   assert.strictEqual(
-    hero.isFullBleedHero({ heroStyle: 'classic', isHome: true, ...media }),
+    hero.isFullBleedHero({ heroStyle: 'classic', isHome: true, heroImage: '/almahrusa/hero.web.jpg' }),
     false,
-    'classic tenants stay on the standard hero'
+    'classic non-video tenants stay on the standard hero'
+  );
+  assert.strictEqual(
+    hero.isFullBleedHero({ heroStyle: 'card', isHome: true, ...media }),
+    true,
+    'hero video defaults to full-bleed background even with card heroStyle'
+  );
+  assert.strictEqual(
+    hero.isFullBleedHero({ heroStyle: 'card', heroVideoAsBackground: false, isHome: true, ...media }),
+    false,
+    'explicit heroVideoAsBackground: false opts out of full-bleed'
   );
   assert.strictEqual(
     hero.isFullBleedHero({ heroStyle: 'fullbleed', isHome: false, ...media }),
@@ -124,9 +134,9 @@ function run() {
     'fullbleed without media stays classic'
   );
   assert.strictEqual(
-    hero.isFullBleedHero({ heroStyle: 'wide', isHome: true, ...media }),
+    hero.isFullBleedHero({ heroStyle: 'wide', isHome: true, heroImage: '/almahrusa/hero.web.jpg' }),
     false,
-    'unknown styles are not full-bleed'
+    'unknown non-video styles are not full-bleed'
   );
   console.log('✅ 1. isFullBleedHero gates on style, home, and media');
 
@@ -264,7 +274,7 @@ function run() {
   assert.ok(css.includes('html:not(.js) .storefront-reveal'));
 
   const home = read('mkn-theme/src/app/subscriber/[slug]/page.tsx');
-  assert.ok(home.includes('pages.home.heroStyle === "fullbleed"'));
+  assert.ok(home.includes('isFullBleedHero('));
   assert.ok(home.includes('variant="fullbleed"'));
   assert.ok(home.includes('min-h-[70vh]'));
   assert.ok(home.includes('md:min-h-[82vh]'));

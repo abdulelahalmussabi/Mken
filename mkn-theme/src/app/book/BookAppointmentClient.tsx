@@ -38,6 +38,16 @@ import {
   type BookCatalogService,
   type BookInitialTenantData,
 } from "@/lib/mken/book-page-data";
+import {
+  getContrastTextColor,
+  hexToRgba,
+  normalizeTenantTheme,
+  readableAccentOnSurface,
+  resolveTenantTheme,
+  tenantThemeCssVars,
+  type ResolvedTenantTheme,
+  type TenantThemeConfig,
+} from "@/lib/mken/theme";
 
 interface ServiceOption {
   id: string;
@@ -54,17 +64,7 @@ declare global {
 }
 
 function readableOn(hex: string): string {
-  const raw = hex.trim().replace("#", "");
-  if (!/^[0-9a-fA-F]{6}$/.test(raw)) return "#ffffff";
-  const channel = (pair: string) => {
-    const value = parseInt(pair, 16) / 255;
-    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  };
-  const luminance =
-    0.2126 * channel(raw.slice(0, 2)) +
-    0.7152 * channel(raw.slice(2, 4)) +
-    0.0722 * channel(raw.slice(4, 6));
-  return luminance > 0.42 ? "#09090B" : "#ffffff";
+  return getContrastTextColor(hex);
 }
 
 export function BookingSkeleton() {
@@ -155,6 +155,12 @@ export default function BookAppointmentClient({
   const [tenantAccentColor, setTenantAccentColor] = useState<string>(
     () => matchedInitial?.accentColor || ""
   );
+  const [tenantThemeConfig, setTenantThemeConfig] = useState<TenantThemeConfig | undefined>(
+    () => matchedInitial?.theme
+  );
+  const [tenantResolvedTheme, setTenantResolvedTheme] = useState<ResolvedTenantTheme | null>(
+    () => matchedInitial?.resolvedTheme ?? null
+  );
   const [payState, setPayState] = useState<"idle" | "loading" | "form" | "paid" | "error">("idle");
   const [payMessage, setPayMessage] = useState("");
   const [payAmount, setPayAmount] = useState<number | null>(null);
@@ -164,10 +170,27 @@ export default function BookAppointmentClient({
   const aptId = (searchParams.get("apt_id") || "").trim();
   const isPaymentCallback = searchParams.get("payment_callback") === "1";
   const catalogLoading = Boolean(tenantSlug && !aptId && loadedCatalogSlug !== tenantSlug);
-  const effectiveAccentColor =
-    occasionDetails.id !== "none"
+  const resolvedTheme = useMemo(
+    () =>
+      tenantResolvedTheme ||
+      resolveTenantTheme({
+        theme: tenantThemeConfig,
+        fallbackPrimary: tenantAccentColor || occasionDetails.accentColor,
+      }),
+    [tenantResolvedTheme, tenantThemeConfig, tenantAccentColor, occasionDetails.accentColor]
+  );
+  const hasBrandColors = resolvedTheme.hasBrandColors;
+  const isDarkStorefront = resolvedTheme.isDark;
+  const themeCssVars = useMemo(() => tenantThemeCssVars(resolvedTheme), [resolvedTheme]);
+  const effectiveAccentColor = hasBrandColors
+    ? resolvedTheme.primaryColor
+    : occasionDetails.id !== "none"
       ? occasionDetails.accentColor
       : tenantAccentColor || occasionDetails.accentColor;
+  const readableAccent = readableAccentOnSurface(
+    resolvedTheme.accentColor,
+    resolvedTheme.surfaceColor
+  );
 
   // Sync coupon when occasion changes
   useEffect(() => {
@@ -277,6 +300,8 @@ export default function BookAppointmentClient({
       setRawTenantTagline("");
       setTenantWhatsapp("");
       setTenantAccentColor("");
+      setTenantThemeConfig(undefined);
+      setTenantResolvedTheme(null);
       setRawServices([]);
       setTenantTranslations(undefined);
       setWorkingHours(null);
@@ -298,6 +323,8 @@ export default function BookAppointmentClient({
       setWhatsappEnabled(initWaOn);
       setTenantWhatsapp(initWaOn ? initialTenant.whatsapp : "");
       setTenantAccentColor(initialTenant.accentColor || "");
+      setTenantThemeConfig(initialTenant.theme);
+      setTenantResolvedTheme(initialTenant.resolvedTheme ?? null);
       setTenantTranslations(initialTenant.translations);
       setRawServices(initialTenant.services);
       setSelectedServiceId((current) => {
@@ -320,6 +347,8 @@ export default function BookAppointmentClient({
       setRawTenantTagline("");
       setTenantWhatsapp("");
       setTenantAccentColor("");
+      setTenantThemeConfig(undefined);
+      setTenantResolvedTheme(null);
       setRawServices([]);
       setTenantTranslations(undefined);
       setWorkingHours(null);
@@ -355,11 +384,24 @@ export default function BookAppointmentClient({
         const wa = data?.client?.whatsapp;
         setTenantWhatsapp(waEnabled && typeof wa === "string" ? normalizeClickPhone(wa) : "");
         const customAccent =
-          data?.appearance?.themeKind === "custom" &&
-          typeof data?.appearance?.customTheme?.accentColor === "string"
-            ? data.appearance.customTheme.accentColor.trim()
-            : "";
+          data?.resolvedTheme?.hasBrandColors && typeof data?.resolvedTheme?.primaryColor === "string"
+            ? data.resolvedTheme.primaryColor.trim()
+            : data?.appearance?.themeKind === "custom" &&
+                typeof data?.appearance?.customTheme?.accentColor === "string"
+              ? data.appearance.customTheme.accentColor.trim()
+              : "";
         setTenantAccentColor(customAccent);
+        const nextThemeCfg = data?.theme || data?.appearance?.theme;
+        setTenantThemeConfig(nextThemeCfg ? normalizeTenantTheme(nextThemeCfg) : undefined);
+        setTenantResolvedTheme(
+          data?.resolvedTheme ||
+            resolveTenantTheme({
+              theme: nextThemeCfg,
+              customThemes: data?.appearance?.customThemes,
+              forceId: data?.appearance?.resolvedTheme,
+              activeCustomTheme: data?.appearance?.customTheme,
+            })
+        );
         setTenantTranslations(data?.translations);
         const services: BookCatalogService[] = Array.isArray(data?.catalog?.services)
           ? data.catalog.services.map((item: BookCatalogService) => ({
@@ -507,6 +549,7 @@ export default function BookAppointmentClient({
         tenantTagline={tenantTagline}
         tenantHome={tenantHome}
         accentColor={effectiveAccentColor}
+        theme={resolvedTheme}
         whatsappHref={inquiryWaHref}
       />
     );
@@ -582,9 +625,29 @@ export default function BookAppointmentClient({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-theme-main text-foreground font-sans transition-colors duration-500 relative">
+    <div
+      data-storefront-theme={resolvedTheme.mode}
+      data-storefront-custom-bg={resolvedTheme.hasCustomBackground ? "true" : undefined}
+      data-storefront-custom-surface={resolvedTheme.hasCustomSurface ? "true" : undefined}
+      className={`min-h-screen flex flex-col bg-theme-main text-foreground font-sans transition-colors duration-500 relative${isDarkStorefront ? " dark" : ""}`}
+      style={{
+        ...themeCssVars,
+        ...(hasBrandColors ? { "--primary-accent": resolvedTheme.primaryColor } : {}),
+      } as React.CSSProperties}
+    >
       {/* Header Bar */}
-      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-line">
+      <header
+        className="sticky top-0 z-40 bg-background/90 backdrop-blur-xl border-b border-line"
+        style={
+          isDarkStorefront
+            ? {
+                backgroundColor: hexToRgba(resolvedTheme.backgroundColor, 0.94),
+                borderBottomColor: resolvedTheme.borderColor,
+                color: resolvedTheme.textColor,
+              }
+            : undefined
+        }
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 min-w-0">
             <Link
@@ -596,8 +659,11 @@ export default function BookAppointmentClient({
                 <BrandCutout src={resolveLogoRenderSrc(tenantLogo, tenantSlug)} alt={tenantName} className="h-11 sm:h-12 max-w-[4.75rem]" />
               ) : (
                 <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center font-extrabold text-xl text-slate-950 shadow-lg transition-transform group-hover:scale-105 shrink-0"
-                  style={{ backgroundColor: effectiveAccentColor }}
+                  className="w-10 h-10 rounded-xl flex items-center justify-center font-extrabold text-xl shadow-lg transition-transform group-hover:scale-105 shrink-0"
+                  style={{
+                    backgroundColor: effectiveAccentColor,
+                    color: readableOn(effectiveAccentColor),
+                  }}
                 >
                   <Building2 className="w-5 h-5" />
                 </div>
@@ -605,7 +671,18 @@ export default function BookAppointmentClient({
               <div className="flex flex-col text-start min-w-0">
                 <span className="font-black text-lg sm:text-xl text-foreground flex items-center gap-2 leading-tight">
                   <span className="truncate">{tenantName}</span>
-                  <span className="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
+                  <span
+                    className="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30"
+                    style={
+                      hasBrandColors
+                        ? {
+                            backgroundColor: "var(--tenant-secondary)",
+                            color: "var(--tenant-secondary-fg)",
+                            borderColor: "transparent",
+                          }
+                        : undefined
+                    }
+                  >
                     {_t("ui.s1240")}
                   </span>
                 </span>
@@ -675,7 +752,18 @@ export default function BookAppointmentClient({
           {/* Step 1: Select Service */}
           <div className="bg-surface border border-line rounded-3xl p-6 space-y-4 shadow-xl">
             <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
-              <span className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center text-xs font-black">
+              <span
+                className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center text-xs font-black"
+                style={
+                  hasBrandColors
+                    ? {
+                        backgroundColor: "var(--tenant-secondary)",
+                        color: "var(--tenant-secondary-fg)",
+                        borderColor: "transparent",
+                      }
+                    : undefined
+                }
+              >
                 1
               </span>
               {_t("ui.s0346")}
@@ -707,10 +795,23 @@ export default function BookAppointmentClient({
                         ? "bg-surface-2 border-amber-500 shadow-lg ring-1 ring-amber-500"
                         : "bg-background border-line hover:border-amber-500/40"
                     }`}
+                    style={
+                      isSelected && hasBrandColors
+                        ? {
+                            borderColor: "var(--tenant-primary)",
+                            boxShadow: `0 0 0 1px ${resolvedTheme.primaryColor}`,
+                          }
+                        : undefined
+                    }
                   >
                     <div className="flex items-center justify-between">
                       <h3 className="font-bold text-sm text-foreground">{srv.name}</h3>
-                      <span className="text-xs font-extrabold text-amber-700 dark:text-amber-400">{priceLabel}</span>
+                      <span
+                        className="text-xs font-extrabold text-amber-700 dark:text-amber-400"
+                        style={hasBrandColors ? { color: readableAccent } : undefined}
+                      >
+                        {priceLabel}
+                      </span>
                     </div>
                     <p className="text-xs text-muted leading-relaxed">{srv.desc}</p>
                     <div className="text-[11px] text-muted font-medium">{srv.duration}</div>
@@ -724,7 +825,18 @@ export default function BookAppointmentClient({
           {/* Step 2: Date & Time Picker */}
           <div className="bg-surface border border-line rounded-3xl p-6 space-y-4 shadow-xl">
             <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
-              <span className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center text-xs font-black">
+              <span
+                className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center text-xs font-black"
+                style={
+                  hasBrandColors
+                    ? {
+                        backgroundColor: "var(--tenant-secondary)",
+                        color: "var(--tenant-secondary-fg)",
+                        borderColor: "transparent",
+                      }
+                    : undefined
+                }
+              >
                 2
               </span>
               {_t("ui.s0343")}
@@ -769,7 +881,18 @@ export default function BookAppointmentClient({
           {/* Step 3: Customer Information & Coupon */}
           <div className="bg-surface border border-line rounded-3xl p-6 space-y-6 shadow-xl">
             <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
-              <span className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center text-xs font-black">
+              <span
+                className="w-7 h-7 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30 flex items-center justify-center text-xs font-black"
+                style={
+                  hasBrandColors
+                    ? {
+                        backgroundColor: "var(--tenant-secondary)",
+                        color: "var(--tenant-secondary-fg)",
+                        borderColor: "transparent",
+                      }
+                    : undefined
+                }
+              >
                 3
               </span>
               {safePromoCoupon ? _t("ui.s1900") : _t("ui.s1899")}
@@ -866,7 +989,15 @@ export default function BookAppointmentClient({
                 <button
                   type="button"
                   onClick={handleApplyCoupon}
-                  className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow transition"
+                  className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl shadow transition cursor-pointer"
+                  style={
+                    hasBrandColors
+                      ? {
+                          backgroundColor: "var(--tenant-secondary)",
+                          color: "var(--tenant-secondary-fg)",
+                        }
+                      : undefined
+                  }
                 >
                   {_t("ui.s0933")}
                 </button>

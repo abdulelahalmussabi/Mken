@@ -22,6 +22,11 @@ import {
   resolveMerchantService,
   resolveMerchantText,
 } from "@/lib/i18n";
+import {
+  readableAccentOnSurface,
+  resolveTenantTheme,
+  tenantThemeCssVars,
+} from "@/lib/mken/theme";
 
 type Props = {
   params: Promise<{ slug: string; serviceId: string }>;
@@ -130,7 +135,22 @@ export default async function SmartServiceDetailPage({ params }: Props) {
   const clientTagline = resolveMerchantText(client.tagline, locale, enTr?.tagline);
   const clientLocation = resolveMerchantText(client.location, locale, enTr?.location);
   const resolvedSvc = resolveMerchantService(service, locale, storefront.translations);
-  const accentColor = "#f59e0b";
+  const resolvedTheme =
+    storefront.resolvedTheme ||
+    resolveTenantTheme({
+      theme: storefront.theme ?? storefront.appearance?.theme,
+      customThemes: storefront.appearance?.customThemes,
+      forceId: storefront.appearance?.resolvedTheme,
+      activeCustomTheme: storefront.appearance?.customTheme,
+      fallbackPrimary: "#f59e0b",
+    });
+  const themeCssVars = tenantThemeCssVars(resolvedTheme);
+  const accentColor = resolvedTheme.hasBrandColors ? resolvedTheme.primaryColor : "#f59e0b";
+  const ctaFg = resolvedTheme.hasBrandColors ? resolvedTheme.primaryFg : "#0f172a";
+  const readableAccent = readableAccentOnSurface(
+    resolvedTheme.hasBrandColors ? resolvedTheme.accentColor : "#f59e0b",
+    resolvedTheme.isDark ? resolvedTheme.surfaceColor : "#0f172a"
+  );
 
   let canonicalBase = "";
   try {
@@ -234,7 +254,16 @@ export default async function SmartServiceDetailPage({ params }: Props) {
         }}
       />
 
-      <div className="min-h-screen bg-slate-950 text-slate-100 font-sans">
+      <div
+        data-storefront-theme={resolvedTheme.mode}
+        data-storefront-custom-bg={resolvedTheme.hasCustomBackground ? "true" : undefined}
+        data-storefront-custom-surface={resolvedTheme.hasCustomSurface ? "true" : undefined}
+        className={`min-h-screen bg-slate-950 text-slate-100 font-sans${resolvedTheme.isDark ? " dark" : ""}`}
+        style={{
+          ...themeCssVars,
+          ...(resolvedTheme.isDark ? { backgroundColor: "var(--tenant-bg)", color: "var(--tenant-text)" } : {}),
+        } as React.CSSProperties}
+      >
         {/* شريط مسار التتبع الهرمي (Breadcrumbs) */}
         <div className="border-b border-slate-800/80 bg-slate-900/50 backdrop-blur-md sticky top-0 z-30">
           <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between text-xs text-slate-400">
@@ -279,7 +308,18 @@ export default async function SmartServiceDetailPage({ params }: Props) {
                 </div>
               )}
               {resolvedSvc.badge ? (
-                <span className="absolute top-3 right-3 bg-slate-900/90 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold text-amber-300 border border-amber-500/30">
+                <span
+                  className="absolute top-3 right-3 bg-slate-900/90 backdrop-blur-md px-3 py-1 rounded-full text-xs font-bold text-amber-300 border border-amber-500/30"
+                  style={
+                    resolvedTheme.hasBrandColors
+                      ? {
+                          backgroundColor: "var(--tenant-secondary)",
+                          color: "var(--tenant-secondary-fg)",
+                          borderColor: "transparent",
+                        }
+                      : undefined
+                  }
+                >
                   {resolvedSvc.badge}
                 </span>
               ) : null}
@@ -311,7 +351,10 @@ export default async function SmartServiceDetailPage({ params }: Props) {
               <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800/80 flex items-center justify-between">
                 <div>
                   <span className="text-xs text-slate-400 block">{_t("ui.s0637")}</span>
-                  <span className="text-2xl font-black text-amber-400">
+                  <span
+                    className="text-2xl font-black text-amber-400"
+                    style={resolvedTheme.hasBrandColors ? { color: readableAccent } : undefined}
+                  >
                     {service.price || _t("ui.s1263")}
                   </span>
                 </div>
@@ -336,8 +379,8 @@ export default async function SmartServiceDetailPage({ params }: Props) {
                   {bookingEnabled ? (
                     <a
                       href={bookUrl}
-                      className="flex-1 py-3.5 px-6 rounded-2xl text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg hover:opacity-90 transition"
-                      style={{ backgroundColor: accentColor }}
+                      className="flex-1 py-3.5 px-6 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg hover:opacity-90 transition"
+                      style={{ backgroundColor: accentColor, color: ctaFg }}
                     >
                       <CalendarCheck className="w-4 h-4" />
                       {_t("ui.s0335")}

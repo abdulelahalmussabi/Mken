@@ -349,6 +349,9 @@ export default function InterfacePagesPage() {
                 onUploaded={(url) => setHeroVideoUrl(url)}
               />
             </div>
+            <p className="text-[11px] text-slate-400">
+              {_t("admin.pages.heroVideoAutoBackgroundHint")}
+            </p>
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s1526")}</label>
             <div className="flex flex-wrap items-center gap-2">
               <input

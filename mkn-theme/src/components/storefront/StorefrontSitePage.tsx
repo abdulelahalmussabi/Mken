@@ -16,7 +16,13 @@ import {
   Users,
 } from "lucide-react";
 import { defaultProcessSteps, resolvePageLabel, type ToggleablePageId } from "@/lib/mken/pages";
-import { StorefrontSocialLinks, useStorefront, type StorefrontServiceOption } from "@/components/storefront/StorefrontFrame";
+import {
+  StorefrontSocialLinks,
+  useOptionalStorefront,
+  useStorefront,
+  type StorefrontServiceOption,
+} from "@/components/storefront/StorefrontFrame";
+import { getContrastTextColor, readableAccentOnSurface } from "@/lib/mken/theme";
 import { WhatsappCta } from "@/components/social/NeonSocialIcons";
 import {
   buildContactWhatsappText,
@@ -64,8 +70,17 @@ function ServiceCard({
   onBook?: () => void;
 }) {
   const { t: _t } = useLanguage();
+  const storefront =
+    typeof useOptionalStorefront === "function" ? useOptionalStorefront() : null;
+  const theme = storefront?.theme;
+  const hasBrandColors = Boolean(theme?.hasBrandColors);
+  const isDarkSurface = Boolean(theme?.isDark || theme?.hasCustomSurface);
   const [imgFailed, setImgFailed] = useState(false);
   const dynamicAccent = accentColor || "#10B981";
+  const ctaFg = hasBrandColors && theme ? theme.primaryFg : "#ffffff";
+  const readableAccent = theme
+    ? readableAccentOnSurface(theme.accentColor, theme.surfaceColor)
+    : dynamicAccent;
   return (
     <div
       onMouseMove={(e) => {
@@ -75,6 +90,9 @@ function ServiceCard({
       }}
       className="h-full bg-white/90 dark:bg-[#141417]/85 backdrop-blur-2xl border-t border-emerald-400/35 border-x border-b border-slate-200/80 dark:border-white/10 hover:border-emerald-500/50 hover:shadow-2xl hover:shadow-emerald-500/15 rounded-3xl overflow-hidden transition-all duration-300 flex flex-col justify-between group shadow-xl shadow-slate-900/[0.03] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.95)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15)] spotlight-card"
       style={{
+        ...(isDarkSurface
+          ? { backgroundColor: "var(--tenant-surface)", borderColor: "var(--tenant-border)" }
+          : {}),
         borderTopColor: `${dynamicAccent}55`,
         "--spotlight-color": `${dynamicAccent}18`,
       } as React.CSSProperties}
@@ -96,20 +114,41 @@ function ServiceCard({
               <Star className="w-8 h-8 opacity-40" />
             </div>
           )}
-          <div className="absolute top-3 right-3 bg-white/80 dark:bg-[#09090B]/80 backdrop-blur-xl px-3 py-1 rounded-full text-xs font-bold text-slate-800 dark:text-zinc-200 border border-white/20 shadow-xs">
+          <div
+            className="absolute top-3 right-3 bg-white/80 dark:bg-[#09090B]/80 backdrop-blur-xl px-3 py-1 rounded-full text-xs font-bold text-slate-800 dark:text-zinc-200 border border-white/20 shadow-xs"
+            style={
+              hasBrandColors
+                ? {
+                    backgroundColor: "var(--tenant-secondary)",
+                    color: "var(--tenant-secondary-fg)",
+                    borderColor: "transparent",
+                  }
+                : undefined
+            }
+          >
             {srv.badge}
           </div>
         </div>
         <div className="p-6 space-y-3 text-start">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-lg font-extrabold text-slate-900 dark:text-white leading-snug group-hover:text-[#059669] dark:group-hover:text-emerald-400 transition-colors">{srv.name}</h3>
-            {showPrice ? <span className="text-sm font-black text-emerald-700 dark:text-emerald-400 shrink-0 font-display">{srv.price}</span> : null}
+            {showPrice ? (
+              <span
+                className="text-sm font-black text-emerald-700 dark:text-emerald-400 shrink-0 font-display"
+                style={hasBrandColors ? { color: readableAccent } : undefined}
+              >
+                {srv.price}
+              </span>
+            ) : null}
           </div>
           {srv.description ? <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">{srv.description}</p> : null}
           <ul className="space-y-2 text-xs text-slate-600 dark:text-zinc-400">
             {srv.features.slice(0, 5).map((feat) => (
               <li key={feat} className="flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <CheckCircle2
+                  className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0"
+                  style={hasBrandColors ? { color: readableAccent } : undefined}
+                />
                 <span>{feat}</span>
               </li>
             ))}
@@ -122,8 +161,8 @@ function ServiceCard({
             <button
               type="button"
               onClick={onBook}
-              className="w-full py-3 font-bold text-xs text-white rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 ring-1 ring-white/20 hover:scale-[1.01] active:scale-95 transition-all cursor-pointer"
-              style={{ backgroundColor: dynamicAccent }}
+              className="w-full py-3 font-bold text-xs rounded-xl flex items-center justify-center gap-2 shadow-lg ring-1 ring-white/20 hover:scale-[1.01] active:scale-95 transition-all cursor-pointer"
+              style={{ backgroundColor: hasBrandColors ? "var(--tenant-primary)" : dynamicAccent, color: ctaFg }}
             >
               <CalendarCheck className="w-4 h-4" />
               {bookLabel || _t("ui.s0335")}
@@ -142,7 +181,10 @@ function ServiceCard({
 
 function AboutBody() {
   const { locale, t: _t } = useLanguage();
-  const { storeInfo, pages, accentColor, tenantTranslations } = useStorefront();
+  const { storeInfo, pages, accentColor, theme, tenantTranslations } = useStorefront();
+  const readableAccent = theme?.hasBrandColors
+    ? readableAccentOnSurface(theme.accentColor, theme.surfaceColor)
+    : undefined;
   const enEntry = getTenantTranslationEntry(tenantTranslations, locale);
   const about = resolveAboutTranslations(pages.about, locale, tenantTranslations);
   const story =
@@ -174,7 +216,12 @@ function AboutBody() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {about.values.map((item, idx) => (
               <div key={`${item.title}-${idx}`} className="p-5 rounded-2xl border border-line bg-surface/70">
-                <p className="text-sm font-extrabold text-amber-300">{item.title}</p>
+                <p
+                  className="text-sm font-extrabold text-amber-600 dark:text-amber-300"
+                  style={readableAccent ? { color: readableAccent } : undefined}
+                >
+                  {item.title}
+                </p>
                 {item.text ? <p className="text-xs text-muted mt-2 leading-relaxed">{item.text}</p> : null}
               </div>
             ))}
@@ -206,7 +253,10 @@ function AboutBody() {
       {pages.about.credentials.length > 0 ? (
         <div className="space-y-6">
           <h3 className="text-xl font-extrabold text-foreground flex items-center gap-2">
-            <Award className="w-5 h-5 text-amber-400" />
+            <Award
+              className="w-5 h-5 text-amber-400"
+              style={readableAccent ? { color: readableAccent } : undefined}
+            />
             {_t("ui.s0493")}
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -244,7 +294,10 @@ function groupedServices(
 
 function ServicesBody() {
   const { locale, t: _t } = useLanguage();
-  const { slug, pages, appearance, currentServices, accentColor, openBooking, servicesNavLabel, bookingEnabled } = useStorefront();
+  const { slug, pages, appearance, currentServices, accentColor, theme, openBooking, servicesNavLabel, bookingEnabled } = useStorefront();
+  const readableAccent = theme?.hasBrandColors
+    ? readableAccentOnSurface(theme.accentColor, theme.surfaceColor)
+    : undefined;
   const rawHeading = appearance?.interfaceCopy?.servicesHeading?.trim() || "";
   const heading =
     rawHeading && !(locale === "en" && rawHeading === "الخدمات المتوفرة")
@@ -308,7 +361,12 @@ function ServicesBody() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {steps.map((step, index) => (
             <div key={`${step.title}-${index}`} className="p-6 rounded-3xl border border-line bg-surface/80 text-start">
-              <span className="text-amber-400 font-black text-lg">{index + 1}</span>
+              <span
+                className="text-amber-500 dark:text-amber-400 font-black text-lg"
+                style={readableAccent ? { color: readableAccent } : undefined}
+              >
+                {index + 1}
+              </span>
               <h4 className="text-sm font-extrabold text-foreground mt-2">{step.title}</h4>
               <p className="text-xs text-muted mt-2 leading-relaxed">{step.text}</p>
             </div>
@@ -395,12 +453,20 @@ function ContactBody() {
     pages,
     contactExtras,
     accentColor,
+    theme,
     whatsappHref,
     tenantTranslations,
     isHotel,
     storeClient,
     kind,
   } = useStorefront();
+  const hasBrandColors = Boolean(theme?.hasBrandColors);
+  const contactCtaBg = hasBrandColors ? "var(--tenant-primary)" : accentColor;
+  const contactCtaFg = hasBrandColors && theme ? theme.primaryFg : getContrastTextColor(accentColor);
+  const readableAccent =
+    hasBrandColors && theme
+      ? readableAccentOnSurface(theme.accentColor, theme.surfaceColor)
+      : undefined;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -470,7 +536,11 @@ function ContactBody() {
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={_t("ui.s0507")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
             <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={_t("ui.s1415")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
             <textarea required rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={_t("ui.s0608")} className="w-full px-4 py-3 bg-background border border-line rounded-xl text-sm" />
-            <button type="submit" className="w-full py-3 text-slate-950 font-extrabold rounded-xl" style={{ backgroundColor: accentColor }}>
+            <button
+              type="submit"
+              className="w-full py-3 font-extrabold rounded-xl cursor-pointer"
+              style={{ backgroundColor: contactCtaBg, color: contactCtaFg }}
+            >
               {_t("ui.s0226")}
             </button>
           </form>
@@ -482,9 +552,17 @@ function ContactBody() {
         <div className="space-y-4">
           <div className="p-6 rounded-3xl bg-surface/80 border border-line space-y-3 text-sm text-muted">
             {showLocation && storeInfo.location ? (
-              <p className="flex items-center gap-2"><MapPin className="w-4 h-4 text-amber-400" />{storeInfo.location}</p>
+              <p className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-amber-400" style={readableAccent ? { color: readableAccent } : undefined} />
+                {storeInfo.location}
+              </p>
             ) : null}
-            {storeInfo.phone ? <p className="flex items-center gap-2"><Phone className="w-4 h-4 text-emerald-400" /><span dir="ltr">{storeInfo.phone}</span></p> : null}
+            {storeInfo.phone ? (
+              <p className="flex items-center gap-2">
+                <Phone className="w-4 h-4 text-emerald-400" style={readableAccent ? { color: readableAccent } : undefined} />
+                <span dir="ltr">{storeInfo.phone}</span>
+              </p>
+            ) : null}
             {effectiveWhatsappHref ? (
               <WhatsappCta href={effectiveWhatsappHref} size="md" label={_t("ui.s1831")} />
             ) : null}
@@ -539,7 +617,8 @@ function ContactBody() {
                   href={map.mapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 text-sm font-bold text-amber-300 hover:text-amber-200"
+                  className="flex items-center justify-center gap-2 text-sm font-bold text-amber-600 dark:text-amber-300 hover:opacity-80"
+                  style={readableAccent ? { color: readableAccent } : undefined}
                 >
                   <MapPin className="w-4 h-4" />
                   {_t("ui.s0438")}

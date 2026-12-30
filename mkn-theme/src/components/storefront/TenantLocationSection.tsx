@@ -19,6 +19,7 @@ import {
 import type { TenantLocationConfig, TenantBranch } from "@/types/database";
 import { useStorefront } from "@/components/storefront/StorefrontFrame";
 import { buildWhatsappClickUrl, openWhatsappClick } from "@/lib/mken/wa-click";
+import { getContrastTextColor } from "@/lib/mken/theme";
 
 import {
   extractCoordinatesFromMapsUrl,
@@ -106,6 +107,10 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
   const storefront = useStorefront();
   const storeInfo = props.storeInfo || storefront.storeInfo;
   const accentColor = props.accentColor || storefront.accentColor || "#10B981";
+  const theme = storefront.theme;
+  const hasBrandColors = Boolean(theme?.hasBrandColors);
+  const useCustomSurface = Boolean(theme?.isDark || theme?.hasCustomSurface);
+  const primaryFg = hasBrandColors && theme ? theme.primaryFg : getContrastTextColor(accentColor);
   const locationConfig = props.locationConfig !== undefined ? props.locationConfig : storefront.storeClient?.locationConfig;
   const translations = props.translations !== undefined ? props.translations : storefront.tenantTranslations;
   const enTr = useMemo(
@@ -459,7 +464,18 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
     >
       {/* 1. SECTION HEADER */}
       <Reveal className="text-center space-y-3 max-w-2xl mx-auto">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 shadow-xs">
+        <div
+          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 shadow-xs"
+          style={
+            hasBrandColors
+              ? {
+                  backgroundColor: "var(--tenant-secondary)",
+                  color: "var(--tenant-secondary-fg)",
+                  borderColor: "transparent",
+                }
+              : undefined
+          }
+        >
           <MapPin className="w-3.5 h-3.5" />
           <span>{_t("ui.s1954")}</span>
         </div>
@@ -483,6 +499,9 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
           }}
           className="h-full bg-white/90 dark:bg-[#141417]/85 backdrop-blur-2xl border-t border-emerald-400/35 border-x border-b border-slate-200/80 dark:border-white/10 rounded-3xl p-6 sm:p-8 shadow-xl shadow-slate-900/[0.03] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.95)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15)] flex flex-col justify-between space-y-6 spotlight-card overflow-hidden"
           style={{
+            ...(useCustomSurface
+              ? { backgroundColor: "var(--tenant-surface)", borderColor: "var(--tenant-border)" }
+              : {}),
             borderTopColor: `${accentColor}55`,
             "--spotlight-color": `${accentColor}18`,
           } as React.CSSProperties}
@@ -622,8 +641,8 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                   href={directionsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm text-slate-950 flex items-center justify-center gap-2 shadow-lg hover:opacity-95 active:scale-98 transition-all text-center"
-                  style={{ backgroundColor: accentColor }}
+                  className="w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg hover:opacity-95 active:scale-98 transition-all text-center"
+                  style={{ backgroundColor: accentColor, color: primaryFg }}
                 >
                   <Navigation className="w-4 h-4" />
                   <span>{_t("ui.s0477")}</span>
@@ -815,9 +834,21 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                                   ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20 scale-[1.02] border border-emerald-600"
                                   : "bg-slate-50 dark:bg-zinc-900/60 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300 hover:border-emerald-500/50"
                               }`}
+                              style={
+                                isSelected && hasBrandColors
+                                  ? {
+                                      backgroundColor: "var(--tenant-secondary)",
+                                      color: "var(--tenant-secondary-fg)",
+                                      borderColor: "transparent",
+                                    }
+                                  : undefined
+                              }
                             >
                               {isSelected ? (
-                                <CheckCircle2 className="w-3.5 h-3.5 text-white" />
+                                <CheckCircle2
+                                  className="w-3.5 h-3.5 text-white"
+                                  style={hasBrandColors ? { color: "var(--tenant-secondary-fg)" } : undefined}
+                                />
                               ) : (
                                 <Check className="w-3.5 h-3.5 text-emerald-500 opacity-60" />
                               )}
@@ -842,8 +873,8 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                         coverageWaNumber
                       )
                     }
-                    className="w-full py-4 px-6 rounded-2xl font-black text-sm text-slate-950 flex items-center justify-center gap-2 shadow-xl hover:scale-[1.01] active:scale-95 transition-all cursor-pointer"
-                    style={{ backgroundColor: accentColor }}
+                    className="w-full py-4 px-6 rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-xl hover:scale-[1.01] active:scale-95 transition-all cursor-pointer"
+                    style={{ backgroundColor: accentColor, color: primaryFg }}
                   >
                     <MessageCircle className="w-5 h-5" />
                     <span>{_t("ui.s0427")} {translateCity(selectedCoverageCity)} {_t("ui.s1559")}</span>
@@ -863,6 +894,9 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
           delay={REVEAL_STAGGER}
           className="lg:col-span-5 bg-white/90 dark:bg-[#141417]/85 backdrop-blur-2xl border-t border-emerald-400/35 border-x border-b border-slate-200/80 dark:border-white/10 rounded-3xl overflow-hidden shadow-xl shadow-slate-900/[0.03] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.95)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15)] flex flex-col relative min-h-[440px] lg:min-h-[520px]"
           style={{
+            ...(useCustomSurface
+              ? { backgroundColor: "var(--tenant-surface)", borderColor: "var(--tenant-border)" }
+              : {}),
             borderTopColor: `${accentColor}55`,
           }}
         >

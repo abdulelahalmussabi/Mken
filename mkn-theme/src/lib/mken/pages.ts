@@ -129,6 +129,8 @@ export interface StorefrontPagesPublic {
   labels: Record<StorefrontPageId, string>;
   home: {
     heroStyle: HeroStyle;
+    /** Optional opt-out (`false`) to keep hero video inside the side card instead of full-bleed background. */
+    heroVideoAsBackground?: boolean;
     headerSize: HeaderSize;
     /** Explicit tri-state override: `true` = always show, `false` = always hide, omitted/`undefined` = automatic. */
     showLocation?: boolean;
@@ -187,8 +189,9 @@ export interface StorefrontContactPublic {
 export type PagesUpdate = {
   enabled?: Partial<Record<ToggleablePageId, boolean>>;
   labels?: Partial<Record<StorefrontPageId, string>>;
-  home?: Partial<Omit<StorefrontPagesPublic["home"], "showLocation">> & {
+  home?: Partial<Omit<StorefrontPagesPublic["home"], "showLocation" | "heroVideoAsBackground">> & {
     showLocation?: boolean | null;
+    heroVideoAsBackground?: boolean | null;
   };
   about?: Partial<StorefrontPagesPublic["about"]>;
   services?: Partial<StorefrontPagesPublic["services"]>;
@@ -407,6 +410,9 @@ export function pagesFromConfig(config: MkenConfig): StorefrontPagesPublic {
     labels: readLabels(raw.labels),
     home: {
       heroStyle: home.heroStyle === "fullbleed" ? "fullbleed" : "card",
+      ...(typeof home.heroVideoAsBackground === "boolean"
+        ? { heroVideoAsBackground: home.heroVideoAsBackground }
+        : {}),
       headerSize: normalizeHeaderSize(home.headerSize),
       ...(typeof home.showLocation === "boolean" ? { showLocation: home.showLocation } : {}),
       heroVideoUrl: clip(home.heroVideoUrl, 500),
@@ -652,7 +658,13 @@ export function mergePages(config: MkenConfig, update: PagesUpdate): MkenConfig 
   const current = pagesFromConfig(config);
   const mergedHome: StorefrontPagesPublic["home"] = {
     ...current.home,
-    ...(update.home ? { ...update.home, showLocation: update.home.showLocation ?? undefined } : {}),
+    ...(update.home
+      ? {
+          ...update.home,
+          showLocation: update.home.showLocation ?? undefined,
+          heroVideoAsBackground: update.home.heroVideoAsBackground ?? undefined,
+        }
+      : {}),
   };
   if (update.home && !Object.prototype.hasOwnProperty.call(update.home, "showLocation")) {
     if (typeof current.home.showLocation === "boolean") {
@@ -662,6 +674,15 @@ export function mergePages(config: MkenConfig, update: PagesUpdate): MkenConfig 
     }
   } else if (update.home && update.home.showLocation === null) {
     delete mergedHome.showLocation;
+  }
+  if (update.home && !Object.prototype.hasOwnProperty.call(update.home, "heroVideoAsBackground")) {
+    if (typeof current.home.heroVideoAsBackground === "boolean") {
+      mergedHome.heroVideoAsBackground = current.home.heroVideoAsBackground;
+    } else {
+      delete mergedHome.heroVideoAsBackground;
+    }
+  } else if (update.home && update.home.heroVideoAsBackground === null) {
+    delete mergedHome.heroVideoAsBackground;
   }
   const next: StorefrontPagesPublic = {
     enabled: mergeEnabled(current.enabled, update.enabled),
@@ -705,6 +726,15 @@ export function validatePages(update: PagesUpdate): string | null {
     update.home.headerSize !== "large"
   ) {
     return "حجم الهيدر غير صالح";
+  }
+  if (
+    update.home &&
+    Object.prototype.hasOwnProperty.call(update.home, "heroVideoAsBackground") &&
+    update.home.heroVideoAsBackground !== undefined &&
+    update.home.heroVideoAsBackground !== null &&
+    typeof update.home.heroVideoAsBackground !== "boolean"
+  ) {
+    return "قيمة تشغيل فيديو الواجهة كخلفية غير صالحة";
   }
   if (
     update.home &&

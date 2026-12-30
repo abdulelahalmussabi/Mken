@@ -30,7 +30,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-export async function PUT(request: Request) {
+async function handleUpdate(request: Request) {
   const reqLocale = getRequestLocale(request);
   const scope = await resolveTenantScope(request);
   if (!scope.slug) {
@@ -82,6 +82,9 @@ export async function PUT(request: Request) {
     ) {
       update.bookingEnabled = body.bookingEnabled as SettingsUpdate["bookingEnabled"];
     }
+    if (body.theme === null || isObject(body.theme)) {
+      update.theme = body.theme as SettingsUpdate["theme"];
+    }
     if (isObject(body.i18n)) {
       update.i18n = body.i18n as SettingsUpdate["i18n"];
     }
@@ -113,4 +116,12 @@ export async function PUT(request: Request) {
   } catch {
     return NextResponse.json({ success: false, message: t(reqLocale, "error.invalidRequest") }, { status: 400 });
   }
+}
+
+export async function PUT(request: Request) {
+  return handleUpdate(request);
+}
+
+export async function PATCH(request: Request) {
+  return handleUpdate(request);
 }

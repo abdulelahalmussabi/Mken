@@ -779,7 +779,10 @@ async function run() {
   assert.ok(adminSrc.includes('heroStyle'), 'admin save payload must include heroStyle');
   assert.ok(adminSrc.includes('data.home.heroStyle') || adminSrc.includes('home.heroStyle'), 'admin must load heroStyle');
 
-  assert.ok(storefrontSrc.includes('pages.home.heroStyle === "fullbleed"'), 'storefront gates full-bleed on heroStyle');
+  assert.ok(
+    storefrontSrc.includes('isFullBleedHero(') && storefrontSrc.includes('pages.home.heroStyle'),
+    'storefront gates full-bleed via unified isFullBleedHero helper'
+  );
   assert.ok(storefrontSrc.includes('min-h-[70vh]'));
   assert.ok(storefrontSrc.includes('md:min-h-[82vh]'));
   assert.ok(storefrontSrc.includes('bg-gradient-to-t from-black/75 via-black/45 to-black/30'));

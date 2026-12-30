@@ -102,3 +102,33 @@ mken/
 - التدريب (`training`) يستخدم واجهة project-based مع قسم «أعمالنا» للدورات
 - **أنشطة الحجز** (`appointment-based`): 10 أنشطة — صالون، سيارات، طبي، سبا، لياقة، بيطري، مطاعم، استشارات، تصوير، دروس
 - تفعيل/تعطيل على مستويين: نشاط ← خدمات
+
+## تحضير فيديوهات خلفية الواجهة (Seamless Loop Hero Videos)
+
+الطريقة الافتراضية لتحضير فيديوهات خلفية الواجهة (Full-Bleed Looping Hero Videos) في منصة **Mken** هي السكربت المدمج `scripts/prepare-hero-video.mjs` (يستخدم `ffmpeg` و `ffprobe` بدون أي حزم إضافية، ويعمل على Linux و Windows).
+
+عند رفع أي `heroVideoUrl` أو `heroVideoMobileUrl` لمتجر، تعمل الواجهة تلقائياً كفيديو خلفية كاملة متكرر افتراضياً مع صورة غلاف WebP (`poster`) واستجابة تلقائية لـ `prefers-reduced-motion` و `Save-Data`.
+
+### اختيار نمط التكرار (Boomerang vs Crossfade)
+
+- **`boomerang` (الافتراضي):** يشغّل المقطع للأمام ثم بالعكس مع قص إطارات الحدود المكررة عند نقطة الانعكاس وبداية الحلقة لمنع أي توقف لحظي. مثالي للقطات البطيئة، تحريك الكاميرا، الشعارات المتحركة، أو المشاهد المحيطة.
+- **`crossfade`:** يمزج آخر `--fade` ثانية مع أول `--fade` ثانية عبر `xfade=transition=fade` لإخفاء نقطة الالتحام بسلاسة. مثالي للحركة المستمرة باتجاه واحد (مثل صبّ القهوة، الشواء، حركة السير، أو المشي).
+
+### أمثلة التشغيل
+
+```bash
+# النمط الافتراضي (boomerang)، حجم مستهدف ≤ 1.0 MB، عرض 1280px، 24fps، بدون صوت، مع استخراج poster.webp تلقائياً
+node scripts/prepare-hero-video.mjs --input raw-hero.mp4 --output mkn-theme/public/tenant/hero.mp4
+
+# نمط crossfade بانتقال 0.8 ثانية وحجم مستهدف 1.2 MB
+node scripts/prepare-hero-video.mjs --input raw-hero.mp4 --output mkn-theme/public/tenant/hero.mp4 --mode crossfade --fade 0.8 --max-size-mb 1.2
+
+# فيديو جوال مخصص بعرض 720px ومسار غلاف محدد
+node scripts/prepare-hero-video.mjs --input raw-mobile.mp4 --output mkn-theme/public/tenant/hero-mobile.mp4 --poster mkn-theme/public/tenant/hero-mobile-poster.webp --width 720 --max-size-mb 0.8
+```
+
+لعرض جميع الخيارات:
+
+```bash
+node scripts/prepare-hero-video.mjs --help
+```

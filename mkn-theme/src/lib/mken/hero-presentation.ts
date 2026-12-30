@@ -43,6 +43,7 @@ export const PROMO_CTA_GLASS_CLASS =
 
 export interface FullBleedInput {
   heroStyle?: string | null;
+  heroVideoAsBackground?: boolean | null;
   isHome: boolean;
   heroVideoUrl?: string | null;
   heroPosterUrl?: string | null;
@@ -54,9 +55,41 @@ function hasMedia(value: string | null | undefined): boolean {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-/** Full-bleed only on the home page, only when the tenant opted in, and only with hero media. */
+/** True when the tenant configured a desktop or mobile hero video URL. */
+export function hasHeroVideo(
+  input: Pick<FullBleedInput, "heroVideoUrl" | "heroVideoMobileUrl">
+): boolean {
+  return hasMedia(input.heroVideoUrl) || hasMedia(input.heroVideoMobileUrl);
+}
+
+/**
+ * Resolves the effective hero layout style.
+ * Whenever a tenant has a non-empty `heroVideoUrl` or `heroVideoMobileUrl`,
+ * full-bleed background playback is the default unless explicitly opted out
+ * via `heroVideoAsBackground: false`. Tenants without a hero video keep their
+ * existing behavior unchanged (`"fullbleed"` only if explicitly selected).
+ */
+export function resolveHeroStyle(input: {
+  heroStyle?: string | null;
+  heroVideoUrl?: string | null;
+  heroVideoMobileUrl?: string | null;
+  heroVideoAsBackground?: boolean | null;
+}): "card" | "fullbleed" {
+  if (input.heroStyle === "fullbleed") return "fullbleed";
+  if (hasHeroVideo(input) && input.heroVideoAsBackground !== false) {
+    return "fullbleed";
+  }
+  return "card";
+}
+
+/**
+ * Full-bleed on the home page when `resolveHeroStyle` evaluates to `"fullbleed"`
+ * (explicitly selected OR defaulted because a hero video is present) and at
+ * least one hero media source is available.
+ */
 export function isFullBleedHero(input: FullBleedInput): boolean {
-  if (!input.isHome || input.heroStyle !== "fullbleed") return false;
+  if (!input.isHome) return false;
+  if (resolveHeroStyle(input) !== "fullbleed") return false;
   return (
     hasMedia(input.heroVideoUrl) ||
     hasMedia(input.heroPosterUrl) ||

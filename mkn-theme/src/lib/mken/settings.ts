@@ -27,6 +27,12 @@ import {
   resolveShowLocation,
   resolveValidCoordinates,
 } from "@/lib/mken/location-resolver";
+import {
+  mergeTenantTheme,
+  normalizeTenantTheme,
+  validateTenantThemeUpdate,
+  type TenantThemeConfig,
+} from "@/lib/mken/theme";
 
 /**
  * Tenant identity settings stored in `config_data`: brand, phone, social
@@ -110,6 +116,8 @@ export interface TenantSettings {
   effectiveShowOpenStatus: boolean;
   /** Whether this tenant is detected as hotel/lodging. */
   isLodging: boolean;
+  /** Storefront theme mode (light/dark) and custom brand colors stored at `config_data.theme`. */
+  theme: TenantThemeConfig;
   i18n: TenantI18nConfig;
   translations?: TenantTranslations;
   updatedAt: string;
@@ -360,6 +368,7 @@ export function resolveSettings(
     bookingShowOpenStatus: openStatus.explicit,
     effectiveShowOpenStatus: openStatus.showOpenStatus,
     isLodging: openStatus.isLodging,
+    theme: normalizeTenantTheme(config.theme),
     i18n: normalizeTenantI18n(config.i18n),
     translations: sanitizeTenantTranslations(config.translations),
     updatedAt: str(config.updatedAt),
@@ -421,6 +430,7 @@ export interface SettingsUpdate {
   bookingEnabled?: boolean;
   bookingWorkingHours?: TenantWorkingHoursConfig | null;
   bookingShowOpenStatus?: boolean | null;
+  theme?: Partial<Record<keyof TenantThemeConfig, string | null | undefined>> | null;
   i18n?: Partial<TenantI18nConfig>;
   translations?: TenantTranslations | null;
 }
@@ -494,6 +504,11 @@ export function validateSettings(update: SettingsUpdate): string | null {
     typeof update.bookingEnabled !== "boolean"
   ) {
     return "قيمة تفعيل الحجز في الموقع يجب أن تكون منطقية (true أو false)";
+  }
+
+  if (update.theme !== undefined) {
+    const themeError = validateTenantThemeUpdate(update.theme);
+    if (themeError) return themeError;
   }
 
   return null;
@@ -638,6 +653,15 @@ export async function updateTenantSettings(
         lng: area.center?.lng ?? current.serviceArea.center.lng,
       },
     };
+  }
+
+  if (update.theme !== undefined) {
+    const mergedTheme = mergeTenantTheme(config.theme, update.theme);
+    if (mergedTheme === undefined) {
+      delete config.theme;
+    } else {
+      config.theme = mergedTheme;
+    }
   }
 
   if (update.i18n !== undefined) {

@@ -1,6 +1,7 @@
 import type { PublicStorefront } from "@/lib/mken/catalog";
 import type { DayKey, TenantWorkingHoursConfig } from "@/lib/mken/booking-slots";
 import { publicStoreName } from "@/lib/mken/public-name";
+import type { ResolvedTenantTheme, TenantThemeConfig } from "@/lib/mken/theme";
 
 export interface StorefrontSsrServiceItem {
   id: string;
@@ -18,6 +19,8 @@ export interface StorefrontSsrSummary {
   phone: string;
   openingHours: string;
   services: StorefrontSsrServiceItem[];
+  theme?: TenantThemeConfig;
+  resolvedTheme?: ResolvedTenantTheme;
 }
 
 const DAY_LABELS: ReadonlyArray<{ key: DayKey; label: string }> = [
@@ -128,5 +131,7 @@ export function buildStorefrontSsrSummary(storefront: PublicStorefront): Storefr
     phone,
     openingHours,
     services,
+    ...(storefront.theme ? { theme: storefront.theme } : {}),
+    ...(storefront.resolvedTheme ? { resolvedTheme: storefront.resolvedTheme } : {}),
   };
 }

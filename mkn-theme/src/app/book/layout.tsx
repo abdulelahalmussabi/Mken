@@ -19,6 +19,7 @@ import { publicStoreName } from "@/lib/mken/public-name";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { getServerI18n } from "@/lib/i18n/server";
 import { getTenantTranslationEntry, resolveMerchantText } from "@/lib/i18n";
+import { hexToRgba, tenantThemeCssVars } from "@/lib/mken/theme";
 
 async function resolveBoundBookSlug(host: string): Promise<string | null> {
   const syncSlug = boundTenantFromHostname(host);
@@ -76,6 +77,9 @@ export default async function BookLayout({ children }: { children: React.ReactNo
   const localizedSubtitle = client ? resolveMerchantText(client.subtitle, locale, enTr?.subtitle).trim() : "";
   const localizedTagline = client ? resolveMerchantText(client.tagline, locale, enTr?.tagline).trim() : "";
   const description = localizedSubtitle || localizedTagline || (name ? `${bookingTitle} — ${name}` : "");
+  const resolvedTheme = storefront?.resolvedTheme;
+  const isDarkTheme = Boolean(resolvedTheme?.isDark);
+  const topBarVars = resolvedTheme ? tenantThemeCssVars(resolvedTheme) : undefined;
 
   return (
     <>
@@ -89,7 +93,20 @@ export default async function BookLayout({ children }: { children: React.ReactNo
           replaceCanonicals={["https://mken.live/book", "https://www.mken.live/book"]}
         />
       ) : null}
-      <div className="sticky top-0 z-40 border-b border-line bg-background/90 backdrop-blur-md">
+      <div
+        data-storefront-theme={resolvedTheme?.mode}
+        className={`sticky top-0 z-40 border-b border-line bg-background/90 backdrop-blur-md${isDarkTheme ? " dark" : ""}`}
+        style={
+          isDarkTheme && resolvedTheme
+            ? ({
+                ...topBarVars,
+                backgroundColor: hexToRgba(resolvedTheme.backgroundColor, 0.94),
+                borderBottomColor: resolvedTheme.borderColor,
+                color: resolvedTheme.textColor,
+              } as React.CSSProperties)
+            : (topBarVars as React.CSSProperties | undefined)
+        }
+      >
         <div className="max-w-5xl mx-auto px-4 h-12 flex items-center justify-between gap-2">
           <span className="text-sm font-bold text-foreground truncate">{name || brandName}</span>
           <LanguageSwitcher variant="compact" />
