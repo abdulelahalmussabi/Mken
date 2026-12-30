@@ -165,9 +165,13 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
   // Normalized location config fallback
   const config = useMemo<TenantLocationConfig>(() => {
     if (locationConfig && locationConfig.mode) {
-      return Array.isArray(locationConfig.branches)
-        ? locationConfig
-        : { ...locationConfig, branches: [] };
+      return {
+        ...locationConfig,
+        branches: Array.isArray(locationConfig.branches) ? locationConfig.branches : [],
+        coverageRegions: Array.isArray(locationConfig.coverageRegions)
+          ? locationConfig.coverageRegions
+          : [],
+      };
     }
     const rawLoc = storeInfo.location || "المملكة العربية السعودية";
     const isMultiRegion = /المنطقة الغربية|مناطق|فروع|ومكة|وجدة/.test(rawLoc);
@@ -204,14 +208,23 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
     };
   }, [locationConfig, storeInfo.location, storeInfo.name]);
 
+  const branches = useMemo<TenantBranch[]>(
+    () => (Array.isArray(config?.branches) ? config.branches : []),
+    [config?.branches]
+  );
+  const coverageRegions = useMemo<string[]>(
+    () => (Array.isArray(config?.coverageRegions) ? config.coverageRegions : []),
+    [config?.coverageRegions]
+  );
+
   const mode = config.mode || "single";
-  const isMultipleBranches = (mode === "multiple" || (mode as string) === "branches") && config.branches.length > 0;
+  const isMultipleBranches = (mode === "multiple" || (mode as string) === "branches") && branches.length > 0;
   const isCoverage = mode === "coverage";
 
   // Active branch in multi-branch mode
   const [activeBranchId, setActiveBranchId] = useState<string>(() => {
-    if (config.branches && config.branches.length > 0) {
-      const main = config.branches.find((b) => b.isMain) || config.branches[0];
+    if (branches.length > 0) {
+      const main = branches.find((b) => b.isMain) || branches[0];
       return main?.id || "";
     }
     return "";
@@ -219,7 +232,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
 
   // Selected city in coverage mode
   const [selectedCoverageCity, setSelectedCoverageCity] = useState<string>(() => {
-    return config.coverageRegions?.[0] || config.primaryLocation?.city || "الرياض";
+    return coverageRegions[0] || config.primaryLocation?.city || "الرياض";
   });
 
   // Filter city in multi-branch mode
@@ -227,33 +240,33 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
 
   // Get active branch object
   const activeBranch = useMemo<TenantBranch | undefined>(() => {
-    if (isMultipleBranches && config.branches.length > 0) {
-      return config.branches.find((b) => b.id === activeBranchId) || config.branches[0];
+    if (isMultipleBranches && branches.length > 0) {
+      return branches.find((b) => b.id === activeBranchId) || branches[0];
     }
     return undefined;
-  }, [isMultipleBranches, config.branches, activeBranchId]);
+  }, [isMultipleBranches, branches, activeBranchId]);
 
   // Unique cities for multi-branch filtering
   const branchCities = useMemo(() => {
     if (!isMultipleBranches) return [];
     const set = new Set<string>();
-    config.branches.forEach((b) => {
+    branches.forEach((b) => {
       if (b.city) set.add(b.city.trim());
     });
     return Array.from(set);
-  }, [isMultipleBranches, config.branches]);
+  }, [isMultipleBranches, branches]);
 
   // Filtered branches
   const filteredBranches = useMemo(() => {
     if (!isMultipleBranches) return [];
-    if (cityFilter === "all") return config.branches;
-    return config.branches.filter((b) => b.city === cityFilter);
-  }, [isMultipleBranches, config.branches, cityFilter]);
+    if (cityFilter === "all") return branches;
+    return branches.filter((b) => b.city === cityFilter);
+  }, [isMultipleBranches, branches, cityFilter]);
 
   // Regional grouping for Coverage mode
   const coverageGroupedRegions = useMemo(() => {
     if (!isCoverage) return [];
-    const coveredSet = new Set(config.coverageRegions || []);
+    const coveredSet = new Set(coverageRegions);
     const result: { name: string; cities: string[] }[] = [];
     const assignedCities = new Set<string>();
 
@@ -265,17 +278,17 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
       }
     });
 
-    const leftover = (config.coverageRegions || []).filter((c) => !assignedCities.has(c));
+    const leftover = coverageRegions.filter((c) => !assignedCities.has(c));
     if (leftover.length > 0) {
       result.push({ name: _t("storefront.location.regionAdditional"), cities: leftover });
     }
 
-    if (result.length === 0 && config.coverageRegions?.length) {
-      result.push({ name: _t("storefront.location.regionCertified"), cities: config.coverageRegions });
+    if (result.length === 0 && coverageRegions.length > 0) {
+      result.push({ name: _t("storefront.location.regionCertified"), cities: coverageRegions });
     }
 
     return result;
-  }, [isCoverage, config.coverageRegions, _t]);
+  }, [isCoverage, coverageRegions, _t]);
 
   // Dynamic headings and subtitles
   const sectionHeading = useMemo(() => {
@@ -323,7 +336,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
       const branchTitle = `${businessName} — ${activeBranch.name}`;
       const cleanDistrict = translateDistrict(activeBranch.district || "");
       const city = translateCity(activeBranch.city || "");
-      const branchAddrOverride = config.branches.length === 1 ? enTr?.location : undefined;
+      const branchAddrOverride = branches.length === 1 ? enTr?.location : undefined;
       const resolvedBranchAddress = resolveMerchantText(
         activeBranch.address,
         locale,
@@ -410,7 +423,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
     isCoverage,
     selectedCoverageCity,
     config.primaryLocation,
-    config.branches.length,
+    branches.length,
     storeInfo.name,
     storeInfo.location,
     storefront.contactExtras?.map,
@@ -682,7 +695,7 @@ export function TenantLocationSection(props: TenantLocationSectionProps) {
                           : "bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700"
                       }`}
                     >
-                      {_t("ui.s0707")}{config.branches.length})
+                      {_t("ui.s0707")}{branches.length})
                     </button>
                     {branchCities.map((city) => (
                       <button
