@@ -233,8 +233,8 @@ export function buildCrossfadeFilter({
 
   return (
     `[0:v]${pre},format=yuv420p,split=2[a][b];` +
-    `[a]trim=start=${fStr}:end=${dStr},setpts=PTS-STARTPTS[body];` +
-    `[b]trim=start=0:end=${fStr},setpts=PTS-STARTPTS[head];` +
+    `[a]trim=start=${fStr}:end=${dStr},setpts=PTS-STARTPTS,fps=${fps},settb=AVTB[body];` +
+    `[b]trim=start=0:end=${fStr},setpts=PTS-STARTPTS,fps=${fps},settb=AVTB[head];` +
     `[body][head]xfade=transition=fade:duration=${fStr}:offset=${offStr},format=yuv420p[vout]`
   );
 }

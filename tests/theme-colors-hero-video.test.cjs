@@ -830,12 +830,14 @@ describe('5. scripts/prepare-hero-video.mjs arg parsing, filtergraphs & README d
 
     const xfade = prep.buildCrossfadeFilter({ width: 1280, fps: 24, durationSec: 5.0, fadeSec: 0.7 });
     assert.ok(xfade.includes('xfade=transition=fade:duration=0.700:offset=3.600'));
-    assert.ok(xfade.includes('trim=start=0.700:end=5.000'));
-    assert.ok(xfade.includes('trim=start=0:end=0.700'));
+    assert.ok(xfade.includes('trim=start=0.700:end=5.000,setpts=PTS-STARTPTS,fps=24,settb=AVTB[body]'));
+    assert.ok(xfade.includes('trim=start=0:end=0.700,setpts=PTS-STARTPTS,fps=24,settb=AVTB[head]'));
     assert.ok(xfade.includes('format=yuv420p[vout]'));
 
-    // Short clip clamps fade cleanly so offset stays >= 0
-    const shortXfade = prep.buildCrossfadeFilter({ width: 960, fps: 24, durationSec: 1.0, fadeSec: 0.9 });
+    // Short clip clamps fade cleanly so offset stays >= 0 and preserves custom fps/timebase before xfade
+    const shortXfade = prep.buildCrossfadeFilter({ width: 960, fps: 30, durationSec: 1.0, fadeSec: 0.9 });
+    assert.ok(shortXfade.includes('setpts=PTS-STARTPTS,fps=30,settb=AVTB[body]'));
+    assert.ok(shortXfade.includes('setpts=PTS-STARTPTS,fps=30,settb=AVTB[head]'));
     assert.ok(shortXfade.includes('xfade=transition=fade:duration=0.450:offset=0.100'));
 
     assert.throws(() => prep.buildCrossfadeFilter({ durationSec: 0.2, fadeSec: 0.5 }), /duration/);
