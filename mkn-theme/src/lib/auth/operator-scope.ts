@@ -54,6 +54,8 @@ export function operatorScopedPageAllowed(pathname: string): boolean {
   if (
     path === "/admin/interface" ||
     path === "/admin/interface/" ||
+    path === "/admin/interface/identity" ||
+    path === "/admin/interface/identity/" ||
     path === "/admin/interface/pages" ||
     path === "/admin/interface/pages/" ||
     path === "/admin/interface/services" ||

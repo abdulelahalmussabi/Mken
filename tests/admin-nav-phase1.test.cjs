@@ -205,7 +205,7 @@ describe("Phase 1: Merchant navigation groups, order & collapsible behavior", ()
     );
     assert.deepEqual(
       groups[5].links.map((l) => l.href),
-      ["/admin/interface", "/admin/theme", "/admin/ads"]
+      ["/admin/interface/identity", "/admin/interface", "/admin/theme", "/admin/ads"]
     );
     assert.equal(groups[6].collapsible, true);
     assert.deepEqual(
@@ -216,15 +216,16 @@ describe("Phase 1: Merchant navigation groups, order & collapsible behavior", ()
       groups[7].links.map((l) => l.href),
       [
         "/admin/settings",
-        "/admin/client",
         "/admin/staff",
         "/admin/queue/staff",
         "/admin/payments",
         "/admin/billing",
       ]
     );
-    const merchantProfileLink = groups[7].links.find((l) => l.href === "/admin/client");
-    assert.equal(merchantProfileLink.labelKey, "admin.nav.businessProfile");
+    assert.equal(
+      groups[7].links.some((l) => l.href === "/admin/client"),
+      false
+    );
 
     // Super admin keeps admin.nav.clients on /admin#manage
     const superGroups = adminNav.buildSuperAdminGroups({
@@ -379,7 +380,7 @@ describe("Phase 1: Merchant navigation groups, order & collapsible behavior", ()
     );
     assert.deepEqual(
       groups[0].links.map((l) => l.href),
-      ["/admin/interface", "/admin/theme"]
+      ["/admin/interface/identity", "/admin/interface", "/admin/theme"]
     );
     assert.deepEqual(
       groups[1].links.map((l) => l.href),
@@ -387,7 +388,7 @@ describe("Phase 1: Merchant navigation groups, order & collapsible behavior", ()
     );
     assert.deepEqual(
       groups[2].links.map((l) => l.href),
-      ["/admin/settings", "/admin/client", "/admin/billing"]
+      ["/admin/settings", "/admin/billing"]
     );
   });
 });
@@ -485,8 +486,16 @@ describe("Phase 1: Operator nav order & /admin/requests URL filter parsing", () 
 
     assert.deepEqual(
       groups[1].links.map((l) => l.href),
-      ["/admin/client/saj", "/admin/settings", "/admin/interface/pages", "/admin/services"]
+      [
+        "/admin/client/saj",
+        "/admin/interface/identity",
+        "/admin/settings",
+        "/admin/interface/pages",
+        "/admin/services",
+      ]
     );
+    const operatorProfileLink = groups[1].links.find((l) => l.href === "/admin/client/saj");
+    assert.equal(operatorProfileLink.labelKey, "admin.nav.businessProfile");
 
     // Query-aware active link matching
     assert.equal(

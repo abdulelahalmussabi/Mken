@@ -255,6 +255,7 @@ export function buildClientAdminGroups(opts: {
         id: "mySite",
         titleKey: "admin.section.mySite",
         links: [
+          { id: "identity", labelKey: "admin.nav.identity", href: "/admin/interface/identity", icon: "sparkles" },
           { id: "interface", labelKey: "admin.nav.interface", href: "/admin/interface", icon: "type" },
           { id: "theme", labelKey: "admin.nav.theme", href: "/admin/theme", icon: "palette" },
         ],
@@ -271,12 +272,6 @@ export function buildClientAdminGroups(opts: {
         titleKey: "admin.section.settings",
         links: [
           { id: "settings", labelKey: "admin.settings.title", href: "/admin/settings", icon: "building" },
-          {
-            id: "businessProfile",
-            labelKey: "admin.nav.businessProfile",
-            href: "/admin/client",
-            icon: "layoutDashboard",
-          },
           { id: "billing", labelKey: "admin.nav.billing", href: "/admin/billing", icon: "creditCard" },
         ],
       },
@@ -329,6 +324,7 @@ export function buildClientAdminGroups(opts: {
       id: "mySite",
       titleKey: "admin.section.mySite",
       links: [
+        { id: "identity", labelKey: "admin.nav.identity", href: "/admin/interface/identity", icon: "sparkles" },
         { id: "interface", labelKey: "admin.nav.interface", href: "/admin/interface", icon: "type" },
         { id: "theme", labelKey: "admin.nav.theme", href: "/admin/theme", icon: "palette" },
         { id: "ads", labelKey: "admin.nav.ads", href: "/admin/ads", icon: "megaphone" },
@@ -356,12 +352,6 @@ export function buildClientAdminGroups(opts: {
       titleKey: "admin.section.settings",
       links: filterLinks([
         { id: "settings", labelKey: "admin.settings.title", href: "/admin/settings", icon: "building" },
-        {
-          id: "businessProfile",
-          labelKey: "admin.nav.businessProfile",
-          href: "/admin/client",
-          icon: "layoutDashboard",
-        },
         { id: "staff", labelKey: "admin.nav.staff", href: "/admin/staff", icon: "usersRound", feature: "staff" },
         {
           id: "queueStaff",
@@ -456,6 +446,7 @@ export function buildOperatorAdminGroups(activeClient?: string): AdminNavGroup[]
               },
             ]
           : []),
+        { id: "identity", labelKey: "admin.nav.identity", href: "/admin/interface/identity", icon: "sparkles" },
         { id: "settings", labelKey: "admin.settings.title", href: "/admin/settings", icon: "building" },
         { id: "pages", labelKey: "admin.nav.pages", href: "/admin/interface/pages", icon: "type" },
         { id: "services", labelKey: "admin.nav.services", href: "/admin/services", icon: "layoutGrid" },
@@ -598,6 +589,12 @@ export function isNavLinkActive(
   }
 
   if (itemPath === "/admin") return pathname === "/admin";
+  if (
+    itemPath === "/admin/interface" &&
+    (pathname === "/admin/interface/identity" || pathname.startsWith("/admin/interface/identity/"))
+  ) {
+    return false;
+  }
   return pathname === itemPath || (itemPath !== "/" && pathname.startsWith(`${itemPath}/`));
 }
 
