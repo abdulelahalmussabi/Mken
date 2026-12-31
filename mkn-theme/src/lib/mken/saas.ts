@@ -229,15 +229,15 @@ export function invoicesOpenForSubscription(
   return evaluateSubscriptionState(normalized || "active", end || null).phase !== "expired";
 }
 
-/** Client landing: page editor for page-only Saver, sales while invoices are open, billing when expired. */
+/** Client landing: page editor for page-only plan, Today home while invoices are open, billing when expired. */
 export function clientAdminHome(
   invoicesOpenOrFeatures: boolean | SaasFeatures
-): "/admin/sales" | "/admin/billing" | "/admin/interface" {
+): "/admin/home" | "/admin/billing" | "/admin/interface" {
   if (typeof invoicesOpenOrFeatures === "object" && invoicesOpenOrFeatures !== null) {
     if (invoicesOpenOrFeatures.pageOnly) return "/admin/interface";
-    return invoicesOpenOrFeatures.hasInvoices ? "/admin/sales" : "/admin/billing";
+    return invoicesOpenOrFeatures.hasInvoices ? "/admin/home" : "/admin/billing";
   }
-  return invoicesOpenOrFeatures ? "/admin/sales" : "/admin/billing";
+  return invoicesOpenOrFeatures ? "/admin/home" : "/admin/billing";
 }
 
 function preserveLegacyTierId(raw: string, canonical: PlanId): SaasTierId {

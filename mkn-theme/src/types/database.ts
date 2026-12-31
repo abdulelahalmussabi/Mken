@@ -74,6 +74,8 @@ export interface ClientRecord {
   tagline: string;
   subtitle: string;
   type: ClientType;
+  featuredActivity?: string;
+  enabledActivities?: string[];
   phone: string;
   whatsapp: string;
   email?: string;

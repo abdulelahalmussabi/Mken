@@ -14,6 +14,7 @@ import {
   isOnboardingStatus,
   isRequestSourceType,
   isSatisfactionStatus,
+  normalizeRequestsStatusFilter,
   suggestSlugFromName,
   type AccountRequestItem,
   type OnboardingStatus,
@@ -323,9 +324,25 @@ export async function GET(request: Request) {
     }
   }
 
+  const tenantActivityStatus = new Map<
+    string,
+    { hasApprovedActivities: boolean; hasPendingActivities: boolean }
+  >();
+
   for (const row of tenantRows) {
     if (!row.tenant_slug || isPlatformSlug(row.tenant_slug)) continue;
     const cfg = (row.config_data || {}) as MkenConfig;
+    const enabledActivities = Array.isArray(cfg.enabledActivities)
+      ? cfg.enabledActivities.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+      : [];
+    const pendingActivitiesRaw = (cfg as Record<string, unknown>).pendingActivities;
+    const pendingActivities = Array.isArray(pendingActivitiesRaw)
+      ? pendingActivitiesRaw.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+      : [];
+    tenantActivityStatus.set(row.tenant_slug.toLowerCase(), {
+      hasApprovedActivities: enabledActivities.length > 0,
+      hasPendingActivities: pendingActivities.length > 0,
+    });
     const claimStatus = (row.claim_status || cfg.preview?.claimStatus || "").toLowerCase();
     const subStatus = (row.subscription_status || "").toLowerCase();
     const subTier = (row.subscription_tier || cfg.subscription?.tier || "").toLowerCase();
@@ -372,18 +389,37 @@ export async function GET(request: Request) {
     });
   }
 
+  for (const item of items) {
+    const slugKey = (item.clientSlug || "").trim().toLowerCase();
+    const actInfo = slugKey ? tenantActivityStatus.get(slugKey) : undefined;
+    item.needsActivityApproval =
+      Boolean(actInfo?.hasPendingActivities) ||
+      Boolean(actInfo && !actInfo.hasApprovedActivities) ||
+      item.onboardingStatus === "awaiting_client_review" ||
+      item.onboardingStatus === "needs_changes";
+  }
+
   items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const url = new URL(request.url);
   const filterSource = url.searchParams.get("source") || "";
-  const filterStatus = url.searchParams.get("onboardingStatus") || "";
+  const rawFilterStatus =
+    url.searchParams.get("status") ||
+    url.searchParams.get("onboardingStatus") ||
+    url.searchParams.get("filter") ||
+    "";
+  const normalizedStatus = normalizeRequestsStatusFilter(rawFilterStatus);
   const filterSatisfaction = url.searchParams.get("satisfactionStatus") || "";
   const q = (url.searchParams.get("q") || "").trim().toLowerCase();
 
   const summary = summarize(items);
   const filtered = items.filter((item) => {
     if (filterSource && filterSource !== "all" && item.sourceType !== filterSource) return false;
-    if (filterStatus && filterStatus !== "all" && item.onboardingStatus !== filterStatus) return false;
+    if (normalizedStatus === "pending_activities") {
+      if (!item.needsActivityApproval) return false;
+    } else if (normalizedStatus !== "all" && item.onboardingStatus !== normalizedStatus) {
+      return false;
+    }
     if (filterSatisfaction && filterSatisfaction !== "all" && item.satisfactionStatus !== filterSatisfaction) {
       return false;
     }

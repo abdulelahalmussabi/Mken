@@ -745,11 +745,11 @@ describe('4. Operator catalog services (/admin/services & /api/services)', () =>
     assert.equal(operatorScope.operatorScopedRequestAllowed('/api/services', 'DELETE'), false);
 
     const layoutSrc = read('mkn-theme/src/components/AdminLayout.tsx');
-    const operatorBlock = layoutSrc.slice(
-      layoutSrc.indexOf('const operatorAdminGroups = ['),
-      layoutSrc.indexOf('const groups =')
-    );
-    assert.ok(operatorBlock.includes('href: "/admin/services"'));
+    assert.ok(layoutSrc.includes('buildOperatorAdminGroups'));
+    const adminNav = loadTs('mkn-theme/src/lib/mken/admin-nav.ts');
+    const operatorGroups = adminNav.buildOperatorAdminGroups('saj');
+    const operatorHrefs = operatorGroups.flatMap((g) => g.links.map((l) => l.href));
+    assert.ok(operatorHrefs.includes('/admin/services'));
 
     const servicesPageSrc = read('mkn-theme/src/app/admin/services/page.tsx');
     assert.ok(servicesPageSrc.includes('useAdminTenant()'));

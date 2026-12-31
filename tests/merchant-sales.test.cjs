@@ -171,7 +171,7 @@ function run() {
     ).hasInvoices,
     false
   );
-  assert.equal(saas.clientAdminHome(true), '/admin/sales');
+  assert.equal(saas.clientAdminHome(true), '/admin/home');
   assert.equal(saas.clientAdminHome(false), '/admin/billing');
   assert.equal(saas.INVOICE_RENEW_MESSAGE, 'انتهى اشتراكك، جدّده لإصدار الفواتير');
 
@@ -246,8 +246,9 @@ function run() {
   assert.equal(sale.parsePosDraft('not-json'), null);
 
   const landing = loadTs('mkn-theme/src/lib/mken/admin-landing.ts');
-  assert.equal(landing.adminReturnPath('client', true, ''), '/admin/sales');
-  assert.equal(landing.adminReturnPath('client', true, 'from=/admin'), '/admin/sales');
+  assert.equal(landing.adminReturnPath('client', true, ''), '/admin/home');
+  assert.equal(landing.adminReturnPath('client', true, 'from=/admin'), '/admin/home');
+  assert.equal(landing.adminReturnPath('client', true, '', 'sales'), '/admin/sales');
   assert.equal(landing.adminReturnPath('client', false, 'from=/admin/sales'), '/admin/billing');
   assert.equal(landing.adminReturnPath('client', true, 'from=/admin/settings'), '/admin/settings');
   assert.equal(landing.staffHomePath(['sales']), '/admin/sales');
@@ -311,16 +312,18 @@ function run() {
   assert.ok(read('mkn-theme/src/app/admin/sales/page.tsx').includes('إصدار الفاتورة'));
   const loginPage = read('mkn-theme/src/app/admin/login/page.tsx');
   assert.ok(loginPage.includes('adminReturnPath'));
-  assert.ok(read('mkn-theme/src/app/admin/page.tsx').includes('clientAdminHome(saas.hasInvoices)'));
+  assert.ok(read('mkn-theme/src/app/admin/page.tsx').includes('clientAdminHome(saas)'));
   assert.ok(read('mkn-theme/src/components/AdminLayout.tsx').includes('clientAdminHome(saas)'));
   assert.ok(read('mkn-theme/src/app/api/invoices/route.ts').includes('read: true'));
   assert.ok(read('mkn-theme/src/app/admin/sales/page.tsx').includes('INVOICE_RENEW_MESSAGE'));
   assert.ok(!read('mkn-theme/src/app/admin/sales/page.tsx').includes('router.replace'));
   const adminLayoutSrc = read('mkn-theme/src/components/AdminLayout.tsx');
+  const adminNavSrc = read('mkn-theme/src/lib/mken/admin-nav.ts');
   const adminArDict = read('mkn-theme/src/lib/i18n/dictionaries/ar/admin.ts');
   assert.ok(
-    adminLayoutSrc.includes('البيع والفواتير') ||
-      (adminLayoutSrc.includes('admin.nav.sales') && adminArDict.includes('البيع والفواتير'))
+    adminLayoutSrc.includes('buildClientAdminGroups') &&
+      adminNavSrc.includes('admin.nav.sales') &&
+      adminArDict.includes('"admin.nav.sales": "البيع"')
   );
   assert.ok(read('mkn-theme/src/components/AdminLayout.tsx').includes('فاتورة جديدة'));
   assert.ok(read('mkn-theme/public/manifest.webmanifest').includes('/admin/sales'));

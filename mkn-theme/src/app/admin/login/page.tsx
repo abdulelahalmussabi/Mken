@@ -25,9 +25,11 @@ export default function AdminLoginPage() {
 
   React.useEffect(() => {
     if (isAdmin) {
-      router.push(adminReturnPath(session?.role, saas.hasInvoices, window.location.search) as Route);
+      router.push(
+        adminReturnPath(session?.role, saas, window.location.search, session?.access) as Route
+      );
     }
-  }, [isAdmin, session, saas.hasInvoices, router]);
+  }, [isAdmin, session, saas, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,7 +44,12 @@ export default function AdminLoginPage() {
         return;
       }
 
-      const next = adminReturnPath(result.role, result.hasInvoices === true, window.location.search);
+      const next = adminReturnPath(
+        result.role,
+        result.features ?? (result.hasInvoices === true),
+        window.location.search,
+        result.access
+      );
       window.location.assign(next);
     } catch {
       setError(_t("ui.s0948"));

@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
 import {
   Inbox,
@@ -21,6 +21,7 @@ import {
   Sparkles,
   FileText,
   Settings,
+  LayoutGrid,
   X,
   UserCheck,
 } from "lucide-react";
@@ -35,9 +36,11 @@ import {
   SATISFACTION_STATUSES,
   SATISFACTION_STATUS_LABELS,
   SOURCE_LABELS,
+  readRequestsStatusFromSearchParams,
   type AccountRequestItem,
   type OnboardingStatus,
   type RequestSourceType,
+  type RequestsStatusFilter,
   type RequestsSummary,
   type SatisfactionStatus,
 } from "@/lib/mken/onboarding-requests";
@@ -80,11 +83,12 @@ const BUSINESS_TYPES: { id: ClientType; ar: string; en: string }[] = [
   { id: "commerce", ar: "متجر إلكتروني", en: "E-Commerce" },
 ];
 
-export default function AdminAccountRequestsPage() {
+function AdminAccountRequestsContent() {
   const { session, authLoading, saas, addClient } = useAdmin();
   const { showToast } = useApp();
-  const { locale } = useLanguage();
+  const { locale, t } = useLanguage();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const isEn = locale === "en";
 
   const [requests, setRequests] = useState<AccountRequestItem[]>([]);
@@ -94,9 +98,32 @@ export default function AdminAccountRequestsPage() {
   const [error, setError] = useState("");
 
   const [sourceFilter, setSourceFilter] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<RequestsStatusFilter>(() =>
+    readRequestsStatusFromSearchParams(searchParams)
+  );
   const [satisfactionFilter, setSatisfactionFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
+
+  const searchParamsKey = searchParams.toString();
+  useEffect(() => {
+    setStatusFilter(readRequestsStatusFromSearchParams(searchParams));
+  }, [searchParams, searchParamsKey]);
+
+  const handleStatusFilterChange = (nextStatus: RequestsStatusFilter) => {
+    setStatusFilter(nextStatus);
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("onboardingStatus");
+    params.delete("filter");
+    if (nextStatus === "all") {
+      params.delete("status");
+    } else if (nextStatus === "approved") {
+      params.set("status", "published");
+    } else {
+      params.set("status", nextStatus);
+    }
+    const qs = params.toString();
+    router.replace((qs ? `/admin/requests?${qs}` : "/admin/requests") as Route);
+  };
 
   const [drafts, setDrafts] = useState<Record<string, WorkflowDraft>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -118,9 +145,11 @@ export default function AdminAccountRequestsPage() {
   useEffect(() => {
     if (authLoading) return;
     if (session?.role === "client") {
-      router.replace(clientAdminHome(saas.hasInvoices));
+      router.replace(
+        (session.access === "sales" ? "/admin/sales" : clientAdminHome(saas)) as Route
+      );
     }
-  }, [authLoading, session, saas.hasInvoices, router]);
+  }, [authLoading, session, saas, router]);
 
   const loadRequests = useCallback(async () => {
     if (authLoading || !session || session.role === "client") return;
@@ -457,7 +486,7 @@ export default function AdminAccountRequestsPage() {
 
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => handleStatusFilterChange(e.target.value as RequestsStatusFilter)}
             className="px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-500"
           >
             <option value="all">{isEn ? "All onboarding statuses" : "كل حالات التأهيل"}</option>
@@ -466,6 +495,7 @@ export default function AdminAccountRequestsPage() {
                 {isEn ? ONBOARDING_STATUS_LABELS[st].en : ONBOARDING_STATUS_LABELS[st].ar}
               </option>
             ))}
+            <option value="pending_activities">{t("admin.nav.operatorPendingActivities")}</option>
           </select>
 
           <select
@@ -482,6 +512,26 @@ export default function AdminAccountRequestsPage() {
           </select>
         </div>
       </div>
+
+      {statusFilter === "pending_activities" && (
+        <div className="p-4 rounded-2xl bg-amber-950/30 border border-amber-500/30 text-amber-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="space-y-0.5 text-xs">
+            <p className="font-extrabold text-amber-300">
+              {t("admin.requests.pendingActivitiesNoticeTitle")}
+            </p>
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              {t("admin.requests.pendingActivitiesNoticeDesc")}
+            </p>
+          </div>
+          <Link
+            href={"/admin/services" as Route}
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition-colors"
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>{t("admin.requests.openServicesBtn")}</span>
+          </Link>
+        </div>
+      )}
 
       {/* Queue List */}
       {loading ? (
@@ -618,6 +668,13 @@ export default function AdminAccountRequestsPage() {
                           >
                             <FileText className="w-3 h-3" />
                             <span>{isEn ? "Pages" : "الصفحات"}</span>
+                          </Link>
+                          <Link
+                            href={`/admin/services?client=${encodeURIComponent(item.clientSlug)}` as Route}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold"
+                          >
+                            <LayoutGrid className="w-3 h-3" />
+                            <span>{t("admin.nav.services")}</span>
                           </Link>
                           <Link
                             href={`/subscriber/${encodeURIComponent(item.clientSlug)}` as Route}
@@ -893,5 +950,13 @@ export default function AdminAccountRequestsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function AdminAccountRequestsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminAccountRequestsContent />
+    </Suspense>
   );
 }
