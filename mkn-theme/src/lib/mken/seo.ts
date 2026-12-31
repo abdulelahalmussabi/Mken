@@ -11,7 +11,7 @@ import { publicStoreName } from "@/lib/mken/public-name";
 import { fetchTenantRow, isPlatformSlug, toClientRecord } from "@/lib/mken/tenant";
 import { sanitizeRequestHostname } from "@/lib/mken/tenant-host";
 import type { StorefrontClient } from "@/types/database";
-import { localeMeta, type Locale } from "@/lib/i18n";
+import { localeMeta, type Locale } from "@/lib/i18n/config";
 import { PLANS_BY_ID } from "@/lib/mken/plans";
 
 export const SITE_NAME = "مكّن";

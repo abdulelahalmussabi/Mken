@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAdmin } from "@/context/AdminContext";
 import { useAdminTenant } from "@/components/AdminPageTabs";
+import { consumeAdminJson } from "@/lib/mken/admin-prefetch";
 import { LivePreviewEditor } from "@/components/preview/LivePreviewEditor";
 import {
   normalizeTenantTheme,
@@ -11,25 +12,41 @@ import {
 } from "@/lib/mken/theme";
 
 export default function InterfaceTitlesPage() {
-  const { tenant, query } = useAdminTenant();
+  const { tenant, query, authLoading } = useAdminTenant();
   const { clients, updateClient } = useAdmin();
   const client = clients.find((c) => c.slug === tenant);
   const [savedTheme, setSavedTheme] = useState<TenantThemeConfig | undefined>(undefined);
   const [themeLoadedFor, setThemeLoadedFor] = useState<string>("");
+  const lastFetchedTenantRef = useRef("");
+  const authLoadingRef = useRef(authLoading);
+  authLoadingRef.current = authLoading;
 
   useEffect(() => {
     if (!tenant) {
-      setSavedTheme(undefined);
-      setThemeLoadedFor("");
+      if (!authLoadingRef.current) {
+        lastFetchedTenantRef.current = "";
+        setSavedTheme(undefined);
+        setThemeLoadedFor("");
+      }
       return;
     }
+    if (lastFetchedTenantRef.current === tenant) return;
+    lastFetchedTenantRef.current = tenant;
     let cancelled = false;
-    fetch(`/api/settings${query}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
+    let completed = false;
+    consumeAdminJson<{
+      success?: boolean;
+      settings?: { theme?: TenantThemeConfig };
+    }>(`/api/settings${query}`, { expectedTenant: tenant })
+      .then((res) => {
         if (cancelled) return;
-        if (data?.success && data.settings?.theme) {
-          setSavedTheme(normalizeTenantTheme(data.settings.theme));
+        if (res.status === 401 && authLoadingRef.current) {
+          lastFetchedTenantRef.current = "";
+          return;
+        }
+        completed = true;
+        if (res.ok && res.data?.success && res.data.settings?.theme) {
+          setSavedTheme(normalizeTenantTheme(res.data.settings.theme));
         } else {
           setSavedTheme(undefined);
         }
@@ -37,14 +54,18 @@ export default function InterfaceTitlesPage() {
       })
       .catch(() => {
         if (!cancelled) {
+          completed = true;
           setSavedTheme(undefined);
           setThemeLoadedFor(tenant);
         }
       });
     return () => {
       cancelled = true;
+      if (!completed && lastFetchedTenantRef.current === tenant) {
+        lastFetchedTenantRef.current = "";
+      }
     };
-  }, [tenant, query]);
+  }, [tenant, query, authLoading]);
 
   const resolvedSaved = resolveTenantTheme({
     theme: savedTheme,

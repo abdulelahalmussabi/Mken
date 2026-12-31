@@ -36,7 +36,7 @@ import {
   resolveEmailTypeLabel,
   resolveGalleryCaption,
   resolveMerchantText,
-} from "@/lib/i18n";
+} from "@/lib/i18n/tenant-content";
 import {
   formatWorkingHoursRows,
   hasAnyConfiguredHours,

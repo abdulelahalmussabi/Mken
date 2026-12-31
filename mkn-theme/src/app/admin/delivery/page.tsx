@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { formatCurrency, formatDateTime, type Locale } from "@/lib/i18n";
+import { formatCurrency, formatDateTime } from "@/lib/i18n/format";
+import type { Locale } from "@/lib/i18n/config";
 import {
   CLAIM_STATUS_LABELS_AR,
   CLAIM_STATUSES,

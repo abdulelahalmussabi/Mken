@@ -7,7 +7,8 @@ import { Reveal } from "@/components/storefront/Reveal";
 import { REVEAL_STAGGER } from "@/lib/mken/storefront-reveal";
 import type { ContentGalleryItem, StorefrontPagesPublic } from "@/lib/mken/pages";
 import { useLanguage } from "@/context/LanguageContext";
-import { resolveGalleryCaption, type TenantTranslations } from "@/lib/i18n";
+import { resolveGalleryCaption } from "@/lib/i18n/tenant-content";
+import type { TenantTranslations } from "@/lib/i18n/config";
 
 export const HOME_GALLERY_PREVIEW_MAX = 6;
 

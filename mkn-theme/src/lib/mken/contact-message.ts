@@ -1,4 +1,4 @@
-import { localeDir, type Locale } from "@/lib/i18n";
+import { localeDir, type Locale } from "@/lib/i18n/config";
 
 export const CONTACT_INBOX = "info@mken.live";
 

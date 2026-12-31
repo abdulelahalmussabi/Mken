@@ -27,10 +27,8 @@ import { submitPublicBooking } from "@/lib/mken/book-request";
 import { normalizeClickPhone } from "@/lib/mken/wa-click";
 import { useLanguage } from "@/context/LanguageContext";
 import { useStorefrontColorSchemeSync } from "@/context/ColorSchemeContext";
-import {
-  resolveMerchantService,
-  type TenantTranslations,
-} from "@/lib/i18n";
+import { resolveMerchantService } from "@/lib/i18n/tenant-content";
+import type { TenantTranslations } from "@/lib/i18n/config";
 import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
 import { BookingUnavailableView } from "@/components/storefront/BookingUnavailableView";
 import {

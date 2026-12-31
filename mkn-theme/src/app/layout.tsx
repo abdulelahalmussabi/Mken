@@ -22,7 +22,7 @@ import {
   buildColorSchemeInitScript,
   type ColorScheme,
 } from "@/lib/mken/color-scheme";
-import { localeMeta, t } from "@/lib/i18n";
+import { enDictionary, localeMeta, t } from "@/lib/i18n";
 import { getServerI18n } from "@/lib/i18n/server";
 import {
   PLATFORM_ICON,
@@ -134,7 +134,10 @@ export default async function RootLayout({
         <Script id="mken-color-scheme" strategy="beforeInteractive">
           {buildColorSchemeInitScript()}
         </Script>
-        <LanguageProvider initialLocale={locale}>
+        <LanguageProvider
+          initialLocale={locale}
+          initialDictionary={locale === "en" ? enDictionary : undefined}
+        >
           <AdminProvider>
             <AppProvider>
               <ColorSchemeProvider

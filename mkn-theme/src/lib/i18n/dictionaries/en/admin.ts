@@ -630,6 +630,7 @@ export const adminEn: Record<AdminKey, string> = {
   "admin.requests.statInProgress": "In Progress",
   "admin.requests.statAwaitingReview": "Awaiting Review",
   "admin.requests.statApprovedFollowup": "Approved / Follow-up",
+  "admin.requests.statPublished": "Published",
   "admin.requests.migrationPending": "Note: The mken_onboarding_requests migration is not applied yet. Incoming requests are listed in read-only mode until the SQL migration runs.",
   "admin.requests.allSources": "All Sources",
   "admin.requests.searchPlaceholder": "Search name, email, phone, slug...",

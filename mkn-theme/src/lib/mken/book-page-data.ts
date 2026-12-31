@@ -1,9 +1,8 @@
 import {
   getTenantTranslationEntry,
   resolveMerchantText,
-  type Locale,
-  type TenantTranslations,
-} from "@/lib/i18n";
+} from "@/lib/i18n/tenant-content";
+import type { Locale, TenantTranslations } from "@/lib/i18n/config";
 import {
   isLodgingTenant,
   type TenantWorkingHoursConfig,

@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { useAdmin } from "@/context/AdminContext";
+import { consumeAdminJson } from "@/lib/mken/admin-prefetch";
 import {
   formatCommercialRegistrySummary,
   readCommercialRegistry,
@@ -33,18 +34,29 @@ export default function ClientAdminPage() {
 
   const clientSlug = canonicalTenantSlug(session?.clientSlug);
   const myClient = clients.find((c) => canonicalTenantSlug(c.slug) === clientSlug);
+  const lastFetchedSlugRef = useRef("");
+  const myClientRef = useRef(myClient);
+  myClientRef.current = myClient;
 
   useEffect(() => {
     if (authLoading || isSuperAdmin || !session || !clientSlug) return;
+    if (lastFetchedSlugRef.current === clientSlug) return;
+    lastFetchedSlugRef.current = clientSlug;
     let cancelled = false;
-    fetch("/api/settings", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled || !data?.success || !data.settings) return;
-        const s = data.settings as TenantSettings;
+    let completed = false;
+    consumeAdminJson<{
+      success?: boolean;
+      settings?: TenantSettings;
+    }>("/api/settings", { expectedTenant: clientSlug })
+      .then((res) => {
+        if (cancelled) return;
+        completed = true;
+        if (!res.ok || !res.data?.success || !res.data.settings) return;
+        const s = res.data.settings as TenantSettings;
         setLiveSettings(s);
-        patchClientLocal(myClient?.slug || clientSlug, {
-          phone: s.phone || myClient?.phone || "",
+        const currentClient = myClientRef.current;
+        patchClientLocal(currentClient?.slug || clientSlug, {
+          phone: s.phone || currentClient?.phone || "",
           commercialRegistryName: s.commercialRegistryName,
           commercialRegistryNumber: s.commercialRegistryNumber,
         });
@@ -52,8 +64,11 @@ export default function ClientAdminPage() {
       .catch(() => {});
     return () => {
       cancelled = true;
+      if (!completed && lastFetchedSlugRef.current === clientSlug) {
+        lastFetchedSlugRef.current = "";
+      }
     };
-  }, [authLoading, isSuperAdmin, session, clientSlug, myClient?.slug, patchClientLocal]);
+  }, [authLoading, isSuperAdmin, session, clientSlug, patchClientLocal]);
 
   if (isSuperAdmin) {
     return (

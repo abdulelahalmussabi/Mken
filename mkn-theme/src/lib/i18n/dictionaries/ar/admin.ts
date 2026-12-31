@@ -628,6 +628,7 @@ export const adminAr = {
   "admin.requests.statInProgress": "قيد التجهيز",
   "admin.requests.statAwaitingReview": "بانتظار العميل",
   "admin.requests.statApprovedFollowup": "معتمد / متابعة",
+  "admin.requests.statPublished": "منشورة",
   "admin.requests.migrationPending": "ملاحظة: لم يُطبّق ترحيل جدول mken_onboarding_requests بعد. تظهر الطلبات الواردة للقراءة فقط حتى تطبيق الترحيل.",
   "admin.requests.allSources": "الكل",
   "admin.requests.searchPlaceholder": "بحث بالاسم أو البريد أو الجوال أو المعرّف...",

@@ -10,12 +10,9 @@ import { applyAlmahrusaDefaults } from "@/lib/mken/almahrusa-content";
 import { applyRewaqDefaults } from "@/lib/mken/rewaq-content";
 import { applyRewaDefaults } from "@/lib/mken/rewa-content";
 import type { TenantLocationConfig, TenantBranch, LocationMode } from "@/types/database";
-import {
-  normalizeTenantI18n,
-  sanitizeTenantTranslations,
-  type TenantI18nConfig,
-  type TenantTranslations,
-} from "@/lib/i18n";
+import { normalizeTenantI18n } from "@/lib/i18n/resolve";
+import { sanitizeTenantTranslations } from "@/lib/i18n/tenant-content";
+import type { TenantI18nConfig, TenantTranslations } from "@/lib/i18n/config";
 import {
   normalizeWorkingHours,
   resolveBookingEnabled,

@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { SAUDI_OCCASIONS } from "@/context/OccasionContext";
+import { consumeAdminJson } from "@/lib/mken/admin-prefetch";
 import {
   formatCommercialRegistrySummary,
   readCommercialRegistry,
@@ -90,29 +91,46 @@ export default function ClientDetailPage() {
   const themePicks = themePicksForClient(targetClient);
   const activeSettings =
     liveSettings?.slug === normalizedSlug ? liveSettings.settings : null;
+  const lastFetchedSlugRef = useRef("");
+  const authLoadingRef = useRef(authLoading);
+  authLoadingRef.current = authLoading;
+  const targetClientRef = useRef(targetClient);
+  targetClientRef.current = targetClient;
 
   useEffect(() => {
-    if (authLoading || !session || !normalizedSlug) return;
+    if (!normalizedSlug) return;
     if (
-      session.role === "client" &&
+      session?.role === "client" &&
       session.clientSlug &&
       canonicalTenantSlug(session.clientSlug) !== normalizedSlug
     ) {
       return;
     }
+    if (lastFetchedSlugRef.current === normalizedSlug) return;
+    lastFetchedSlugRef.current = normalizedSlug;
     let cancelled = false;
+    let completed = false;
     const qs =
-      session.role === "super" || session.role === "operator"
-        ? `?client=${encodeURIComponent(targetClient?.slug || normalizedSlug)}`
+      !session || session.role === "super" || session.role === "operator"
+        ? `?client=${encodeURIComponent(normalizedSlug)}`
         : "";
-    fetch(`/api/settings${qs}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled || !data?.success || !data.settings) return;
-        const s = data.settings as TenantSettings;
+    consumeAdminJson<{
+      success?: boolean;
+      settings?: TenantSettings;
+    }>(`/api/settings${qs}`, { expectedTenant: normalizedSlug })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.status === 401 && authLoadingRef.current) {
+          lastFetchedSlugRef.current = "";
+          return;
+        }
+        completed = true;
+        if (!res.ok || !res.data?.success || !res.data.settings) return;
+        const s = res.data.settings as TenantSettings;
         setLiveSettings({ slug: normalizedSlug, settings: s });
-        patchClientLocal(targetClient?.slug || normalizedSlug, {
-          phone: s.phone || targetClient?.phone || "",
+        const currentClient = targetClientRef.current;
+        patchClientLocal(currentClient?.slug || normalizedSlug, {
+          phone: s.phone || currentClient?.phone || "",
           commercialRegistryName: s.commercialRegistryName,
           commercialRegistryNumber: s.commercialRegistryNumber,
         });
@@ -120,8 +138,11 @@ export default function ClientDetailPage() {
       .catch(() => {});
     return () => {
       cancelled = true;
+      if (!completed && lastFetchedSlugRef.current === normalizedSlug) {
+        lastFetchedSlugRef.current = "";
+      }
     };
-  }, [authLoading, session, normalizedSlug, targetClient?.slug, patchClientLocal]);
+  }, [normalizedSlug, session?.role, session?.clientSlug, authLoading, patchClientLocal]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -130,7 +151,7 @@ export default function ClientDetailPage() {
     }
   }, [authLoading, session, slug, router]);
 
-  if (clientsLoading || authLoading) {
+  if (!targetClient && (clientsLoading || authLoading)) {
     return (
       <p className="text-center py-20 text-slate-400 text-sm">{_t("ui.s1173")}</p>
     );

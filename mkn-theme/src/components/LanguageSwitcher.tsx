@@ -3,7 +3,7 @@
 import React from "react";
 import { Globe } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
-import { LOCALE_META, type Locale } from "@/lib/i18n";
+import { LOCALE_META, type Locale } from "@/lib/i18n/config";
 
 export type ResponsiveLabelBreakpoint = "sm" | "md" | "lg" | "xl";
 

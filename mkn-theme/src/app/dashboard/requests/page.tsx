@@ -20,7 +20,7 @@ import {
   Layers,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
-import { formatDate } from "@/lib/i18n";
+import { formatDate } from "@/lib/i18n/format";
 
 export default function RequestsPage() {
   const { locale, t: _t } = useLanguage();

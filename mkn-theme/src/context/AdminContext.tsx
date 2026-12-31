@@ -12,8 +12,14 @@ import {
 import type { SubscriptionNotice } from "@/lib/mken/subscription-state";
 import { boundTenantFromHostname } from "@/lib/mken/tenant-host";
 import { publicBrandSrc } from "@/lib/mken/logo-crop";
+import { clearStoredAdminClient } from "@/lib/mken/admin-client";
+import { clearAdminPrefetchCache } from "@/lib/mken/admin-prefetch";
+import {
+  fetchPlatformTheme,
+  updateCachedPlatformTheme,
+} from "@/lib/mken/platform-theme-client";
 import { useLanguage } from "@/context/LanguageContext";
-import { normalizeLocale } from "@/lib/i18n";
+import { normalizeLocale } from "@/lib/i18n/config";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 export type AdminRole = "super" | "operator" | "client" | null;
@@ -94,38 +100,17 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [clientsLoading, setClientsLoading] = useState(true);
 
   const sessionGen = React.useRef(0);
+  const clientsStartedForGen = React.useRef<number | null>(null);
   const pathname = usePathname() || "";
   const needsAdminSession = pathname.startsWith("/admin") || pathname.startsWith("/dashboard/themes");
+  const isAdminLoginPath = pathname === "/admin/login" || pathname.startsWith("/admin/login/");
+  const needsAdminClients = needsAdminSession && !isAdminLoginPath;
   const authLoadingForPath = needsAdminSession && authLoading;
 
   // Public pages do not probe the admin session. /admin and the themes redirect do.
-  useEffect(() => {
-    if (!needsAdminSession) return;
-    const gen = sessionGen.current;
-    fetch("/api/admin/session")
-      .then((res) => res.json())
-      .then((data) => {
-        if (sessionGen.current !== gen) return;
-        setSession(data.session ?? null);
-        setSaas(data.features ?? null);
-        setSubscriptionNotice(data.subscriptionNotice ?? null);
-        const pref = normalizeLocale(data.preferredLocale);
-        if (pref && typeof window !== "undefined" && !new URLSearchParams(window.location.search).get("lang")) {
-          setLocale(pref, { skipAccountSync: true });
-        }
-      })
-      .catch(() => {
-        if (sessionGen.current !== gen) return;
-        setSession(null);
-        setSaas(null);
-        setSubscriptionNotice(null);
-      })
-      .finally(() => {
-        if (sessionGen.current === gen) setAuthLoading(false);
-      });
-  }, [needsAdminSession]);
-
-  // Directory is admin-only. Visitors never receive or cache the full tenant list.
+  // Start /api/clients in parallel with /api/admin/session on admin routes to eliminate
+  // the session -> clients waterfall; /api/clients enforces auth server-side (401 if
+  // unauthenticated) and any clients result is discarded if the session is missing.
   useEffect(() => {
     try {
       localStorage.removeItem("mkn_admin_clients");
@@ -133,6 +118,86 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // ignore
     }
 
+    if (!needsAdminSession) return;
+    let cancelled = false;
+    const gen = sessionGen.current;
+    const fetchClientsNow = needsAdminClients;
+    if (fetchClientsNow) {
+      clientsStartedForGen.current = gen;
+    }
+
+    const sessionPromise = fetch("/api/admin/session", { cache: "no-store" })
+      .then((res) => res.json())
+      .catch(() => null);
+
+    const clientsPromise = fetchClientsNow
+      ? fetch("/api/clients", { cache: "no-store" })
+          .then(async (res) => {
+            const data = await res.json().catch(() => null);
+            return res.ok && data?.success && Array.isArray(data.clients)
+              ? (data.clients as ClientRecord[])
+              : null;
+          })
+          .catch(() => null)
+      : null;
+
+    let sessionResolved = false;
+    let resolvedSession: AdminSession | null = null;
+    let clientsResolved = false;
+    let resolvedClients: ClientRecord[] | null = null;
+
+    sessionPromise.then((data) => {
+      if (cancelled || sessionGen.current !== gen) return;
+      sessionResolved = true;
+      resolvedSession = data?.session ?? null;
+      setSession(resolvedSession);
+      setSaas(data?.features ?? null);
+      setSubscriptionNotice(data?.subscriptionNotice ?? null);
+      const pref = normalizeLocale(data?.preferredLocale);
+      if (pref && typeof window !== "undefined" && !new URLSearchParams(window.location.search).get("lang")) {
+        setLocale(pref, { skipAccountSync: true });
+      }
+      setAuthLoading(false);
+
+      if (!resolvedSession) {
+        clearAdminPrefetchCache();
+        setClients([]);
+        setClientsLoading(false);
+      } else if (clientsResolved) {
+        setClients(resolvedClients ?? []);
+        setClientsLoading(false);
+      } else if (!fetchClientsNow) {
+        setClientsLoading(false);
+      }
+    });
+
+    if (clientsPromise) {
+      clientsPromise.then((list) => {
+        if (cancelled || sessionGen.current !== gen) return;
+        clientsResolved = true;
+        resolvedClients = list;
+        if (!sessionResolved) return;
+        if (!resolvedSession) {
+          setClients([]);
+          setClientsLoading(false);
+          return;
+        }
+        setClients(list ?? []);
+        setClientsLoading(false);
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      if (!clientsResolved && clientsStartedForGen.current === gen) {
+        clientsStartedForGen.current = null;
+      }
+    };
+  }, [needsAdminSession]);
+
+  // Directory is admin-only. Visitors never receive or cache the full tenant list.
+  // Handles post-login or SPA transition away from /admin/login when bootstrap didn't fetch clients.
+  useEffect(() => {
     if (authLoading) return;
     let cancelled = false;
     if (!session) {
@@ -146,26 +211,31 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
     }
 
+    if (!needsAdminClients) return;
+    const gen = sessionGen.current;
+    if (clientsStartedForGen.current === gen) return;
+    clientsStartedForGen.current = gen;
+
     Promise.resolve().then(() => {
       if (!cancelled) setClientsLoading(true);
     });
     fetch("/api/clients", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
-        if (cancelled) return;
+        if (cancelled || sessionGen.current !== gen) return;
         setClients(data.success && Array.isArray(data.clients) ? data.clients : []);
       })
       .catch(() => {
-        if (!cancelled) setClients([]);
+        if (!cancelled && sessionGen.current === gen) setClients([]);
       })
       .finally(() => {
-        if (!cancelled) setClientsLoading(false);
+        if (!cancelled && sessionGen.current === gen) setClientsLoading(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [authLoading, session]);
+  }, [authLoading, session, needsAdminClients]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -198,8 +268,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     let cancelled = false;
-    fetch("/api/platform/theme")
-      .then((res) => res.json())
+    fetchPlatformTheme()
       .then((data) => {
         if (cancelled || !data?.success) return;
         if (typeof data.theme === "string") setGlobalThemeState(data.theme as OccasionId);
@@ -239,7 +308,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return { success: false, message: data.message || "تعذّر تسجيل الدخول" };
         }
 
+        clearAdminPrefetchCache();
         sessionGen.current += 1;
+        clientsStartedForGen.current = null;
         setSession({
           email: data.email,
           role: data.role,
@@ -270,11 +341,16 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const logoutAdmin = useCallback(async () => {
+    sessionGen.current += 1;
+    clientsStartedForGen.current = null;
+    clearAdminPrefetchCache();
+    clearStoredAdminClient();
     await fetch("/api/admin/session", { method: "DELETE" }).catch(() => {});
     setSession(null);
     setSaas(null);
     setSubscriptionNotice(null);
     setClients([]);
+    setClientsLoading(false);
   }, []);
 
   // ── Global Theme ──────────────────────────────────────────────────────────
@@ -296,6 +372,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setGlobalThemeState(previous);
           return { success: false, message: data.message || "تعذّر حفظ الثيم" };
         }
+        updateCachedPlatformTheme({ theme: id });
         try {
           window.dispatchEvent(new CustomEvent("mken-platform-theme", { detail: id }));
         } catch {
@@ -326,7 +403,10 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setPlatformLogoState(previous);
           return { success: false, message: data.message || "تعذّر حفظ شعار المنصة" };
         }
-        if (typeof data.logo === "string") setPlatformLogoState(data.logo);
+        if (typeof data.logo === "string") {
+          setPlatformLogoState(data.logo);
+          updateCachedPlatformTheme({ logo: data.logo });
+        }
         return { success: true };
       } catch {
         setPlatformLogoState(previous);

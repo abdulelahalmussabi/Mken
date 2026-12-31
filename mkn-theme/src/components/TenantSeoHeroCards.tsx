@@ -13,7 +13,7 @@ import {
   MessageCircleHeart,
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
-import { formatDateTime, formatNumber } from "@/lib/i18n";
+import { formatDateTime, formatNumber } from "@/lib/i18n/format";
 import type {
   MerchantLocalVisibilityMetrics,
   VisibilityPeriodKey,

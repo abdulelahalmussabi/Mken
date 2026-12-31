@@ -29,6 +29,7 @@ import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { clientAdminHome } from "@/lib/mken/saas";
+import { buildRequestsApiUrl, consumeAdminJson } from "@/lib/mken/admin-prefetch";
 import {
   buildActivityApprovalHref,
   findTenantsWithoutApprovedActivities,
@@ -101,10 +102,16 @@ function AdminAccountRequestsContent() {
 
   const [requests, setRequests] = useState<AccountRequestItem[]>([]);
   const [publishedTenants, setPublishedTenants] = useState<PublishedTenantItem[]>([]);
+  const [publishedCount, setPublishedCount] = useState<number>(0);
   const [summary, setSummary] = useState<RequestsSummary | null>(null);
   const [migrationPending, setMigrationPending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedRequests, setHasLoadedRequests] = useState(false);
+  const [hasLoadedPublished, setHasLoadedPublished] = useState(false);
   const [error, setError] = useState("");
+  const lastFetchedUrlRef = useRef("");
+  const authLoadingRef = useRef(authLoading);
+  authLoadingRef.current = authLoading;
 
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<RequestsStatusFilter>(() =>
@@ -168,55 +175,95 @@ function AdminAccountRequestsContent() {
     }
   }, [authLoading, session, saas, router]);
 
-  const loadRequests = useCallback(async () => {
-    if (authLoading || !session || session.role === "client") return;
-    setLoading(true);
-    setError("");
-    try {
-      const params = new URLSearchParams();
-      if (sourceFilter !== "all") params.set("source", sourceFilter);
-      if (statusFilter !== "all") params.set("onboardingStatus", statusFilter);
-      if (satisfactionFilter !== "all") params.set("satisfactionStatus", satisfactionFilter);
-      if (debouncedQuery) params.set("q", debouncedQuery);
-      const qs = params.toString();
-      const res = await fetch(`/api/admin/requests${qs ? `?${qs}` : ""}`, { cache: "no-store" });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setError(data.message || tRef.current("admin.requests.loadFailed"));
-        setRequests([]);
-        setPublishedTenants([]);
-        return;
+  const loadRequests = useCallback(
+    async (forceFresh = false) => {
+      if (session?.role === "client") return;
+      if (!authLoadingRef.current && !session) return;
+      const url = buildRequestsApiUrl({
+        source: sourceFilter,
+        status: statusFilter,
+        satisfactionStatus: satisfactionFilter,
+        q: debouncedQuery,
+      });
+      if (!forceFresh && lastFetchedUrlRef.current === url) return;
+      lastFetchedUrlRef.current = url;
+      setLoading(true);
+      setError("");
+      try {
+        const res = await consumeAdminJson<{
+          success?: boolean;
+          message?: string;
+          requests?: AccountRequestItem[];
+          publishedTenants?: PublishedTenantItem[];
+          publishedCount?: number;
+          summary?: RequestsSummary;
+          migrationPending?: boolean;
+        }>(url, { forceFresh });
+        if (res.status === 401 && authLoadingRef.current) {
+          lastFetchedUrlRef.current = "";
+          return;
+        }
+        const data = res.data;
+        if (!res.ok || !data?.success) {
+          setError(data?.message || tRef.current("admin.requests.loadFailed"));
+          if (!hasLoadedRequests && statusFilter !== "approved") setRequests([]);
+          if (!hasLoadedPublished && statusFilter === "approved") setPublishedTenants([]);
+          return;
+        }
+        const list = (data.requests || []) as AccountRequestItem[];
+        setRequests(list);
+        if (Array.isArray(data.publishedTenants)) {
+          setPublishedTenants(data.publishedTenants as PublishedTenantItem[]);
+          setHasLoadedPublished(true);
+        } else if (statusFilter === "approved") {
+          setPublishedTenants([]);
+          setHasLoadedPublished(true);
+        }
+        if (typeof data.publishedCount === "number") {
+          setPublishedCount(data.publishedCount);
+        } else if (typeof data.summary?.publishedCount === "number") {
+          setPublishedCount(data.summary.publishedCount);
+        } else if (Array.isArray(data.publishedTenants)) {
+          setPublishedCount(data.publishedTenants.length);
+        }
+        if (statusFilter !== "approved") {
+          setHasLoadedRequests(true);
+        }
+        setSummary(data.summary || null);
+        setMigrationPending(Boolean(data.migrationPending));
+        setDrafts(
+          Object.fromEntries(
+            list.map((item) => [
+              item.id,
+              {
+                onboardingStatus: item.onboardingStatus,
+                satisfactionStatus: item.satisfactionStatus,
+                satisfactionNote: item.satisfactionNote,
+                assignedTo: item.assignedTo,
+              },
+            ])
+          )
+        );
+      } catch {
+        setError(tRef.current("admin.requests.serverError"));
+      } finally {
+        setLoading(false);
       }
-      const list = (data.requests || []) as AccountRequestItem[];
-      setRequests(list);
-      setPublishedTenants(
-        Array.isArray(data.publishedTenants) ? (data.publishedTenants as PublishedTenantItem[]) : []
-      );
-      setSummary(data.summary || null);
-      setMigrationPending(Boolean(data.migrationPending));
-      setDrafts(
-        Object.fromEntries(
-          list.map((item) => [
-            item.id,
-            {
-              onboardingStatus: item.onboardingStatus,
-              satisfactionStatus: item.satisfactionStatus,
-              satisfactionNote: item.satisfactionNote,
-              assignedTo: item.assignedTo,
-            },
-          ])
-        )
-      );
-    } catch {
-      setError(tRef.current("admin.requests.serverError"));
-    } finally {
-      setLoading(false);
-    }
-  }, [authLoading, session, sourceFilter, statusFilter, satisfactionFilter, debouncedQuery]);
+    },
+    [
+      session,
+      sourceFilter,
+      statusFilter,
+      satisfactionFilter,
+      debouncedQuery,
+      hasLoadedRequests,
+      hasLoadedPublished,
+    ]
+  );
 
   useEffect(() => {
-    void loadRequests();
-  }, [loadRequests]);
+    void loadRequests(false);
+  }, [loadRequests, authLoading]);
 
   if (session?.role === "client") return null;
 
@@ -262,7 +309,7 @@ function AdminAccountRequestsContent() {
         return;
       }
       showToast(t("admin.requests.statusUpdated"), "success");
-      await loadRequests();
+      await loadRequests(true);
     } catch {
       showToast(t("admin.requests.serverError"), "error");
     } finally {
@@ -300,7 +347,7 @@ function AdminAccountRequestsContent() {
           : t("admin.requests.createdWebPage", { slug: createdSlug }),
         "success"
       );
-      await loadRequests();
+      await loadRequests(true);
     } catch {
       showToast(t("admin.requests.serverError"), "error");
     } finally {
@@ -384,7 +431,7 @@ function AdminAccountRequestsContent() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => void loadRequests()}
+              onClick={() => void loadRequests(true)}
               disabled={loading}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all disabled:opacity-50"
             >
@@ -404,7 +451,7 @@ function AdminAccountRequestsContent() {
 
         {/* Summary KPIs */}
         {summary && (
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {[
               {
                 label: t("admin.requests.statTotal"),
@@ -446,6 +493,21 @@ function AdminAccountRequestsContent() {
                 <p className="text-[11px] text-slate-400">{stat.label}</p>
               </div>
             ))}
+            <Link
+              href={"/admin/requests?status=published" as Route}
+              data-testid="stat-published-counter"
+              className={`p-3.5 rounded-2xl border space-y-1 transition-colors block ${
+                isPublishedView
+                  ? "bg-emerald-950/50 border-emerald-500/50"
+                  : "bg-slate-950/70 border-slate-800 hover:border-emerald-500/40"
+              }`}
+            >
+              <Building2 className="w-4 h-4 text-emerald-400" />
+              <p className="text-lg font-black text-white">{publishedCount}</p>
+              <p className="text-[11px] text-emerald-300 font-bold">
+                {t("admin.requests.statPublished")}
+              </p>
+            </Link>
           </div>
         )}
 
@@ -622,7 +684,7 @@ function AdminAccountRequestsContent() {
 
       {/* Published Tenants View (`?status=published`) */}
       {isPublishedView ? (
-        loading ? (
+        loading && !hasLoadedPublished ? (
           <div className="space-y-3">
             {[0, 1, 2].map((i) => (
               <div
@@ -646,7 +708,10 @@ function AdminAccountRequestsContent() {
             </p>
           </div>
         ) : (
-          <section data-testid="published-tenants-list" className="space-y-4">
+          <section
+            data-testid="published-tenants-list"
+            className={`space-y-4 transition-opacity ${loading ? "opacity-75" : ""}`}
+          >
             <div className="flex items-center justify-between gap-2 px-1">
               <h2 className="text-sm font-extrabold text-emerald-300 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -754,7 +819,7 @@ function AdminAccountRequestsContent() {
             </div>
           </section>
         )
-      ) : loading ? (
+      ) : loading && !hasLoadedRequests ? (
         <div className="space-y-4">
           {[0, 1, 2].map((i) => (
             <div
@@ -777,7 +842,7 @@ function AdminAccountRequestsContent() {
           </div>
         )
       ) : (
-        <div className="space-y-4">
+        <div className={`space-y-4 transition-opacity ${loading ? "opacity-75" : ""}`}>
           {requests.map((item) => {
             const draft = drafts[item.id] || {
               onboardingStatus: item.onboardingStatus,

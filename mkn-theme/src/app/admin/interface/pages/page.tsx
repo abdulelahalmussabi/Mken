@@ -7,6 +7,7 @@ import { ArrowDown, ArrowUp, EyeOff, FileText, LayoutGrid, Pencil, Save, Star, X
 import { ADMIN_INPUT, useAdminTenant } from "@/components/AdminPageTabs";
 import { MediaUploadButton } from "@/components/admin/MediaUploadButton";
 import { useApp } from "@/context/AppContext";
+import { consumeAdminJson } from "@/lib/mken/admin-prefetch";
 import type { ResolvedService } from "@/lib/mken/catalog";
 import {
   MAX_FEATURED_PICKER_SERVICES,
@@ -78,12 +79,16 @@ export default function InterfacePagesPage() {
   const { t: _t } = useLanguage();
   const tRef = useRef(_t);
   tRef.current = _t;
-  const { tenant, query } = useAdminTenant();
+  const { tenant, query, authLoading } = useAdminTenant();
   const { showToast } = useApp();
   const [pages, setPages] = useState<StorefrontPagesPublic>(emptyPages());
+  const [loadedTenant, setLoadedTenant] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
+  const lastFetchedTenantRef = useRef("");
+  const authLoadingRef = useRef(authLoading);
+  authLoadingRef.current = authLoading;
   const [heroStyle, setHeroStyle] = useState<HeroStyle>("card");
   const [headerSize, setHeaderSize] = useState<HeaderSize>("default");
   const [heroVideoUrl, setHeroVideoUrl] = useState("");
@@ -148,39 +153,52 @@ export default function InterfacePagesPage() {
 
   const load = useCallback(async () => {
     if (!tenant) return;
+    if (lastFetchedTenantRef.current === tenant) return;
+    lastFetchedTenantRef.current = tenant;
     setLoading(true);
     setCatalogLoading(true);
     setError("");
     setCatalogError(false);
 
-    const pagesPromise = fetch(`/api/pages${query}`)
-      .then(async (res) => ({ res, data: await res.json() }))
-      .catch(() => null);
+    const [pagesResult, servicesResult] = await Promise.all([
+      consumeAdminJson<{
+        success?: boolean;
+        message?: string;
+        pages?: StorefrontPagesPublic;
+      }>(`/api/pages${query}`, { expectedTenant: tenant }).catch(() => null),
+      consumeAdminJson<{
+        success?: boolean;
+        services?: ResolvedService[];
+      }>(`/api/services${query}`, { expectedTenant: tenant }).catch(() => null),
+    ]);
 
-    const servicesPromise = fetch(`/api/services${query}`)
-      .then(async (res) => ({ res, data: await res.json() }))
-      .catch(() => null);
-
-    const [pagesResult, servicesResult] = await Promise.all([pagesPromise, servicesPromise]);
+    if (pagesResult && pagesResult.status === 401 && authLoadingRef.current) {
+      lastFetchedTenantRef.current = "";
+      return;
+    }
 
     if (!pagesResult) {
       setError(tRef.current("ui.s0948"));
-    } else if (!pagesResult.res.ok || !pagesResult.data?.success) {
+    } else if (!pagesResult.ok || !pagesResult.data?.success || !pagesResult.data.pages) {
       setError(pagesResult.data?.message || "تعذّر تحميل الصفحات");
     } else {
       hydrate(pagesResult.data.pages);
+      setLoadedTenant(tenant);
     }
 
-    if (servicesResult && servicesResult.res.ok && servicesResult.data?.success && Array.isArray(servicesResult.data.services)) {
+    if (servicesResult && servicesResult.ok && servicesResult.data?.success && Array.isArray(servicesResult.data.services)) {
       setCatalogServices(servicesResult.data.services as ResolvedService[]);
-    } else {
+    } else if (loadedTenant !== tenant) {
       setCatalogServices([]);
       setCatalogError(true);
     }
 
     setLoading(false);
     setCatalogLoading(false);
-  }, [tenant, query]);
+  }, [tenant, query, loadedTenant]);
+
+  const showInitialSkeleton = loading && loadedTenant !== tenant;
+  const showCatalogSkeleton = catalogLoading && loadedTenant !== tenant && catalogServices.length === 0;
 
   const reconciledFeatured = useMemo(
     () => reconcileFeaturedSelection(featuredServiceIds, catalogServices),
@@ -231,7 +249,7 @@ export default function InterfacePagesPage() {
     return () => {
       active = false;
     };
-  }, [load]);
+  }, [load, authLoading]);
 
   const put = async (payload: unknown, message: string, key: string) => {
     setSaving(key);
@@ -282,7 +300,7 @@ export default function InterfacePagesPage() {
           </div>
         </div>
 
-        {loading ? (
+        {showInitialSkeleton ? (
           <div className="h-32 rounded-2xl bg-slate-950 border border-slate-800 animate-pulse" />
         ) : error ? (
           <p className="text-sm text-rose-300 font-bold">{error}</p>
@@ -347,7 +365,7 @@ export default function InterfacePagesPage() {
         )}
       </div>
 
-      {!loading && !error ? (
+      {!showInitialSkeleton && !error ? (
         <>
           <form
             onSubmit={(e) => {
@@ -599,7 +617,7 @@ export default function InterfacePagesPage() {
                 <h3 className="text-xs font-bold text-slate-300">
                   {_t("admin.pages.featuredCatalogHeading")}
                 </h3>
-                {catalogLoading ? (
+                {showCatalogSkeleton ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {[0, 1, 2, 3].map((i) => (
                       <div
