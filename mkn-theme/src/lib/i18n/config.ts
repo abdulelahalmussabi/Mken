@@ -7,6 +7,7 @@ export const LOCALE_COOKIE = "mkn_lang";
 export const LOCALE_STORAGE_KEY = "mkn_lang";
 export const LOCALE_HEADER = "x-mken-locale";
 export const DIR_HEADER = "x-mken-dir";
+export const PATHNAME_HEADER = "x-mken-pathname";
 
 export interface LocaleMeta {
   code: Locale;

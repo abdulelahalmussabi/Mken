@@ -120,29 +120,33 @@ export function LanguageProvider({
     document.documentElement.dir = localeDir(locale);
   }, [locale]);
 
-  // On mount, reconcile URL ?lang= or existing cookie/localStorage choice
+  // On mount and when navigating across routes (e.g. storefront -> /admin),
+  // reconcile URL ?lang=, cookie/localStorage choice, and admin Arabic default.
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const queryLoc = normalizeLocale(params.get("lang"));
     const cookieLoc = readCookieLocale();
     const storageLoc = readStorageLocale();
-    if (queryLoc || cookieLoc || storageLoc) {
+    const hasExplicitStorageOrQuery = Boolean(queryLoc || cookieLoc || storageLoc);
+    if (hasExplicitStorageOrQuery) {
       explicitChoiceRef.current = true;
     }
+    const currentPath = pathname || window.location.pathname;
     const resolved = resolveLocale({
       queryLocale: queryLoc,
       cookieLocale: cookieLoc ?? storageLoc,
       acceptLanguage: navigator.language,
+      pathname: currentPath,
     });
     if (queryLoc) {
       writeClientLocalePersistence(queryLoc);
     }
-    if (resolved !== locale) {
+    if (resolved !== locale && (!explicitChoiceRef.current || hasExplicitStorageOrQuery)) {
       queueMicrotask(() => setLocaleState(resolved));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [pathname]);
 
   const setLocale = useCallback(
     (next: Locale, opts?: { skipAccountSync?: boolean }) => {

@@ -1,9 +1,15 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { useAdmin } from "@/context/AdminContext";
+import {
+  formatCommercialRegistrySummary,
+  readCommercialRegistry,
+} from "@/lib/mken/commercial-registry";
+import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
+import type { TenantSettings } from "@/lib/mken/settings";
 import {
   ExternalLink,
   ShieldCheck,
@@ -22,9 +28,32 @@ import { useLanguage } from "@/context/LanguageContext";
 
 export default function ClientAdminPage() {
   const { t: _t } = useLanguage();
-  const { session, clients, isSuperAdmin, saas } = useAdmin();
+  const { session, authLoading, clients, isSuperAdmin, saas, patchClientLocal } = useAdmin();
+  const [liveSettings, setLiveSettings] = useState<TenantSettings | null>(null);
 
-  const myClient = clients.find((c) => c.slug === session?.clientSlug);
+  const clientSlug = canonicalTenantSlug(session?.clientSlug);
+  const myClient = clients.find((c) => canonicalTenantSlug(c.slug) === clientSlug);
+
+  useEffect(() => {
+    if (authLoading || isSuperAdmin || !session || !clientSlug) return;
+    let cancelled = false;
+    fetch("/api/settings", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.success || !data.settings) return;
+        const s = data.settings as TenantSettings;
+        setLiveSettings(s);
+        patchClientLocal(myClient?.slug || clientSlug, {
+          phone: s.phone || myClient?.phone || "",
+          commercialRegistryName: s.commercialRegistryName,
+          commercialRegistryNumber: s.commercialRegistryNumber,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, isSuperAdmin, session, clientSlug, myClient?.slug, patchClientLocal]);
 
   if (isSuperAdmin) {
     return (
@@ -48,6 +77,14 @@ export default function ClientAdminPage() {
       </div>
     );
   }
+
+  const resolvedCr = readCommercialRegistry(liveSettings ?? myClient);
+  const crDisplay = formatCommercialRegistrySummary(resolvedCr);
+  const phoneDisplay = liveSettings?.phone || myClient.phone;
+  const locationDisplay =
+    liveSettings?.locationConfig?.primaryLocation?.address ||
+    liveSettings?.locationConfig?.primaryLocation?.city ||
+    myClient.location;
 
   return (
     <div className="space-y-6 text-start">
@@ -126,7 +163,7 @@ export default function ClientAdminPage() {
               <span>{_t("admin.client.summaryPhone")}</span>
             </span>
             <p className="text-sm font-bold text-slate-100 font-mono" dir="ltr">
-              {myClient.phone || _t("admin.client.summaryNotSet")}
+              {phoneDisplay || _t("admin.client.summaryNotSet")}
             </p>
           </div>
 
@@ -136,7 +173,7 @@ export default function ClientAdminPage() {
               <span>{_t("admin.client.summaryLocation")}</span>
             </span>
             <p className="text-sm font-bold text-slate-100 truncate">
-              {myClient.location || _t("admin.client.summaryNotSet")}
+              {locationDisplay || _t("admin.client.summaryNotSet")}
             </p>
           </div>
 
@@ -146,9 +183,7 @@ export default function ClientAdminPage() {
               <span>{_t("admin.client.summaryCr")}</span>
             </span>
             <p className="text-sm font-bold text-slate-100 font-mono" dir="ltr">
-              {myClient.commercialRegistryNumber ||
-                myClient.commercialRegistryName ||
-                _t("admin.client.summaryNotSet")}
+              {crDisplay || _t("admin.client.summaryNotSet")}
             </p>
           </div>
 

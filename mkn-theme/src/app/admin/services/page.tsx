@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
 import { useApp } from "@/context/AppContext";
@@ -415,10 +416,21 @@ function AdminServicesContent() {
             {/* Services of selected activity */}
             {activeActivity && (
               <section className="space-y-3">
-                <h2 className="text-sm font-bold text-slate-300 flex items-center gap-2 justify-end">
-                  {_t("ui.s1314")} {activeActivity.overrides.title || activeActivity.title}
-                  <Tag className="w-4 h-4 text-amber-400" />
-                </h2>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <h2 className="text-sm font-bold text-slate-300 flex items-center gap-2">
+                    <Tag className="w-4 h-4 text-amber-400" />
+                    <span>
+                      {_t("ui.s1314")} {activeActivity.overrides.title || activeActivity.title}
+                    </span>
+                  </h2>
+                  <Link
+                    href={`/admin/interface/pages${query}#home-featured-services` as Route}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold transition-colors"
+                  >
+                    <Star className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{_t("admin.services.orderFeaturedHomeCta")}</span>
+                  </Link>
+                </div>
 
                 {!activeActivity.enabled && (
                   <p className="p-4 rounded-2xl bg-amber-950/20 border border-amber-800/40 text-amber-300 text-xs font-bold">

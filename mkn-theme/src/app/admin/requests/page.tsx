@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
@@ -43,12 +43,14 @@ import {
   readRequestsStatusFromSearchParams,
   type AccountRequestItem,
   type OnboardingStatus,
+  type PublishedTenantItem,
   type RequestSourceType,
   type RequestsStatusFilter,
   type RequestsSummary,
   type SatisfactionStatus,
 } from "@/lib/mken/onboarding-requests";
 import type { ClientType } from "@/types/database";
+import type { TranslationKey } from "@/lib/i18n";
 
 interface WorkflowDraft {
   onboardingStatus: OnboardingStatus;
@@ -78,13 +80,13 @@ const SATISFACTION_BADGE_STYLES: Record<SatisfactionStatus, string> = {
   needs_followup: "bg-rose-500/15 text-rose-300 border-rose-500/30",
 };
 
-const BUSINESS_TYPES: { id: ClientType; ar: string; en: string }[] = [
-  { id: "other", ar: "نشاط تجاري عام", en: "General Business" },
-  { id: "hotel", ar: "فندق / شقق مفروشة", en: "Hotel / Apartments" },
-  { id: "salon", ar: "صالون / عناية", en: "Salon / Spa" },
-  { id: "restaurant", ar: "مطعم", en: "Restaurant" },
-  { id: "cafe", ar: "مقهى", en: "Café" },
-  { id: "commerce", ar: "متجر إلكتروني", en: "E-Commerce" },
+const BUSINESS_TYPES: { id: ClientType; labelKey: TranslationKey }[] = [
+  { id: "other", labelKey: "admin.clientType.other" },
+  { id: "hotel", labelKey: "admin.clientType.hotel" },
+  { id: "salon", labelKey: "admin.clientType.salon" },
+  { id: "restaurant", labelKey: "admin.clientType.restaurant" },
+  { id: "cafe", labelKey: "admin.clientType.cafe" },
+  { id: "commerce", labelKey: "admin.clientType.commerce" },
 ];
 
 function AdminAccountRequestsContent() {
@@ -94,8 +96,11 @@ function AdminAccountRequestsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isEn = locale === "en";
+  const tRef = useRef(t);
+  tRef.current = t;
 
   const [requests, setRequests] = useState<AccountRequestItem[]>([]);
+  const [publishedTenants, setPublishedTenants] = useState<PublishedTenantItem[]>([]);
   const [summary, setSummary] = useState<RequestsSummary | null>(null);
   const [migrationPending, setMigrationPending] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -107,6 +112,14 @@ function AdminAccountRequestsContent() {
   );
   const [satisfactionFilter, setSatisfactionFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
   const searchParamsKey = searchParams.toString();
   useEffect(() => {
@@ -164,17 +177,21 @@ function AdminAccountRequestsContent() {
       if (sourceFilter !== "all") params.set("source", sourceFilter);
       if (statusFilter !== "all") params.set("onboardingStatus", statusFilter);
       if (satisfactionFilter !== "all") params.set("satisfactionStatus", satisfactionFilter);
-      if (searchQuery.trim()) params.set("q", searchQuery.trim());
+      if (debouncedQuery) params.set("q", debouncedQuery);
       const qs = params.toString();
       const res = await fetch(`/api/admin/requests${qs ? `?${qs}` : ""}`, { cache: "no-store" });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setError(data.message || (isEn ? "Failed to load account requests" : "تعذّر تحميل الطلبات"));
+        setError(data.message || tRef.current("admin.requests.loadFailed"));
         setRequests([]);
+        setPublishedTenants([]);
         return;
       }
       const list = (data.requests || []) as AccountRequestItem[];
       setRequests(list);
+      setPublishedTenants(
+        Array.isArray(data.publishedTenants) ? (data.publishedTenants as PublishedTenantItem[]) : []
+      );
       setSummary(data.summary || null);
       setMigrationPending(Boolean(data.migrationPending));
       setDrafts(
@@ -191,11 +208,11 @@ function AdminAccountRequestsContent() {
         )
       );
     } catch {
-      setError(isEn ? "Could not reach server" : "تعذّر الاتصال بالخادم");
+      setError(tRef.current("admin.requests.serverError"));
     } finally {
       setLoading(false);
     }
-  }, [authLoading, session, sourceFilter, statusFilter, satisfactionFilter, searchQuery, isEn]);
+  }, [authLoading, session, sourceFilter, statusFilter, satisfactionFilter, debouncedQuery]);
 
   useEffect(() => {
     void loadRequests();
@@ -203,6 +220,7 @@ function AdminAccountRequestsContent() {
 
   if (session?.role === "client") return null;
 
+  const isPublishedView = statusFilter === "approved";
   const tenantsWithoutActivities = findTenantsWithoutApprovedActivities(clients);
 
   const patchDraft = (id: string, partial: Partial<WorkflowDraft>) => {
@@ -240,13 +258,13 @@ function AdminAccountRequestsContent() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        showToast(data.message || (isEn ? "Save failed" : "تعذّر الحفظ"), "error");
+        showToast(data.message || t("admin.requests.saveFailed"), "error");
         return;
       }
-      showToast(isEn ? "Onboarding status updated" : "تم تحديث حالة التأهيل بنجاح", "success");
+      showToast(t("admin.requests.statusUpdated"), "success");
       await loadRequests();
     } catch {
-      showToast(isEn ? "Could not reach server" : "تعذّر الاتصال بالخادم", "error");
+      showToast(t("admin.requests.serverError"), "error");
     } finally {
       setSavingId(null);
     }
@@ -272,26 +290,19 @@ function AdminAccountRequestsContent() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        showToast(
-          data.message || (isEn ? "Failed to create business" : "تعذّر إنشاء المنشأة"),
-          "error"
-        );
+        showToast(data.message || t("admin.requests.createFailed"), "error");
         return;
       }
       const createdSlug = data.client?.slug || item.suggestedSlug;
       showToast(
         data.existing
-          ? isEn
-            ? `Linked existing business (${createdSlug})`
-            : `تم ربط المنشأة القائمة (${createdSlug})`
-          : isEn
-            ? `Created web-page business (${createdSlug})`
-            : `تم إنشاء منشأة الصفحة التعريفية (${createdSlug})`,
+          ? t("admin.requests.linkedExisting", { slug: createdSlug })
+          : t("admin.requests.createdWebPage", { slug: createdSlug }),
         "success"
       );
       await loadRequests();
     } catch {
-      showToast(isEn ? "Could not reach server" : "تعذّر الاتصال بالخادم", "error");
+      showToast(t("admin.requests.serverError"), "error");
     } finally {
       setCreatingId(null);
     }
@@ -323,13 +334,10 @@ function AdminAccountRequestsContent() {
         createdAt: new Date().toISOString(),
       });
       if (!res.success) {
-        showToast(res.message || (isEn ? "Failed to create business" : "تعذّر إنشاء المنشأة"), "error");
+        showToast(res.message || t("admin.requests.createFailed"), "error");
         return;
       }
-      showToast(
-        isEn ? `Business "${slug}" created (web-page package)` : `تم إنشاء منشأة (${slug}) بباقة الصفحة التعريفية`,
-        "success"
-      );
+      showToast(t("admin.requests.createdWebPage", { slug }), "success");
       setShowNewModal(false);
       setNewBiz({
         slug: "",
@@ -354,16 +362,22 @@ function AdminAccountRequestsContent() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-              <Inbox className="w-3.5 h-3.5" />
-              <span>{isEn ? "Onboarding Operations Queue" : "صندوق تأهيل الحسابات والمنشآت"}</span>
+              {isPublishedView ? (
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              ) : (
+                <Inbox className="w-3.5 h-3.5" />
+              )}
+              <span>{t("admin.requests.badge")}</span>
             </div>
             <h1 className="text-2xl font-extrabold text-white">
-              {isEn ? "Account Requests Inbox" : "صندوق طلبات إنشاء الحسابات"}
+              {isPublishedView
+                ? t("admin.requests.publishedTitle")
+                : t("admin.requests.title")}
             </h1>
             <p className="text-xs text-slate-400">
-              {isEn
-                ? "Unified queue of account orders, contact inquiries, unclaimed Google Maps previews, and trials."
-                : "قائمة موحّدة لطلبات الحسابات ورسائل التواصل ومعاينات خرائط Google غير المُطالب بها والتجارب المجانية."}
+              {isPublishedView
+                ? t("admin.requests.publishedSubtitle")
+                : t("admin.requests.subtitle")}
             </p>
           </div>
 
@@ -375,7 +389,7 @@ function AdminAccountRequestsContent() {
               className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              <span>{isEn ? "Refresh" : "تحديث"}</span>
+              <span>{t("admin.requests.refresh")}</span>
             </button>
             <button
               type="button"
@@ -383,7 +397,7 @@ function AdminAccountRequestsContent() {
               className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-md transition-all"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{isEn ? "New Web-Page Business" : "إنشاء منشأة جديدة"}</span>
+              <span>{t("admin.requests.newBusinessBtn")}</span>
             </button>
           </div>
         </div>
@@ -393,31 +407,31 @@ function AdminAccountRequestsContent() {
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             {[
               {
-                label: isEn ? "Total Queue" : "إجمالي الطلبات",
+                label: t("admin.requests.statTotal"),
                 value: summary.total,
                 icon: Inbox,
                 color: "text-slate-200",
               },
               {
-                label: isEn ? "New" : "جديد",
+                label: t("admin.requests.statNew"),
                 value: summary.byOnboardingStatus.new,
                 icon: Sparkles,
                 color: "text-blue-400",
               },
               {
-                label: isEn ? "In Progress" : "قيد التجهيز",
+                label: t("admin.requests.statInProgress"),
                 value: summary.byOnboardingStatus.in_progress,
                 icon: Clock,
                 color: "text-amber-400",
               },
               {
-                label: isEn ? "Awaiting Review" : "بانتظار العميل",
+                label: t("admin.requests.statAwaitingReview"),
                 value: summary.byOnboardingStatus.awaiting_client_review,
                 icon: UserCheck,
                 color: "text-purple-400",
               },
               {
-                label: isEn ? "Approved / Follow-up" : "معتمد / متابعة",
+                label: t("admin.requests.statApprovedFollowup"),
                 value: `${summary.byOnboardingStatus.approved} / ${summary.bySatisfactionStatus.needs_followup}`,
                 icon: CheckCircle2,
                 color: "text-emerald-400",
@@ -438,45 +452,43 @@ function AdminAccountRequestsContent() {
         {migrationPending && (
           <div className="p-3.5 rounded-2xl bg-amber-950/40 border border-amber-500/40 text-amber-200 text-xs flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-            <span>
-              {isEn
-                ? "Note: The mken_onboarding_requests migration is not applied yet. Incoming requests are listed in read-only mode until the SQL migration runs."
-                : "ملاحظة: لم يُطبّق ترحيل جدول mken_onboarding_requests بعد. تظهر الطلبات الواردة للقراءة فقط حتى تطبيق الترحيل."}
-            </span>
+            <span>{t("admin.requests.migrationPending")}</span>
           </div>
         )}
       </div>
 
       {/* Filters */}
       <div className="p-4 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setSourceFilter("all")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-              sourceFilter === "all"
-                ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
-                : "bg-slate-950 text-slate-400 border-slate-800 hover:text-white"
-            }`}
-          >
-            {isEn ? "All Sources" : "الكل"} {summary ? `(${summary.total})` : ""}
-          </button>
-          {REQUEST_SOURCE_TYPES.map((src) => (
+        {!isPublishedView && (
+          <div className="flex flex-wrap gap-2">
             <button
-              key={src}
               type="button"
-              onClick={() => setSourceFilter(src)}
+              onClick={() => setSourceFilter("all")}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                sourceFilter === src
-                  ? SOURCE_BADGE_STYLES[src]
+                sourceFilter === "all"
+                  ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
                   : "bg-slate-950 text-slate-400 border-slate-800 hover:text-white"
               }`}
             >
-              {isEn ? SOURCE_LABELS[src].en : SOURCE_LABELS[src].ar}
-              {summary ? ` (${summary.bySource[src]})` : ""}
+              {t("admin.requests.allSources")} {summary ? `(${summary.total})` : ""}
             </button>
-          ))}
-        </div>
+            {REQUEST_SOURCE_TYPES.map((src) => (
+              <button
+                key={src}
+                type="button"
+                onClick={() => setSourceFilter(src)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                  sourceFilter === src
+                    ? SOURCE_BADGE_STYLES[src]
+                    : "bg-slate-950 text-slate-400 border-slate-800 hover:text-white"
+                }`}
+              >
+                {isEn ? SOURCE_LABELS[src].en : SOURCE_LABELS[src].ar}
+                {summary ? ` (${summary.bySource[src]})` : ""}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="relative">
@@ -485,7 +497,7 @@ function AdminAccountRequestsContent() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={isEn ? "Search name, email, phone, slug..." : "بحث بالاسم أو البريد أو الجوال أو المعرّف..."}
+              placeholder={t("admin.requests.searchPlaceholder")}
               className="w-full ps-9 pe-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500"
             />
           </div>
@@ -495,10 +507,14 @@ function AdminAccountRequestsContent() {
             onChange={(e) => handleStatusFilterChange(e.target.value as RequestsStatusFilter)}
             className="px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-500"
           >
-            <option value="all">{isEn ? "All onboarding statuses" : "كل حالات التأهيل"}</option>
+            <option value="all">{t("admin.requests.allStatuses")}</option>
             {ONBOARDING_STATUSES.map((st) => (
               <option key={st} value={st}>
-                {isEn ? ONBOARDING_STATUS_LABELS[st].en : ONBOARDING_STATUS_LABELS[st].ar}
+                {st === "approved"
+                  ? t("admin.nav.operatorPublished")
+                  : isEn
+                    ? ONBOARDING_STATUS_LABELS[st].en
+                    : ONBOARDING_STATUS_LABELS[st].ar}
               </option>
             ))}
             <option value="pending_activities">{t("admin.nav.operatorPendingActivities")}</option>
@@ -507,9 +523,10 @@ function AdminAccountRequestsContent() {
           <select
             value={satisfactionFilter}
             onChange={(e) => setSatisfactionFilter(e.target.value)}
-            className="px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+            disabled={isPublishedView}
+            className="px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-500 disabled:opacity-50"
           >
-            <option value="all">{isEn ? "All satisfaction states" : "كل حالات الرضا"}</option>
+            <option value="all">{t("admin.requests.allSatisfaction")}</option>
             {SATISFACTION_STATUSES.map((st) => (
               <option key={st} value={st}>
                 {isEn ? SATISFACTION_STATUS_LABELS[st].en : SATISFACTION_STATUS_LABELS[st].ar}
@@ -603,8 +620,141 @@ function AdminAccountRequestsContent() {
         </div>
       )}
 
-      {/* Queue List */}
-      {loading ? (
+      {/* Published Tenants View (`?status=published`) */}
+      {isPublishedView ? (
+        loading ? (
+          <div className="space-y-3">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-28 rounded-3xl bg-slate-900/60 border border-slate-800 animate-pulse"
+              />
+            ))}
+          </div>
+        ) : error ? (
+          <div className="p-6 rounded-3xl bg-rose-950/30 border border-rose-800/50 text-rose-300 text-sm font-bold text-center">
+            {error}
+          </div>
+        ) : publishedTenants.length === 0 ? (
+          <div
+            data-testid="published-tenants-empty"
+            className="p-12 rounded-3xl bg-slate-900/70 border border-slate-800 text-center space-y-2"
+          >
+            <Building2 className="w-10 h-10 text-slate-600 mx-auto" />
+            <p className="text-sm font-bold text-slate-300">
+              {t("admin.requests.publishedEmpty")}
+            </p>
+          </div>
+        ) : (
+          <section data-testid="published-tenants-list" className="space-y-4">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <h2 className="text-sm font-extrabold text-emerald-300 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {t("admin.requests.publishedHeading", { count: publishedTenants.length })}
+                </span>
+              </h2>
+            </div>
+
+            <div className="space-y-3">
+              {publishedTenants.map((tenant) => {
+                const planLabel = isEn ? tenant.planNameEn : tenant.planNameAr;
+                const activityLabel = tenant.hasApprovedActivities
+                  ? tenant.approvedActivitiesCount === 1
+                    ? t("admin.requests.publishedActivitiesSingle")
+                    : t("admin.requests.publishedActivitiesApproved", {
+                        count: tenant.approvedActivitiesCount,
+                      })
+                  : t("admin.requests.publishedActivitiesPending");
+
+                return (
+                  <article
+                    key={tenant.slug}
+                    className="p-5 rounded-3xl bg-slate-900/85 border border-slate-800 shadow-lg flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+                  >
+                    <div className="space-y-2 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-extrabold text-white truncate">
+                          {tenant.name}
+                        </h3>
+                        <code
+                          dir="ltr"
+                          className="px-2.5 py-0.5 rounded-full bg-slate-950 border border-slate-800 text-xs font-mono font-bold text-emerald-300"
+                        >
+                          /{tenant.slug}
+                        </code>
+                        {planLabel && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[11px] font-bold">
+                            {t("admin.requests.publishedPlan", { plan: planLabel })}
+                          </span>
+                        )}
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                            tenant.hasApprovedActivities && !tenant.hasPendingActivities
+                              ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                              : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                          }`}
+                        >
+                          {activityLabel}
+                        </span>
+                      </div>
+
+                      {(tenant.phone || tenant.email) && (
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
+                          {tenant.phone && (
+                            <span className="inline-flex items-center gap-1 font-mono" dir="ltr">
+                              <Phone className="w-3.5 h-3.5 text-slate-500" />
+                              {tenant.phone}
+                            </span>
+                          )}
+                          {tenant.email && (
+                            <span className="inline-flex items-center gap-1 font-mono" dir="ltr">
+                              <Mail className="w-3.5 h-3.5 text-slate-500" />
+                              {tenant.email}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <Link
+                        href={`/admin/client/${encodeURIComponent(tenant.slug)}` as Route}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-colors"
+                      >
+                        <Building2 className="w-3.5 h-3.5" />
+                        <span>{t("admin.requests.publishedLinkProfile")}</span>
+                      </Link>
+                      <Link
+                        href={`/admin/settings?client=${encodeURIComponent(tenant.slug)}` as Route}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-colors"
+                      >
+                        <Settings className="w-3.5 h-3.5" />
+                        <span>{t("admin.requests.publishedLinkSettings")}</span>
+                      </Link>
+                      <Link
+                        href={`/admin/interface/identity?client=${encodeURIComponent(tenant.slug)}` as Route}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{t("admin.requests.publishedLinkIdentity")}</span>
+                      </Link>
+                      <Link
+                        href={`/subscriber/${encodeURIComponent(tenant.slug)}` as Route}
+                        target="_blank"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-bold transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>{t("admin.requests.publishedLinkStorefront")}</span>
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )
+      ) : loading ? (
         <div className="space-y-4">
           {[0, 1, 2].map((i) => (
             <div
@@ -622,7 +772,7 @@ function AdminAccountRequestsContent() {
           <div className="p-12 rounded-3xl bg-slate-900/70 border border-slate-800 text-center space-y-2">
             <Inbox className="w-10 h-10 text-slate-600 mx-auto" />
             <p className="text-sm font-bold text-slate-300">
-              {isEn ? "No matching account requests" : "لا توجد طلبات مطابقة للفلاتر الحالية"}
+              {t("admin.requests.empty")}
             </p>
           </div>
         )
@@ -699,7 +849,7 @@ function AdminAccountRequestsContent() {
                           className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 underline"
                         >
                           <MapPin className="w-3.5 h-3.5" />
-                          <span>{isEn ? "Google Maps" : "رابط خرائط Google"}</span>
+                          <span>{t("admin.requests.googleMapsLink")}</span>
                         </a>
                       )}
                     </div>
@@ -725,21 +875,21 @@ function AdminAccountRequestsContent() {
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold"
                           >
                             <Building2 className="w-3 h-3" />
-                            <span>{isEn ? "Profile" : "الملف"}</span>
+                            <span>{t("admin.requests.linkProfile")}</span>
                           </Link>
                           <Link
                             href={`/admin/settings?client=${encodeURIComponent(item.clientSlug)}` as Route}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold"
                           >
                             <Settings className="w-3 h-3" />
-                            <span>{isEn ? "Settings" : "الإعدادات"}</span>
+                            <span>{t("admin.requests.linkSettings")}</span>
                           </Link>
                           <Link
                             href={`/admin/interface/pages?client=${encodeURIComponent(item.clientSlug)}` as Route}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold"
                           >
                             <FileText className="w-3 h-3" />
-                            <span>{isEn ? "Pages" : "الصفحات"}</span>
+                            <span>{t("admin.requests.linkPages")}</span>
                           </Link>
                           <Link
                             href={`/admin/services?client=${encodeURIComponent(item.clientSlug)}` as Route}
@@ -754,7 +904,7 @@ function AdminAccountRequestsContent() {
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-[11px] font-bold"
                           >
                             <ExternalLink className="w-3 h-3" />
-                            <span>{isEn ? "Preview" : "معاينة"}</span>
+                            <span>{t("admin.requests.linkPreview")}</span>
                           </Link>
                         </div>
                       </>
@@ -768,12 +918,8 @@ function AdminAccountRequestsContent() {
                         <Plus className="w-3.5 h-3.5" />
                         <span>
                           {isCreating
-                            ? isEn
-                              ? "Creating..."
-                              : "جاري الإنشاء..."
-                            : isEn
-                              ? "Create Business from Request"
-                              : "إنشاء منشأة من الطلب"}
+                            ? t("admin.requests.creating")
+                            : t("admin.requests.createFromRequest")}
                         </span>
                       </button>
                     )}
@@ -784,7 +930,7 @@ function AdminAccountRequestsContent() {
                 <div className="pt-3 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
                   <div className="space-y-1">
                     <label className="block text-[11px] font-bold text-slate-400">
-                      {isEn ? "Onboarding Status" : "حالة التأهيل"}
+                      {t("admin.requests.fieldOnboardingStatus")}
                     </label>
                     <select
                       value={draft.onboardingStatus}
@@ -803,7 +949,7 @@ function AdminAccountRequestsContent() {
 
                   <div className="space-y-1">
                     <label className="block text-[11px] font-bold text-slate-400">
-                      {isEn ? "Satisfaction Status" : "رضا العميل"}
+                      {t("admin.requests.fieldSatisfactionStatus")}
                     </label>
                     <select
                       value={draft.satisfactionStatus}
@@ -826,13 +972,13 @@ function AdminAccountRequestsContent() {
 
                   <div className="space-y-1">
                     <label className="block text-[11px] font-bold text-slate-400">
-                      {isEn ? "Assigned To" : "المسؤول"}
+                      {t("admin.requests.fieldAssignedTo")}
                     </label>
                     <input
                       type="text"
                       value={draft.assignedTo}
                       onChange={(e) => patchDraft(item.id, { assignedTo: e.target.value })}
-                      placeholder={session?.email || "muse@mken.live"}
+                      placeholder={session?.email || t("admin.requests.assignedToPlaceholder")}
                       className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                     />
                   </div>
@@ -840,13 +986,13 @@ function AdminAccountRequestsContent() {
                   <div className="flex items-end gap-2">
                     <div className="flex-1 space-y-1">
                       <label className="block text-[11px] font-bold text-slate-400">
-                        {isEn ? "Satisfaction Note" : "ملاحظة الرضا"}
+                        {t("admin.requests.fieldSatisfactionNote")}
                       </label>
                       <input
                         type="text"
                         value={draft.satisfactionNote}
                         onChange={(e) => patchDraft(item.id, { satisfactionNote: e.target.value })}
-                        placeholder={isEn ? "Client feedback..." : "ملاحظات العميل..."}
+                        placeholder={t("admin.requests.satisfactionNotePlaceholder")}
                         className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                       />
                     </div>
@@ -857,7 +1003,7 @@ function AdminAccountRequestsContent() {
                       className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs disabled:opacity-50"
                     >
                       <Save className="w-3.5 h-3.5" />
-                      <span>{isSaving ? "..." : isEn ? "Save" : "حفظ"}</span>
+                      <span>{isSaving ? "..." : t("admin.requests.saveBtn")}</span>
                     </button>
                   </div>
                 </div>
@@ -877,7 +1023,7 @@ function AdminAccountRequestsContent() {
             <div className="flex items-center justify-between">
               <h3 className="font-extrabold text-white flex items-center gap-2 text-base">
                 <Building2 className="w-5 h-5 text-emerald-400" />
-                <span>{isEn ? "Create Web-Page Business" : "إنشاء منشأة (باقة الصفحة التعريفية)"}</span>
+                <span>{t("admin.requests.newModalTitle")}</span>
               </h3>
               <button
                 type="button"
@@ -889,40 +1035,38 @@ function AdminAccountRequestsContent() {
             </div>
 
             <p className="text-xs text-slate-400">
-              {isEn
-                ? "Creates a web-page-only business profile without setting client credentials."
-                : "تُنشأ المنشأة على باقة الصفحة التعريفية فقط بدون إنشاء أو عرض كلمات مرور العميل."}
+              {t("admin.requests.newModalDesc")}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-slate-300">
-                  {isEn ? "Slug (URL ID)" : "المعرّف (Slug)"} *
+                  {t("admin.requests.fieldSlug")} *
                 </label>
                 <input
                   required
                   dir="ltr"
                   value={newBiz.slug}
                   onChange={(e) => setNewBiz((p) => ({ ...p, slug: e.target.value }))}
-                  placeholder="my-business"
+                  placeholder={t("admin.requests.slugPlaceholder")}
                   className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
                 />
               </div>
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-slate-300">
-                  {isEn ? "Business Name" : "اسم المنشأة"} *
+                  {t("admin.requests.fieldBusinessName")} *
                 </label>
                 <input
                   required
                   value={newBiz.name}
                   onChange={(e) => setNewBiz((p) => ({ ...p, name: e.target.value }))}
-                  placeholder={isEn ? "Al-Noor Clinic" : "عيادة النور"}
+                  placeholder={t("admin.requests.businessNamePlaceholder")}
                   className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
                 />
               </div>
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-slate-300">
-                  {isEn ? "Business Type" : "نوع النشاط"}
+                  {t("admin.requests.fieldBusinessType")}
                 </label>
                 <select
                   value={newBiz.type}
@@ -931,27 +1075,27 @@ function AdminAccountRequestsContent() {
                 >
                   {BUSINESS_TYPES.map((bt) => (
                     <option key={bt.id} value={bt.id}>
-                      {isEn ? bt.en : bt.ar}
+                      {t(bt.labelKey)}
                     </option>
                   ))}
                 </select>
               </div>
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-slate-300">
-                  {isEn ? "Contact Email" : "البريد الإلكتروني"}
+                  {t("admin.requests.fieldEmail")}
                 </label>
                 <input
                   type="email"
                   dir="ltr"
                   value={newBiz.email}
                   onChange={(e) => setNewBiz((p) => ({ ...p, email: e.target.value }))}
-                  placeholder="info@example.com"
+                  placeholder={t("admin.requests.emailPlaceholder")}
                   className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
                 />
               </div>
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-slate-300">
-                  {isEn ? "Phone" : "رقم الهاتف"}
+                  {t("admin.requests.fieldPhone")}
                 </label>
                 <input
                   dir="ltr"
@@ -963,7 +1107,7 @@ function AdminAccountRequestsContent() {
               </div>
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-slate-300">
-                  {isEn ? "WhatsApp" : "واتساب"}
+                  {t("admin.requests.fieldWhatsapp")}
                 </label>
                 <input
                   dir="ltr"
@@ -975,7 +1119,7 @@ function AdminAccountRequestsContent() {
               </div>
               <div className="space-y-1 sm:col-span-2">
                 <label className="block text-xs font-bold text-slate-300">
-                  {isEn ? "Tagline" : "الشعار النصي"}
+                  {t("admin.requests.fieldTagline")}
                 </label>
                 <input
                   value={newBiz.tagline}
@@ -985,12 +1129,12 @@ function AdminAccountRequestsContent() {
               </div>
               <div className="space-y-1 sm:col-span-2">
                 <label className="block text-xs font-bold text-slate-300">
-                  {isEn ? "Location" : "الموقع / المدينة"}
+                  {t("admin.requests.fieldLocation")}
                 </label>
                 <input
                   value={newBiz.location}
                   onChange={(e) => setNewBiz((p) => ({ ...p, location: e.target.value }))}
-                  placeholder={isEn ? "Riyadh, Saudi Arabia" : "الرياض، المملكة العربية السعودية"}
+                  placeholder={t("admin.requests.locationPlaceholder")}
                   className="w-full px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 focus:outline-none focus:border-emerald-500"
                 />
               </div>
@@ -1003,19 +1147,15 @@ function AdminAccountRequestsContent() {
                 className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl transition-all disabled:opacity-50"
               >
                 {newBizBusy
-                  ? isEn
-                    ? "Creating..."
-                    : "جاري الإنشاء..."
-                  : isEn
-                    ? "Create Business"
-                    : "إنشاء المنشأة"}
+                  ? t("admin.requests.creating")
+                  : t("admin.requests.createBusinessBtn")}
               </button>
               <button
                 type="button"
                 onClick={() => setShowNewModal(false)}
                 className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs rounded-xl"
               >
-                {isEn ? "Cancel" : "إلغاء"}
+                {t("admin.requests.cancelBtn")}
               </button>
             </div>
           </form>

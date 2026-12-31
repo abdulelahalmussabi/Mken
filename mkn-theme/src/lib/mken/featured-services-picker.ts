@@ -5,6 +5,7 @@
  */
 
 export const MAX_FEATURED_PICKER_SERVICES = 50;
+export const DEFAULT_FEATURED_DISPLAY_COUNT = 4;
 
 export interface CatalogPickerService {
   id: string;
@@ -200,5 +201,62 @@ export function reconcileFeaturedSelection(
     selectedItems,
     availableServices,
     legacyIds,
+  };
+}
+
+export interface DisplayedFeaturedSelection {
+  /** Ordered items to show in the editor list (saved selection, or storefront fallback when empty). */
+  items: SelectedFeaturedItem[];
+  /** Effective ordered IDs matching `items` (used as starting point if the user reorders/edits). */
+  effectiveIds: string[];
+  /** True when saved IDs are empty and the list previews the storefront's default first-N order. */
+  usingFallback: boolean;
+}
+
+/**
+ * Resolves what the ordered featured list should display.
+ * - When the tenant already has saved IDs, returns those exact saved items in saved order.
+ * - When saved IDs are empty, previews the storefront's default first-N enabled services
+ *   as a reorderable starting point without mutating saved state until the user acts.
+ */
+export function resolveDisplayedFeaturedSelection(
+  reconciled: ReconciledFeaturedSelection,
+  defaultLimit = DEFAULT_FEATURED_DISPLAY_COUNT
+): DisplayedFeaturedSelection {
+  if (reconciled.selectedItems.length > 0) {
+    return {
+      items: reconciled.selectedItems,
+      effectiveIds: reconciled.orderedIds,
+      usingFallback: false,
+    };
+  }
+
+  const limit = Number.isFinite(defaultLimit)
+    ? Math.max(0, Math.floor(defaultLimit))
+    : DEFAULT_FEATURED_DISPLAY_COUNT;
+  if (limit <= 0 || reconciled.availableServices.length === 0) {
+    return {
+      items: [],
+      effectiveIds: [],
+      usingFallback: false,
+    };
+  }
+
+  const fallbackItems: SelectedFeaturedItem[] = reconciled.availableServices
+    .slice(0, limit)
+    .map((svc) => ({
+      id: svc.id,
+      title: svc.title,
+      icon: svc.icon,
+      price: svc.price,
+      inCatalog: true,
+      enabled: true,
+      isLegacy: false,
+    }));
+
+  return {
+    items: fallbackItems,
+    effectiveIds: fallbackItems.map((item) => item.id),
+    usingFallback: true,
   };
 }

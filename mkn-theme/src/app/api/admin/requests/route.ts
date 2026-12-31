@@ -11,6 +11,7 @@ import {
   ONBOARDING_STATUSES,
   REQUEST_SOURCE_TYPES,
   SATISFACTION_STATUSES,
+  buildPublishedTenants,
   isOnboardingStatus,
   isRequestSourceType,
   isSatisfactionStatus,
@@ -192,12 +193,35 @@ export async function GET(request: Request) {
 
   let migrationPending = false;
   const workflowMap = new Map<string, OnboardingRow>();
-  const { data: wfRows, error: wfError } = await db
-    .from(ONBOARDING_TABLE)
-    .select("*")
-    .order("updated_at", { ascending: false })
-    .limit(500);
 
+  // Run the 4 independent reads in parallel to avoid a sequential query waterfall.
+  const [wfResult, ordersRes, contactRes, fullTenants] = await Promise.all([
+    db
+      .from(ONBOARDING_TABLE)
+      .select("*")
+      .order("updated_at", { ascending: false })
+      .limit(500),
+    db
+      .from("orders")
+      .select("id, user_id, store_name, maps_url, notes, status, created_at")
+      .order("created_at", { ascending: false })
+      .limit(200),
+    db
+      .from("contact_messages")
+      .select("id, name, email, message, created_at")
+      .order("created_at", { ascending: false })
+      .limit(200),
+    db
+      .from(TENANT_TABLE)
+      .select(
+        "tenant_slug, business_name, email, phone, subscription_status, subscription_tier, claim_status, google_place_id, config_data, created_at"
+      )
+      .neq("tenant_slug", PLATFORM_SLUG)
+      .order("created_at", { ascending: false })
+      .limit(300),
+  ]);
+
+  const { data: wfRows, error: wfError } = wfResult;
   if (wfError) {
     if (isMissingRelationError(wfError)) {
       migrationPending = true;
@@ -211,12 +235,6 @@ export async function GET(request: Request) {
   const items: AccountRequestItem[] = [];
 
   // 1. Account creation orders (`public.orders`)
-  const ordersRes = await db
-    .from("orders")
-    .select("id, user_id, store_name, maps_url, notes, status, created_at")
-    .order("created_at", { ascending: false })
-    .limit(200);
-
   if (!ordersRes.error && Array.isArray(ordersRes.data)) {
     const orderRows = ordersRes.data as OrderRecordRow[];
     const userIds = Array.from(
@@ -265,12 +283,6 @@ export async function GET(request: Request) {
   }
 
   // 2. Contact messages (`public.contact_messages`)
-  const contactRes = await db
-    .from("contact_messages")
-    .select("id, name, email, message, created_at")
-    .order("created_at", { ascending: false })
-    .limit(200);
-
   if (!contactRes.error && Array.isArray(contactRes.data)) {
     for (const row of contactRes.data as ContactMessageRow[]) {
       const wf = workflowMap.get(workflowKey("contact_message", String(row.id)));
@@ -300,17 +312,8 @@ export async function GET(request: Request) {
     }
   }
 
-  // 3. Unclaimed Google Maps previews & trial signups (`public.mken_saas_clients`)
+  // 3. Unclaimed Google Maps previews, trial signups & published tenants (`public.mken_saas_clients`)
   let tenantRows: TenantPreviewRow[] = [];
-  const fullTenants = await db
-    .from(TENANT_TABLE)
-    .select(
-      "tenant_slug, business_name, email, phone, subscription_status, subscription_tier, claim_status, google_place_id, config_data, created_at"
-    )
-    .neq("tenant_slug", PLATFORM_SLUG)
-    .order("created_at", { ascending: false })
-    .limit(300);
-
   if (!fullTenants.error && Array.isArray(fullTenants.data)) {
     tenantRows = fullTenants.data as TenantPreviewRow[];
   } else {
@@ -440,11 +443,15 @@ export async function GET(request: Request) {
     return true;
   });
 
+  const publishedTenants =
+    normalizedStatus === "approved" ? buildPublishedTenants(tenantRows, q) : [];
+
   return NextResponse.json({
     success: true,
     migrationPending,
     summary,
     requests: filtered,
+    ...(normalizedStatus === "approved" ? { publishedTenants } : {}),
   });
 }
 

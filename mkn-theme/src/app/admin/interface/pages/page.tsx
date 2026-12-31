@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { ArrowDown, ArrowUp, EyeOff, FileText, LayoutGrid, Pencil, Save, Star, X } from "lucide-react";
@@ -12,6 +12,7 @@ import {
   MAX_FEATURED_PICKER_SERVICES,
   moveFeaturedService,
   reconcileFeaturedSelection,
+  resolveDisplayedFeaturedSelection,
   toggleFeaturedService,
 } from "@/lib/mken/featured-services-picker";
 import {
@@ -75,6 +76,8 @@ function parseLines(text: string, keys: string[]): Array<Record<string, string>>
 
 export default function InterfacePagesPage() {
   const { t: _t } = useLanguage();
+  const tRef = useRef(_t);
+  tRef.current = _t;
   const { tenant, query } = useAdminTenant();
   const { showToast } = useApp();
   const [pages, setPages] = useState<StorefrontPagesPublic>(emptyPages());
@@ -161,7 +164,7 @@ export default function InterfacePagesPage() {
     const [pagesResult, servicesResult] = await Promise.all([pagesPromise, servicesPromise]);
 
     if (!pagesResult) {
-      setError(_t("ui.s0948"));
+      setError(tRef.current("ui.s0948"));
     } else if (!pagesResult.res.ok || !pagesResult.data?.success) {
       setError(pagesResult.data?.message || "تعذّر تحميل الصفحات");
     } else {
@@ -183,25 +186,41 @@ export default function InterfacePagesPage() {
     () => reconcileFeaturedSelection(featuredServiceIds, catalogServices),
     [featuredServiceIds, catalogServices]
   );
+  const displayedFeatured = useMemo(
+    () => resolveDisplayedFeaturedSelection(reconciledFeatured),
+    [reconciledFeatured]
+  );
+  const displayedOrderById = useMemo(
+    () => new Map<string, number>(displayedFeatured.effectiveIds.map((id, idx) => [id, idx])),
+    [displayedFeatured.effectiveIds]
+  );
   const atFeaturedCapacity =
-    reconciledFeatured.orderedIds.length >= MAX_FEATURED_PICKER_SERVICES;
+    displayedFeatured.effectiveIds.length >= MAX_FEATURED_PICKER_SERVICES;
 
   const handleToggleFeatured = (serviceId: string) => {
-    const isSelected = reconciledFeatured.orderedIds.includes(serviceId);
-    if (!isSelected && atFeaturedCapacity) {
+    const baseIds = displayedFeatured.usingFallback
+      ? displayedFeatured.effectiveIds
+      : reconciledFeatured.orderedIds;
+    const isSelected = baseIds.includes(serviceId);
+    if (!isSelected && baseIds.length >= MAX_FEATURED_PICKER_SERVICES) {
       showToast(
         _t("admin.pages.featuredMaxReached", { max: MAX_FEATURED_PICKER_SERVICES }),
         "error"
       );
       return;
     }
-    setFeaturedServiceIds((prev) =>
-      toggleFeaturedService(prev, serviceId, MAX_FEATURED_PICKER_SERVICES)
+    setFeaturedServiceIds(
+      toggleFeaturedService(baseIds, serviceId, MAX_FEATURED_PICKER_SERVICES)
     );
   };
 
   const handleMoveFeatured = (serviceId: string, direction: "up" | "down") => {
-    setFeaturedServiceIds((prev) => moveFeaturedService(prev, serviceId, direction));
+    setFeaturedServiceIds((prev) => {
+      const baseIds = prev.length === 0 && displayedFeatured.usingFallback
+        ? displayedFeatured.effectiveIds
+        : prev;
+      return moveFeaturedService(baseIds, serviceId, direction);
+    });
   };
 
   useEffect(() => {
@@ -460,30 +479,46 @@ export default function InterfacePagesPage() {
                 </div>
                 <span className="shrink-0 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[11px] font-extrabold tabular-nums">
                   {_t("admin.pages.featuredCountBadge", {
-                    count: reconciledFeatured.orderedIds.length,
+                    count: displayedFeatured.items.length,
                     max: MAX_FEATURED_PICKER_SERVICES,
                   })}
                 </span>
               </div>
 
               {/* Section A: Selected featured services in order */}
-              <div className="space-y-2">
-                <h3 className="text-xs font-bold text-amber-300">
-                  {_t("admin.pages.featuredSelectedHeading")}
-                </h3>
-                {reconciledFeatured.selectedItems.length === 0 ? (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-amber-300">
+                    {_t("admin.pages.featuredSelectedHeading")}
+                  </h3>
+                  {displayedFeatured.usingFallback && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold">
+                      {_t("admin.pages.featuredDefaultOrderBadge")}
+                    </span>
+                  )}
+                </div>
+
+                {displayedFeatured.usingFallback && (
+                  <p className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 text-[11px] text-slate-300 leading-relaxed">
+                    {_t("admin.pages.featuredDefaultOrderHint", {
+                      count: displayedFeatured.items.length,
+                    })}
+                  </p>
+                )}
+
+                {displayedFeatured.items.length === 0 ? (
                   <p className="p-3 rounded-xl bg-slate-900/70 border border-dashed border-slate-800 text-[11px] text-slate-400">
                     {_t("admin.pages.featuredSelectedEmpty")}
                   </p>
                 ) : (
-                  <ol className="space-y-2">
-                    {reconciledFeatured.selectedItems.map((item, idx) => (
+                  <ol className="space-y-2.5" data-testid="featured-services-ordered-list">
+                    {displayedFeatured.items.map((item, idx) => (
                       <li
                         key={item.id}
-                        className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-900/90 border border-amber-500/30"
+                        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 rounded-xl bg-slate-900/90 border border-amber-500/30"
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <span className="shrink-0 w-6 h-6 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-black flex items-center justify-center tabular-nums">
+                          <span className="shrink-0 w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-black flex items-center justify-center tabular-nums">
                             {idx + 1}
                           </span>
                           <Star
@@ -493,7 +528,7 @@ export default function InterfacePagesPage() {
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               {item.icon ? <span className="text-sm">{item.icon}</span> : null}
-                              <span className="text-xs font-extrabold text-white truncate">
+                              <span className="text-xs font-extrabold text-white break-words">
                                 {item.title}
                               </span>
                               {item.price ? (
@@ -519,35 +554,38 @@ export default function InterfacePagesPage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             onClick={() => handleMoveFeatured(item.id, "up")}
                             disabled={idx === 0}
-                            aria-label={_t("admin.pages.featuredMoveUp")}
+                            aria-label={`${_t("admin.pages.featuredMoveUp")} — ${item.title}`}
                             title={_t("admin.pages.featuredMoveUp")}
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                           >
-                            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                            <ArrowUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>{_t("admin.pages.featuredMoveUpShort")}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => handleMoveFeatured(item.id, "down")}
-                            disabled={idx === reconciledFeatured.selectedItems.length - 1}
-                            aria-label={_t("admin.pages.featuredMoveDown")}
+                            disabled={idx === displayedFeatured.items.length - 1}
+                            aria-label={`${_t("admin.pages.featuredMoveDown")} — ${item.title}`}
                             title={_t("admin.pages.featuredMoveDown")}
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                           >
-                            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                            <ArrowDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>{_t("admin.pages.featuredMoveDownShort")}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => handleToggleFeatured(item.id)}
-                            aria-label={_t("admin.pages.featuredRemove")}
+                            aria-label={`${_t("admin.pages.featuredRemove")} — ${item.title}`}
                             title={_t("admin.pages.featuredRemove")}
-                            className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition-colors"
+                            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold transition-colors cursor-pointer"
                           >
-                            <X className="w-3.5 h-3.5" aria-hidden="true" />
+                            <X className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>{_t("admin.pages.featuredRemoveShort")}</span>
                           </button>
                         </div>
                       </li>
@@ -590,21 +628,25 @@ export default function InterfacePagesPage() {
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {reconciledFeatured.availableServices.map((svc) => {
-                      const disabledAdd = !svc.selected && atFeaturedCapacity;
+                      const displayedIdx = displayedOrderById.has(svc.id)
+                        ? (displayedOrderById.get(svc.id) as number)
+                        : null;
+                      const isDisplayed = displayedIdx !== null;
+                      const disabledAdd = !isDisplayed && atFeaturedCapacity;
                       return (
                         <button
                           key={svc.id}
                           type="button"
-                          aria-pressed={svc.selected}
+                          aria-pressed={isDisplayed}
                           disabled={disabledAdd}
                           onClick={() => handleToggleFeatured(svc.id)}
                           title={
-                            svc.selected
+                            isDisplayed
                               ? _t("admin.pages.featuredToggleRemove")
                               : _t("admin.pages.featuredToggleAdd")
                           }
                           className={`flex items-center justify-between gap-3 p-3 rounded-xl border text-start transition-all ${
-                            svc.selected
+                            isDisplayed
                               ? "bg-amber-500/15 border-amber-500/50 text-white shadow-sm"
                               : "bg-slate-900/60 border-slate-800 text-slate-200 hover:border-slate-600"
                           } ${disabledAdd ? "opacity-45 cursor-not-allowed" : "cursor-pointer"}`}
@@ -619,14 +661,14 @@ export default function InterfacePagesPage() {
                             ) : null}
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {svc.orderIndex !== null && (
+                            {displayedIdx !== null && (
                               <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-slate-950 text-[10px] font-black tabular-nums">
-                                #{svc.orderIndex + 1}
+                                #{displayedIdx + 1}
                               </span>
                             )}
                             <Star
                               className={`w-4 h-4 transition-colors ${
-                                svc.selected
+                                isDisplayed
                                   ? "text-amber-400 fill-amber-400"
                                   : "text-slate-500"
                               }`}

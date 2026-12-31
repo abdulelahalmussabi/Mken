@@ -1,12 +1,18 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { SAUDI_OCCASIONS } from "@/context/OccasionContext";
+import {
+  formatCommercialRegistrySummary,
+  readCommercialRegistry,
+} from "@/lib/mken/commercial-registry";
+import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
+import type { TenantSettings } from "@/lib/mken/settings";
 import {
   Palette,
   Check,
@@ -64,16 +70,58 @@ export default function ClientDetailPage() {
     clientsLoading,
     getClientTheme,
     setClientTheme,
+    patchClientLocal,
     session,
     authLoading,
     isSuperAdmin,
   } = useAdmin();
   const { showToast } = useApp();
   const router = useRouter();
+  const [liveSettings, setLiveSettings] = useState<{
+    slug: string;
+    settings: TenantSettings;
+  } | null>(null);
 
-  const targetClient = clients.find((c) => c.slug === slug);
-  const currentTheme = getClientTheme(slug) || "none";
+  const normalizedSlug = canonicalTenantSlug(slug);
+  const targetClient = clients.find(
+    (c) => canonicalTenantSlug(c.slug) === normalizedSlug
+  );
+  const currentTheme = getClientTheme(targetClient?.slug || slug) || "none";
   const themePicks = themePicksForClient(targetClient);
+  const activeSettings =
+    liveSettings?.slug === normalizedSlug ? liveSettings.settings : null;
+
+  useEffect(() => {
+    if (authLoading || !session || !normalizedSlug) return;
+    if (
+      session.role === "client" &&
+      session.clientSlug &&
+      canonicalTenantSlug(session.clientSlug) !== normalizedSlug
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const qs =
+      session.role === "super" || session.role === "operator"
+        ? `?client=${encodeURIComponent(targetClient?.slug || normalizedSlug)}`
+        : "";
+    fetch(`/api/settings${qs}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.success || !data.settings) return;
+        const s = data.settings as TenantSettings;
+        setLiveSettings({ slug: normalizedSlug, settings: s });
+        patchClientLocal(targetClient?.slug || normalizedSlug, {
+          phone: s.phone || targetClient?.phone || "",
+          commercialRegistryName: s.commercialRegistryName,
+          commercialRegistryNumber: s.commercialRegistryNumber,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, session, normalizedSlug, targetClient?.slug, patchClientLocal]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -114,6 +162,13 @@ export default function ClientDetailPage() {
   }
 
   const clientQuery = `?client=${encodeURIComponent(targetClient.slug)}`;
+  const resolvedCr = readCommercialRegistry(activeSettings ?? targetClient);
+  const crDisplay = formatCommercialRegistrySummary(resolvedCr);
+  const phoneDisplay = activeSettings?.phone || targetClient.phone;
+  const locationDisplay =
+    activeSettings?.locationConfig?.primaryLocation?.address ||
+    activeSettings?.locationConfig?.primaryLocation?.city ||
+    targetClient.location;
 
   return (
     <div className="space-y-8 text-start">
@@ -173,7 +228,7 @@ export default function ClientDetailPage() {
               <span>{_t("admin.client.summaryPhone")}</span>
             </span>
             <p className="text-sm font-bold text-slate-100 font-mono" dir="ltr">
-              {targetClient.phone || _t("admin.client.summaryNotSet")}
+              {phoneDisplay || _t("admin.client.summaryNotSet")}
             </p>
           </div>
 
@@ -183,7 +238,7 @@ export default function ClientDetailPage() {
               <span>{_t("admin.client.summaryLocation")}</span>
             </span>
             <p className="text-sm font-bold text-slate-100 truncate">
-              {targetClient.location || _t("admin.client.summaryNotSet")}
+              {locationDisplay || _t("admin.client.summaryNotSet")}
             </p>
           </div>
 
@@ -193,9 +248,7 @@ export default function ClientDetailPage() {
               <span>{_t("admin.client.summaryCr")}</span>
             </span>
             <p className="text-sm font-bold text-slate-100 font-mono" dir="ltr">
-              {targetClient.commercialRegistryNumber ||
-                targetClient.commercialRegistryName ||
-                _t("admin.client.summaryNotSet")}
+              {crDisplay || _t("admin.client.summaryNotSet")}
             </p>
           </div>
 
