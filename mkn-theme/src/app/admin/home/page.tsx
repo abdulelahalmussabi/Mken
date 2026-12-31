@@ -173,6 +173,7 @@ export default function AdminHomePage() {
     ? (href("/admin/sales?customer=new") as Route)
     : (href("/admin/customers?add=1") as Route);
   const owner = !salesOnly;
+  const showBooking = isSuperAdmin || saas.hasBooking;
 
   async function postAction(action: "dismiss-checklist" | "share-booking-link") {
     const params = clientQuery ? `?${clientQuery}` : "";
@@ -274,7 +275,54 @@ export default function AdminHomePage() {
         </label>
       )}
 
-      <section aria-label={_t("ui.s0183")} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {owner && data?.checklist && data.checklist.visible && !checklistHidden && (
+        <section aria-label={_t("ui.s1107")} className="space-y-3 rounded-3xl border border-emerald-500/30 bg-slate-900/80 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-black text-white">{_t("ui.s0323")}</h2>
+              <p className="text-xs text-slate-400">
+                {countLabel(data.checklist.done)} {_t("ui.s1943")} {countLabel(data.checklist.total)}
+              </p>
+            </div>
+            <ProgressRing progress={data.checklist.progress} />
+          </div>
+          <ul className="space-y-2">
+            {data.checklist.steps.map((step) => (
+              <li key={step.id} className="flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-slate-950 px-3">
+                <span className={step.done ? "text-sm font-bold text-emerald-300" : "text-sm font-bold text-white"}>
+                  {step.done ? _t("ui.s1004") : _t("ui.s1806")} · {step.label}
+                </span>
+                {!step.done && step.href && (
+                  <Link href={href(step.href)} className="min-h-10 rounded-xl bg-slate-800 px-3 py-2 text-xs font-black text-amber-200">
+                    {_t("ui.s1617")}
+                  </Link>
+                )}
+                {!step.done && step.action === "share-booking" && showBooking && (
+                  <button
+                    type="button"
+                    onClick={() => void shareBookingLink()}
+                    className="min-h-10 rounded-xl bg-amber-500 px-3 py-2 text-xs font-black text-slate-950"
+                  >
+                    {_t("ui.s1981")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => void dismissChecklist()}
+            className="min-h-12 w-full rounded-2xl border border-slate-700 text-sm font-bold text-slate-300"
+          >
+            {_t("ui.s0194")}
+          </button>
+        </section>
+      )}
+
+      <section
+        aria-label={_t("ui.s0183")}
+        className={`grid grid-cols-1 gap-3 ${owner && showBooking ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}
+      >
         <Link
           href={invoiceHref}
           className="flex min-h-24 flex-col items-center justify-center gap-2 rounded-3xl bg-amber-500 px-4 text-center text-base font-black text-slate-950 shadow-lg shadow-amber-500/20"
@@ -282,7 +330,7 @@ export default function AdminHomePage() {
           <ShoppingCart className="h-6 w-6" aria-hidden="true" />
           {!isSuperAdmin && !saas.hasInvoices ? _t("ui.s0890") : _t("ui.s1614")}
         </Link>
-        {owner && (
+        {owner && showBooking && (
           <Link
             href={href("/admin/appointments")}
             className="flex min-h-24 flex-col items-center justify-center gap-2 rounded-3xl border border-slate-700 bg-slate-900 px-4 text-center text-base font-black text-white"
@@ -335,7 +383,7 @@ export default function AdminHomePage() {
               hint={data.kpis.invoices ? changeText(data.kpis.invoices.change) : ""}
               empty={_t("ui.s1747")}
             />
-            {owner && (
+            {owner && showBooking && (
               <KpiCard
                 title={BOOKING_LABEL[data.period]}
                 state={data.sections.bookings}
@@ -361,7 +409,7 @@ export default function AdminHomePage() {
             )}
           </section>
 
-          {owner && (
+          {owner && showBooking && (
             <section aria-label={_t("ui.s0100")} className="space-y-3 rounded-3xl border border-slate-800 bg-slate-900/70 p-4">
               <h2 className="text-sm font-black text-white">{_t("ui.s0100")}</h2>
               {data.sections.agenda === "error" ? (
@@ -470,50 +518,6 @@ export default function AdminHomePage() {
               )}
             </section>
           </div>
-
-          {owner && data.checklist && !checklistHidden && (
-            <section aria-label={_t("ui.s1107")} className="space-y-3 rounded-3xl border border-emerald-500/30 bg-slate-900/80 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-black text-white">{_t("ui.s0323")}</h2>
-                  <p className="text-xs text-slate-400">
-                    {countLabel(data.checklist.done)} {_t("ui.s1943")} {countLabel(data.checklist.total)}
-                  </p>
-                </div>
-                <ProgressRing progress={data.checklist.progress} />
-              </div>
-              <ul className="space-y-2">
-                {data.checklist.steps.map((step) => (
-                  <li key={step.id} className="flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-slate-950 px-3">
-                    <span className={step.done ? "text-sm font-bold text-emerald-300" : "text-sm font-bold text-white"}>
-                      {step.done ? _t("ui.s1004") : _t("ui.s1806")} · {step.label}
-                    </span>
-                    {!step.done && step.href && (
-                      <Link href={href(step.href)} className="min-h-10 rounded-xl bg-slate-800 px-3 py-2 text-xs font-black text-amber-200">
-                        {_t("ui.s1617")}
-                      </Link>
-                    )}
-                    {!step.done && step.action === "share-booking" && (
-                      <button
-                        type="button"
-                        onClick={() => void shareBookingLink()}
-                        className="min-h-10 rounded-xl bg-amber-500 px-3 py-2 text-xs font-black text-slate-950"
-                      >
-                        {_t("ui.s1981")}
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              <button
-                type="button"
-                onClick={() => void dismissChecklist()}
-                className="min-h-12 w-full rounded-2xl border border-slate-700 text-sm font-bold text-slate-300"
-              >
-                {_t("ui.s0194")}
-              </button>
-            </section>
-          )}
         </>
       ) : (
         !error && <p className="text-sm text-slate-400">{_t("ui.s0358")}</p>

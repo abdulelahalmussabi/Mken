@@ -98,8 +98,12 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (authLoading) return;
     if (session?.role === "operator") router.replace("/admin/requests" as Route);
-    if (session?.role === "client") router.replace(clientAdminHome(saas.hasInvoices));
-  }, [authLoading, session, saas.hasInvoices, router]);
+    if (session?.role === "client") {
+      router.replace(
+        (session.access === "sales" ? "/admin/sales" : clientAdminHome(saas)) as Route
+      );
+    }
+  }, [authLoading, session, saas, router]);
 
   useEffect(() => {
     if (authLoading || session?.role === "client" || session?.role === "operator" || typeof window === "undefined") return;

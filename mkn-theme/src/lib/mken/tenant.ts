@@ -530,6 +530,15 @@ export function toClientRecord(row: TenantRow): ClientRecord {
     tagline: brand.tagline || seed?.tagline || "",
     subtitle: config.subtitle || brand.description || seed?.subtitle || "",
     type: resolveClientType(config.featuredActivity, row.type, seed?.type),
+    featuredActivity:
+      typeof config.featuredActivity === "string" && config.featuredActivity.trim()
+        ? config.featuredActivity.trim()
+        : undefined,
+    enabledActivities: Array.isArray(config.enabledActivities)
+      ? config.enabledActivities.filter(
+          (id): id is string => typeof id === "string" && id.trim().length > 0
+        )
+      : undefined,
     phone: config.phone || row.phone || "",
     whatsapp: config.social?.whatsapp?.value || config.phone || row.phone || "",
     email: config.emails?.inquiries?.value || row.email || "",

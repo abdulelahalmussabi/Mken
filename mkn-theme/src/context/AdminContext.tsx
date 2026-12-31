@@ -36,7 +36,15 @@ interface AdminContextType {
   loginAdmin: (
     email: string,
     password: string
-  ) => Promise<{ success: boolean; message: string; role?: AdminRole; clientSlug?: string; hasInvoices?: boolean }>;
+  ) => Promise<{
+    success: boolean;
+    message: string;
+    role?: AdminRole;
+    clientSlug?: string;
+    access?: AdminSession["access"];
+    hasInvoices?: boolean;
+    features?: SaasFeatures | null;
+  }>;
   logoutAdmin: () => Promise<void>;
   saas: SaasFeatures;
   subscriptionNotice: SubscriptionNotice | null;
@@ -183,7 +191,15 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     async (
       email: string,
       password: string
-    ): Promise<{ success: boolean; message: string; role?: AdminRole; clientSlug?: string; hasInvoices?: boolean }> => {
+    ): Promise<{
+      success: boolean;
+      message: string;
+      role?: AdminRole;
+      clientSlug?: string;
+      access?: AdminSession["access"];
+      hasInvoices?: boolean;
+      features?: SaasFeatures | null;
+    }> => {
       try {
         const res = await fetch("/api/admin/login", {
           method: "POST",
@@ -199,7 +215,12 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
 
         sessionGen.current += 1;
-        setSession({ email: data.email, role: data.role, clientSlug: data.clientSlug });
+        setSession({
+          email: data.email,
+          role: data.role,
+          clientSlug: data.clientSlug,
+          access: data.access,
+        });
         setSaas(data.features ?? null);
         setSubscriptionNotice(data.subscriptionNotice ?? null);
         setAuthLoading(false);
@@ -208,7 +229,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           message: data.message,
           role: data.role,
           clientSlug: data.clientSlug,
+          access: data.access,
           hasInvoices: data.features?.hasInvoices === true,
+          features: data.features ?? null,
         };
       } catch (err) {
         const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");

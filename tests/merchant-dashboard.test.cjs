@@ -263,13 +263,16 @@ function run() {
   assert.equal(landing.salesScopedPageAllowed('/admin/customers'), false);
   assert.equal(landing.salesScopedRequestAllowed('/api/merchant/dashboard', 'GET'), true);
   assert.equal(landing.salesScopedRequestAllowed('/api/merchant/dashboard', 'POST'), false);
-  assert.equal(landing.adminReturnPath('client', true, ''), '/admin/sales');
+  assert.equal(landing.adminReturnPath('client', true, ''), '/admin/home');
+  assert.equal(landing.adminReturnPath('client', true, '', 'sales'), '/admin/sales');
 
   const layout = read('mkn-theme/src/components/AdminLayout.tsx');
-  const salesLink = Math.max(layout.indexOf('البيع والفواتير'), layout.indexOf('admin.nav.sales'));
-  const todayLink = Math.max(layout.indexOf('name: "اليوم"'), layout.indexOf('admin.nav.today'));
-  assert.ok(salesLink > -1 && todayLink > salesLink);
-  assert.ok(layout.includes('"/admin/home"'));
+  const navHelper = read('mkn-theme/src/lib/mken/admin-nav.ts');
+  const todayLink = navHelper.indexOf('admin.nav.today');
+  const salesLink = navHelper.indexOf('admin.nav.sales');
+  assert.ok(todayLink > -1 && salesLink > todayLink);
+  assert.ok(navHelper.includes('"/admin/home"'));
+  assert.ok(layout.includes('buildClientAdminGroups'));
   const { resolveUiSource } = require('./_i18n-source.cjs');
   const home = resolveUiSource(read('mkn-theme/src/app/admin/home/page.tsx'));
   assert.ok(home.includes('فاتورة جديدة'));

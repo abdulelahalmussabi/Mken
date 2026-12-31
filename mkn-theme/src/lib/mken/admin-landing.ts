@@ -1,4 +1,4 @@
-import { clientAdminHome } from "@/lib/mken/saas";
+import { clientAdminHome, type SaasFeatures } from "@/lib/mken/saas";
 import { OPERATOR_HOME_PATH, operatorScopedPageAllowed } from "@/lib/auth/operator-scope";
 
 /** Stored on `mken_staff_activities.activity_id`. Not a catalog service. */
@@ -14,24 +14,50 @@ export function staffHomePath(activities: readonly string[] | null | undefined):
 
 /**
  * Where a password login should land.
- * A missing `from`, or `from=/admin`, is the default and opens sales for a
- * tenant admin (billing when invoices are locked). A deeper `/admin/...`
- * return path is kept. Google connect still wins when there is no deep link.
+ * A missing `from`, or `from=/admin`, is the default and opens:
+ * - `/admin/sales` for cashier (`access === "sales"`)
+ * - `/admin/requests` for onboarding operator (`role === "operator"`)
+ * - `/admin/interface` for page-only merchants (`pageOnly === true`)
+ * - `/admin/home` for active non-page-only merchants (`/admin/billing` when invoices are locked)
+ * - `/admin` for super admin
+ * A deeper `/admin/...` return path is kept (within role scope). Google connect still wins when there is no deep link.
  */
 export function adminReturnPath(
   role: "super" | "operator" | "client" | null | undefined,
-  invoicesOpen: boolean,
-  search: string
+  invoicesOpenOrFeatures: boolean | SaasFeatures,
+  search: string,
+  access?: "sales" | null
 ): string {
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const from = params.get("from") || "";
+  const fromPath = from.split("?")[0];
+  const fromIsDefault =
+    !from ||
+    fromPath === "/admin" ||
+    fromPath === "/admin/" ||
+    fromPath === "/admin/login" ||
+    fromPath.startsWith("/admin/login/");
+
+  if (access === "sales") {
+    if (
+      !fromIsDefault &&
+      from.startsWith("/admin") &&
+      !from.startsWith("/admin/login") &&
+      salesScopedPageAllowed(fromPath)
+    ) {
+      params.delete("from");
+      const query = params.toString();
+      return query ? `${from}?${query}` : from;
+    }
+    return "/admin/sales";
+  }
+
   const home =
     role === "operator"
       ? OPERATOR_HOME_PATH
       : role === "client"
-        ? clientAdminHome(invoicesOpen)
+        ? clientAdminHome(invoicesOpenOrFeatures)
         : "/admin";
-  const from = params.get("from") || "";
-  const fromPath = from.split("?")[0];
 
   if (role === "operator") {
     if (
@@ -47,6 +73,15 @@ export function adminReturnPath(
     return OPERATOR_HOME_PATH;
   }
 
+  const invoicesOpen =
+    typeof invoicesOpenOrFeatures === "object" && invoicesOpenOrFeatures !== null
+      ? invoicesOpenOrFeatures.hasInvoices
+      : invoicesOpenOrFeatures;
+  const isPageOnly =
+    typeof invoicesOpenOrFeatures === "object" &&
+    invoicesOpenOrFeatures !== null &&
+    invoicesOpenOrFeatures.pageOnly;
+
   if (
     role === "client" &&
     !invoicesOpen &&
@@ -55,12 +90,13 @@ export function adminReturnPath(
     return home;
   }
 
-  const fromIsDefault =
-    !from ||
-    fromPath === "/admin" ||
-    fromPath === "/admin/" ||
-    fromPath === "/admin/login" ||
-    fromPath.startsWith("/admin/login/");
+  if (
+    role === "client" &&
+    isPageOnly &&
+    (fromPath === "/admin/home" || from.startsWith("/admin/home?"))
+  ) {
+    return home;
+  }
 
   if (!fromIsDefault && from.startsWith("/admin") && !from.startsWith("/admin/login")) {
     params.delete("from");
