@@ -515,8 +515,8 @@ describe('2. Settings, appearance, SSR, and admin editor persistence for config_
     assert.ok(interfacePageSrc.includes('initialAccentColor'));
     assert.ok(interfacePageSrc.includes('initialSecondaryColor'));
 
-    const settingsPageSrc = read('mkn-theme/src/app/admin/settings/page.tsx');
-    assert.ok(settingsPageSrc.includes('StorefrontThemeSettingsCard'));
+    const identityPageSrc = read('mkn-theme/src/app/admin/interface/identity/page.tsx');
+    assert.ok(identityPageSrc.includes('StorefrontThemeSettingsCard'));
   });
 
   it('renders StorefrontThemeSettingsCard with mode selector, all 5 color fields, and reset button in AR & EN', () => {

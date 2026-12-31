@@ -13,8 +13,6 @@ import {
   SOCIAL_PLATFORMS,
   type TenantSettings,
 } from "@/lib/mken/settings";
-import { BrandLogoUploader } from "@/components/BrandLogoUploader";
-import { MediaUploadButton } from "@/components/admin/MediaUploadButton";
 import {
   Building2,
   Save,
@@ -25,21 +23,13 @@ import {
   ExternalLink,
   Phone,
   Globe,
-  FileBadge,
   Plus,
   Trash2,
   Truck,
   Check,
+  Sparkles,
 } from "lucide-react";
 import GoogleContactsSettings from "@/components/GoogleContactsSettings";
-import {
-  StorefrontLanguageSettingsCard,
-  type TranslationAboutSummary,
-  type TranslationGallerySummary,
-  type TranslationServiceSummary,
-} from "@/components/admin/StorefrontLanguageSettingsCard";
-import { WorkingHoursEditor } from "@/components/admin/WorkingHoursEditor";
-import { StorefrontThemeSettingsCard } from "@/components/admin/StorefrontThemeSettingsCard";
 import { useLanguage } from "@/context/LanguageContext";
 import { resolveEmailTypeLabel } from "@/lib/i18n";
 
@@ -144,18 +134,9 @@ export default function AdminSettingsPage() {
   const tenant = canPickAnyClient ? urlClient : session?.clientSlug || "";
   const query = canPickAnyClient && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
   const [settings, setSettings] = useState<TenantSettings | null>(null);
-  const [enabledServices, setEnabledServices] = useState<TranslationServiceSummary[]>([]);
-  const [galleryItems, setGalleryItems] = useState<TranslationGallerySummary[]>([]);
-  const [primaryAbout, setPrimaryAbout] = useState<TranslationAboutSummary | undefined>(undefined);
-  const [primaryHoursNote, setPrimaryHoursNote] = useState("");
-  const [workingHoursTouched, setWorkingHoursTouched] = useState(false);
-  const [showOpenStatusTouched, setShowOpenStatusTouched] = useState(false);
   const [showLocationTouched, setShowLocationTouched] = useState(false);
-  const [bookingEnabledTouched, setBookingEnabledTouched] = useState(false);
   const [locationConfigTouched, setLocationConfigTouched] = useState(false);
   const [serviceAreaTouched, setServiceAreaTouched] = useState(false);
-  const [themeTouched, setThemeTouched] = useState(false);
-  const [themeReset, setThemeReset] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -172,10 +153,6 @@ export default function AdminSettingsPage() {
   const load = useCallback(async () => {
     if (!tenant) {
       setSettings(null);
-      setEnabledServices([]);
-      setGalleryItems([]);
-      setPrimaryAbout(undefined);
-      setPrimaryHoursNote("");
       setLoading(false);
       return;
     }
@@ -183,11 +160,7 @@ export default function AdminSettingsPage() {
     setError("");
 
     try {
-      const [res, servicesRes, pagesRes] = await Promise.all([
-        fetch(`/api/settings${query}`),
-        fetch(`/api/services${query}`).catch(() => null),
-        fetch(`/api/pages${query}`).catch(() => null),
-      ]);
+      const res = await fetch(`/api/settings${query}`);
       const data = await res.json();
 
       if (!res.ok || !data.success) {
@@ -195,83 +168,9 @@ export default function AdminSettingsPage() {
         setError(data.message || "تعذّر تحميل الإعدادات");
       } else {
         setSettings(data.settings);
-        setWorkingHoursTouched(false);
-        setShowOpenStatusTouched(false);
         setShowLocationTouched(false);
-        setBookingEnabledTouched(false);
         setLocationConfigTouched(false);
         setServiceAreaTouched(false);
-        setThemeTouched(false);
-        setThemeReset(false);
-      }
-
-      if (servicesRes && servicesRes.ok) {
-        try {
-          const svcData = await servicesRes.json();
-          const rawList = Array.isArray(svcData?.services) ? svcData.services : [];
-          setEnabledServices(
-            rawList
-              .filter((s: { enabled?: boolean; available?: boolean }) => s?.enabled && s?.available !== false)
-              .map(
-                (s: {
-                  id: string;
-                  title: string;
-                  shortTitle?: string;
-                  category?: string;
-                  description?: string;
-                  features?: string[];
-                  overrides?: {
-                    title?: string;
-                    shortTitle?: string;
-                    category?: string;
-                    description?: string;
-                    features?: string[];
-                  };
-                }) => ({
-                  id: s.id,
-                  name: s.overrides?.title || s.title,
-                  shortTitle: s.overrides?.shortTitle || s.shortTitle || "",
-                  category: s.overrides?.category || s.category || "",
-                  description: s.overrides?.description || s.description || "",
-                  features:
-                    s.overrides?.features && s.overrides.features.length > 0
-                      ? s.overrides.features
-                      : s.features || [],
-                })
-              )
-          );
-        } catch {
-          setEnabledServices([]);
-        }
-      } else {
-        setEnabledServices([]);
-      }
-
-      if (pagesRes && pagesRes.ok) {
-        try {
-          const pagesData = await pagesRes.json();
-          const p = pagesData?.pages;
-          setGalleryItems(Array.isArray(p?.work?.gallery) ? p.work.gallery : []);
-          setPrimaryAbout(
-            p?.about
-              ? {
-                  story: p.about.story || "",
-                  vision: p.about.vision || "",
-                  mission: p.about.mission || "",
-                  values: Array.isArray(p.about.values) ? p.about.values : [],
-                }
-              : undefined
-          );
-          setPrimaryHoursNote(typeof p?.contact?.hoursNote === "string" ? p.contact.hoursNote : "");
-        } catch {
-          setGalleryItems([]);
-          setPrimaryAbout(undefined);
-          setPrimaryHoursNote("");
-        }
-      } else {
-        setGalleryItems([]);
-        setPrimaryAbout(undefined);
-        setPrimaryHoursNote("");
       }
 
       if (!isOperator) {
@@ -296,7 +195,7 @@ export default function AdminSettingsPage() {
     } finally {
       setLoading(false);
     }
-  }, [tenant, query, isOperator]);
+  }, [tenant, query, isOperator, _t]);
 
   useEffect(() => {
     load();
@@ -309,40 +208,13 @@ export default function AdminSettingsPage() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          brand: next.brand,
           phone: next.phone,
-          heroImage: next.heroImage,
-          commercialRegistryName: next.commercialRegistryName,
-          commercialRegistryNumber: next.commercialRegistryNumber,
           social: next.social,
           emails: next.emails,
           ...(serviceAreaTouched ? { serviceArea: next.serviceArea } : {}),
           ...(locationConfigTouched ? { locationConfig: next.locationConfig } : {}),
           ...(showLocationTouched
             ? { showLocation: next.showLocation ?? null }
-            : {}),
-          ...(bookingEnabledTouched
-            ? { bookingEnabled: next.bookingEnabled }
-            : {}),
-          ...(workingHoursTouched || next.bookingWorkingHours !== undefined
-            ? { bookingWorkingHours: next.bookingWorkingHours ?? null }
-            : {}),
-          ...(showOpenStatusTouched
-            ? { bookingShowOpenStatus: next.bookingShowOpenStatus ?? null }
-            : {}),
-          ...(themeTouched
-            ? {
-                theme: themeReset
-                  ? null
-                  : {
-                      mode: next.theme?.mode === "dark" ? "dark" : "light",
-                      primaryColor: next.theme?.primaryColor ?? "",
-                      secondaryColor: next.theme?.secondaryColor ?? "",
-                      accentColor: next.theme?.accentColor ?? "",
-                      backgroundColor: next.theme?.backgroundColor ?? "",
-                      surfaceColor: next.theme?.surfaceColor ?? "",
-                    },
-              }
             : {}),
         }),
       });
@@ -352,14 +224,9 @@ export default function AdminSettingsPage() {
         return;
       }
       setSettings(data.settings);
-      setWorkingHoursTouched(false);
-      setShowOpenStatusTouched(false);
       setShowLocationTouched(false);
-      setBookingEnabledTouched(false);
       setLocationConfigTouched(false);
       setServiceAreaTouched(false);
-      setThemeTouched(false);
-      setThemeReset(false);
       if (toast) showToast(_t("ui.s1061"), "success");
     } catch {
       showToast(_t("ui.s0948"), "error");
@@ -395,22 +262,6 @@ export default function AdminSettingsPage() {
       if (debounce) socialSaveTimer.current = setTimeout(run, 700);
       else run();
     }
-  };
-
-  const persistLogo = async (logo: string) => {
-    if (!settings) return { success: false, message: "لا توجد إعدادات" };
-    const res = await fetch(`/api/settings${query}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ brand: { ...settings.brand, logo } }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      return { success: false, message: data.message || "تعذّر حفظ الشعار" };
-    }
-    setSettings(data.settings);
-    showToast(logo ? "تم حفظ الشعار" : "تم إزالة الشعار", "success");
-    return { success: true };
   };
 
   const addCustomDomain = async () => {
@@ -583,16 +434,32 @@ export default function AdminSettingsPage() {
           </div>
         ) : (
           <>
-            <Section title={_t("ui.s2047")} icon={Building2}>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-300">{_t("ui.s0411")}</label>
-                  <input
-                    value={settings.brand.name}
-                    onChange={(e) => patch({ brand: { ...settings.brand, name: e.target.value } })}
-                    className={inputClass}
-                  />
+            {/* Identity & appearance moved banner */}
+            <div className="p-5 rounded-3xl bg-emerald-950/25 border border-emerald-500/30 shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="shrink-0 w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-300">
+                  <Sparkles className="w-5 h-5" aria-hidden="true" />
                 </div>
+                <div className="space-y-1 min-w-0">
+                  <h2 className="text-sm font-extrabold text-emerald-200">
+                    {_t("admin.settings.identityMovedTitle")}
+                  </h2>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    {_t("admin.settings.identityMovedDesc")}
+                  </p>
+                </div>
+              </div>
+              <Link
+                href={`/admin/interface/identity${query}` as Route}
+                className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{_t("admin.settings.openIdentityCta")}</span>
+              </Link>
+            </div>
+
+            <Section title={_t("admin.settings.primaryContactSection")} icon={Phone}>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-300">
                     {_t("ui.s0563")}
@@ -608,96 +475,8 @@ export default function AdminSettingsPage() {
                     <Phone className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                   </div>
                 </div>
-                <div className="space-y-1.5 md:col-span-2">
-                  <label className="block text-xs font-bold text-slate-300">
-                    {_t("ui.s0805")}
-                  </label>
-                  <input
-                    value={settings.brand.tagline}
-                    onChange={(e) =>
-                      patch({ brand: { ...settings.brand, tagline: e.target.value } })
-                    }
-                    className={inputClass}
-                  />
-                </div>
-                <div className="space-y-1.5 md:col-span-2">
-                  <BrandLogoUploader
-                    value={settings.brand.logo}
-                    onPersist={persistLogo}
-                    disabled={saving}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-300">{_t("ui.s0398")}</label>
-                  <input
-                    value={settings.commercialRegistryName}
-                    onChange={(e) => patch({ commercialRegistryName: e.target.value })}
-                    placeholder={_t("ui.s0487")}
-                    className={inputClass}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-slate-300">{_t("ui.s1409")}</label>
-                  <input
-                    value={settings.commercialRegistryNumber}
-                    onChange={(e) => patch({ commercialRegistryNumber: e.target.value })}
-                    placeholder="7043321418"
-                    dir="ltr"
-                    className={`${inputClass} text-end`}
-                  />
-                </div>
-                <p className="text-[11px] text-slate-500 md:col-span-2 flex items-center gap-1.5 justify-end">
-                  {_t("ui.s2088")}
-                  <FileBadge className="w-3.5 h-3.5" />
-                </p>
-                <div className="space-y-1.5 md:col-span-2">
-                  <label className="block text-xs font-bold text-slate-300">
-                    {_t("ui.s1524")}
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      value={settings.heroImage}
-                      onChange={(e) => patch({ heroImage: e.target.value })}
-                      placeholder="https://... أو assets/hero.png"
-                      dir="ltr"
-                      className={`${inputClass} text-end flex-1 min-w-[220px]`}
-                    />
-                    <MediaUploadButton
-                      tenantSlug={tenant}
-                      accept="image"
-                      slot="hero"
-                      disabled={saving}
-                      onUploaded={(url) => patch({ heroImage: url })}
-                    />
-                  </div>
-                  {settings.heroImage && (
-                    <div className="pt-1">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={settings.heroImage.startsWith("assets/") ? `/${settings.heroImage}` : settings.heroImage}
-                        alt="Hero preview"
-                        className="h-24 w-40 object-cover rounded-xl border border-slate-800 bg-slate-950"
-                      />
-                    </div>
-                  )}
-                </div>
               </div>
             </Section>
-
-            <StorefrontThemeSettingsCard
-              value={settings.theme || { mode: "light" }}
-              disabled={saving}
-              onChange={(nextTheme) => {
-                setThemeTouched(true);
-                setThemeReset(false);
-                patch({ theme: nextTheme });
-              }}
-              onReset={() => {
-                setThemeTouched(true);
-                setThemeReset(true);
-                patch({ theme: { mode: "light" } });
-              }}
-            />
 
             {!isOperator && (
               <Section title={_t("ui.s0601")} icon={Globe}>
@@ -1498,52 +1277,6 @@ export default function AdminSettingsPage() {
                 </div>
               </div>
             </Section>
-
-            <WorkingHoursEditor
-              value={settings.bookingWorkingHours}
-              bookingEnabled={settings.bookingEnabled}
-              showOpenStatus={settings.bookingShowOpenStatus}
-              effectiveShowOpenStatus={settings.effectiveShowOpenStatus}
-              isLodging={settings.isLodging}
-              disabled={saving}
-              onChange={(nextWorkingHours) => {
-                setWorkingHoursTouched(true);
-                patch({ bookingWorkingHours: nextWorkingHours });
-              }}
-              onBookingEnabledChange={(nextBookingEnabled) => {
-                setBookingEnabledTouched(true);
-                patch({ bookingEnabled: nextBookingEnabled });
-              }}
-              onShowOpenStatusChange={(nextShowOpenStatus) => {
-                setShowOpenStatusTouched(true);
-                patch({
-                  bookingShowOpenStatus: nextShowOpenStatus,
-                  effectiveShowOpenStatus:
-                    typeof nextShowOpenStatus === "boolean"
-                      ? nextShowOpenStatus
-                      : !settings.isLodging,
-                });
-              }}
-            />
-
-            <StorefrontLanguageSettingsCard
-              tenantSlug={tenant}
-              primaryBrandName={settings.brand.name}
-              primaryTagline={settings.brand.tagline}
-              primaryLocation={settings.locationConfig.primaryLocation.address || settings.serviceArea.city}
-              primaryDistrict={settings.locationConfig.primaryLocation.district || ""}
-              primaryCity={settings.locationConfig.primaryLocation.city || settings.serviceArea.city || ""}
-              primaryCoverageNote={settings.locationConfig.coverageNote || settings.serviceArea.coverageNote || ""}
-              primaryHoursNote={primaryHoursNote}
-              galleryItems={galleryItems}
-              primaryAbout={primaryAbout}
-              services={enabledServices}
-              initialI18n={settings.i18n}
-              initialTranslations={settings.translations}
-              onSaved={({ i18n, translations }) =>
-                setSettings((prev) => (prev ? { ...prev, i18n, translations } : prev))
-              }
-            />
           </>
         )}
       </div>

@@ -111,7 +111,11 @@ export function AdminPageTabs({ tabs, query }: { tabs: AdminTab[]; query: string
   return (
     <div className="flex gap-1 overflow-x-auto border-b border-slate-800">
       {tabs.map((tab) => {
-        const active = pathname === tab.href || (tab.href !== "/admin/ads" && pathname.startsWith(`${tab.href}/`));
+        const active =
+          pathname === tab.href ||
+          (tab.href !== "/admin/ads" &&
+            tab.href !== "/admin/interface" &&
+            pathname.startsWith(`${tab.href}/`));
         return (
           <Link
             key={tab.href}

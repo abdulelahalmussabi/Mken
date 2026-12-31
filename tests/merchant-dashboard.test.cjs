@@ -140,6 +140,7 @@ function run() {
   assert.equal(fresh.visible, true);
   assert.equal(fresh.total, 8);
   assert.equal(fresh.progress, 0);
+  assert.equal(fresh.steps.find((s) => s.id === 'logo').href, '/admin/interface/identity');
 
   const done = dash.checklistFromSignals({
     servicesAdded: true,

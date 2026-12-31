@@ -410,7 +410,7 @@ export function checklistFromSignals(signals: OnboardingSignals): ChecklistView 
   const steps: ChecklistStep[] = [
     { id: "services", label: "إضافة خدمة", done: signals.servicesAdded, href: "/admin/services" },
     { id: "staff", label: "إضافة موظف", done: signals.staffAdded, href: "/admin/staff" },
-    { id: "logo", label: "شعار المنشأة", done: signals.logoAdded, href: "/admin/settings" },
+    { id: "logo", label: "شعار المنشأة", done: signals.logoAdded, href: "/admin/interface/identity" },
     { id: "vat", label: "الرقم الضريبي", done: signals.vatAdded, href: "/admin/settings" },
     { id: "invoice", label: "أول فاتورة", done: signals.invoiceAdded, href: "/admin/sales" },
     { id: "booking", label: "أول حجز", done: signals.bookingAdded, href: "/admin/appointments" },

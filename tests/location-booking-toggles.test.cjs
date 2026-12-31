@@ -1464,12 +1464,13 @@ describe('6. Dashboard switches & AR/EN i18n labels', () => {
     }
   });
 
-  it('wires location toggle inside "مواقع وفروع المنشأة ونطاق التغطية" in /admin/settings with AR/EN i18n keys', () => {
+  it('wires location toggle inside "مواقع وفروع المنشأة ونطاق التغطية" in /admin/settings and booking toggle in /admin/interface/identity with AR/EN i18n keys', () => {
     const settingsPageSrc = read('mkn-theme/src/app/admin/settings/page.tsx');
+    const identityPageSrc = read('mkn-theme/src/app/admin/interface/identity/page.tsx');
     assert.ok(settingsPageSrc.includes('admin.settings.showLocationLabel'));
     assert.ok(settingsPageSrc.includes('admin.settings.showLocationHint'));
     assert.ok(settingsPageSrc.includes('admin.settings.showLocationResetDefault'));
-    assert.ok(settingsPageSrc.includes('bookingEnabled={settings.bookingEnabled}'));
+    assert.ok(identityPageSrc.includes('bookingEnabled={settings.bookingEnabled}'));
 
     assert.equal(
       i18n.t('ar', 'admin.settings.showLocationLabel'),
