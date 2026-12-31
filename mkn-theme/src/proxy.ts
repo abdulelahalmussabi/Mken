@@ -27,6 +27,7 @@ import {
   DIR_HEADER,
   LOCALE_COOKIE,
   LOCALE_HEADER,
+  PATHNAME_HEADER,
   cookieDomainForHost,
   localeDir,
   normalizeLocale,
@@ -204,12 +205,14 @@ export async function proxy(request: NextRequest) {
     queryLocale,
     cookieLocale,
     acceptLanguage: request.headers.get("accept-language"),
+    pathname,
   });
   const resolvedDir = localeDir(resolvedLocale);
 
   const requestHeaders = new Headers(request.headers instanceof Headers ? request.headers : undefined);
   requestHeaders.set(LOCALE_HEADER, resolvedLocale);
   requestHeaders.set(DIR_HEADER, resolvedDir);
+  requestHeaders.set(PATHNAME_HEADER, pathname);
   requestHeaders.delete(STOREFRONT_SLUG_HEADER);
   if (queryLocale) {
     requestHeaders.set("x-mken-query-locale", queryLocale);

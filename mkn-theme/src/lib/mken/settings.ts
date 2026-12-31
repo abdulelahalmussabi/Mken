@@ -33,6 +33,10 @@ import {
   validateTenantThemeUpdate,
   type TenantThemeConfig,
 } from "@/lib/mken/theme";
+import {
+  readCommercialRegistry,
+  type CommercialRegistrySeed,
+} from "@/lib/mken/commercial-registry";
 
 /**
  * Tenant identity settings stored in `config_data`: brand, phone, social
@@ -328,9 +332,11 @@ export function resolveSettings(
     tenantType?: string | null;
     seedLocationConfig?: TenantLocationConfig | null;
     seedLocation?: string | null;
+    seed?: CommercialRegistrySeed | null;
   }
 ): TenantSettings {
   const brand = (config.brand || {}) as Record<string, unknown>;
+  const cr = readCommercialRegistry(config, { seed: options?.seed });
   const openStatus = resolveShowOpenStatus({
     config,
     tenantType: options?.tenantType,
@@ -350,8 +356,8 @@ export function resolveSettings(
     },
     phone: str(config.phone),
     heroImage: str(config.heroImage),
-    commercialRegistryName: str(config.commercialRegistryName),
-    commercialRegistryNumber: str(config.commercialRegistryNumber),
+    commercialRegistryName: cr.commercialRegistryName,
+    commercialRegistryNumber: cr.commercialRegistryNumber,
     social: toggleMap(config.social, SOCIAL_PLATFORMS.map((p) => p.id)),
     emails: toggleMap(config.emails, EMAIL_TYPES.map((t) => t.id)),
     serviceArea: normalizeServiceArea(config.serviceArea),
@@ -396,6 +402,7 @@ export async function fetchTenantSettings(
           tenantType: seed.type,
           seedLocationConfig: seed.locationConfig,
           seedLocation: seed.location,
+          seed,
         }),
       };
     }
@@ -410,7 +417,7 @@ export async function fetchTenantSettings(
           ? applyRewaqDefaults(ensured.row.config_data || {})
           : ensured.row.config_data || {};
   return {
-    settings: resolveSettings(config, { tenantType: ensured.row.type || seed?.type }),
+    settings: resolveSettings(config, { tenantType: ensured.row.type || seed?.type, seed }),
   };
 }
 
@@ -531,7 +538,7 @@ export async function updateTenantSettings(
           ? applyRewaqDefaults(base)
           : base),
   };
-  const current = resolveSettings(config, { tenantType });
+  const current = resolveSettings(config, { tenantType, seed });
 
   if (update.brand) {
     config.brand = {
@@ -683,6 +690,7 @@ export async function updateTenantSettings(
   return {
     settings: resolveSettings(updatedRow.config_data || config, {
       tenantType: updatedRow.type || tenantType,
+      seed,
     }),
   };
 }

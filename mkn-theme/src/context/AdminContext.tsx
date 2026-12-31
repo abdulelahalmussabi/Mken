@@ -64,6 +64,8 @@ interface AdminContextType {
   clientsLoading: boolean;
   addClient: (client: ClientRecord) => Promise<SaveResult>;
   updateClient: (slug: string, updates: Partial<ClientRecord>) => Promise<SaveResult>;
+  patchClientLocal: (slug: string, updates: Partial<ClientRecord>) => void;
+  refreshClients: () => Promise<void>;
   removeClient: (slug: string) => void;
 }
 
@@ -147,7 +149,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     Promise.resolve().then(() => {
       if (!cancelled) setClientsLoading(true);
     });
-    fetch("/api/clients")
+    fetch("/api/clients", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         if (cancelled) return;
@@ -337,13 +339,35 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // ── Client Themes ─────────────────────────────────────────────────────────
   const getClientTheme = useCallback(
     (slug: string): string | null => {
-      const client = clients.find((c) => c.slug === slug);
+      const target = slug.toLowerCase();
+      const client = clients.find((c) => c.slug.toLowerCase() === target);
       return client?.theme || null;
     },
     [clients]
   );
 
   // ── Client CRUD ───────────────────────────────────────────────────────────
+  const patchClientLocal = useCallback((slug: string, updates: Partial<ClientRecord>) => {
+    const target = slug.trim().toLowerCase();
+    if (!target) return;
+    setClients((prev) =>
+      prev.map((c) => (c.slug.toLowerCase() === target ? { ...c, ...updates } : c))
+    );
+  }, []);
+
+  const refreshClients = useCallback(async () => {
+    if (!session) return;
+    try {
+      const res = await fetch("/api/clients", { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok && data.success && Array.isArray(data.clients)) {
+        setClients(data.clients);
+      }
+    } catch {
+      // keep existing list if offline
+    }
+  }, [session]);
+
   /** Local state follows the server: nothing is shown as saved until it is. */
   const updateClient = useCallback(
     async (slug: string, updates: Partial<ClientRecord>): Promise<SaveResult> => {
@@ -365,8 +389,9 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return { success: false, message: data.message || "تعذّر حفظ التغييرات" };
         }
 
+        const target = slug.toLowerCase();
         setClients((prev) =>
-          prev.map((c) => (c.slug === slug ? { ...c, ...data.client } : c))
+          prev.map((c) => (c.slug.toLowerCase() === target ? { ...c, ...data.client } : c))
         );
         return { success: true };
       } catch {
@@ -455,6 +480,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         clientsLoading,
         addClient,
         updateClient,
+        patchClientLocal,
+        refreshClients,
         removeClient,
       }}
     >

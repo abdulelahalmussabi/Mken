@@ -19,6 +19,20 @@ export interface ResolveLocaleInput {
   enabledLocales?: readonly string[] | null;
   /** Browser Accept-Language header value. */
   acceptLanguage?: string | null;
+  /** Optional request pathname; `/admin` and `/admin/*` routes default to Arabic unless explicitly chosen. */
+  pathname?: string | null;
+  /** When true, ignore Accept-Language and fall back to DEFAULT_LOCALE unless explicitly chosen. */
+  ignoreAcceptLanguage?: boolean;
+}
+
+/**
+ * Returns true for admin UI routes (`/admin`, `/admin/login`, `/admin/**`),
+ * where the interface defaults to Arabic unless the user explicitly chooses a language.
+ */
+export function isAdminRoutePath(pathname: string | null | undefined): boolean {
+  if (!pathname || typeof pathname !== "string") return false;
+  const clean = pathname.split("?")[0].trim();
+  return clean === "/admin" || clean.startsWith("/admin/");
 }
 
 export function normalizeTenantI18n(raw: unknown): TenantI18nConfig {
@@ -82,11 +96,13 @@ export function parseAcceptLanguage(
  * Strict resolution order:
  * 1. Explicit user choice: query override -> saved account preference -> browser cookie/storage
  * 2. Merchant storefront default language
- * 3. Browser Accept-Language
+ * 3. Browser Accept-Language (skipped on `/admin/**` routes or when `ignoreAcceptLanguage` is set)
  * 4. Arabic fallback (or first enabled locale if merchant restricted languages)
  */
 export function resolveLocale(input: ResolveLocaleInput): Locale {
   const allowed = allowedSet(input.enabledLocales);
+  const skipAcceptLanguage =
+    Boolean(input.ignoreAcceptLanguage) || isAdminRoutePath(input.pathname);
   const pick = (candidate: string | null | undefined): Locale | null => {
     const loc = normalizeLocale(candidate);
     if (loc && allowed.includes(loc)) return loc;
@@ -98,7 +114,7 @@ export function resolveLocale(input: ResolveLocaleInput): Locale {
     pick(input.accountLocale) ??
     pick(input.cookieLocale) ??
     pick(input.merchantDefaultLocale) ??
-    parseAcceptLanguage(input.acceptLanguage, allowed) ??
+    (skipAcceptLanguage ? null : parseAcceptLanguage(input.acceptLanguage, allowed)) ??
     (allowed.includes(DEFAULT_LOCALE) ? DEFAULT_LOCALE : allowed[0])
   );
 }

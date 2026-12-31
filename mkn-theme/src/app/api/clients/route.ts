@@ -18,6 +18,8 @@ import { isReservedSlug, isValidTenantSlugPattern } from "@/lib/mken/reserved-sl
 import type { ClientRecord } from "@/types/database";
 import { resolveBoundTenant } from "@/lib/mken/bound-host";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: Request) {
   const session = await readAdminSession();
   if (!session) {

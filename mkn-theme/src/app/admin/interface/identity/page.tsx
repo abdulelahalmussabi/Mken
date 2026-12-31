@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import {
@@ -34,7 +34,7 @@ import {
 } from "@/components/admin/StorefrontLanguageSettingsCard";
 
 const inputClass =
-  "w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 text-start focus:outline-none focus:border-amber-500 transition-colors";
+  "w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 placeholder:text-slate-500 text-start focus:outline-none focus:border-amber-500 transition-colors";
 
 function Section({
   title,
@@ -58,8 +58,10 @@ function Section({
 
 export default function InterfaceIdentityPage() {
   const { locale, t: _t } = useLanguage();
+  const tRef = useRef(_t);
+  tRef.current = _t;
   const { tenant, query, authLoading } = useAdminTenant();
-  const { clients, getClientTheme, updateClient } = useAdmin();
+  const { clients, getClientTheme, updateClient, patchClientLocal } = useAdmin();
   const { showToast } = useApp();
 
   const targetClient = clients.find(
@@ -142,7 +144,7 @@ export default function InterfaceIdentityPage() {
 
       if (!res.ok || !data.success) {
         setSettings(null);
-        setError(data.message || _t("admin.identity.loadFailed"));
+        setError(data.message || tRef.current("admin.identity.loadFailed"));
       } else {
         setSettings(data.settings);
         setWorkingHoursTouched(false);
@@ -226,11 +228,11 @@ export default function InterfaceIdentityPage() {
         setPrimaryHoursNote("");
       }
     } catch {
-      setError(_t("ui.s0948"));
+      setError(tRef.current("ui.s0948"));
     } finally {
       setLoading(false);
     }
-  }, [tenant, query, authLoading, _t]);
+  }, [tenant, query, authLoading]);
 
   useEffect(() => {
     load();
@@ -254,6 +256,9 @@ export default function InterfaceIdentityPage() {
       return { success: false, message: data.message || _t("ui.s0967") };
     }
     setSettings(data.settings);
+    if (tenant) {
+      patchClientLocal(tenant, { logo: data.settings?.brand?.logo ?? logo });
+    }
     showToast(logo ? _t("ui.s1065") : _t("ui.s1007"), "success");
     return { success: true };
   };
@@ -309,24 +314,31 @@ export default function InterfaceIdentityPage() {
       setThemeTouched(false);
       setThemeReset(false);
 
-      // 2. Sequentially persist subtitle & offers/coupons via PUT /api/clients/[slug]
-      //    so both writes merge cleanly into config_data without clobbering each other.
-      if (clientHydratedFor === tenant) {
+      // Keep AdminContext.clients immediately in sync with the persisted /api/settings values
+      // so Business Profile (/admin/client/[slug]) always shows the same identity & CR number.
+      patchClientLocal(tenant, {
+        name: data.settings.brand.name,
+        tagline: data.settings.brand.tagline,
+        logo: data.settings.brand.logo,
+        heroImage: data.settings.heroImage,
+        commercialRegistryName: data.settings.commercialRegistryName,
+        commercialRegistryNumber: data.settings.commercialRegistryNumber,
+      });
+
+      // 2. Persist subtitle & offers/coupons via PUT /api/clients/[slug] only when modified,
+      //    avoiding a redundant second full-row write on unrelated identity saves.
+      if (clientHydratedFor === tenant && clientFieldsTouched) {
         const clientPayload = {
           name: data.settings.brand.name,
           tagline: data.settings.brand.tagline,
           heroImage: data.settings.heroImage,
           commercialRegistryName: data.settings.commercialRegistryName,
           commercialRegistryNumber: data.settings.commercialRegistryNumber,
-          ...(clientFieldsTouched
-            ? {
-                subtitle,
-                couponCode,
-                discountText,
-                promoTitle,
-                discountEnabled,
-              }
-            : {}),
+          subtitle,
+          couponCode,
+          discountText,
+          promoTitle,
+          discountEnabled,
         };
         const clientRes = await updateClient(tenant, clientPayload);
         if (!clientRes.success) {
@@ -488,7 +500,7 @@ export default function InterfaceIdentityPage() {
                   onChange={(e) =>
                     patch({ commercialRegistryNumber: e.target.value })
                   }
-                  placeholder="7043321418"
+                  placeholder={_t("admin.identity.crNumberPlaceholder")}
                   dir="ltr"
                   className={`${inputClass} text-end font-mono`}
                 />

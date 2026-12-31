@@ -5,6 +5,7 @@ import { isStaleSeedLogo, logoValidationError, publicBrandSrc } from "@/lib/mken
 import { resolveValidCoordinates } from "@/lib/mken/location-resolver";
 import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
 import { publicHeroSrc, publicStoreName } from "@/lib/mken/public-name";
+import { readCommercialRegistry } from "@/lib/mken/commercial-registry";
 
 /**
  * Bridge to the existing مكّن tenant model: one row per tenant in
@@ -442,8 +443,13 @@ export function toClientRecord(row: TenantRow): ClientRecord {
   const brand = config.brand || {};
   const pack = config.occasionPack || {};
   const forceId = typeof pack.forceId === "string" ? pack.forceId : "none";
-  const seed = DEFAULT_CLIENTS.find((client) => client.slug === row.tenant_slug);
+  const normalizedSlug = canonicalTenantSlug(row.tenant_slug);
+  const seed = DEFAULT_CLIENTS.find((client) => client.slug === normalizedSlug);
   const customThemes = customThemesFromConfig(config, row.tenant_slug);
+  const cr = readCommercialRegistry(config, {
+    row: row as unknown as Record<string, unknown>,
+    seed,
+  });
 
   const resolvedBusinessName = publicStoreName(
     row.tenant_slug,
@@ -550,8 +556,8 @@ export function toClientRecord(row: TenantRow): ClientRecord {
       typeof brand.logo === "string" && brand.logo.trim()
         ? brand.logo
         : seed?.logo || "",
-    commercialRegistryName: config.commercialRegistryName || seed?.commercialRegistryName || "",
-    commercialRegistryNumber: config.commercialRegistryNumber || seed?.commercialRegistryNumber || "",
+    commercialRegistryName: cr.commercialRegistryName,
+    commercialRegistryNumber: cr.commercialRegistryNumber,
     demoNotice: config.demoNotice || "",
     claimStatus:
       config.preview?.claimStatus === "unclaimed" || config.preview?.claimStatus === "pending"

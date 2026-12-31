@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { LayoutGrid, Save } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, Copy, ImageIcon, LayoutGrid, Link2, Save } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { ADMIN_INPUT, useAdminTenant } from "@/components/AdminPageTabs";
 import { MediaUploadButton } from "@/components/admin/MediaUploadButton";
 import type { ResolvedActivity, ResolvedService } from "@/lib/mken/catalog";
+import { formatMediaShortLabel, resolvePreviewImageSrc } from "@/lib/mken/media-label";
 import { useLanguage } from "@/context/LanguageContext";
 
 interface CardDraft {
@@ -18,11 +19,16 @@ interface CardDraft {
 
 export default function InterfaceServicesPage() {
   const { t: _t } = useLanguage();
+  const tRef = useRef(_t);
+  tRef.current = _t;
   const { tenant, query } = useAdminTenant();
   const { showToast } = useApp();
   const [services, setServices] = useState<ResolvedService[]>([]);
   const [activities, setActivities] = useState<ResolvedActivity[]>([]);
   const [drafts, setDrafts] = useState<Record<string, CardDraft>>({});
+  const [editingUrlIds, setEditingUrlIds] = useState<Record<string, boolean>>({});
+  const [brokenImages, setBrokenImages] = useState<Record<string, string>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -35,13 +41,14 @@ export default function InterfaceServicesPage() {
       const res = await fetch(`/api/services${query}`);
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setError(data.message || "تعذّر تحميل الخدمات");
+        setError(data.message || tRef.current("admin.services.cardImage.loadFailed"));
         setServices([]);
         return;
       }
       const list = (data.services as ResolvedService[]).filter((s) => s.enabled && s.available);
       setActivities(data.activities || []);
       setServices(list);
+      setBrokenImages({});
       setDrafts(
         Object.fromEntries(
           list.map((service) => [
@@ -57,7 +64,7 @@ export default function InterfaceServicesPage() {
         )
       );
     } catch {
-      setError(_t("ui.s0948"));
+      setError(tRef.current("ui.s0948"));
     } finally {
       setLoading(false);
     }
@@ -69,6 +76,33 @@ export default function InterfaceServicesPage() {
 
   const patch = (id: string, field: keyof CardDraft, value: string) => {
     setDrafts((prev) => ({ ...prev, [id]: { ...prev[id], [field]: value } }));
+    if (field === "heroImage") {
+      setBrokenImages((prev) => {
+        if (!(id in prev)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
+  };
+
+  const toggleUrlEditor = (id: string) => {
+    setEditingUrlIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const copyImageUrl = async (id: string, url: string) => {
+    const clean = url.trim();
+    if (!clean) return;
+    try {
+      await navigator.clipboard.writeText(clean);
+      setCopiedId(id);
+      showToast(_t("admin.services.cardImage.copied"), "success");
+      window.setTimeout(() => {
+        setCopiedId((curr) => (curr === id ? null : curr));
+      }, 2000);
+    } catch {
+      showToast(_t("admin.services.cardImage.copyFailed"), "error");
+    }
   };
 
   const saveCard = async (id: string) => {
@@ -95,8 +129,11 @@ export default function InterfaceServicesPage() {
         }),
       });
       const data = await res.json();
-      if (!res.ok || !data.success) showToast(data.message || "تعذّر الحفظ", "error");
-      else showToast(_t("ui.s1068"), "success");
+      if (!res.ok || !data.success) {
+        showToast(data.message || _t("admin.services.cardImage.saveFailed"), "error");
+      } else {
+        showToast(_t("ui.s1068"), "success");
+      }
     } catch {
       showToast(_t("ui.s0948"), "error");
     } finally {
@@ -128,6 +165,17 @@ export default function InterfaceServicesPage() {
             const draft = drafts[service.id];
             const activity = activities.find((a) => a.id === service.activityId);
             if (!draft) return null;
+
+            const previewSrc = resolvePreviewImageSrc(draft.heroImage);
+            const isBroken = Boolean(previewSrc && brokenImages[service.id] === previewSrc);
+            const shortLabel = formatMediaShortLabel(
+              draft.heroImage,
+              _t("admin.services.cardImage.uploadedFallback"),
+              _t("admin.services.cardImage.noImage")
+            );
+            const isUrlOpen = Boolean(editingUrlIds[service.id]);
+            const isCopied = copiedId === service.id;
+
             return (
               <section key={service.id} className="p-5 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
                 <p className="text-[11px] font-bold text-amber-300">
@@ -142,23 +190,85 @@ export default function InterfaceServicesPage() {
                     <label className="block text-xs font-bold text-slate-300">{_t("ui.s0645")}</label>
                     <input className={ADMIN_INPUT} value={draft.shortTitle} onChange={(e) => patch(service.id, "shortTitle", e.target.value)} />
                   </div>
-                  <div className="space-y-1.5 md:col-span-2">
+                  <div className="space-y-2 md:col-span-2">
                     <label className="block text-xs font-bold text-slate-300">{_t("ui.s1370")}</label>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        className={`${ADMIN_INPUT} flex-1 min-w-[220px]`}
-                        dir="ltr"
-                        value={draft.heroImage}
-                        onChange={(e) => patch(service.id, "heroImage", e.target.value)}
-                        placeholder="https://..."
-                      />
-                      <MediaUploadButton
-                        tenantSlug={tenant}
-                        accept="image"
-                        slot="service"
-                        disabled={saving === service.id}
-                        onUploaded={(url) => patch(service.id, "heroImage", url)}
-                      />
+                    <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="w-14 h-14 rounded-xl overflow-hidden border border-slate-800 bg-slate-900 flex items-center justify-center shrink-0">
+                            {previewSrc && !isBroken ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={previewSrc}
+                                alt={draft.title || service.title}
+                                className="w-full h-full object-cover"
+                                onError={() =>
+                                  setBrokenImages((prev) => ({ ...prev, [service.id]: previewSrc }))
+                                }
+                              />
+                            ) : (
+                              <ImageIcon className="w-5 h-5 text-slate-500" aria-hidden="true" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-slate-100 truncate">
+                              {shortLabel}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <MediaUploadButton
+                            tenantSlug={tenant}
+                            accept="image"
+                            slot="service"
+                            disabled={saving === service.id}
+                            onUploaded={(url) => patch(service.id, "heroImage", url)}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void copyImageUrl(service.id, draft.heroImage)}
+                            disabled={!draft.heroImage.trim()}
+                            aria-label={_t("admin.services.cardImage.copyUrl")}
+                            title={_t("admin.services.cardImage.copyUrl")}
+                            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          >
+                            {isCopied ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                            <span>
+                              {isCopied
+                                ? _t("admin.services.cardImage.copied")
+                                : _t("admin.services.cardImage.copyUrl")}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            aria-expanded={isUrlOpen}
+                            onClick={() => toggleUrlEditor(service.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+                          >
+                            <Link2 className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                            <span>
+                              {isUrlOpen
+                                ? _t("admin.services.cardImage.hideUrl")
+                                : _t("admin.services.cardImage.editUrl")}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {isUrlOpen && (
+                        <input
+                          className={ADMIN_INPUT}
+                          dir="ltr"
+                          value={draft.heroImage}
+                          onChange={(e) => patch(service.id, "heroImage", e.target.value)}
+                          placeholder="https://..."
+                        />
+                      )}
                     </div>
                   </div>
                   <div className="space-y-1.5 md:col-span-2">

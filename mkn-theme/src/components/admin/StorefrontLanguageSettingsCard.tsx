@@ -554,7 +554,7 @@ export function StorefrontLanguageSettingsCard({
                 type="text"
                 value={enName}
                 onChange={(e) => setEnName(e.target.value)}
-                placeholder={primaryBrandName || "Business Name"}
+                placeholder={primaryBrandName || t("admin.settings.enNamePlaceholder")}
                 className={fieldInputClass}
               />
               {primaryBrandName ? (
@@ -572,7 +572,7 @@ export function StorefrontLanguageSettingsCard({
                 type="text"
                 value={enTagline}
                 onChange={(e) => setEnTagline(e.target.value)}
-                placeholder={primaryTagline || "Short tagline"}
+                placeholder={primaryTagline || t("admin.settings.enTaglinePlaceholder")}
                 className={fieldInputClass}
               />
               {primaryTagline ? (
@@ -590,7 +590,7 @@ export function StorefrontLanguageSettingsCard({
                 type="text"
                 value={enSubtitle}
                 onChange={(e) => setEnSubtitle(e.target.value)}
-                placeholder="Subtitle in English"
+                placeholder={t("admin.settings.enSubtitlePlaceholder")}
                 className={fieldInputClass}
               />
             </div>
@@ -603,7 +603,7 @@ export function StorefrontLanguageSettingsCard({
                 type="text"
                 value={enDescription}
                 onChange={(e) => setEnDescription(e.target.value)}
-                placeholder="About your business in English"
+                placeholder={t("admin.settings.enDescriptionPlaceholder")}
                 className={fieldInputClass}
               />
             </div>
@@ -616,7 +616,7 @@ export function StorefrontLanguageSettingsCard({
                 type="text"
                 value={enDemoNotice}
                 onChange={(e) => setEnDemoNotice(e.target.value)}
-                placeholder="e.g. Official page on Mken Platform"
+                placeholder={t("admin.settings.enDemoNoticePlaceholder")}
                 className={fieldInputClass}
               />
             </div>
@@ -642,7 +642,7 @@ export function StorefrontLanguageSettingsCard({
                 type="text"
                 value={enLocation}
                 onChange={(e) => setEnLocation(e.target.value)}
-                placeholder={primaryLocation || "Full address in English"}
+                placeholder={primaryLocation || t("admin.settings.enLocationPlaceholder")}
                 className={fieldInputClass}
               />
               {primaryLocation ? (
@@ -660,7 +660,7 @@ export function StorefrontLanguageSettingsCard({
                 type="text"
                 value={enDistrict}
                 onChange={(e) => setEnDistrict(e.target.value)}
-                placeholder={primaryDistrict || "e.g. Al-Olaya"}
+                placeholder={primaryDistrict || t("admin.settings.enDistrictPlaceholder")}
                 className={fieldInputClass}
               />
               {primaryDistrict ? (
@@ -678,7 +678,7 @@ export function StorefrontLanguageSettingsCard({
                 type="text"
                 value={enCity}
                 onChange={(e) => setEnCity(e.target.value)}
-                placeholder={primaryCity || "e.g. Madinah"}
+                placeholder={primaryCity || t("admin.settings.enCityPlaceholder")}
                 className={fieldInputClass}
               />
               {primaryCity ? (
@@ -696,7 +696,7 @@ export function StorefrontLanguageSettingsCard({
                 type="text"
                 value={enCoverageNote}
                 onChange={(e) => setEnCoverageNote(e.target.value)}
-                placeholder={primaryCoverageNote || "Coverage note in English"}
+                placeholder={primaryCoverageNote || t("admin.settings.enCoverageNotePlaceholder")}
                 className={fieldInputClass}
               />
               {primaryCoverageNote ? (
@@ -714,7 +714,7 @@ export function StorefrontLanguageSettingsCard({
                 type="text"
                 value={enHoursNote}
                 onChange={(e) => setEnHoursNote(e.target.value)}
-                placeholder={primaryHoursNote || "e.g. Sat–Thu: 9:00 AM – 10:00 PM"}
+                placeholder={primaryHoursNote || t("admin.settings.enHoursNotePlaceholder")}
                 className={fieldInputClass}
               />
               {primaryHoursNote ? (
@@ -750,7 +750,7 @@ export function StorefrontLanguageSettingsCard({
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={item.image}
-                        alt={item.caption || `Gallery #${idx + 1}`}
+                        alt={item.caption || t("admin.settings.enGalleryAlt", { index: idx + 1 })}
                         className="w-12 h-12 rounded-lg object-cover border border-slate-800 shrink-0"
                       />
                     ) : null}
@@ -798,7 +798,7 @@ export function StorefrontLanguageSettingsCard({
                 rows={3}
                 value={enStory}
                 onChange={(e) => setEnStory(e.target.value)}
-                placeholder={primaryAbout?.story || "Our story in English"}
+                placeholder={primaryAbout?.story || t("admin.settings.enAboutStoryPlaceholder")}
                 className={fieldInputClass}
               />
               {primaryAbout?.story ? (
@@ -817,7 +817,7 @@ export function StorefrontLanguageSettingsCard({
                   rows={3}
                   value={enVision}
                   onChange={(e) => setEnVision(e.target.value)}
-                  placeholder={primaryAbout?.vision || "Our vision in English"}
+                  placeholder={primaryAbout?.vision || t("admin.settings.enAboutVisionPlaceholder")}
                   className={fieldInputClass}
                 />
                 {primaryAbout?.vision ? (
@@ -835,7 +835,7 @@ export function StorefrontLanguageSettingsCard({
                   rows={3}
                   value={enMission}
                   onChange={(e) => setEnMission(e.target.value)}
-                  placeholder={primaryAbout?.mission || "Our mission in English"}
+                  placeholder={primaryAbout?.mission || t("admin.settings.enAboutMissionPlaceholder")}
                   className={fieldInputClass}
                 />
                 {primaryAbout?.mission ? (
@@ -955,7 +955,7 @@ export function StorefrontLanguageSettingsCard({
                           type="text"
                           value={entry.category}
                           onChange={(e) => updateServiceField(svc.id, "category", e.target.value)}
-                          placeholder={svc.category || "Category"}
+                          placeholder={svc.category || t("admin.settings.enServiceCategoryPlaceholder")}
                           aria-label={`${t("admin.settings.enServiceCategory")} — ${svc.name}`}
                           className={compactInputClass}
                         />
@@ -990,7 +990,7 @@ export function StorefrontLanguageSettingsCard({
                           placeholder={
                             svc.features?.length
                               ? svc.features.join("\n")
-                              : "Feature 1\nFeature 2"
+                              : t("admin.settings.enServiceFeaturesPlaceholder")
                           }
                           aria-label={`${t("admin.settings.enServiceFeatures")} — ${svc.name}`}
                           className={compactInputClass}

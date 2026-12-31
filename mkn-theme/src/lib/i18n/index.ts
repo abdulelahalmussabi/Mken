@@ -65,6 +65,7 @@ export {
   LOCALE_STORAGE_KEY,
   LOCALE_HEADER,
   DIR_HEADER,
+  PATHNAME_HEADER,
   LOCALE_META,
   isLocale,
   normalizeLocale,
@@ -82,7 +83,13 @@ export {
   type TenantGalleryItemTranslation,
 } from "./config";
 
-export { resolveLocale, parseAcceptLanguage, normalizeTenantI18n, type ResolveLocaleInput } from "./resolve";
+export {
+  resolveLocale,
+  parseAcceptLanguage,
+  normalizeTenantI18n,
+  isAdminRoutePath,
+  type ResolveLocaleInput,
+} from "./resolve";
 export {
   formatNumber,
   formatCurrency,
