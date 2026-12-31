@@ -16,7 +16,9 @@ import {
 import type { DeliveryStatus, PodType } from "@/lib/mken/ronaq-delivery-types";
 import { useLanguage } from "@/context/LanguageContext";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
-import { formatDateTime, formatNumber, type Locale, type TranslationKey } from "@/lib/i18n";
+import { formatDateTime, formatNumber } from "@/lib/i18n/format";
+import type { Locale } from "@/lib/i18n/config";
+import type { TranslationKey } from "@/lib/i18n";
 
 interface TrackingResponse {
   merchant: {

@@ -1,12 +1,13 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
 import { useApp } from "@/context/AppContext";
 import { useAdminTenant } from "@/components/AdminPageTabs";
 import { resolveAdminClient, writeStoredAdminClient } from "@/lib/mken/admin-client";
+import { consumeAdminJson } from "@/lib/mken/admin-prefetch";
 import type { ResolvedActivity, ResolvedService } from "@/lib/mken/catalog";
 import {
   LayoutGrid,
@@ -25,6 +26,8 @@ import { useLanguage } from "@/context/LanguageContext";
 
 function AdminServicesContent() {
   const { t: _t } = useLanguage();
+  const tRef = useRef(_t);
+  tRef.current = _t;
   const {
     tenant,
     query,
@@ -44,9 +47,13 @@ function AdminServicesContent() {
   const [featured, setFeatured] = useState("");
   const [openActivity, setOpenActivity] = useState("");
   const [prices, setPrices] = useState<Record<string, string>>({});
+  const [loadedTenant, setLoadedTenant] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const lastFetchedTenantRef = useRef("");
+  const authLoadingRef = useRef(authLoading);
+  authLoadingRef.current = authLoading;
 
   useEffect(() => {
     if (!canPickAnyClient || !clients.length) return;
@@ -86,38 +93,65 @@ function AdminServicesContent() {
     []
   );
 
-  const load = useCallback(async () => {
-    if (authLoading) return;
-    if (!tenant) {
-      setActivities([]);
-      setServices([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError("");
-
-    try {
-      const res = await fetch(`/api/services${query}`);
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        setError(data.message || "تعذّر تحميل الكتالوج");
+  const load = useCallback(
+    async (forceFresh = false) => {
+      if (!tenant) {
+        if (authLoadingRef.current) return;
+        lastFetchedTenantRef.current = "";
         setActivities([]);
         setServices([]);
-      } else {
-        applyCatalog(data);
+        setLoadedTenant("");
+        setLoading(false);
+        return;
       }
-    } catch {
-      setError(_t("ui.s0948"));
-    } finally {
-      setLoading(false);
-    }
-  }, [authLoading, tenant, query, applyCatalog]);
+      if (!forceFresh && lastFetchedTenantRef.current === tenant) return;
+      lastFetchedTenantRef.current = tenant;
+      setLoading(true);
+      setError("");
+
+      try {
+        const res = await consumeAdminJson<{
+          success?: boolean;
+          message?: string;
+          activities?: ResolvedActivity[];
+          services?: ResolvedService[];
+          featuredActivity?: string;
+          featuredService?: string;
+        }>(`/api/services${query}`, { expectedTenant: tenant, forceFresh });
+        if (res.status === 401 && authLoadingRef.current) {
+          lastFetchedTenantRef.current = "";
+          return;
+        }
+
+        if (!res.ok || !res.data?.success) {
+          setError(res.data?.message || "تعذّر تحميل الكتالوج");
+          if (loadedTenant !== tenant) {
+            setActivities([]);
+            setServices([]);
+          }
+        } else {
+          applyCatalog({
+            activities: res.data.activities || [],
+            services: res.data.services || [],
+            featuredActivity: res.data.featuredActivity || "",
+            featuredService: res.data.featuredService || "",
+          });
+          setLoadedTenant(tenant);
+        }
+      } catch {
+        setError(tRef.current("ui.s0948"));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [tenant, query, applyCatalog, loadedTenant]
+  );
 
   useEffect(() => {
-    load();
-  }, [load]);
+    void load(false);
+  }, [load, authLoading]);
+
+  const showInitialSkeleton = loading && loadedTenant !== tenant;
 
   const save = async (payload: Record<string, unknown>, message: string) => {
     setSaving(true);
@@ -191,7 +225,7 @@ function AdminServicesContent() {
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <button
               type="button"
-              onClick={load}
+              onClick={() => void load(true)}
               disabled={loading || saving}
               className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all disabled:opacity-50"
             >
@@ -243,7 +277,7 @@ function AdminServicesContent() {
           )}
         </div>
 
-        {loading ? (
+        {showInitialSkeleton ? (
           <div className="space-y-3">
             {[0, 1, 2].map((i) => (
               <div

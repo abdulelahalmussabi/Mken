@@ -22,6 +22,15 @@ export function writeStoredAdminClient(slug: string): void {
   }
 }
 
+export function clearStoredAdminClient(): void {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    /* ignore private mode */
+  }
+}
+
 export function resolveAdminClient(urlClient: string, known: string[]): string {
   const fromUrl = canonicalTenantSlug(urlClient);
   if (fromUrl) return fromUrl;

@@ -8,15 +8,24 @@ import {
   LOCALE_STORAGE_KEY,
   SUPPORTED_LOCALES,
   cookieDomainForHost,
-  createTranslator,
   localeDir,
   normalizeLocale,
-  resolveLocale,
   type Direction,
   type Locale,
-  type TranslationKey,
-  type TranslationParams,
-} from "@/lib/i18n";
+} from "@/lib/i18n/config";
+import { resolveLocale } from "@/lib/i18n/resolve";
+import {
+  createClientTranslator,
+  getRegisteredDictionary,
+  loadClientDictionary,
+  registerClientDictionary,
+} from "@/lib/i18n/client-registry";
+import { arDictionary, type TranslationKey } from "@/lib/i18n/dictionaries/ar";
+import type { TranslationDictionary, TranslationParams } from "@/lib/i18n/translator";
+
+// Register the default Arabic dictionary synchronously so SSR/hydration on default
+// Arabic routes (including /admin/**) needs no extra chunk, while English stays lazy.
+registerClientDictionary("ar", arDictionary);
 
 export interface LanguageContextValue {
   locale: Locale;
@@ -102,22 +111,67 @@ async function persistAccountLocaleInBackground(locale: Locale, pathname: string
 
 export function LanguageProvider({
   initialLocale = DEFAULT_LOCALE,
+  initialDictionary,
   children,
 }: {
   initialLocale?: Locale;
+  initialDictionary?: TranslationDictionary;
   children: React.ReactNode;
 }) {
+  if (initialDictionary && !getRegisteredDictionary(initialLocale)) {
+    registerClientDictionary(initialLocale, initialDictionary);
+  }
   const pathname = usePathname() || "/";
   const router = useRouter();
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
+  const [dictVersion, setDictVersion] = useState(0);
   const [allowedLocales, setAllowedLocales] = useState<readonly Locale[]>(SUPPORTED_LOCALES);
   const explicitChoiceRef = useRef<boolean>(false);
+  const localeReqRef = useRef(0);
+
+  const applyLocaleWithDict = useCallback(
+    (target: Locale, onApplied?: () => void) => {
+      const reqId = ++localeReqRef.current;
+      if (getRegisteredDictionary(target)) {
+        setLocaleState(target);
+        onApplied?.();
+        return;
+      }
+      void loadClientDictionary(target)
+        .then(() => {
+          if (localeReqRef.current !== reqId) return;
+          setDictVersion((v) => v + 1);
+          setLocaleState(target);
+          onApplied?.();
+        })
+        .catch(() => {
+          if (localeReqRef.current !== reqId) return;
+          setLocaleState(target);
+          onApplied?.();
+        });
+    },
+    []
+  );
 
   // Sync document lang/dir whenever locale changes
   useEffect(() => {
     if (typeof document === "undefined") return;
     document.documentElement.lang = locale;
     document.documentElement.dir = localeDir(locale);
+  }, [locale]);
+
+  // Ensure the active locale dictionary is loaded if rendered without a server seed.
+  useEffect(() => {
+    if (getRegisteredDictionary(locale)) return;
+    let cancelled = false;
+    void loadClientDictionary(locale)
+      .then(() => {
+        if (!cancelled) setDictVersion((v) => v + 1);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [locale]);
 
   // On mount and when navigating across routes (e.g. storefront -> /admin),
@@ -143,7 +197,7 @@ export function LanguageProvider({
       writeClientLocalePersistence(queryLoc);
     }
     if (resolved !== locale && (!explicitChoiceRef.current || hasExplicitStorageOrQuery)) {
-      queueMicrotask(() => setLocaleState(resolved));
+      queueMicrotask(() => applyLocaleWithDict(resolved));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
@@ -152,19 +206,20 @@ export function LanguageProvider({
     (next: Locale, opts?: { skipAccountSync?: boolean }) => {
       const normalized = normalizeLocale(next) ?? DEFAULT_LOCALE;
       explicitChoiceRef.current = true;
-      setLocaleState(normalized);
       writeClientLocalePersistence(normalized);
       if (!opts?.skipAccountSync) {
         void persistAccountLocaleInBackground(normalized, pathname);
       }
-      // Refresh server components in-place (App Router preserves client form state)
-      try {
-        router.refresh();
-      } catch {
-        // ignore if router refresh unavailable
-      }
+      applyLocaleWithDict(normalized, () => {
+        // Refresh server components in-place (App Router preserves client form state)
+        try {
+          router.refresh();
+        } catch {
+          // ignore if router refresh unavailable
+        }
+      });
     },
-    [pathname, router]
+    [pathname, router, applyLocaleWithDict]
   );
 
   const toggleLocale = useCallback(() => {
@@ -201,18 +256,22 @@ export function LanguageProvider({
       });
 
       if (resolved !== locale) {
-        setLocaleState(resolved);
         if (typeof document !== "undefined") {
           document.documentElement.lang = resolved;
           document.documentElement.dir = localeDir(resolved);
         }
+        applyLocaleWithDict(resolved);
       }
     },
-    [locale]
+    [locale, applyLocaleWithDict]
   );
 
   const dir = localeDir(locale);
-  const translator = useMemo(() => createTranslator(locale), [locale]);
+  // dictVersion triggers recomputation when a lazily loaded dictionary becomes available.
+  const translator = useMemo(() => {
+    void dictVersion;
+    return createClientTranslator(locale);
+  }, [locale, dictVersion]);
 
   const value = useMemo<LanguageContextValue>(
     () => ({
@@ -243,7 +302,7 @@ export function useLanguage(): LanguageContextValue {
       setLocale: () => {},
       toggleLocale: () => {},
       setStorefrontLocaleScope: () => {},
-      t: createTranslator(DEFAULT_LOCALE),
+      t: createClientTranslator(DEFAULT_LOCALE),
     };
   }
   return ctx;

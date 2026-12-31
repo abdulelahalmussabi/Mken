@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useLanguage } from "@/context/LanguageContext";
-import { formatCurrency } from "@/lib/i18n";
+import { formatCurrency } from "@/lib/i18n/format";
 
 type Plan = {
   key: string;

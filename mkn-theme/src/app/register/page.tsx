@@ -23,7 +23,7 @@ import {
   resolvePlanSlug,
   type PlanId,
 } from "@/lib/mken/plans";
-import { formatCurrency } from "@/lib/i18n";
+import { formatCurrency } from "@/lib/i18n/format";
 
 function RegisterPageInner() {
   const { locale, t: _t } = useLanguage();

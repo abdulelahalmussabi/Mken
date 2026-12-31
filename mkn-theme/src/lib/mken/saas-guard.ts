@@ -12,27 +12,29 @@ import {
 } from "@/lib/mken/saas";
 
 async function featuresForSlug(slug: string): Promise<SaasFeatures> {
-  const row = await fetchTenantRow(slug);
+  const db = getServiceRoleDb();
+  const [row, extra] = await Promise.all([
+    fetchTenantRow(slug),
+    db
+      ? db
+          .from(TENANT_TABLE)
+          .select("subscription_status, subscription_end, subscription_tier")
+          .eq("tenant_slug", slug)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
   let status = row?.subscription_status ?? null;
   let end = row?.subscription_end ?? null;
   let tier: string | null = null;
-  const db = getServiceRoleDb();
-  if (db) {
-    const extra = await db
-      .from(TENANT_TABLE)
-      .select("subscription_status, subscription_end, subscription_tier")
-      .eq("tenant_slug", slug)
-      .maybeSingle();
-    if (!extra.error && extra.data) {
-      const data = extra.data as {
-        subscription_status?: string | null;
-        subscription_end?: string | null;
-        subscription_tier?: string | null;
-      };
-      status = data.subscription_status ?? status;
-      end = data.subscription_end ?? end;
-      tier = data.subscription_tier ?? null;
-    }
+  if (!extra.error && extra.data) {
+    const data = extra.data as {
+      subscription_status?: string | null;
+      subscription_end?: string | null;
+      subscription_tier?: string | null;
+    };
+    status = data.subscription_status ?? status;
+    end = data.subscription_end ?? end;
+    tier = data.subscription_tier ?? null;
   }
   return saasFeaturesFromConfig(row?.config_data, {
     slug,

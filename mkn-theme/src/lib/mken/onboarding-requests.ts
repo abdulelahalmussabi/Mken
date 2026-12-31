@@ -50,6 +50,7 @@ export interface AccountRequestItem {
 
 export interface RequestsSummary {
   total: number;
+  publishedCount?: number;
   bySource: Record<RequestSourceType, number>;
   byOnboardingStatus: Record<OnboardingStatus, number>;
   bySatisfactionStatus: Record<SatisfactionStatus, number>;

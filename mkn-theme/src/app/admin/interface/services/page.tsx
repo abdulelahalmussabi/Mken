@@ -5,6 +5,7 @@ import { Check, Copy, ImageIcon, LayoutGrid, Link2, Save } from "lucide-react";
 import { useApp } from "@/context/AppContext";
 import { ADMIN_INPUT, useAdminTenant } from "@/components/AdminPageTabs";
 import { MediaUploadButton } from "@/components/admin/MediaUploadButton";
+import { consumeAdminJson } from "@/lib/mken/admin-prefetch";
 import type { ResolvedActivity, ResolvedService } from "@/lib/mken/catalog";
 import { formatMediaShortLabel, resolvePreviewImageSrc } from "@/lib/mken/media-label";
 import { useLanguage } from "@/context/LanguageContext";
@@ -21,7 +22,7 @@ export default function InterfaceServicesPage() {
   const { t: _t } = useLanguage();
   const tRef = useRef(_t);
   tRef.current = _t;
-  const { tenant, query } = useAdminTenant();
+  const { tenant, query, authLoading } = useAdminTenant();
   const { showToast } = useApp();
   const [services, setServices] = useState<ResolvedService[]>([]);
   const [activities, setActivities] = useState<ResolvedActivity[]>([]);
@@ -29,25 +30,40 @@ export default function InterfaceServicesPage() {
   const [editingUrlIds, setEditingUrlIds] = useState<Record<string, boolean>>({});
   const [brokenImages, setBrokenImages] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [loadedTenant, setLoadedTenant] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const lastFetchedTenantRef = useRef("");
+  const authLoadingRef = useRef(authLoading);
+  authLoadingRef.current = authLoading;
 
   const load = useCallback(async () => {
     if (!tenant) return;
+    if (lastFetchedTenantRef.current === tenant) return;
+    lastFetchedTenantRef.current = tenant;
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`/api/services${query}`);
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setError(data.message || tRef.current("admin.services.cardImage.loadFailed"));
-        setServices([]);
+      const res = await consumeAdminJson<{
+        success?: boolean;
+        message?: string;
+        services?: ResolvedService[];
+        activities?: ResolvedActivity[];
+      }>(`/api/services${query}`, { expectedTenant: tenant });
+      if (res.status === 401 && authLoadingRef.current) {
+        lastFetchedTenantRef.current = "";
         return;
       }
-      const list = (data.services as ResolvedService[]).filter((s) => s.enabled && s.available);
-      setActivities(data.activities || []);
+      if (!res.ok || !res.data?.success) {
+        setError(res.data?.message || tRef.current("admin.services.cardImage.loadFailed"));
+        if (loadedTenant !== tenant) setServices([]);
+        return;
+      }
+      const list = ((res.data.services || []) as ResolvedService[]).filter((s) => s.enabled && s.available);
+      setActivities(res.data.activities || []);
       setServices(list);
+      setLoadedTenant(tenant);
       setBrokenImages({});
       setDrafts(
         Object.fromEntries(
@@ -68,11 +84,13 @@ export default function InterfaceServicesPage() {
     } finally {
       setLoading(false);
     }
-  }, [tenant, query]);
+  }, [tenant, query, loadedTenant]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    void load();
+  }, [load, authLoading]);
+
+  const showInitialSkeleton = loading && loadedTenant !== tenant;
 
   const patch = (id: string, field: keyof CardDraft, value: string) => {
     setDrafts((prev) => ({ ...prev, [id]: { ...prev[id], [field]: value } }));
@@ -151,7 +169,7 @@ export default function InterfaceServicesPage() {
         </div>
       </div>
 
-      {loading ? (
+      {showInitialSkeleton ? (
         <div className="h-40 rounded-3xl bg-slate-900/60 border border-slate-800 animate-pulse" />
       ) : error ? (
         <div className="p-6 rounded-3xl bg-rose-950/30 border border-rose-800/50 text-rose-300 text-sm font-bold text-center">

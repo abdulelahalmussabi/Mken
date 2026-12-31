@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { useAdmin } from "@/context/AdminContext";
 import { resolveAdminClient, withAdminClientHref, writeStoredAdminClient } from "@/lib/mken/admin-client";
+import { prefetchAdminRouteData } from "@/lib/mken/admin-prefetch";
 import {
   LayoutDashboard,
   Users,
@@ -116,6 +117,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const activeClient = canPickAnyClient
     ? resolveAdminClient(urlClient, clients.map((client) => client.slug))
     : session?.clientSlug || "";
+
+  const searchParamsKey = searchParams.toString();
+
+  // Start cookie-authorized GET fetches for the active admin route in parallel with
+  // /api/admin/session so pages don't wait for authLoading before beginning their fetch.
+  React.useEffect(() => {
+    if (isLogin || !authLoading) return;
+    prefetchAdminRouteData(pathname, searchParams);
+  }, [isLogin, authLoading, pathname, searchParams, searchParamsKey]);
 
   React.useEffect(() => {
     if (canPickAnyClient && activeClient) writeStoredAdminClient(activeClient);

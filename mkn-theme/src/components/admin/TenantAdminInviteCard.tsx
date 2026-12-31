@@ -17,7 +17,7 @@ import {
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { useLanguage } from "@/context/LanguageContext";
-import { formatDateTime } from "@/lib/i18n";
+import { formatDateTime } from "@/lib/i18n/format";
 
 interface InviteSummary {
   status: "active" | "expired" | "used" | "none";

@@ -12,11 +12,20 @@ import { readUserLocalePreference, saveUserLocalePreference } from "@/lib/i18n/u
 
 export async function GET() {
   const session = await readAdminSession();
-  const features = session ? await featuresForSession(session) : null;
-  const subscriptionNotice = await subscriptionNoticeForSession(session);
-  const preferredLocale = session
-    ? await readUserLocalePreference("admin", session.email, session.clientSlug)
-    : null;
+  if (!session) {
+    return NextResponse.json({
+      success: true,
+      session: null,
+      features: null,
+      subscriptionNotice: null,
+      preferredLocale: null,
+    });
+  }
+  const [features, subscriptionNotice, preferredLocale] = await Promise.all([
+    featuresForSession(session),
+    subscriptionNoticeForSession(session),
+    readUserLocalePreference("admin", session.email, session.clientSlug),
+  ]);
   return NextResponse.json({ success: true, session, features, subscriptionNotice, preferredLocale });
 }
 

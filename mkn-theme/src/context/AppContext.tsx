@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Order, Message, Profile } from "@/types/database";
 import { profileFromAuthUser } from "@/lib/auth/visitor-oauth";
 import { useLanguage } from "@/context/LanguageContext";
-import { normalizeLocale } from "@/lib/i18n";
+import { normalizeLocale } from "@/lib/i18n/config";
 import {
   groupMessages,
   mapMessageRow,

@@ -3,7 +3,13 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { slugFromCustomHostname } from "@/lib/mken/tenant-host";
-import { t, type Locale, type TranslationKey } from "@/lib/i18n";
+import { isAdminPathname } from "@/lib/mken/admin-path";
+import { fetchPlatformTheme } from "@/lib/mken/platform-theme-client";
+import type { Locale } from "@/lib/i18n/config";
+import { formatTranslation } from "@/lib/i18n/translator";
+import { systemEn } from "@/lib/i18n/dictionaries/en/system";
+import { storefrontAr } from "@/lib/i18n/dictionaries/ar/storefront";
+import { storefrontEn } from "@/lib/i18n/dictionaries/en/storefront";
 import { useLanguage } from "@/context/LanguageContext";
 
 export type OccasionId =
@@ -237,23 +243,39 @@ const OCCASION_SYMBOLS_EN: Record<OccasionId, string[]> = {
   white_friday: ["Shopping Bag", "Discount Tag %", "Price Card", "Shopping Cart"],
 };
 
+function tSystemEn(key: keyof typeof systemEn, params?: Record<string, string | number>): string {
+  return formatTranslation(systemEn[key] ?? key, params);
+}
+
+function tStorefrontKicker(
+  locale: Locale,
+  key:
+    | "storefront.kicker.default"
+    | "storefront.kicker.defaultNeutral"
+    | "storefront.kicker.commerce"
+    | "storefront.kicker.hotel"
+    | "storefront.kicker.salon"
+): string {
+  return locale === "en" ? storefrontEn[key] : storefrontAr[key];
+}
+
 export function getLocalizedOccasion(id: OccasionId, locale: Locale): OccasionDetails {
   const base = SAUDI_OCCASIONS[id] || SAUDI_OCCASIONS.none;
   if (locale === "ar") return base;
   const sloganKey = (
     id === "none" ? "system.occasion.none.slogan" : `system.occasion.${id}.fullSlogan`
-  ) as TranslationKey;
+  ) as keyof typeof systemEn;
   return {
     ...base,
-    name: t(locale, `system.occasion.${id}.fullName` as TranslationKey),
-    shortName: t(locale, `system.occasion.${id}.shortName` as TranslationKey),
-    slogan: t(locale, sloganKey),
-    discountText: t(locale, `system.occasion.${id}.discountText` as TranslationKey),
+    name: tSystemEn(`system.occasion.${id}.fullName` as keyof typeof systemEn),
+    shortName: tSystemEn(`system.occasion.${id}.shortName` as keyof typeof systemEn),
+    slogan: tSystemEn(sloganKey),
+    discountText: tSystemEn(`system.occasion.${id}.discountText` as keyof typeof systemEn),
     greetingTemplate: (name: string) =>
-      t(locale, `system.occasion.${id}.greeting` as TranslationKey, { name }),
-    countdownText: t(locale, `system.occasion.${id}.countdownText` as TranslationKey),
-    description: t(locale, `system.occasion.${id}.description` as TranslationKey),
-    historicNote: t(locale, `system.occasion.${id}.historicNote` as TranslationKey),
+      tSystemEn(`system.occasion.${id}.greeting` as keyof typeof systemEn, { name }),
+    countdownText: tSystemEn(`system.occasion.${id}.countdownText` as keyof typeof systemEn),
+    description: tSystemEn(`system.occasion.${id}.description` as keyof typeof systemEn),
+    historicNote: tSystemEn(`system.occasion.${id}.historicNote` as keyof typeof systemEn),
     stickers: OCCASION_STICKERS_EN[id] ?? base.stickers,
     officialSymbols: OCCASION_SYMBOLS_EN[id] ?? base.officialSymbols,
   };
@@ -302,8 +324,8 @@ function isDefaultWhatsappKickerText(value: string): boolean {
   const normalized = value.trim().toLowerCase();
   if (!normalized) return false;
   return (
-    normalized === t("ar", "storefront.kicker.default").trim().toLowerCase() ||
-    normalized === t("en", "storefront.kicker.default").trim().toLowerCase()
+    normalized === storefrontAr["storefront.kicker.default"].trim().toLowerCase() ||
+    normalized === storefrontEn["storefront.kicker.default"].trim().toLowerCase()
   );
 }
 
@@ -324,7 +346,7 @@ export function visitorMarketingKicker(opts: {
 }): string {
   const loc: Locale = opts.locale ?? "ar";
   const whatsappOff = opts.whatsappEnabled === false;
-  const neutralKicker = t(loc, "storefront.kicker.defaultNeutral");
+  const neutralKicker = tStorefrontKicker(loc, "storefront.kicker.defaultNeutral");
   const promo = tenantSafeCopy(opts.promoTitle || "");
   const greeting = tenantSafeCopy(opts.slogan);
   const isOccasion = opts.activeOccasion !== "none";
@@ -339,10 +361,10 @@ export function visitorMarketingKicker(opts: {
       whatsappOff && isDefaultWhatsappKickerText(displayed) ? neutralKicker : displayed;
     return `${opts.shortName} — ${safeDisplayed}`;
   }
-  if (opts.isCommerce) return t(loc, "storefront.kicker.commerce");
-  if (opts.isHotel) return t(loc, "storefront.kicker.hotel");
-  if (opts.isSalon) return t(loc, "storefront.kicker.salon");
-  return whatsappOff ? neutralKicker : t(loc, "storefront.kicker.default");
+  if (opts.isCommerce) return tStorefrontKicker(loc, "storefront.kicker.commerce");
+  if (opts.isHotel) return tStorefrontKicker(loc, "storefront.kicker.hotel");
+  if (opts.isSalon) return tStorefrontKicker(loc, "storefront.kicker.salon");
+  return whatsappOff ? neutralKicker : tStorefrontKicker(loc, "storefront.kicker.default");
 }
 
 interface OccasionContextType {
@@ -455,13 +477,17 @@ export const OccasionProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Host binding wins. On rewa.care the browser path is "/" (rewritten), and a
   // leaked /subscriber/almahrusa must not become the active tenant.
-  const currentSlug = hostSlug || slugFromPath(pathname) || slugFromQuery(searchParams);
+  // Skip querying public /api/clients/<slug> on admin pages (except /admin/theme where
+  // the floating theme preview button reads occasionDetails).
+  const skipAdminClientProbe = isAdminPathname(pathname) && !pathname?.startsWith("/admin/theme");
+  const currentSlug = skipAdminClientProbe
+    ? null
+    : hostSlug || slugFromPath(pathname) || slugFromQuery(searchParams);
 
   useEffect(() => {
     setIsMounted(true);
     let cancelled = false;
-    fetch("/api/platform/theme")
-      .then((res) => res.json())
+    fetchPlatformTheme()
       .then((data) => {
         if (cancelled || !data?.success) return;
         if (isOccasionId(data.theme)) setAdminGlobalTheme(data.theme);

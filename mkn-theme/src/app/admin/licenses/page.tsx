@@ -6,7 +6,7 @@ import { useApp } from "@/context/AppContext";
 import type { LicenseRow } from "@/lib/mken/licenses";
 import { KeyRound, RefreshCw, Copy, ExternalLink } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
-import { formatDate } from "@/lib/i18n";
+import { formatDate } from "@/lib/i18n/format";
 
 const emptyForm = {
   customerName: "",

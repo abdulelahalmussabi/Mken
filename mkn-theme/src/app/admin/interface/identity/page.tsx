@@ -21,6 +21,7 @@ import {
   type OccasionId,
 } from "@/context/OccasionContext";
 import type { TenantSettings } from "@/lib/mken/settings";
+import { consumeAdminJson } from "@/lib/mken/admin-prefetch";
 import { useAdminTenant } from "@/components/AdminPageTabs";
 import { BrandLogoUploader } from "@/components/BrandLogoUploader";
 import { MediaUploadButton } from "@/components/admin/MediaUploadButton";
@@ -75,6 +76,7 @@ export default function InterfaceIdentityPage() {
 
   // Settings state (persisted via PUT /api/settings)
   const [settings, setSettings] = useState<TenantSettings | null>(null);
+  const [loadedTenant, setLoadedTenant] = useState("");
   const [enabledServices, setEnabledServices] = useState<TranslationServiceSummary[]>([]);
   const [galleryItems, setGalleryItems] = useState<TranslationGallerySummary[]>([]);
   const [primaryAbout, setPrimaryAbout] = useState<TranslationAboutSummary | undefined>(undefined);
@@ -87,6 +89,9 @@ export default function InterfaceIdentityPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const lastFetchedTenantRef = useRef("");
+  const authLoadingRef = useRef(authLoading);
+  authLoadingRef.current = authLoading;
 
   // Client-record fields (persisted via PUT /api/clients/[slug] through updateClient)
   const [subtitle, setSubtitle] = useState("");
@@ -119,90 +124,109 @@ export default function InterfaceIdentityPage() {
     setClientFieldsTouched(false);
   }, [tenant, targetClient]);
 
-  const load = useCallback(async () => {
-    if (authLoading) return;
-    if (!tenant) {
-      setSettings(null);
-      setEnabledServices([]);
-      setGalleryItems([]);
-      setPrimaryAbout(undefined);
-      setPrimaryHoursNote("");
-      setError("");
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError("");
-
-    try {
-      const [res, servicesRes, pagesRes] = await Promise.all([
-        fetch(`/api/settings${query}`),
-        fetch(`/api/services${query}`).catch(() => null),
-        fetch(`/api/pages${query}`).catch(() => null),
-      ]);
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+  const load = useCallback(
+    async (forceFresh = false) => {
+      if (!tenant) {
+        if (authLoadingRef.current) return;
+        lastFetchedTenantRef.current = "";
         setSettings(null);
-        setError(data.message || tRef.current("admin.identity.loadFailed"));
-      } else {
-        setSettings(data.settings);
-        setWorkingHoursTouched(false);
-        setShowOpenStatusTouched(false);
-        setBookingEnabledTouched(false);
-        setThemeTouched(false);
-        setThemeReset(false);
+        setLoadedTenant("");
+        setEnabledServices([]);
+        setGalleryItems([]);
+        setPrimaryAbout(undefined);
+        setPrimaryHoursNote("");
+        setError("");
+        setLoading(false);
+        return;
       }
+      if (!forceFresh && lastFetchedTenantRef.current === tenant) return;
+      lastFetchedTenantRef.current = tenant;
+      setLoading(true);
+      setError("");
 
-      if (servicesRes && servicesRes.ok) {
-        try {
-          const svcData = await servicesRes.json();
-          const rawList = Array.isArray(svcData?.services) ? svcData.services : [];
+      try {
+        const [res, servicesRes, pagesRes] = await Promise.all([
+          consumeAdminJson<{
+            success?: boolean;
+            message?: string;
+            settings?: TenantSettings;
+          }>(`/api/settings${query}`, { expectedTenant: tenant, forceFresh }),
+          consumeAdminJson<{
+            success?: boolean;
+            services?: Array<{
+              id: string;
+              title: string;
+              shortTitle?: string;
+              category?: string;
+              description?: string;
+              features?: string[];
+              enabled?: boolean;
+              available?: boolean;
+              overrides?: {
+                title?: string;
+                shortTitle?: string;
+                category?: string;
+                description?: string;
+                features?: string[];
+              };
+            }>;
+          }>(`/api/services${query}`, { expectedTenant: tenant, forceFresh }).catch(() => null),
+          consumeAdminJson<{
+            success?: boolean;
+            pages?: {
+              work?: { gallery?: TranslationGallerySummary[] };
+              about?: {
+                story?: string;
+                vision?: string;
+                mission?: string;
+                values?: Array<{ title: string; text: string }>;
+              };
+              contact?: { hoursNote?: string };
+            };
+          }>(`/api/pages${query}`, { expectedTenant: tenant, forceFresh }).catch(() => null),
+        ]);
+
+        if (res.status === 401 && authLoadingRef.current) {
+          lastFetchedTenantRef.current = "";
+          return;
+        }
+
+        if (!res.ok || !res.data?.success || !res.data.settings) {
+          if (loadedTenant !== tenant) setSettings(null);
+          setError(res.data?.message || tRef.current("admin.identity.loadFailed"));
+        } else {
+          setSettings(res.data.settings);
+          setLoadedTenant(tenant);
+          setWorkingHoursTouched(false);
+          setShowOpenStatusTouched(false);
+          setBookingEnabledTouched(false);
+          setThemeTouched(false);
+          setThemeReset(false);
+        }
+
+        if (servicesRes && servicesRes.ok && servicesRes.data?.success) {
+          const rawList = Array.isArray(servicesRes.data.services) ? servicesRes.data.services : [];
           setEnabledServices(
             rawList
-              .filter(
-                (s: { enabled?: boolean; available?: boolean }) =>
-                  s?.enabled && s?.available !== false
-              )
-              .map(
-                (s: {
-                  id: string;
-                  title: string;
-                  shortTitle?: string;
-                  category?: string;
-                  description?: string;
-                  features?: string[];
-                  overrides?: {
-                    title?: string;
-                    shortTitle?: string;
-                    category?: string;
-                    description?: string;
-                    features?: string[];
-                  };
-                }) => ({
-                  id: s.id,
-                  name: s.overrides?.title || s.title,
-                  shortTitle: s.overrides?.shortTitle || s.shortTitle || "",
-                  category: s.overrides?.category || s.category || "",
-                  description: s.overrides?.description || s.description || "",
-                  features:
-                    s.overrides?.features && s.overrides.features.length > 0
-                      ? s.overrides.features
-                      : s.features || [],
-                })
-              )
+              .filter((s) => s?.enabled && s?.available !== false)
+              .map((s) => ({
+                id: s.id,
+                name: s.overrides?.title || s.title,
+                shortTitle: s.overrides?.shortTitle || s.shortTitle || "",
+                category: s.overrides?.category || s.category || "",
+                description: s.overrides?.description || s.description || "",
+                features:
+                  s.overrides?.features && s.overrides.features.length > 0
+                    ? s.overrides.features
+                    : s.features || [],
+              }))
           );
-        } catch {
+        } else if (loadedTenant !== tenant) {
           setEnabledServices([]);
         }
-      } else {
-        setEnabledServices([]);
-      }
 
-      if (pagesRes && pagesRes.ok) {
-        try {
-          const pagesData = await pagesRes.json();
-          const p = pagesData?.pages;
+        if (pagesRes && pagesRes.ok && pagesRes.data?.success) {
+          const p = pagesRes.data.pages;
           setGalleryItems(Array.isArray(p?.work?.gallery) ? p.work.gallery : []);
           setPrimaryAbout(
             p?.about
@@ -217,26 +241,25 @@ export default function InterfaceIdentityPage() {
           setPrimaryHoursNote(
             typeof p?.contact?.hoursNote === "string" ? p.contact.hoursNote : ""
           );
-        } catch {
+        } else if (loadedTenant !== tenant) {
           setGalleryItems([]);
           setPrimaryAbout(undefined);
           setPrimaryHoursNote("");
         }
-      } else {
-        setGalleryItems([]);
-        setPrimaryAbout(undefined);
-        setPrimaryHoursNote("");
+      } catch {
+        setError(tRef.current("ui.s0948"));
+      } finally {
+        setLoading(false);
       }
-    } catch {
-      setError(tRef.current("ui.s0948"));
-    } finally {
-      setLoading(false);
-    }
-  }, [tenant, query, authLoading]);
+    },
+    [tenant, query, loadedTenant]
+  );
 
   useEffect(() => {
-    load();
-  }, [load]);
+    void load(false);
+  }, [load, authLoading]);
+
+  const showInitialSkeleton = loading && (!settings || loadedTenant !== tenant);
 
   const patch = (updates: Partial<TenantSettings>) => {
     setSettings((prev) => (prev ? { ...prev, ...updates } : prev));
@@ -364,7 +387,7 @@ export default function InterfaceIdentityPage() {
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
-              onClick={load}
+              onClick={() => void load(true)}
               disabled={loading || saving}
               className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs rounded-xl transition-all disabled:opacity-50 cursor-pointer"
             >
@@ -406,11 +429,11 @@ export default function InterfaceIdentityPage() {
         </div>
       </div>
 
-      {!tenant ? (
+      {!tenant && !authLoading ? (
         <div className="p-6 rounded-3xl bg-slate-900/60 border border-slate-800 text-slate-300 text-sm font-bold text-center">
           {_t("admin.identity.selectTenantHint")}
         </div>
-      ) : loading ? (
+      ) : !tenant || showInitialSkeleton ? (
         <div className="space-y-4">
           {[0, 1, 2].map((i) => (
             <div

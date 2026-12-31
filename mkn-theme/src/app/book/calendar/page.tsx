@@ -9,8 +9,8 @@ import { useLanguage } from "@/context/LanguageContext";
 import {
   getTenantTranslationEntry,
   resolveMerchantText,
-  type TenantTranslations,
-} from "@/lib/i18n";
+} from "@/lib/i18n/tenant-content";
+import type { TenantTranslations } from "@/lib/i18n/config";
 import { normalizeTenantDisplayName } from "@/lib/mken/book-page-data";
 import { LocalizedDateInput } from "@/components/ui/LocalizedDateInput";
 import { BookingUnavailableView } from "@/components/storefront/BookingUnavailableView";

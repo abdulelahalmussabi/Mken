@@ -16,7 +16,8 @@ import {
   type PlanId,
 } from "@/lib/mken/plans";
 import { useLanguage } from "@/context/LanguageContext";
-import { formatCurrency, formatNumber, type Locale } from "@/lib/i18n";
+import { formatCurrency, formatNumber } from "@/lib/i18n/format";
+import type { Locale } from "@/lib/i18n/config";
 
 const PLAN_COPY_EN: Record<
   PlanId,

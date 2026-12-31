@@ -24,7 +24,7 @@ import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { resolveAdminClient } from "@/lib/mken/admin-client";
 import { useLanguage } from "@/context/LanguageContext";
-import { formatCurrency, formatNumber } from "@/lib/i18n";
+import { formatCurrency, formatNumber } from "@/lib/i18n/format";
 import {
   CUSTOM_DOMAIN_ADDON,
   DEFAULT_BILLING_CYCLE,

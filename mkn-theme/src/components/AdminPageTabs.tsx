@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
-import { resolveAdminClient, writeStoredAdminClient } from "@/lib/mken/admin-client";
+import { readStoredAdminClient, resolveAdminClient, writeStoredAdminClient } from "@/lib/mken/admin-client";
+import { consumeAdminJson } from "@/lib/mken/admin-prefetch";
+import { boundTenantFromHostname } from "@/lib/mken/tenant-host";
 import { canonicalTenantSlug } from "@/lib/mken/tenant-slug";
 import type { AppearancePublic, AppearanceUpdate } from "@/lib/mken/appearance";
 import { useLanguage } from "@/context/LanguageContext";
@@ -25,10 +27,19 @@ export function useAdminTenant() {
   const searchParams = useSearchParams();
   const param = searchParams.get("client") || "";
   const slugs = clients.map((client) => client.slug);
-  const tenant = canPickAnyClient
-    ? resolveAdminClient(param, slugs)
-    : canonicalTenantSlug(session?.clientSlug || "");
-  const query = canPickAnyClient && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
+  const urlTenant = canonicalTenantSlug(param);
+  const hostTenant =
+    typeof window !== "undefined"
+      ? canonicalTenantSlug(boundTenantFromHostname(window.location.hostname) || "")
+      : "";
+  const earlyTenant = urlTenant || canonicalTenantSlug(readStoredAdminClient()) || hostTenant;
+  const tenant = authLoading
+    ? earlyTenant
+    : canPickAnyClient
+      ? resolveAdminClient(param, slugs)
+      : canonicalTenantSlug(session?.clientSlug || "");
+  const query =
+    (canPickAnyClient || authLoading) && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
   useEffect(() => {
     if (canPickAnyClient && tenant) writeStoredAdminClient(tenant);
   }, [canPickAnyClient, tenant]);
@@ -39,40 +50,61 @@ export function useAppearanceEditor() {
   const { tenant, query, authLoading } = useAdminTenant();
   const { showToast } = useApp();
   const [appearance, setAppearance] = useState<AppearancePublic | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedTenant, setLoadedTenant] = useState("");
+  const [fetching, setFetching] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const lastFetchedTenantRef = useRef("");
+  const authLoadingRef = useRef(authLoading);
+  authLoadingRef.current = authLoading;
 
-  const load = useCallback(async () => {
-    if (authLoading) return;
-    if (!tenant) {
-      setAppearance(null);
-      setLoading(false);
-      setError("اختر المنشأة أولاً");
-      return;
-    }
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetch(`/api/appearance${query}`);
-      const data = await res.json();
-      if (!res.ok || !data.success) {
+  const load = useCallback(
+    async (forceFresh = false) => {
+      if (!tenant) {
+        if (authLoadingRef.current) return;
+        lastFetchedTenantRef.current = "";
         setAppearance(null);
-        setError(data.message || "تعذّر تحميل المظهر");
-      } else {
-        setAppearance(data.appearance);
+        setLoadedTenant("");
+        setFetching(false);
+        setError("اختر المنشأة أولاً");
+        return;
       }
-    } catch {
-      setAppearance(null);
-      setError("تعذّر الاتصال بالخادم");
-    } finally {
-      setLoading(false);
-    }
-  }, [tenant, query, authLoading]);
+      if (!forceFresh && lastFetchedTenantRef.current === tenant) return;
+      lastFetchedTenantRef.current = tenant;
+      setFetching(true);
+      setError("");
+      try {
+        const res = await consumeAdminJson<{
+          success?: boolean;
+          message?: string;
+          appearance?: AppearancePublic;
+        }>(`/api/appearance${query}`, { expectedTenant: tenant, forceFresh });
+        if (res.status === 401 && authLoadingRef.current) {
+          lastFetchedTenantRef.current = "";
+          return;
+        }
+        if (!res.ok || !res.data?.success || !res.data.appearance) {
+          if (loadedTenant !== tenant) setAppearance(null);
+          setError(res.data?.message || "تعذّر تحميل المظهر");
+        } else {
+          setAppearance(res.data.appearance);
+          setLoadedTenant(tenant);
+        }
+      } catch {
+        if (loadedTenant !== tenant) setAppearance(null);
+        setError("تعذّر الاتصال بالخادم");
+      } finally {
+        setFetching(false);
+      }
+    },
+    [tenant, query, loadedTenant]
+  );
 
   useEffect(() => {
-    load();
-  }, [load]);
+    void load(false);
+  }, [load, authLoading]);
+
+  const loading = fetching && loadedTenant !== tenant;
 
   const save = async (payload: AppearanceUpdate, message: string) => {
     setSaving(true);
@@ -98,7 +130,7 @@ export function useAppearanceEditor() {
     }
   };
 
-  return { tenant, appearance, loading, saving, error, save, load };
+  return { tenant, appearance, loading, saving, error, save, load: () => load(true) };
 }
 
 function withClient(href: string, query: string): Route {

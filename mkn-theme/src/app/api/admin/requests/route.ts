@@ -443,13 +443,15 @@ export async function GET(request: Request) {
     return true;
   });
 
-  const publishedTenants =
-    normalizedStatus === "approved" ? buildPublishedTenants(tenantRows, q) : [];
+  const publishedTenants = buildPublishedTenants(tenantRows, q);
+  const publishedCount = publishedTenants.length;
+  summary.publishedCount = publishedCount;
 
   return NextResponse.json({
     success: true,
     migrationPending,
     summary,
+    publishedCount,
     requests: filtered,
     ...(normalizedStatus === "approved" ? { publishedTenants } : {}),
   });

@@ -78,9 +78,10 @@ export const OccasionBanner: React.FC = () => {
   const pathname = usePathname();
   const [copied, setCopied] = useState(false);
   const [adsOpen, setAdsOpen] = useState(false);
-  const ads = useTenantPublicAds(currentSlug);
+  const isAdminRoute = isAdminPathname(pathname);
+  const ads = useTenantPublicAds(isAdminRoute ? null : currentSlug);
 
-  if (!isMounted || activeOccasion === "none" || isAdminPathname(pathname)) return null;
+  if (!isMounted || activeOccasion === "none" || isAdminRoute) return null;
 
   const surface = BANNER_SURFACE[activeOccasion] || DEFAULT_SURFACE;
   const badgeKey = BANNER_BADGE_KEY[activeOccasion];

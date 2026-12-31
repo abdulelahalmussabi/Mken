@@ -6,7 +6,9 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
-import { writeStoredAdminClient } from "@/lib/mken/admin-client";
+import { useAdminTenant } from "@/components/AdminPageTabs";
+import { clearStoredAdminClient, writeStoredAdminClient } from "@/lib/mken/admin-client";
+import { consumeAdminJson } from "@/lib/mken/admin-prefetch";
 import {
   buildSocialUrl,
   EMAIL_TYPES,
@@ -31,7 +33,7 @@ import {
 } from "lucide-react";
 import GoogleContactsSettings from "@/components/GoogleContactsSettings";
 import { useLanguage } from "@/context/LanguageContext";
-import { resolveEmailTypeLabel } from "@/lib/i18n";
+import { resolveEmailTypeLabel } from "@/lib/i18n/tenant-content";
 
 const SAUDI_MAJOR_CITIES = [
   "الرياض",
@@ -124,16 +126,16 @@ function Section({
 
 export default function AdminSettingsPage() {
   const { locale, t: _t } = useLanguage();
-  const { session, isSuperAdmin, isOperator, clients } = useAdmin();
+  const tRef = useRef(_t);
+  tRef.current = _t;
+  const { session } = useAdmin();
+  const { tenant, query, isSuperAdmin, isOperator, canPickAnyClient, clients, authLoading } =
+    useAdminTenant();
   const { showToast } = useApp();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const urlClient = (searchParams.get("client") || "").trim().toLowerCase();
-
-  const canPickAnyClient = isSuperAdmin || isOperator;
-  const tenant = canPickAnyClient ? urlClient : session?.clientSlug || "";
-  const query = canPickAnyClient && tenant ? `?client=${encodeURIComponent(tenant)}` : "";
   const [settings, setSettings] = useState<TenantSettings | null>(null);
+  const [loadedTenant, setLoadedTenant] = useState("");
   const [showLocationTouched, setShowLocationTouched] = useState(false);
   const [locationConfigTouched, setLocationConfigTouched] = useState(false);
   const [serviceAreaTouched, setServiceAreaTouched] = useState(false);
@@ -145,36 +147,71 @@ export default function AdminSettingsPage() {
   const [domainMessage, setDomainMessage] = useState("");
   const [domainInput, setDomainInput] = useState("");
   const [domainBusy, setDomainBusy] = useState(false);
+  const lastFetchedSettingsRef = useRef("");
+  const lastFetchedDomainsRef = useRef("");
+  const authLoadingRef = useRef(authLoading);
+  authLoadingRef.current = authLoading;
 
-  useEffect(() => {
-    if (canPickAnyClient && tenant) writeStoredAdminClient(tenant);
-  }, [canPickAnyClient, tenant]);
-
-  const load = useCallback(async () => {
-    if (!tenant) {
-      setSettings(null);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError("");
-
-    try {
-      const res = await fetch(`/api/settings${query}`);
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
+  const loadSettings = useCallback(
+    async (forceFresh = false) => {
+      if (!tenant) {
+        if (authLoadingRef.current) return;
+        lastFetchedSettingsRef.current = "";
         setSettings(null);
-        setError(data.message || "تعذّر تحميل الإعدادات");
-      } else {
-        setSettings(data.settings);
-        setShowLocationTouched(false);
-        setLocationConfigTouched(false);
-        setServiceAreaTouched(false);
+        setLoadedTenant("");
+        setLoading(false);
+        return;
       }
+      if (!forceFresh && lastFetchedSettingsRef.current === tenant) return;
+      lastFetchedSettingsRef.current = tenant;
+      setLoading(true);
+      setError("");
 
-      if (!isOperator) {
-        const domainRes = await fetch(`/api/admin/domains${query}`);
+      try {
+        const res = await consumeAdminJson<{
+          success?: boolean;
+          message?: string;
+          settings?: TenantSettings;
+        }>(`/api/settings${query}`, { expectedTenant: tenant, forceFresh });
+        if (res.status === 401 && authLoadingRef.current) {
+          lastFetchedSettingsRef.current = "";
+          return;
+        }
+
+        if (!res.ok || !res.data?.success || !res.data.settings) {
+          if (loadedTenant !== tenant) setSettings(null);
+          setError(res.data?.message || "تعذّر تحميل الإعدادات");
+        } else {
+          setSettings(res.data.settings);
+          setLoadedTenant(tenant);
+          setShowLocationTouched(false);
+          setLocationConfigTouched(false);
+          setServiceAreaTouched(false);
+        }
+      } catch {
+        setError(tRef.current("ui.s0948"));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [tenant, query, loadedTenant]
+  );
+
+  const loadDomains = useCallback(
+    async (forceFresh = false) => {
+      if (authLoading || !session || isOperator || !tenant) {
+        if (!authLoading && (isOperator || !tenant)) {
+          lastFetchedDomainsRef.current = "";
+          setDomains([]);
+          setDomainEntitled(false);
+          setDomainMessage("");
+        }
+        return;
+      }
+      if (!forceFresh && lastFetchedDomainsRef.current === tenant) return;
+      lastFetchedDomainsRef.current = tenant;
+      try {
+        const domainRes = await fetch(`/api/admin/domains${query}`, { cache: "no-store" });
         const domainData = await domainRes.json();
         if (domainRes.ok && domainData.success) {
           setDomains(domainData.domains || []);
@@ -185,21 +222,26 @@ export default function AdminSettingsPage() {
           setDomainEntitled(false);
           setDomainMessage(domainData.message || "");
         }
-      } else {
-        setDomains([]);
-        setDomainEntitled(false);
-        setDomainMessage("");
+      } catch {
+        // keep previous domain state on transient error
       }
-    } catch {
-      setError(_t("ui.s0948"));
-    } finally {
-      setLoading(false);
-    }
-  }, [tenant, query, isOperator, _t]);
+    },
+    [authLoading, session, isOperator, tenant, query]
+  );
+
+  const load = useCallback(async () => {
+    await Promise.all([loadSettings(true), loadDomains(true)]);
+  }, [loadSettings, loadDomains]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    void loadSettings(false);
+  }, [loadSettings, authLoading]);
+
+  useEffect(() => {
+    void loadDomains(false);
+  }, [loadDomains]);
+
+  const showInitialSkeleton = loading && (!settings || loadedTenant !== tenant);
 
   const persistSettings = async (next: TenantSettings, toast = true) => {
     setSaving(true);
@@ -397,7 +439,8 @@ export default function AdminSettingsPage() {
                 value={tenant}
                 onChange={(e) => {
                   const slug = e.target.value;
-                  writeStoredAdminClient(slug);
+                  if (slug) writeStoredAdminClient(slug);
+                  else clearStoredAdminClient();
                   const params = new URLSearchParams(searchParams.toString());
                   if (slug) params.set("client", slug);
                   else params.delete("client");
@@ -417,9 +460,11 @@ export default function AdminSettingsPage() {
           )}
         </div>
 
-        {!isOperator && <GoogleContactsSettings tenant={tenant} query={query} />}
+        {!authLoading && session && !isOperator && (
+          <GoogleContactsSettings tenant={tenant} query={query} />
+        )}
 
-        {loading ? (
+        {showInitialSkeleton ? (
           <div className="space-y-4">
             {[0, 1, 2].map((i) => (
               <div

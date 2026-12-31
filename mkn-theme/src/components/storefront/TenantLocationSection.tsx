@@ -36,9 +36,9 @@ import { useLanguage } from "@/context/LanguageContext";
 import {
   getTenantTranslationEntry,
   resolveMerchantText,
-  type TenantTranslations,
-  type TranslationKey,
-} from "@/lib/i18n";
+} from "@/lib/i18n/tenant-content";
+import type { TenantTranslations } from "@/lib/i18n/config";
+import type { TranslationKey } from "@/lib/i18n";
 import {
   formatWorkingHoursRows,
   getOpenStatusNow,
