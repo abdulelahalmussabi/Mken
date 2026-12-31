@@ -1,3 +1,4 @@
+import type { Route } from "next";
 import type { AdminKey } from "@/lib/i18n/dictionaries/ar/admin";
 import type { SaasFeatures } from "@/lib/mken/saas";
 import type { ClientType } from "@/types/database";
@@ -39,9 +40,12 @@ export type NavFeatureGate =
   | "crm"
   | "whatsapp"
   | "invoices"
-  | "staff";
+  | "staff"
+  | "nonPageOnly";
 
 export type ActivityNavProfile = "appointments" | "orders" | "default";
+
+export const DEFAULT_NAV_UPGRADE_HREF: Route = "/admin/billing";
 
 export interface AdminNavLink {
   id: string;
@@ -50,12 +54,17 @@ export interface AdminNavLink {
   icon: NavIconKey;
   feature?: NavFeatureGate;
   external?: boolean;
+  locked?: boolean;
+  lockReasonKey?: AdminKey;
+  requiredPlanKey?: AdminKey;
+  upgradeHref?: Route;
 }
 
 export interface AdminNavGroup {
   id: string;
   titleKey: AdminKey;
   collapsible?: boolean;
+  defaultCollapsed?: boolean;
   links: AdminNavLink[];
 }
 
@@ -156,6 +165,8 @@ export function isNavFeatureAllowed(
   if (opts.isSuperAdmin || !feature) return true;
   if (opts.isPageOnly) return false;
   switch (feature) {
+    case "nonPageOnly":
+      return true;
     case "whatsapp":
       return opts.saas.hasWhatsApp;
     case "booking":
@@ -173,6 +184,69 @@ export function isNavFeatureAllowed(
       return opts.saas.hasInvoices;
     default:
       return true;
+  }
+}
+
+export function resolveNavLockInfo(
+  feature: NavFeatureGate | undefined,
+  opts: { isPageOnly: boolean }
+): { lockReasonKey: AdminKey; requiredPlanKey: AdminKey; upgradeHref: Route } {
+  if (opts.isPageOnly) {
+    return {
+      lockReasonKey: "admin.nav.lockReason.pageOnlyPro",
+      requiredPlanKey: "admin.nav.lockPlan.pro",
+      upgradeHref: DEFAULT_NAV_UPGRADE_HREF,
+    };
+  }
+  switch (feature) {
+    case "booking":
+      return {
+        lockReasonKey: "admin.nav.lockReason.booking",
+        requiredPlanKey: "admin.nav.lockPlan.pro",
+        upgradeHref: DEFAULT_NAV_UPGRADE_HREF,
+      };
+    case "orders":
+      return {
+        lockReasonKey: "admin.nav.lockReason.orders",
+        requiredPlanKey: "admin.nav.lockPlan.pro",
+        upgradeHref: DEFAULT_NAV_UPGRADE_HREF,
+      };
+    case "queue":
+      return {
+        lockReasonKey: "admin.nav.lockReason.queue",
+        requiredPlanKey: "admin.nav.lockPlan.pro",
+        upgradeHref: DEFAULT_NAV_UPGRADE_HREF,
+      };
+    case "crm":
+      return {
+        lockReasonKey: "admin.nav.lockReason.crm",
+        requiredPlanKey: "admin.nav.lockPlan.pro",
+        upgradeHref: DEFAULT_NAV_UPGRADE_HREF,
+      };
+    case "whatsapp":
+      return {
+        lockReasonKey: "admin.nav.lockReason.whatsapp",
+        requiredPlanKey: "admin.nav.lockPlan.pro",
+        upgradeHref: DEFAULT_NAV_UPGRADE_HREF,
+      };
+    case "staff":
+      return {
+        lockReasonKey: "admin.nav.lockReason.staff",
+        requiredPlanKey: "admin.nav.lockPlan.pro",
+        upgradeHref: DEFAULT_NAV_UPGRADE_HREF,
+      };
+    case "invoices":
+      return {
+        lockReasonKey: "admin.nav.lockReason.invoices",
+        requiredPlanKey: "admin.nav.lockPlan.pro",
+        upgradeHref: DEFAULT_NAV_UPGRADE_HREF,
+      };
+    default:
+      return {
+        lockReasonKey: "admin.nav.lockReason.pro",
+        requiredPlanKey: "admin.nav.lockPlan.pro",
+        upgradeHref: DEFAULT_NAV_UPGRADE_HREF,
+      };
   }
 }
 
@@ -240,133 +314,179 @@ export function buildClientAdminGroups(opts: {
   const activeClient = (opts.activeClient || "").trim();
   const profile = resolveActivityNavProfile(opts.activitySource);
 
-  const filterLinks = (links: AdminNavLink[]): AdminNavLink[] =>
-    links.filter((link) =>
-      isNavFeatureAllowed(link.feature, link.href, {
+  const decorateLinks = (links: AdminNavLink[]): AdminNavLink[] =>
+    links.map((link) => {
+      const allowed = isNavFeatureAllowed(link.feature, link.href, {
         isSuperAdmin,
         isPageOnly,
         saas: opts.saas,
-      })
-    );
+      });
+      if (allowed) {
+        return { ...link, locked: false };
+      }
+      const lockInfo = resolveNavLockInfo(link.feature, { isPageOnly });
+      return {
+        ...link,
+        locked: true,
+        lockReasonKey: lockInfo.lockReasonKey,
+        requiredPlanKey: lockInfo.requiredPlanKey,
+        upgradeHref: lockInfo.upgradeHref,
+      };
+    });
+
+  const homeGroup: AdminNavGroup = {
+    id: "home",
+    titleKey: "admin.section.home",
+    links: decorateLinks([
+      {
+        id: "today",
+        labelKey: "admin.nav.today",
+        href: "/admin/home",
+        icon: "sun",
+        feature: "nonPageOnly",
+      },
+    ]),
+  };
+
+  const operationsGroup: AdminNavGroup = {
+    id: "operations",
+    titleKey: "admin.section.operations",
+    links: decorateLinks(buildOperationsLinks(profile, activeClient)),
+  };
+
+  const salesGroup: AdminNavGroup = {
+    id: "sales",
+    titleKey: "admin.section.sales",
+    links: decorateLinks([
+      { id: "sales", labelKey: "admin.nav.sales", href: "/admin/sales", icon: "shoppingCart", feature: "invoices" },
+      { id: "invoices", labelKey: "admin.nav.invoices", href: "/admin/invoices", icon: "receipt", feature: "invoices" },
+      { id: "cash", labelKey: "admin.nav.cash", href: "/admin/cash", icon: "wallet", feature: "invoices" },
+    ]),
+  };
+
+  const customersGroup: AdminNavGroup = {
+    id: "customers",
+    titleKey: "admin.section.customers",
+    links: decorateLinks([
+      { id: "customers", labelKey: "admin.nav.customers", href: "/admin/customers", icon: "contact", feature: "crm" },
+      {
+        id: "messages",
+        labelKey: "admin.nav.messages",
+        href: "/admin/messages",
+        icon: "messageCircle",
+        feature: "whatsapp",
+      },
+    ]),
+  };
+
+  const myServicesGroup: AdminNavGroup = {
+    id: "myServices",
+    titleKey: "admin.section.myServices",
+    links: decorateLinks([
+      { id: "services", labelKey: "admin.nav.services", href: "/admin/services", icon: "layoutGrid" },
+    ]),
+  };
+
+  const mySiteGroup: AdminNavGroup = {
+    id: "mySite",
+    titleKey: "admin.section.mySite",
+    links: decorateLinks([
+      { id: "identity", labelKey: "admin.nav.identity", href: "/admin/interface/identity", icon: "sparkles" },
+      { id: "interface", labelKey: "admin.nav.interface", href: "/admin/interface", icon: "type" },
+      { id: "theme", labelKey: "admin.nav.theme", href: "/admin/theme", icon: "palette" },
+      { id: "ads", labelKey: "admin.nav.ads", href: "/admin/ads", icon: "megaphone", feature: "nonPageOnly" },
+    ]),
+  };
+
+  const inventoryReportsGroup: AdminNavGroup = {
+    id: "inventoryReports",
+    titleKey: "admin.section.inventoryReports",
+    collapsible: true,
+    defaultCollapsed: true,
+    links: decorateLinks([
+      { id: "inventory", labelKey: "admin.nav.inventory", href: "/admin/inventory", icon: "package", feature: "invoices" },
+      { id: "purchases", labelKey: "admin.nav.purchases", href: "/admin/purchases", icon: "shoppingBag", feature: "invoices" },
+      {
+        id: "stocktaking",
+        labelKey: "admin.nav.stocktaking",
+        href: "/admin/stocktaking",
+        icon: "clipboardCheck",
+        feature: "invoices",
+      },
+      { id: "reports", labelKey: "admin.nav.reports", href: "/admin/reports", icon: "barChart", feature: "invoices" },
+    ]),
+  };
+
+  const rawSettingsLinks = decorateLinks([
+    { id: "settings", labelKey: "admin.settings.title", href: "/admin/settings", icon: "building" },
+    { id: "staff", labelKey: "admin.nav.staff", href: "/admin/staff", icon: "usersRound", feature: "staff" },
+    {
+      id: "queueStaff",
+      labelKey: "admin.nav.queueStaff",
+      href: "/admin/queue/staff",
+      icon: "keyRound",
+      feature: "queue",
+    },
+    { id: "payments", labelKey: "admin.nav.payments", href: "/admin/payments", icon: "keyRound", feature: "nonPageOnly" },
+    { id: "billing", labelKey: "admin.nav.billing", href: "/admin/billing", icon: "creditCard" },
+  ]);
+
+  const settingsGroup: AdminNavGroup = {
+    id: "settings",
+    titleKey: "admin.section.settings",
+    links: isPageOnly
+      ? [
+          ...rawSettingsLinks.filter((link) => !link.locked),
+          ...rawSettingsLinks.filter((link) => link.locked),
+        ]
+      : rawSettingsLinks,
+  };
 
   if (isPageOnly) {
-    const pageOnlyGroups: AdminNavGroup[] = [
-      {
-        id: "mySite",
-        titleKey: "admin.section.mySite",
-        links: [
-          { id: "identity", labelKey: "admin.nav.identity", href: "/admin/interface/identity", icon: "sparkles" },
-          { id: "interface", labelKey: "admin.nav.interface", href: "/admin/interface", icon: "type" },
-          { id: "theme", labelKey: "admin.nav.theme", href: "/admin/theme", icon: "palette" },
-        ],
-      },
-      {
-        id: "myServices",
-        titleKey: "admin.section.myServices",
-        links: [
-          { id: "services", labelKey: "admin.nav.services", href: "/admin/services", icon: "layoutGrid" },
-        ],
-      },
-      {
-        id: "settings",
-        titleKey: "admin.section.settings",
-        links: [
-          { id: "settings", labelKey: "admin.settings.title", href: "/admin/settings", icon: "building" },
-          { id: "billing", labelKey: "admin.nav.billing", href: "/admin/billing", icon: "creditCard" },
-        ],
-      },
+    const unlockedTopGroups: AdminNavGroup[] = [
+      { ...mySiteGroup, collapsible: false, defaultCollapsed: false },
+      { ...myServicesGroup, collapsible: false, defaultCollapsed: false },
+      { ...settingsGroup, collapsible: false, defaultCollapsed: false },
     ];
-    return pageOnlyGroups.filter((group) => group.links.length > 0);
+    const lockedOperationalGroups: AdminNavGroup[] = [
+      homeGroup,
+      operationsGroup,
+      salesGroup,
+      customersGroup,
+      inventoryReportsGroup,
+    ].map((group) => ({
+      ...group,
+      collapsible: true,
+      defaultCollapsed: true,
+    }));
+
+    return [...unlockedTopGroups, ...lockedOperationalGroups].filter((group) => group.links.length > 0);
   }
 
   const rawGroups: AdminNavGroup[] = [
-    {
-      id: "home",
-      titleKey: "admin.section.home",
-      links: [{ id: "today", labelKey: "admin.nav.today", href: "/admin/home", icon: "sun" }],
-    },
-    {
-      id: "operations",
-      titleKey: "admin.section.operations",
-      links: filterLinks(buildOperationsLinks(profile, activeClient)),
-    },
-    {
-      id: "sales",
-      titleKey: "admin.section.sales",
-      links: filterLinks([
-        { id: "sales", labelKey: "admin.nav.sales", href: "/admin/sales", icon: "shoppingCart", feature: "invoices" },
-        { id: "invoices", labelKey: "admin.nav.invoices", href: "/admin/invoices", icon: "receipt", feature: "invoices" },
-        { id: "cash", labelKey: "admin.nav.cash", href: "/admin/cash", icon: "wallet", feature: "invoices" },
-      ]),
-    },
-    {
-      id: "customers",
-      titleKey: "admin.section.customers",
-      links: filterLinks([
-        { id: "customers", labelKey: "admin.nav.customers", href: "/admin/customers", icon: "contact", feature: "crm" },
-        {
-          id: "messages",
-          labelKey: "admin.nav.messages",
-          href: "/admin/messages",
-          icon: "messageCircle",
-          feature: "whatsapp",
-        },
-      ]),
-    },
-    {
-      id: "myServices",
-      titleKey: "admin.section.myServices",
-      links: [
-        { id: "services", labelKey: "admin.nav.services", href: "/admin/services", icon: "layoutGrid" },
-      ],
-    },
-    {
-      id: "mySite",
-      titleKey: "admin.section.mySite",
-      links: [
-        { id: "identity", labelKey: "admin.nav.identity", href: "/admin/interface/identity", icon: "sparkles" },
-        { id: "interface", labelKey: "admin.nav.interface", href: "/admin/interface", icon: "type" },
-        { id: "theme", labelKey: "admin.nav.theme", href: "/admin/theme", icon: "palette" },
-        { id: "ads", labelKey: "admin.nav.ads", href: "/admin/ads", icon: "megaphone" },
-      ],
-    },
-    {
-      id: "inventoryReports",
-      titleKey: "admin.section.inventoryReports",
-      collapsible: true,
-      links: filterLinks([
-        { id: "inventory", labelKey: "admin.nav.inventory", href: "/admin/inventory", icon: "package", feature: "invoices" },
-        { id: "purchases", labelKey: "admin.nav.purchases", href: "/admin/purchases", icon: "shoppingBag", feature: "invoices" },
-        {
-          id: "stocktaking",
-          labelKey: "admin.nav.stocktaking",
-          href: "/admin/stocktaking",
-          icon: "clipboardCheck",
-          feature: "invoices",
-        },
-        { id: "reports", labelKey: "admin.nav.reports", href: "/admin/reports", icon: "barChart", feature: "invoices" },
-      ]),
-    },
-    {
-      id: "settings",
-      titleKey: "admin.section.settings",
-      links: filterLinks([
-        { id: "settings", labelKey: "admin.settings.title", href: "/admin/settings", icon: "building" },
-        { id: "staff", labelKey: "admin.nav.staff", href: "/admin/staff", icon: "usersRound", feature: "staff" },
-        {
-          id: "queueStaff",
-          labelKey: "admin.nav.queueStaff",
-          href: "/admin/queue/staff",
-          icon: "keyRound",
-          feature: "queue",
-        },
-        { id: "payments", labelKey: "admin.nav.payments", href: "/admin/payments", icon: "keyRound" },
-        { id: "billing", labelKey: "admin.nav.billing", href: "/admin/billing", icon: "creditCard" },
-      ]),
-    },
+    homeGroup,
+    operationsGroup,
+    salesGroup,
+    customersGroup,
+    myServicesGroup,
+    mySiteGroup,
+    inventoryReportsGroup,
+    settingsGroup,
   ];
 
-  return rawGroups.filter((group) => group.links.length > 0);
+  return rawGroups
+    .filter((group) => group.links.length > 0)
+    .map((group) => {
+      const allLocked = group.links.every((link) => Boolean(link.locked));
+      if (allLocked) {
+        return {
+          ...group,
+          collapsible: true,
+          defaultCollapsed: true,
+        };
+      }
+      return group;
+    });
 }
 
 export function buildSuperAdminGroups(opts: {
@@ -378,13 +498,13 @@ export function buildSuperAdminGroups(opts: {
     id: "superAdmin",
     titleKey: "admin.superAdmin",
     links: [
-      { id: "dashboard", labelKey: "admin.title", href: "/admin", icon: "layoutDashboard" },
-      { id: "requests", labelKey: "admin.nav.requests", href: "/admin/requests", icon: "inbox" },
-      { id: "clientThemes", labelKey: "admin.nav.theme", href: "/admin#clients", icon: "palette" },
-      { id: "clients", labelKey: "admin.nav.clients", href: "/admin#manage", icon: "users" },
-      { id: "licenses", labelKey: "admin.nav.licenses", href: "/admin/licenses", icon: "keyRound" },
-      { id: "deliveryOps", labelKey: "admin.nav.deliveryOps", href: "/admin/delivery/ops", icon: "bike" },
-      { id: "platformSettings", labelKey: "admin.nav.settings", href: "/admin#settings", icon: "settings" },
+      { id: "dashboard", labelKey: "admin.title", href: "/admin", icon: "layoutDashboard", locked: false },
+      { id: "requests", labelKey: "admin.nav.requests", href: "/admin/requests", icon: "inbox", locked: false },
+      { id: "clientThemes", labelKey: "admin.nav.theme", href: "/admin#clients", icon: "palette", locked: false },
+      { id: "clients", labelKey: "admin.nav.clients", href: "/admin#manage", icon: "users", locked: false },
+      { id: "licenses", labelKey: "admin.nav.licenses", href: "/admin/licenses", icon: "keyRound", locked: false },
+      { id: "deliveryOps", labelKey: "admin.nav.deliveryOps", href: "/admin/delivery/ops", icon: "bike", locked: false },
+      { id: "platformSettings", labelKey: "admin.nav.settings", href: "/admin#settings", icon: "settings", locked: false },
     ],
   };
 
@@ -411,24 +531,28 @@ export function buildOperatorAdminGroups(activeClient?: string): AdminNavGroup[]
           labelKey: "admin.nav.operatorNewRequests",
           href: "/admin/requests?status=new",
           icon: "sparkles",
+          locked: false,
         },
         {
           id: "operatorInSetup",
           labelKey: "admin.nav.operatorInSetup",
           href: "/admin/requests?status=in_progress",
           icon: "clock",
+          locked: false,
         },
         {
           id: "operatorPublished",
           labelKey: "admin.nav.operatorPublished",
           href: "/admin/requests?status=published",
           icon: "checkCircle",
+          locked: false,
         },
         {
           id: "operatorPendingActivities",
           labelKey: "admin.nav.operatorPendingActivities",
           href: "/admin/requests?status=pending_activities",
           icon: "listChecks",
+          locked: false,
         },
       ],
     },
@@ -443,13 +567,14 @@ export function buildOperatorAdminGroups(activeClient?: string): AdminNavGroup[]
                 labelKey: "admin.nav.businessProfile" as AdminKey,
                 href: `/admin/client/${encodeURIComponent(cleanClient)}`,
                 icon: "layoutDashboard" as NavIconKey,
+                locked: false,
               },
             ]
           : []),
-        { id: "identity", labelKey: "admin.nav.identity", href: "/admin/interface/identity", icon: "sparkles" },
-        { id: "settings", labelKey: "admin.settings.title", href: "/admin/settings", icon: "building" },
-        { id: "pages", labelKey: "admin.nav.pages", href: "/admin/interface/pages", icon: "type" },
-        { id: "services", labelKey: "admin.nav.services", href: "/admin/services", icon: "layoutGrid" },
+        { id: "identity", labelKey: "admin.nav.identity", href: "/admin/interface/identity", icon: "sparkles", locked: false },
+        { id: "settings", labelKey: "admin.settings.title", href: "/admin/settings", icon: "building", locked: false },
+        { id: "pages", labelKey: "admin.nav.pages", href: "/admin/interface/pages", icon: "type", locked: false },
+        { id: "services", labelKey: "admin.nav.services", href: "/admin/services", icon: "layoutGrid", locked: false },
       ],
     },
   ];
@@ -461,10 +586,10 @@ export function buildSalesAdminGroups(): AdminNavGroup[] {
       id: "sales",
       titleKey: "admin.section.sales",
       links: [
-        { id: "today", labelKey: "admin.nav.today", href: "/admin/home", icon: "sun" },
-        { id: "sales", labelKey: "admin.nav.sales", href: "/admin/sales", icon: "shoppingCart" },
-        { id: "invoices", labelKey: "admin.nav.invoices", href: "/admin/invoices", icon: "receipt" },
-        { id: "billing", labelKey: "admin.nav.billing", href: "/admin/billing", icon: "creditCard" },
+        { id: "today", labelKey: "admin.nav.today", href: "/admin/home", icon: "sun", locked: false },
+        { id: "sales", labelKey: "admin.nav.sales", href: "/admin/sales", icon: "shoppingCart", locked: false },
+        { id: "invoices", labelKey: "admin.nav.invoices", href: "/admin/invoices", icon: "receipt", locked: false },
+        { id: "billing", labelKey: "admin.nav.billing", href: "/admin/billing", icon: "creditCard", locked: false },
       ],
     },
   ];
@@ -603,7 +728,9 @@ export function isNavGroupActive(
   pathname: string,
   searchParams?: URLSearchParams | string | null
 ): boolean {
-  return group.links.some((link) => isNavLinkActive(pathname, link.href, searchParams));
+  return group.links.some(
+    (link) => !link.locked && isNavLinkActive(pathname, link.href, searchParams)
+  );
 }
 
 export function isNavGroupExpandedByDefault(
@@ -611,6 +738,7 @@ export function isNavGroupExpandedByDefault(
   pathname: string,
   searchParams?: URLSearchParams | string | null
 ): boolean {
-  if (!group.collapsible) return true;
+  if (!group.collapsible && !group.defaultCollapsed) return true;
+  if (group.defaultCollapsed === false) return true;
   return isNavGroupActive(group, pathname, searchParams);
 }
