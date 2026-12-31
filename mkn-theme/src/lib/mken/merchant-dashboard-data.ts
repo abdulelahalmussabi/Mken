@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { countApprovedActivities } from "@/lib/mken/activity-status";
 import { resolveCatalog } from "@/lib/mken/catalog";
 import { fetchContactsSyncStatus } from "@/lib/mken/google-contacts";
 import {
@@ -466,6 +467,13 @@ export async function loadMerchantDashboard(input: {
   ]);
 
   const config = tenant?.config_data || {};
+  const approvedActivitiesCount = tenant
+    ? countApprovedActivities(
+        Array.isArray(config.enabledActivities)
+          ? (config.enabledActivities as string[])
+          : []
+      )
+    : null;
   const features = saasFeaturesFromConfig(config, {
     slug,
     subscriptionStatus: tenant?.subscription_status,
@@ -586,6 +594,7 @@ export async function loadMerchantDashboard(input: {
     subscription: owner
       ? subscriptionNoticeForDashboard(tenant?.subscription_status, tenant?.subscription_end, now)
       : null,
+    approvedActivitiesCount: owner ? approvedActivitiesCount : null,
     checklist: owner
       ? signalsFrom({
           config,

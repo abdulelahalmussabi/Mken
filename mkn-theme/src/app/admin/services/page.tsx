@@ -7,7 +7,19 @@ import { useApp } from "@/context/AppContext";
 import { useAdminTenant } from "@/components/AdminPageTabs";
 import { resolveAdminClient, writeStoredAdminClient } from "@/lib/mken/admin-client";
 import type { ResolvedActivity, ResolvedService } from "@/lib/mken/catalog";
-import { LayoutGrid, RefreshCw, Save, Star, Tag, Check, X, ExternalLink, Globe } from "lucide-react";
+import {
+  LayoutGrid,
+  RefreshCw,
+  Save,
+  Star,
+  Tag,
+  Check,
+  X,
+  ExternalLink,
+  Globe,
+  Clock,
+  AlertTriangle,
+} from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
 
 function AdminServicesContent() {
@@ -122,6 +134,16 @@ function AdminServicesContent() {
       }
 
       applyCatalog(data);
+      if (typeof window !== "undefined" && tenant && Array.isArray(data.activities)) {
+        const nextEnabledActivities = (data.activities as ResolvedActivity[])
+          .filter((a) => a.enabled)
+          .map((a) => a.id);
+        window.dispatchEvent(
+          new CustomEvent("mken-tenant-activities-updated", {
+            detail: { slug: tenant, enabledActivities: nextEnabledActivities },
+          })
+        );
+      }
       showToast(message, "success");
     } catch {
       showToast(_t("ui.s0948"), "error");
@@ -237,6 +259,44 @@ function AdminServicesContent() {
           <div className="p-6 rounded-3xl bg-rose-950/30 border border-rose-800/50 text-rose-300 text-sm font-bold text-center">
             {error}
           </div>
+        ) : !isSuperAdmin && activities.length === 0 ? (
+          <section
+            role="status"
+            data-testid="no-approved-activities-state"
+            className="p-6 sm:p-8 rounded-3xl bg-amber-950/30 border border-amber-500/35 shadow-xl text-center space-y-4"
+          >
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-300">
+              <Clock className="w-7 h-7" aria-hidden="true" />
+            </div>
+            <div className="space-y-2 max-w-lg mx-auto">
+              <h2 className="text-lg sm:text-xl font-extrabold text-amber-200">
+                {isOperator
+                  ? _t("admin.services.noApprovedActivitiesOperatorTitle")
+                  : _t("admin.services.noApprovedActivitiesTitle")}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                {_t("admin.services.noApprovedActivitiesDesc")}
+              </p>
+            </div>
+            {!isOperator ? (
+              <div className="pt-2">
+                <a
+                  href="/dashboard/requests"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/20 transition-all"
+                >
+                  <span>{_t("admin.services.requestActivityApprovalCta")}</span>
+                  <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                </a>
+              </div>
+            ) : (
+              <div className="max-w-lg mx-auto p-3.5 rounded-2xl bg-slate-950/75 border border-amber-500/30 text-amber-200 text-xs flex items-start gap-2.5 text-start">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <p className="leading-relaxed">
+                  {_t("admin.services.operatorNeedsSuperApprovalNote")}
+                </p>
+              </div>
+            )}
+          </section>
         ) : (
           <>
             {/* Activities */}

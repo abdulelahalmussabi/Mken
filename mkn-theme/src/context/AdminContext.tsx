@@ -166,6 +166,29 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [authLoading, session]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onActivitiesUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ slug?: string; enabledActivities?: string[] }>).detail;
+      const targetSlug = (detail?.slug || "").trim().toLowerCase();
+      if (!targetSlug || !Array.isArray(detail?.enabledActivities)) return;
+      const nextActivities = detail.enabledActivities.filter(
+        (id): id is string => typeof id === "string" && id.trim().length > 0
+      );
+      setClients((prev) =>
+        prev.map((client) =>
+          client.slug.toLowerCase() === targetSlug
+            ? { ...client, enabledActivities: nextActivities }
+            : client
+        )
+      );
+    };
+    window.addEventListener("mken-tenant-activities-updated", onActivitiesUpdated);
+    return () => {
+      window.removeEventListener("mken-tenant-activities-updated", onActivitiesUpdated);
+    };
+  }, []);
+
+  useEffect(() => {
     try {
       localStorage.removeItem("mkn_admin_global_theme");
     } catch {

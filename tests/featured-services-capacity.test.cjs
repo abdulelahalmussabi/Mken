@@ -501,7 +501,8 @@ describe('4. Dashboard copy & layout invariants', () => {
 
     const adminPagesSrc = read('mkn-theme/src/app/admin/interface/pages/page.tsx');
     assert.ok(adminPagesSrc.includes('admin.pages.featuredServicesHint'));
-    assert.ok(adminPagesSrc.includes('rows={6}'));
+    assert.ok(adminPagesSrc.includes('MAX_FEATURED_PICKER_SERVICES'));
+    assert.ok(adminPagesSrc.includes('toggleFeaturedService'));
     assert.equal(adminPagesSrc.includes('.slice(0, 4)'), false);
   });
 

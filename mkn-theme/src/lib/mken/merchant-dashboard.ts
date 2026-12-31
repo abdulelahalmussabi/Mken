@@ -504,8 +504,23 @@ export function subscriptionAlert(notice: SubscriptionNotice | null): DashboardA
   return null;
 }
 
+export function noApprovedActivitiesAlert(
+  approvedActivitiesCount: number | null | undefined
+): DashboardAlert | null {
+  if (approvedActivitiesCount !== 0) return null;
+  return {
+    id: "no-approved-activities",
+    tone: "amber",
+    title: "لا يوجد نشاط معتمد لمنشأتك بعد",
+    detail:
+      "خدماتك مخفية عن موقعك حالياً حتى يتم اعتماد نشاط لمنشأتك من إدارة مكّن. افتح صفحة الخدمات للاطلاع وطلب الاعتماد.",
+    href: "/admin/services",
+  };
+}
+
 export function buildAlerts(input: {
   view: DashboardView;
+  approvedActivitiesCount?: number | null;
   lowStock: readonly LowStockRow[];
   lowStockTotal?: number;
   lowStockState: SectionState;
@@ -518,6 +533,10 @@ export function buildAlerts(input: {
   subscription: SubscriptionNotice | null;
 }): DashboardAlert[] {
   const alerts: DashboardAlert[] = [];
+  if (input.view === "owner") {
+    const noActivity = noApprovedActivitiesAlert(input.approvedActivitiesCount);
+    if (noActivity) alerts.push(noActivity);
+  }
   if (input.lowStockState === "ok" && input.lowStock.length) {
     const names = input.lowStock.map((item) => item.name).join("، ");
     const total = input.lowStockTotal ?? input.lowStock.length;
@@ -647,6 +666,7 @@ export interface DashboardFacts {
   whatsappFailures: number | null;
   contactsError: string | null;
   subscription: SubscriptionNotice | null;
+  approvedActivitiesCount?: number | null;
   checklist: OnboardingSignals | null;
 }
 
@@ -681,6 +701,7 @@ export function composeDashboard(facts: DashboardFacts): MerchantDashboard {
     agenda: owner && facts.agendaState !== "error" ? sortAgenda(facts.agenda || []) : null,
     alerts: buildAlerts({
       view: facts.view,
+      approvedActivitiesCount: owner ? facts.approvedActivitiesCount : null,
       lowStock: facts.lowStockState === "ok" ? facts.lowStock : [],
       lowStockTotal: facts.lowStockTotal,
       lowStockState: facts.lowStockState,

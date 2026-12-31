@@ -53,6 +53,7 @@ import { applyDocumentIcon, brandIconPath } from "@/lib/mken/logo-crop";
 import { salesScopedPageAllowed } from "@/lib/mken/admin-landing";
 import { OPERATOR_HOME_PATH, operatorScopedPageAllowed } from "@/lib/auth/operator-scope";
 import { clientAdminHome } from "@/lib/mken/saas";
+import { countTenantsWithoutApprovedActivities } from "@/lib/mken/activity-status";
 import {
   buildClientAdminGroups,
   buildMobileBottomSlots,
@@ -162,6 +163,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const activeClientRecord = clients.find(
     (client) => client.slug.toLowerCase() === activeClient.toLowerCase()
   );
+  const pendingActivitiesCount =
+    isSuperAdmin || isOperator ? countTenantsWithoutApprovedActivities(clients) : 0;
 
   const visibleGroups = salesOnly
     ? buildSalesAdminGroups()
@@ -353,6 +356,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                                 </a>
                               );
                             }
+                            const showPendingBadge =
+                              pendingActivitiesCount > 0 &&
+                              ((isSuperAdmin && item.id === "dashboard") ||
+                                (isOperator && item.id === "operatorPendingActivities"));
                             return (
                               <Link
                                 key={item.id}
@@ -360,11 +367,31 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                                 onClick={() => setSidebarOpen(false)}
                                 className={className}
                               >
-                                <div className="flex items-center gap-3">
-                                  <Icon className="w-4 h-4" />
-                                  <span>{t(item.labelKey)}</span>
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <Icon className="w-4 h-4 shrink-0" />
+                                  <span className="truncate">{t(item.labelKey)}</span>
                                 </div>
-                                <ChevronLeft className="w-3.5 h-3.5 opacity-50 ltr:rotate-180" />
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {showPendingBadge && (
+                                    <span
+                                      data-testid="pending-activities-badge"
+                                      title={t("admin.activitiesAlert.navBadgeTitle", {
+                                        count: pendingActivitiesCount,
+                                      })}
+                                      aria-label={t("admin.activitiesAlert.navBadgeTitle", {
+                                        count: pendingActivitiesCount,
+                                      })}
+                                      className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-black tabular-nums ${
+                                        isActive
+                                          ? "bg-amber-400 text-slate-950"
+                                          : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                      }`}
+                                    >
+                                      {pendingActivitiesCount}
+                                    </span>
+                                  )}
+                                  <ChevronLeft className="w-3.5 h-3.5 opacity-50 ltr:rotate-180" />
+                                </div>
                               </Link>
                             );
                           })}
