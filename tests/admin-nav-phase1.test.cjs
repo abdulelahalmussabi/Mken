@@ -235,7 +235,8 @@ describe("Phase 1: Merchant navigation groups, order & collapsible behavior", ()
     const superClientsLink = superGroups[0].links.find((l) => l.href === "/admin#manage");
     assert.equal(superClientsLink.labelKey, "admin.nav.clients");
 
-    // Non-page-only tenant with booking disabled still keeps «اليوم» (/admin/home)
+    // Non-page-only tenant with booking disabled still keeps «اليوم» (/admin/home) unlocked
+    // and marks booking-gated items as locked: true instead of hiding them
     const noBookingFeatures = { ...ACTIVE_PRO_FEATURES, hasBooking: false };
     const noBookingGroups = adminNav.buildClientAdminGroups({
       saas: noBookingFeatures,
@@ -246,12 +247,14 @@ describe("Phase 1: Merchant navigation groups, order & collapsible behavior", ()
       noBookingGroups[0].links.map((l) => l.href),
       ["/admin/home"]
     );
-    const opsHrefs = noBookingGroups.find((g) => g.id === "operations").links.map((l) => l.href);
-    assert.equal(opsHrefs.includes("/admin/appointments"), false);
-    assert.equal(opsHrefs.includes("/admin/calendar"), false);
+    assert.equal(noBookingGroups[0].links[0].locked, false);
+    const opsLinks = noBookingGroups.find((g) => g.id === "operations").links;
+    assert.equal(opsLinks.find((l) => l.href === "/admin/appointments").locked, true);
+    assert.equal(opsLinks.find((l) => l.href === "/admin/calendar").locked, true);
+    assert.equal(opsLinks.find((l) => l.href === "/admin/orders").locked, false);
   });
 
-  it("omits groups whose visible links array is empty", () => {
+  it("marks fully locked groups as locked and collapsed by default when features are disabled", () => {
     const minimalFeatures = {
       ...ACTIVE_PRO_FEATURES,
       hasBooking: false,
@@ -266,14 +269,17 @@ describe("Phase 1: Merchant navigation groups, order & collapsible behavior", ()
       saas: minimalFeatures,
       activeClient: "demo",
     });
-    const ids = groups.map((g) => g.id);
-    assert.equal(ids.includes("home"), true);
-    assert.equal(ids.includes("operations"), false);
-    assert.equal(ids.includes("customers"), false);
-    assert.equal(ids.includes("inventoryReports"), false);
-    assert.equal(ids.includes("myServices"), true);
-    assert.equal(ids.includes("mySite"), true);
-    assert.equal(ids.includes("settings"), true);
+    const byId = Object.fromEntries(groups.map((g) => [g.id, g]));
+    assert.equal(byId.home.links[0].locked, false);
+    assert.equal(byId.operations.links.every((l) => l.locked === true), true);
+    assert.equal(byId.operations.defaultCollapsed, true);
+    assert.equal(byId.customers.links.every((l) => l.locked === true), true);
+    assert.equal(byId.customers.defaultCollapsed, true);
+    assert.equal(byId.inventoryReports.links.every((l) => l.locked === true), true);
+    assert.equal(byId.inventoryReports.defaultCollapsed, true);
+    assert.equal(byId.myServices.links.every((l) => l.locked === false), true);
+    assert.equal(byId.mySite.links.every((l) => l.locked === false), true);
+    assert.equal(byId.settings.links.some((l) => l.href === "/admin/settings" && l.locked === false), true);
   });
 
   it("collapses Inventory & Reports by default and expands when pathname matches any child route", () => {
@@ -368,28 +374,41 @@ describe("Phase 1: Merchant navigation groups, order & collapsible behavior", ()
     assert.equal(adminNav.resolveActivityNavProfile({ type: "other" }), "default");
   });
 
-  it("orders page-only tenant groups as My Website -> My Services -> Settings and hides paid items", () => {
+  it("orders page-only tenant groups as My Website -> My Services -> Settings expanded first, followed by collapsed locked operational groups", () => {
     const groups = adminNav.buildClientAdminGroups({
       saas: PAGE_ONLY_FEATURES,
       activeClient: "page-only",
     });
 
     assert.deepEqual(
-      groups.map((g) => g.id),
+      groups.slice(0, 3).map((g) => g.id),
       ["mySite", "myServices", "settings"]
     );
     assert.deepEqual(
-      groups[0].links.map((l) => l.href),
+      groups[0].links.filter((l) => !l.locked).map((l) => l.href),
       ["/admin/interface/identity", "/admin/interface", "/admin/theme"]
     );
+    assert.equal(
+      groups[0].links.find((l) => l.href === "/admin/ads").locked,
+      true
+    );
     assert.deepEqual(
-      groups[1].links.map((l) => l.href),
+      groups[1].links.filter((l) => !l.locked).map((l) => l.href),
       ["/admin/services"]
     );
     assert.deepEqual(
-      groups[2].links.map((l) => l.href),
+      groups[2].links.filter((l) => !l.locked).map((l) => l.href),
       ["/admin/settings", "/admin/billing"]
     );
+    assert.deepEqual(
+      groups[2].links.filter((l) => l.locked).map((l) => l.href),
+      ["/admin/staff", "/admin/queue/staff", "/admin/payments"]
+    );
+    for (const lockedGroup of groups.slice(3)) {
+      assert.equal(lockedGroup.collapsible, true);
+      assert.equal(lockedGroup.defaultCollapsed, true);
+      assert.equal(lockedGroup.links.every((l) => l.locked === true), true);
+    }
   });
 });
 

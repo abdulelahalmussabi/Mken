@@ -44,6 +44,7 @@ import {
   Clock,
   CheckCircle2,
   ListChecks,
+  Lock,
   type LucideIcon,
 } from "lucide-react";
 import { PlatformMark } from "@/components/PlatformMark";
@@ -53,6 +54,7 @@ import { applyDocumentIcon, brandIconPath } from "@/lib/mken/logo-crop";
 import { salesScopedPageAllowed } from "@/lib/mken/admin-landing";
 import { OPERATOR_HOME_PATH, operatorScopedPageAllowed } from "@/lib/auth/operator-scope";
 import { clientAdminHome } from "@/lib/mken/saas";
+import { PLANS_BY_ID } from "@/lib/mken/plans";
 import { countTenantsWithoutApprovedActivities } from "@/lib/mken/activity-status";
 import {
   buildClientAdminGroups,
@@ -60,8 +62,10 @@ import {
   buildOperatorAdminGroups,
   buildSalesAdminGroups,
   buildSuperAdminGroups,
+  DEFAULT_NAV_UPGRADE_HREF,
   isNavGroupExpandedByDefault,
   isNavLinkActive,
+  type AdminNavLink,
   type NavIconKey,
 } from "@/lib/mken/admin-nav";
 
@@ -98,12 +102,13 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { session, authLoading, isSuperAdmin, isOperator, logoutAdmin, saas, subscriptionNotice, clients } = useAdmin();
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [groupOpenOverrides, setGroupOpenOverrides] = useState<Record<string, boolean>>({});
+  const [lockedModalItem, setLockedModalItem] = useState<AdminNavLink | null>(null);
   const isLogin = pathname === "/admin/login" || pathname.startsWith("/admin/login/");
   const canPickAnyClient = isSuperAdmin || isOperator;
   const routeClientMatch = pathname.match(/^\/admin\/client\/([^/]+)/);
@@ -122,7 +127,19 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   React.useEffect(() => {
     setGroupOpenOverrides({});
+    setLockedModalItem(null);
   }, [pathname]);
+
+  React.useEffect(() => {
+    if (!lockedModalItem) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setLockedModalItem(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [lockedModalItem]);
 
   React.useEffect(() => {
     if (sidebarOpen && typeof window !== "undefined" && window.innerWidth < 1024) {
@@ -203,6 +220,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       : salesOnly
         ? "/admin/sales"
         : clientAdminHome(saas);
+
+  const currentPlanDef = PLANS_BY_ID[saas.planId];
+  const currentPlanLabel =
+    saas.tier === "custom"
+      ? t("admin.nav.lockPlan.custom")
+      : currentPlanDef
+        ? locale === "en"
+          ? currentPlanDef.englishLabel
+          : currentPlanDef.nameAr
+        : saas.name;
 
   const handleLogout = async () => {
     await logoutAdmin();
@@ -297,14 +324,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               {/* Nav Links */}
               <nav className="space-y-4">
                 {visibleGroups.map((group) => {
+                  const isCollapsible = Boolean(group.collapsible || group.defaultCollapsed);
                   const defaultExpanded = isNavGroupExpandedByDefault(group, pathname, searchParams);
-                  const isExpanded = !group.collapsible
+                  const isExpanded = !isCollapsible
                     ? true
                     : (groupOpenOverrides[group.id] ?? defaultExpanded);
+                  const allGroupLinksLocked =
+                    group.links.length > 0 && group.links.every((link) => Boolean(link.locked));
 
                   return (
                     <div key={group.id} className="space-y-1">
-                      {group.collapsible ? (
+                      {isCollapsible ? (
                         <button
                           type="button"
                           aria-expanded={isExpanded}
@@ -315,11 +345,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                               [group.id]: !isExpanded,
                             }))
                           }
-                          className="w-full flex items-center justify-between px-4 pt-1 pb-1 text-[10px] font-bold text-slate-400 hover:text-slate-200 uppercase tracking-wider transition-colors cursor-pointer"
+                          className={`w-full flex items-center justify-between px-4 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                            allGroupLinksLocked
+                              ? "text-slate-500 hover:text-slate-300"
+                              : "text-slate-400 hover:text-slate-200"
+                          }`}
                         >
-                          <span>{t(group.titleKey)}</span>
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            {allGroupLinksLocked && (
+                              <Lock className="w-3 h-3 shrink-0 opacity-70" aria-hidden="true" />
+                            )}
+                            <span className="truncate">{t(group.titleKey)}</span>
+                          </span>
                           <ChevronDown
-                            className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                            className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
                               isExpanded ? "rotate-180" : ""
                             }`}
                             aria-hidden="true"
@@ -334,6 +373,33 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                         <div id={`admin-nav-group-${group.id}`} className="space-y-1">
                           {group.links.map((item) => {
                             const Icon = NAV_ICONS[item.icon];
+                            if (item.locked) {
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  data-locked-nav="true"
+                                  data-nav-id={item.id}
+                                  aria-label={t("admin.nav.lockedItemAria", {
+                                    feature: t(item.labelKey),
+                                  })}
+                                  onClick={() => {
+                                    setLockedModalItem(item);
+                                    setSidebarOpen(false);
+                                  }}
+                                  className="w-full flex items-center justify-between gap-2 px-4 py-3 rounded-2xl text-xs font-bold text-slate-500 hover:text-slate-300 hover:bg-slate-800/40 transition-all cursor-pointer text-start"
+                                >
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    <Icon className="w-4 h-4 shrink-0 opacity-60" aria-hidden="true" />
+                                    <span className="truncate">{t(item.labelKey)}</span>
+                                  </div>
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800/80 border border-slate-700/70 text-[10px] font-bold text-slate-400 shrink-0">
+                                    <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                    <span>{t("admin.nav.lockedBadge")}</span>
+                                  </span>
+                                </button>
+                              );
+                            }
                             const isActive = isNavLinkActive(pathname, item.href, searchParams);
                             const className = `flex items-center justify-between px-4 py-3 rounded-2xl text-xs font-bold transition-all ${
                               isActive
@@ -527,6 +593,96 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             );
           })}
         </nav>
+      )}
+
+      {lockedModalItem && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"
+          onClick={() => setLockedModalItem(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="locked-nav-modal-title"
+            aria-describedby="locked-nav-modal-desc"
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-md rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl p-6 space-y-5"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                  <Lock className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-[11px] font-bold text-amber-400">
+                    {t("admin.nav.upgradeModal.eyebrow")}
+                  </p>
+                  <h2
+                    id="locked-nav-modal-title"
+                    className="text-lg font-extrabold text-white truncate"
+                  >
+                    {t(lockedModalItem.labelKey)}
+                  </h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLockedModalItem(null)}
+                aria-label={t("admin.nav.upgradeModal.close")}
+                className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div
+              id="locked-nav-modal-desc"
+              className="rounded-2xl bg-slate-950/70 border border-slate-800 p-4 space-y-3"
+            >
+              <p className="text-xs text-slate-200 leading-relaxed">
+                {t(lockedModalItem.lockReasonKey ?? "admin.nav.lockReason.pro")}
+              </p>
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/80 text-[11px]">
+                <div className="space-y-0.5">
+                  <p className="text-slate-500 font-bold">
+                    {t("admin.nav.upgradeModal.currentPlanLabel")}
+                  </p>
+                  <p className="text-slate-200 font-extrabold">{currentPlanLabel}</p>
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-slate-500 font-bold">
+                    {t("admin.nav.upgradeModal.requiredPlanLabel")}
+                  </p>
+                  <p className="text-amber-300 font-extrabold">
+                    {t(lockedModalItem.requiredPlanKey ?? "admin.nav.lockPlan.pro")}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <Link
+                href={
+                  withAdminClientHref(
+                    lockedModalItem.upgradeHref ?? DEFAULT_NAV_UPGRADE_HREF,
+                    activeClient
+                  ) as Route
+                }
+                onClick={() => setLockedModalItem(null)}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold transition-colors"
+              >
+                {t("admin.nav.upgradeModal.upgradeCta")}
+              </Link>
+              <button
+                type="button"
+                onClick={() => setLockedModalItem(null)}
+                className="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+              >
+                {t("admin.nav.upgradeModal.close")}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
