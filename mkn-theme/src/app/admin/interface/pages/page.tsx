@@ -1,10 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { EyeOff, FileText, Pencil, Save } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import type { Route } from "next";
+import { ArrowDown, ArrowUp, EyeOff, FileText, LayoutGrid, Pencil, Save, Star, X } from "lucide-react";
 import { ADMIN_INPUT, useAdminTenant } from "@/components/AdminPageTabs";
 import { MediaUploadButton } from "@/components/admin/MediaUploadButton";
 import { useApp } from "@/context/AppContext";
+import type { ResolvedService } from "@/lib/mken/catalog";
+import {
+  MAX_FEATURED_PICKER_SERVICES,
+  moveFeaturedService,
+  reconcileFeaturedSelection,
+  toggleFeaturedService,
+} from "@/lib/mken/featured-services-picker";
 import {
   STOREFRONT_PAGE_IDS,
   STOREFRONT_PAGE_META,
@@ -79,7 +88,10 @@ export default function InterfacePagesPage() {
   const [heroVideoMobileUrl, setHeroVideoMobileUrl] = useState("");
   const [ctaLabel, setCtaLabel] = useState("");
   const [ctaHref, setCtaHref] = useState("");
-  const [featuredIds, setFeaturedIds] = useState("");
+  const [featuredServiceIds, setFeaturedServiceIds] = useState<string[]>([]);
+  const [catalogServices, setCatalogServices] = useState<ResolvedService[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState(false);
   const [statsText, setStatsText] = useState("");
   const [partnersText, setPartnersText] = useState("");
   const [story, setStory] = useState("");
@@ -107,7 +119,7 @@ export default function InterfacePagesPage() {
     setHeroVideoMobileUrl(data.home.heroVideoMobileUrl);
     setCtaLabel(data.home.ctaLabel);
     setCtaHref(data.home.ctaHref);
-    setFeaturedIds(data.home.featuredServiceIds.join("\n"));
+    setFeaturedServiceIds(Array.isArray(data.home.featuredServiceIds) ? data.home.featuredServiceIds : []);
     setStatsText(linesOf(data.home.stats, ["value", "label"]));
     setPartnersText(linesOf(data.home.partners, ["name", "image"]));
     setStory(data.about.story);
@@ -134,21 +146,63 @@ export default function InterfacePagesPage() {
   const load = useCallback(async () => {
     if (!tenant) return;
     setLoading(true);
+    setCatalogLoading(true);
     setError("");
-    try {
-      const res = await fetch(`/api/pages${query}`);
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setError(data.message || "تعذّر تحميل الصفحات");
-        return;
-      }
-      hydrate(data.pages);
-    } catch {
+    setCatalogError(false);
+
+    const pagesPromise = fetch(`/api/pages${query}`)
+      .then(async (res) => ({ res, data: await res.json() }))
+      .catch(() => null);
+
+    const servicesPromise = fetch(`/api/services${query}`)
+      .then(async (res) => ({ res, data: await res.json() }))
+      .catch(() => null);
+
+    const [pagesResult, servicesResult] = await Promise.all([pagesPromise, servicesPromise]);
+
+    if (!pagesResult) {
       setError(_t("ui.s0948"));
-    } finally {
-      setLoading(false);
+    } else if (!pagesResult.res.ok || !pagesResult.data?.success) {
+      setError(pagesResult.data?.message || "تعذّر تحميل الصفحات");
+    } else {
+      hydrate(pagesResult.data.pages);
     }
+
+    if (servicesResult && servicesResult.res.ok && servicesResult.data?.success && Array.isArray(servicesResult.data.services)) {
+      setCatalogServices(servicesResult.data.services as ResolvedService[]);
+    } else {
+      setCatalogServices([]);
+      setCatalogError(true);
+    }
+
+    setLoading(false);
+    setCatalogLoading(false);
   }, [tenant, query]);
+
+  const reconciledFeatured = useMemo(
+    () => reconcileFeaturedSelection(featuredServiceIds, catalogServices),
+    [featuredServiceIds, catalogServices]
+  );
+  const atFeaturedCapacity =
+    reconciledFeatured.orderedIds.length >= MAX_FEATURED_PICKER_SERVICES;
+
+  const handleToggleFeatured = (serviceId: string) => {
+    const isSelected = reconciledFeatured.orderedIds.includes(serviceId);
+    if (!isSelected && atFeaturedCapacity) {
+      showToast(
+        _t("admin.pages.featuredMaxReached", { max: MAX_FEATURED_PICKER_SERVICES }),
+        "error"
+      );
+      return;
+    }
+    setFeaturedServiceIds((prev) =>
+      toggleFeaturedService(prev, serviceId, MAX_FEATURED_PICKER_SERVICES)
+    );
+  };
+
+  const handleMoveFeatured = (serviceId: string, direction: "up" | "down") => {
+    setFeaturedServiceIds((prev) => moveFeaturedService(prev, serviceId, direction));
+  };
 
   useEffect(() => {
     let active = true;
@@ -289,7 +343,7 @@ export default function InterfacePagesPage() {
                     heroVideoMobileUrl,
                     ctaLabel,
                     ctaHref,
-                    featuredServiceIds: featuredIds.split("\n").map((id) => id.trim()).filter(Boolean),
+                    featuredServiceIds: reconciledFeatured.orderedIds,
                     stats: parseLines(statsText, ["value", "label"]).map((row) => ({
                       value: row.value,
                       label: row.label,
@@ -390,18 +444,201 @@ export default function InterfacePagesPage() {
             <input className={ADMIN_INPUT} value={ctaLabel} onChange={(e) => setCtaLabel(e.target.value)} placeholder={_t("ui.s0329")} />
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s1369")}</label>
             <input className={ADMIN_INPUT} value={ctaHref} onChange={(e) => setCtaHref(e.target.value)} />
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-300" htmlFor="home-featured-services">
-                {_t("ui.s1897")}
-              </label>
-              <textarea
-                id="home-featured-services"
-                className={ADMIN_INPUT}
-                rows={6}
-                value={featuredIds}
-                onChange={(e) => setFeaturedIds(e.target.value)}
-              />
-              <p className="text-[11px] text-slate-400">{_t("admin.pages.featuredServicesHint")}</p>
+            <div
+              id="home-featured-services"
+              className="space-y-4 rounded-2xl border border-slate-800 bg-slate-950/70 p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                    <Star className="w-4 h-4 text-amber-400" aria-hidden="true" />
+                    <span>{_t("admin.pages.featuredPickerTitle")}</span>
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {_t("admin.pages.featuredServicesHint")}
+                  </p>
+                </div>
+                <span className="shrink-0 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[11px] font-extrabold tabular-nums">
+                  {_t("admin.pages.featuredCountBadge", {
+                    count: reconciledFeatured.orderedIds.length,
+                    max: MAX_FEATURED_PICKER_SERVICES,
+                  })}
+                </span>
+              </div>
+
+              {/* Section A: Selected featured services in order */}
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold text-amber-300">
+                  {_t("admin.pages.featuredSelectedHeading")}
+                </h3>
+                {reconciledFeatured.selectedItems.length === 0 ? (
+                  <p className="p-3 rounded-xl bg-slate-900/70 border border-dashed border-slate-800 text-[11px] text-slate-400">
+                    {_t("admin.pages.featuredSelectedEmpty")}
+                  </p>
+                ) : (
+                  <ol className="space-y-2">
+                    {reconciledFeatured.selectedItems.map((item, idx) => (
+                      <li
+                        key={item.id}
+                        className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-900/90 border border-amber-500/30"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <span className="shrink-0 w-6 h-6 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-black flex items-center justify-center tabular-nums">
+                            {idx + 1}
+                          </span>
+                          <Star
+                            className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {item.icon ? <span className="text-sm">{item.icon}</span> : null}
+                              <span className="text-xs font-extrabold text-white truncate">
+                                {item.title}
+                              </span>
+                              {item.price ? (
+                                <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-full">
+                                  {item.price}
+                                </span>
+                              ) : null}
+                              {item.isLegacy ? (
+                                <span className="text-[10px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 rounded-full">
+                                  {_t("admin.pages.featuredLegacyBadge")}
+                                </span>
+                              ) : !item.enabled ? (
+                                <span className="text-[10px] font-bold text-slate-300 bg-slate-800 border border-slate-700 px-2 py-0.5 rounded-full">
+                                  {_t("admin.pages.featuredDisabledBadge")}
+                                </span>
+                              ) : null}
+                            </div>
+                            {item.isLegacy && (
+                              <code className="block text-[10px] font-mono text-slate-400 mt-0.5" dir="ltr">
+                                {item.id}
+                              </code>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleMoveFeatured(item.id, "up")}
+                            disabled={idx === 0}
+                            aria-label={_t("admin.pages.featuredMoveUp")}
+                            title={_t("admin.pages.featuredMoveUp")}
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveFeatured(item.id, "down")}
+                            disabled={idx === reconciledFeatured.selectedItems.length - 1}
+                            aria-label={_t("admin.pages.featuredMoveDown")}
+                            title={_t("admin.pages.featuredMoveDown")}
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleFeatured(item.id)}
+                            aria-label={_t("admin.pages.featuredRemove")}
+                            title={_t("admin.pages.featuredRemove")}
+                            className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition-colors"
+                          >
+                            <X className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+
+              {/* Section B: Enabled catalog services to star/unstar */}
+              <div className="space-y-2 pt-2 border-t border-slate-800/80">
+                <h3 className="text-xs font-bold text-slate-300">
+                  {_t("admin.pages.featuredCatalogHeading")}
+                </h3>
+                {catalogLoading ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {[0, 1, 2, 3].map((i) => (
+                      <div
+                        key={i}
+                        className="h-14 rounded-xl bg-slate-900/70 border border-slate-800 animate-pulse"
+                      />
+                    ))}
+                  </div>
+                ) : catalogError ? (
+                  <p className="p-3 rounded-xl bg-amber-950/30 border border-amber-500/30 text-[11px] text-amber-200">
+                    {_t("admin.pages.featuredCatalogLoadError")}
+                  </p>
+                ) : reconciledFeatured.availableServices.length === 0 ? (
+                  <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <p className="text-[11px] text-slate-400">
+                      {_t("admin.pages.featuredNoEnabledServices")}
+                    </p>
+                    <Link
+                      href={`/admin/services${query}` as Route}
+                      className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-bold transition-colors"
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{_t("admin.pages.openServicesCatalog")}</span>
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {reconciledFeatured.availableServices.map((svc) => {
+                      const disabledAdd = !svc.selected && atFeaturedCapacity;
+                      return (
+                        <button
+                          key={svc.id}
+                          type="button"
+                          aria-pressed={svc.selected}
+                          disabled={disabledAdd}
+                          onClick={() => handleToggleFeatured(svc.id)}
+                          title={
+                            svc.selected
+                              ? _t("admin.pages.featuredToggleRemove")
+                              : _t("admin.pages.featuredToggleAdd")
+                          }
+                          className={`flex items-center justify-between gap-3 p-3 rounded-xl border text-start transition-all ${
+                            svc.selected
+                              ? "bg-amber-500/15 border-amber-500/50 text-white shadow-sm"
+                              : "bg-slate-900/60 border-slate-800 text-slate-200 hover:border-slate-600"
+                          } ${disabledAdd ? "opacity-45 cursor-not-allowed" : "cursor-pointer"}`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold truncate flex items-center gap-1.5">
+                              {svc.icon ? <span>{svc.icon}</span> : null}
+                              <span className="truncate">{svc.title}</span>
+                            </p>
+                            {svc.price ? (
+                              <p className="text-[10px] text-slate-400 mt-0.5">{svc.price}</p>
+                            ) : null}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {svc.orderIndex !== null && (
+                              <span className="px-1.5 py-0.5 rounded-md bg-amber-500 text-slate-950 text-[10px] font-black tabular-nums">
+                                #{svc.orderIndex + 1}
+                              </span>
+                            )}
+                            <Star
+                              className={`w-4 h-4 transition-colors ${
+                                svc.selected
+                                  ? "text-amber-400 fill-amber-400"
+                                  : "text-slate-500"
+                              }`}
+                              aria-hidden="true"
+                            />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
             <label className="block text-xs font-bold text-slate-300">{_t("ui.s0466")}</label>
             <textarea className={ADMIN_INPUT} rows={3} value={statsText} onChange={(e) => setStatsText(e.target.value)} placeholder={_t("ui.s0030")} />

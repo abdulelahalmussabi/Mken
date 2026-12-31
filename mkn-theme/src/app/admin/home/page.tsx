@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CalendarDays, Contact, ShoppingCart, Sun } from "lucide-react";
+import { AlertTriangle, CalendarDays, Contact, ShoppingCart, Sun } from "lucide-react";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { withAdminClientHref, writeStoredAdminClient } from "@/lib/mken/admin-client";
@@ -174,6 +174,11 @@ export default function AdminHomePage() {
     : (href("/admin/customers?add=1") as Route);
   const owner = !salesOnly;
   const showBooking = isSuperAdmin || saas.hasBooking;
+  const noActivityAlert =
+    data?.alerts.find((alert) => alert.id === "no-approved-activities") || null;
+  const remainingAlerts = data
+    ? data.alerts.filter((alert) => alert.id !== "no-approved-activities")
+    : [];
 
   async function postAction(action: "dismiss-checklist" | "share-booking-link") {
     const params = clientQuery ? `?${clientQuery}` : "";
@@ -273,6 +278,37 @@ export default function AdminHomePage() {
             ))}
           </select>
         </label>
+      )}
+
+      {owner && noActivityAlert && (
+        <section
+          role="alert"
+          aria-label={_t("admin.home.noActivitiesAlertTitle")}
+          className="rounded-3xl border border-amber-500/45 bg-amber-950/40 p-4 sm:p-5 text-amber-50 shadow-lg"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <AlertTriangle
+                className="h-5 w-5 text-amber-300 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <div className="space-y-1">
+                <h2 className="text-sm sm:text-base font-black text-amber-200">
+                  {_t("admin.home.noActivitiesAlertTitle")}
+                </h2>
+                <p className="text-xs text-amber-100/85 leading-relaxed">
+                  {_t("admin.home.noActivitiesAlertDesc")}
+                </p>
+              </div>
+            </div>
+            <Link
+              href={href(noActivityAlert.href)}
+              className="shrink-0 inline-flex min-h-11 items-center justify-center rounded-2xl bg-amber-500 hover:bg-amber-400 px-4 py-2 text-xs font-black text-slate-950 transition-colors"
+            >
+              {_t("admin.home.noActivitiesAlertCta")}
+            </Link>
+          </div>
+        </section>
       )}
 
       {owner && data?.checklist && data.checklist.visible && !checklistHidden && (
@@ -444,11 +480,11 @@ export default function AdminHomePage() {
             </section>
           )}
 
-          {data.alerts.length > 0 && (
+          {remainingAlerts.length > 0 && (
             <section aria-label={_t("ui.s1103")} className="space-y-2">
               <h2 className="text-sm font-black text-white">{_t("ui.s1103")}</h2>
               <ul className="space-y-2">
-                {data.alerts.map((alert) => (
+                {remainingAlerts.map((alert) => (
                   <li key={alert.id}>
                     <Link
                       href={href(alert.href)}
