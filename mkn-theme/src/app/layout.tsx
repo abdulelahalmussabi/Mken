@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import { Suspense } from "react";
+import { preload } from "react-dom";
 import { Cairo } from "next/font/google";
 import { headers } from "next/headers";
 import "./globals.css";
@@ -22,7 +23,8 @@ import {
   buildColorSchemeInitScript,
   type ColorScheme,
 } from "@/lib/mken/color-scheme";
-import { enDictionary, localeMeta, t } from "@/lib/i18n";
+import { localeMeta, t } from "@/lib/i18n";
+import { EN_DICTIONARY_SCRIPT_URL } from "@/lib/i18n/en-asset";
 import { getServerI18n } from "@/lib/i18n/server";
 import {
   PLATFORM_ICON,
@@ -122,6 +124,10 @@ export default async function RootLayout({
     [COLOR_SCHEME_DARK_ENABLED_ATTR]: initialDarkEnabled ? "true" : "false",
   };
 
+  if (locale === "en") {
+    preload(EN_DICTIONARY_SCRIPT_URL, { as: "script", fetchPriority: "high" });
+  }
+
   return (
     <html lang={locale} dir={dir} {...htmlSchemeAttrs} suppressHydrationWarning className={`${cairo.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans bg-theme-main text-foreground selection:bg-emerald-500 selection:text-white transition-colors duration-500">
@@ -134,10 +140,7 @@ export default async function RootLayout({
         <Script id="mken-color-scheme" strategy="beforeInteractive">
           {buildColorSchemeInitScript()}
         </Script>
-        <LanguageProvider
-          initialLocale={locale}
-          initialDictionary={locale === "en" ? enDictionary : undefined}
-        >
+        <LanguageProvider initialLocale={locale}>
           <AdminProvider>
             <AppProvider>
               <ColorSchemeProvider
@@ -156,6 +159,10 @@ export default async function RootLayout({
             </AppProvider>
           </AdminProvider>
         </LanguageProvider>
+        {locale === "en" ? (
+          // eslint-disable-next-line @next/next/no-sync-scripts
+          <script src={EN_DICTIONARY_SCRIPT_URL} />
+        ) : null}
       </body>
     </html>
   );
