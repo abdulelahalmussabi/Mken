@@ -26,6 +26,7 @@ import {
   WhatsappTemplatesTab,
   WhatsappUsageTab,
 } from "@/components/admin/WhatsappMerchantPanels";
+import PlatformWhatsappStatusCard from "@/components/admin/PlatformWhatsappStatusCard";
 import {
   MessageCircle,
   RefreshCw,
@@ -166,7 +167,13 @@ export default function AdminMessagesPage() {
   }, [tenant, tenantQuery, isSuperAdmin, saas.hasWhatsApp, authLoading]);
 
   useEffect(() => {
-    load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   const remove = async (id: string) => {
@@ -446,6 +453,8 @@ export default function AdminMessagesPage() {
             </div>
           </div>
         </div>
+
+        {isSuperAdmin && <PlatformWhatsappStatusCard />}
 
         {waConfig && tenant && (
           <WhatsappConnectionBanner

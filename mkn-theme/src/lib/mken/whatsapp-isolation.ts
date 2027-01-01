@@ -190,9 +190,25 @@ export function evaluateConnectionState(
   };
 }
 
+export function isMissingRelationError(
+  error: { code?: string | null; message?: string | null } | null | undefined
+): boolean {
+  if (!error) return false;
+  const code = String(error.code || "").toUpperCase();
+  const msg = String(error.message || "").toLowerCase();
+  return (
+    code === "42P01" ||
+    code === "PGRST205" ||
+    msg.includes("does not exist") ||
+    msg.includes("could not find the table") ||
+    msg.includes("schema cache")
+  );
+}
+
 /**
  * Verifies that `phoneNumberId` and `wabaId` are not already claimed by another merchant.
  * Checks both `mken_whatsapp_channels` (if migrated) and `mken_saas_clients.config_data`.
+ * Fails closed when database verification fails.
  */
 export async function assertMetaAssetsUnique(
   db: SupabaseClient,
@@ -204,7 +220,7 @@ export async function assertMetaAssetsUnique(
   const wabaId = (assets.wabaId || "").trim();
   if (!phoneNumberId && !wabaId) return { ok: true };
 
-  // 1. Check dedicated channel registry if table exists
+  // 1. Check dedicated channel registry if table exists (fail closed on non-missing-table errors)
   try {
     if (phoneNumberId) {
       const { data, error } = await db
@@ -213,6 +229,12 @@ export async function assertMetaAssetsUnique(
         .eq("phone_number_id", phoneNumberId)
         .neq("tenant_slug", slug)
         .limit(1);
+      if (error && !isMissingRelationError(error)) {
+        return {
+          ok: false,
+          error: "تعذّر التحقق من تفرّد Phone Number ID في سجل القنوات. يُرجى المحاولة لاحقاً.",
+        };
+      }
       if (!error && Array.isArray(data) && data.length > 0) {
         return {
           ok: false,
@@ -227,6 +249,12 @@ export async function assertMetaAssetsUnique(
         .eq("waba_id", wabaId)
         .neq("tenant_slug", slug)
         .limit(1);
+      if (error && !isMissingRelationError(error)) {
+        return {
+          ok: false,
+          error: "تعذّر التحقق من تفرّد WABA ID في سجل القنوات. يُرجى المحاولة لاحقاً.",
+        };
+      }
       if (!error && Array.isArray(data) && data.length > 0) {
         return {
           ok: false,
@@ -235,14 +263,31 @@ export async function assertMetaAssetsUnique(
       }
     }
   } catch {
-    // Table may not exist yet in production; continue to config_data check.
+    return {
+      ok: false,
+      error: "تعذّر التحقق من تفرّد أصول واتساب ميتا في سجل القنوات.",
+    };
   }
 
-  // 2. Always check authoritative config_data across tenants
-  const { data: rows, error: rowsErr } = await db
-    .from(TENANT_TABLE)
-    .select("tenant_slug, config_data");
-  if (rowsErr || !Array.isArray(rows)) return { ok: true };
+  // 2. Always check authoritative config_data across tenants (fail closed on query failure)
+  let rows: unknown;
+  let rowsErr: { code?: string; message?: string } | null = null;
+  try {
+    const res = await db.from(TENANT_TABLE).select("tenant_slug, config_data");
+    rows = res.data;
+    rowsErr = res.error;
+  } catch {
+    return {
+      ok: false,
+      error: "تعذّر التحقق من تفرّد أصول واتساب ميتا في قاعدة البيانات. يُرجى المحاولة لاحقاً.",
+    };
+  }
+  if (rowsErr || !Array.isArray(rows)) {
+    return {
+      ok: false,
+      error: "تعذّر التحقق من تفرّد أصول واتساب ميتا في قاعدة البيانات. يُرجى المحاولة لاحقاً.",
+    };
+  }
 
   for (const raw of rows) {
     const row = raw as { tenant_slug?: string; config_data?: Record<string, unknown> };
@@ -269,6 +314,177 @@ export async function assertMetaAssetsUnique(
   }
 
   return { ok: true };
+}
+
+interface PlatformPinRecord {
+  tenant_slug?: string | null;
+  display_phone_number?: string | null;
+  phone_number_id?: string | null;
+  waba_id?: string | null;
+}
+
+/**
+ * Protects Mken's pinned platform WhatsApp channel (`mken_whatsapp_platform_channel`)
+ * during WhatsApp settings saves:
+ * - Rejects any merchant claiming the platform's phoneNumberId or wabaId.
+ * - Rejects altering `default`'s provider, phoneNumberId, wabaId, or displayPhoneNumber
+ *   away from the pinned channel.
+ * - If the pin table does not exist yet (migration not applied) or no pin row exists,
+ *   existing saving continues unchanged.
+ */
+export async function assertPlatformWhatsappPinForSave(
+  db: SupabaseClient | null,
+  input: {
+    tenantSlug: string;
+    provider: string;
+    phoneNumberId: string;
+    wabaId: string;
+    displayPhoneNumber: string;
+    explicitWabaId?: boolean;
+  }
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const slug = safeSlug(input.tenantSlug);
+  const nextPhoneNumberId = (input.phoneNumberId || "").trim();
+  const nextWabaId = (input.wabaId || "").trim();
+  const nextDisplayDigits = String(input.displayPhoneNumber || "").replace(/\D/g, "");
+
+  // A merchant saving non-Meta settings (no phoneNumberId and no wabaId) cannot claim platform Meta assets.
+  if (slug !== "default" && !nextPhoneNumberId && !nextWabaId) {
+    return { ok: true };
+  }
+
+  if (!db) {
+    if (nextPhoneNumberId || nextWabaId) {
+      return {
+        ok: false,
+        error: "تعذّر التحقق من تثبيت قناة واتساب المنصة لأن قاعدة البيانات غير مهيأة على الخادم.",
+      };
+    }
+    return { ok: true };
+  }
+
+  let pinRow: PlatformPinRecord | null = null;
+  try {
+    const { data, error } = await db
+      .from("mken_whatsapp_platform_channel")
+      .select("tenant_slug, display_phone_number, phone_number_id, waba_id")
+      .eq("id", true)
+      .limit(1);
+
+    if (error) {
+      if (isMissingRelationError(error)) {
+        return { ok: true };
+      }
+      return {
+        ok: false,
+        error: "تعذّر التحقق من تثبيت قناة واتساب المنصة في قاعدة البيانات.",
+      };
+    }
+    const rows = Array.isArray(data) ? (data as PlatformPinRecord[]) : [];
+    pinRow = rows[0] || null;
+  } catch {
+    return {
+      ok: false,
+      error: "تعذّر التحقق من تثبيت قناة واتساب المنصة في قاعدة البيانات.",
+    };
+  }
+
+  if (!pinRow) return { ok: true };
+
+  const pinSlug = safeSlug(String(pinRow.tenant_slug || "")) || "default";
+  const pinPhoneId = String(pinRow.phone_number_id || "").trim();
+  const pinWabaId = String(pinRow.waba_id || "").trim();
+  const pinDisplayDigits = String(pinRow.display_phone_number || "").replace(/\D/g, "");
+
+  if (slug === pinSlug) {
+    if (input.provider !== "whatsapp_business") {
+      return {
+        ok: false,
+        error: "لا يمكن تغيير مزوّد قناة واتساب منصة مكّن المثبّتة عن WhatsApp Cloud API.",
+      };
+    }
+    if (pinPhoneId && nextPhoneNumberId !== pinPhoneId) {
+      return {
+        ok: false,
+        error: "لا يمكن تغيير Phone Number ID الخاص بقناة واتساب منصة مكّن المثبّتة.",
+      };
+    }
+    if (
+      pinWabaId &&
+      ((nextWabaId && nextWabaId !== pinWabaId) || (input.explicitWabaId && nextWabaId !== pinWabaId))
+    ) {
+      return {
+        ok: false,
+        error: "لا يمكن تغيير WABA ID الخاص بقناة واتساب منصة مكّن المثبّتة.",
+      };
+    }
+    if (nextDisplayDigits && pinDisplayDigits && nextDisplayDigits !== pinDisplayDigits) {
+      return {
+        ok: false,
+        error: "لا يمكن تغيير رقم العرض الخاص بقناة واتساب منصة مكّن المثبّتة.",
+      };
+    }
+    return { ok: true };
+  }
+
+  if (pinPhoneId && nextPhoneNumberId && nextPhoneNumberId === pinPhoneId) {
+    return {
+      ok: false,
+      error: "هذا الـ Phone Number ID محجوز لقناة واتساب منصة مكّن ولا يمكن ربطه بمنشأة أخرى.",
+    };
+  }
+
+  if (pinWabaId && nextWabaId && nextWabaId === pinWabaId) {
+    return {
+      ok: false,
+      error: "هذا الـ WABA ID محجوز لقناة واتساب منصة مكّن ولا يمكن ربطه بمنشأة أخرى.",
+    };
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Prevents disconnecting the pinned `default` platform channel through the merchant disconnect flow.
+ * If the pin table is not migrated yet or no pin row exists, existing behavior is preserved.
+ */
+export async function assertPlatformWhatsappPinAllowsDisconnect(
+  db: SupabaseClient | null,
+  tenantSlug: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const slug = safeSlug(tenantSlug);
+  if (slug !== "default" || !db) return { ok: true };
+
+  try {
+    const { data, error } = await db
+      .from("mken_whatsapp_platform_channel")
+      .select("tenant_slug")
+      .eq("id", true)
+      .limit(1);
+
+    if (error) {
+      if (isMissingRelationError(error)) return { ok: true };
+      return {
+        ok: false,
+        error: "تعذّر التحقق من تثبيت قناة واتساب المنصة قبل فصل القناة.",
+      };
+    }
+
+    const rows = Array.isArray(data) ? (data as PlatformPinRecord[]) : [];
+    const pinRow = rows[0];
+    if (pinRow && safeSlug(String(pinRow.tenant_slug || "")) === "default") {
+      return {
+        ok: false,
+        error: "لا يمكن فصل قناة واتساب منصة مكّن المثبّتة من مسار إعدادات التاجر.",
+      };
+    }
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      error: "تعذّر التحقق من تثبيت قناة واتساب المنصة قبل فصل القناة.",
+    };
+  }
 }
 
 /**
