@@ -1,7 +1,15 @@
 import { DEFAULT_LOCALE, type Locale } from "./config";
 import { arDictionary, type TranslationKey } from "./dictionaries/ar";
 import { enDictionary } from "./dictionaries/en";
-import { translateFromDictionary, type TranslationParams } from "./translator";
+import {
+  SSR_EN_DICT_SYMBOL,
+  translateFromDictionary,
+  type TranslationParams,
+} from "./translator";
+
+if (typeof window === "undefined") {
+  (globalThis as Record<symbol, unknown>)[SSR_EN_DICT_SYMBOL] = enDictionary;
+}
 
 export { arDictionary, enDictionary, type TranslationKey, type TranslationParams };
 

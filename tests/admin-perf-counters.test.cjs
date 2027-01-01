@@ -408,15 +408,34 @@ describe("Operator-used admin pages: no authLoading gate on initial fetch, dedup
 });
 
 describe("i18n client bundle split: non-active locale loaded lazily", () => {
-  it("keeps English dictionary lazy via dynamic import and keeps core client providers off @/lib/i18n barrel", () => {
+  it("keeps English dictionary out of RootLayout RSC props, preloads only for en, and keeps core client providers off @/lib/i18n barrel", () => {
     const layoutSrc = read("mkn-theme/src/app/layout.tsx");
-    assert.ok(layoutSrc.includes('initialDictionary={locale === "en" ? enDictionary : undefined}'));
+    assert.equal(
+      layoutSrc.includes("initialDictionary"),
+      false,
+      "RootLayout must not pass initialDictionary into the RSC payload"
+    );
+    assert.equal(
+      layoutSrc.includes("enDictionary"),
+      false,
+      "RootLayout must not inline enDictionary into LanguageProvider props"
+    );
+    assert.ok(
+      layoutSrc.includes("EN_DICTIONARY_SCRIPT_URL") &&
+        layoutSrc.includes('locale === "en"'),
+      "RootLayout must preload and load the English dictionary asset only when locale === \"en\""
+    );
 
     const langCtxSrc = read("mkn-theme/src/context/LanguageContext.tsx");
     assert.equal(
       langCtxSrc.includes("dictionaries/en"),
       false,
       "LanguageContext must not statically import the English dictionary"
+    );
+    assert.equal(
+      langCtxSrc.includes("initialDictionary"),
+      false,
+      "LanguageContext must not accept an unused initialDictionary prop"
     );
     assert.ok(langCtxSrc.includes("loadClientDictionary"));
 

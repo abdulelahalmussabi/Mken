@@ -21,7 +21,7 @@ import {
   registerClientDictionary,
 } from "@/lib/i18n/client-registry";
 import { arDictionary, type TranslationKey } from "@/lib/i18n/dictionaries/ar";
-import type { TranslationDictionary, TranslationParams } from "@/lib/i18n/translator";
+import type { TranslationParams } from "@/lib/i18n/translator";
 
 // Register the default Arabic dictionary synchronously so SSR/hydration on default
 // Arabic routes (including /admin/**) needs no extra chunk, while English stays lazy.
@@ -111,16 +111,11 @@ async function persistAccountLocaleInBackground(locale: Locale, pathname: string
 
 export function LanguageProvider({
   initialLocale = DEFAULT_LOCALE,
-  initialDictionary,
   children,
 }: {
   initialLocale?: Locale;
-  initialDictionary?: TranslationDictionary;
   children: React.ReactNode;
 }) {
-  if (initialDictionary && !getRegisteredDictionary(initialLocale)) {
-    registerClientDictionary(initialLocale, initialDictionary);
-  }
   const pathname = usePathname() || "/";
   const router = useRouter();
   const [locale, setLocaleState] = useState<Locale>(initialLocale);
