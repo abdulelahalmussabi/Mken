@@ -28,13 +28,13 @@ import {
   LOCALE_COOKIE,
   LOCALE_HEADER,
   PATHNAME_HEADER,
-  cookieDomainForHost,
   localeDir,
   normalizeLocale,
   resolveLocale,
   t,
   type Locale,
 } from "@/lib/i18n";
+import { applyLocaleCookie } from "@/lib/i18n/cookie-response";
 
 function serviceNotFoundResponse(locale: Locale = "ar"): NextResponse {
   const dir = localeDir(locale);
@@ -234,14 +234,8 @@ export async function proxy(request: NextRequest) {
     if (res?.headers && typeof res.headers.set === "function") {
       res.headers.set(LOCALE_HEADER, resolvedLocale);
     }
-    if (queryLocale && res?.cookies && typeof res.cookies.set === "function") {
-      res.cookies.set(LOCALE_COOKIE, queryLocale, {
-        path: "/",
-        maxAge: 60 * 60 * 24 * 365,
-        sameSite: "lax",
-        secure: url.protocol === "https:",
-        domain: cookieDomainForHost(request.headers.get("host")),
-      });
+    if (queryLocale) {
+      applyLocaleCookie(res, queryLocale, request);
     }
     return res;
   };

@@ -13,12 +13,30 @@ import { readAdminSession, sha256Hex } from "@/lib/auth/session";
 import {
   OPERATOR_FORBIDDEN_MESSAGE,
   buildWebPageOnlySubscriptionConfig,
+  operatorScopedRequestAllowed,
 } from "@/lib/auth/operator-scope";
 import { isReservedSlug, isValidTenantSlugPattern } from "@/lib/mken/reserved-slugs";
 import type { ClientRecord } from "@/types/database";
 import { resolveBoundTenant } from "@/lib/mken/bound-host";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Keeps the `/api/clients` directory response compact and well below serverless
+ * payload limits by omitting inline `data:` image blobs (single-tenant pages
+ * load full logos via `/api/settings` or `/api/clients/[slug]`).
+ */
+function directoryClientView(client: ClientRecord) {
+  const safe = adminClientView(client);
+  return {
+    ...safe,
+    logo: typeof safe.logo === "string" && safe.logo.startsWith("data:") ? "" : safe.logo,
+    heroImage:
+      typeof safe.heroImage === "string" && safe.heroImage.startsWith("data:")
+        ? ""
+        : safe.heroImage,
+  };
+}
 
 export async function GET(request: Request) {
   const session = await readAdminSession();
@@ -29,23 +47,45 @@ export async function GET(request: Request) {
     );
   }
 
-  const tenants = (await fetchTenants()) || [];
-  const missingSeeds = DEFAULT_CLIENTS.filter(
-    (seed) => !tenants.some((client) => client.slug === seed.slug)
-  );
-  const list = [...tenants, ...missingSeeds];
-  const bound = await resolveBoundTenant(request);
-  const scoped = bound
-    ? list.filter((client) => client.slug === bound)
-    : session.role === "super" || session.role === "operator"
-      ? list
-      : list.filter((client) => client.slug === session.clientSlug);
+  if (session.role === "operator" && !operatorScopedRequestAllowed("/api/clients", "GET")) {
+    return NextResponse.json(
+      { success: false, message: OPERATOR_FORBIDDEN_MESSAGE },
+      { status: 403 }
+    );
+  }
 
-  return NextResponse.json({
-    success: true,
-    clients: scoped.map(adminClientView),
-    source: tenants.length > 0 ? "database" : "default",
-  });
+  try {
+    const bound = await resolveBoundTenant(request);
+    if (bound && session.role === "operator") {
+      return NextResponse.json(
+        { success: false, message: OPERATOR_FORBIDDEN_MESSAGE },
+        { status: 403 }
+      );
+    }
+
+    const tenants = (await fetchTenants()) || [];
+    const missingSeeds = DEFAULT_CLIENTS.filter(
+      (seed) => !tenants.some((client) => client.slug === seed.slug)
+    );
+    const list = [...tenants, ...missingSeeds];
+    const scoped = bound
+      ? list.filter((client) => client.slug === bound)
+      : session.role === "super" || session.role === "operator"
+        ? list
+        : list.filter((client) => client.slug === session.clientSlug);
+
+    return NextResponse.json({
+      success: true,
+      clients: scoped.map(directoryClientView),
+      source: tenants.length > 0 ? "database" : "default",
+    });
+  } catch (err) {
+    console.error("GET /api/clients failed", err);
+    return NextResponse.json(
+      { success: false, message: "تعذّر تحميل قائمة المنشآت" },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(request: Request) {

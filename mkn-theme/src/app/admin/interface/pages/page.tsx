@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
-import { ArrowDown, ArrowUp, EyeOff, FileText, LayoutGrid, Pencil, Save, Star, X } from "lucide-react";
+import { ArrowDown, ArrowUp, EyeOff, FileText, LayoutGrid, Pencil, RefreshCw, Save, Star, X } from "lucide-react";
 import { ADMIN_INPUT, useAdminTenant } from "@/components/AdminPageTabs";
 import { MediaUploadButton } from "@/components/admin/MediaUploadButton";
 import { useApp } from "@/context/AppContext";
 import { consumeAdminJson } from "@/lib/mken/admin-prefetch";
 import type { ResolvedService } from "@/lib/mken/catalog";
+import type { TranslationKey } from "@/lib/i18n";
 import {
   MAX_FEATURED_PICKER_SERVICES,
   moveFeaturedService,
@@ -30,6 +31,22 @@ import {
   type ToggleablePageId,
 } from "@/lib/mken/pages";
 import { useLanguage } from "@/context/LanguageContext";
+
+const PAGE_LABEL_KEYS: Record<StorefrontPageId, TranslationKey> = {
+  home: "admin.pages.meta.home.label",
+  about: "admin.pages.meta.about.label",
+  services: "admin.pages.meta.services.label",
+  work: "admin.pages.meta.work.label",
+  contact: "admin.pages.meta.contact.label",
+};
+
+const PAGE_DESC_KEYS: Record<StorefrontPageId, TranslationKey> = {
+  home: "admin.pages.meta.home.desc",
+  about: "admin.pages.meta.about.desc",
+  services: "admin.pages.meta.services.desc",
+  work: "admin.pages.meta.work.desc",
+  contact: "admin.pages.meta.contact.desc",
+};
 
 function Toggle({
   on,
@@ -78,8 +95,19 @@ function parseLines(text: string, keys: string[]): Array<Record<string, string>>
 export default function InterfacePagesPage() {
   const { t: _t } = useLanguage();
   const tRef = useRef(_t);
-  tRef.current = _t;
-  const { tenant, query, authLoading } = useAdminTenant();
+  useEffect(() => {
+    tRef.current = _t;
+  }, [_t]);
+  const {
+    tenant,
+    query,
+    authLoading,
+    clients,
+    clientsLoading,
+    clientsError,
+    refreshClients,
+    isOperator,
+  } = useAdminTenant();
   const { showToast } = useApp();
   const [pages, setPages] = useState<StorefrontPagesPublic>(emptyPages());
   const [loadedTenant, setLoadedTenant] = useState("");
@@ -88,7 +116,9 @@ export default function InterfacePagesPage() {
   const [error, setError] = useState("");
   const lastFetchedTenantRef = useRef("");
   const authLoadingRef = useRef(authLoading);
-  authLoadingRef.current = authLoading;
+  useEffect(() => {
+    authLoadingRef.current = authLoading;
+  }, [authLoading]);
   const [heroStyle, setHeroStyle] = useState<HeroStyle>("card");
   const [headerSize, setHeaderSize] = useState<HeaderSize>("default");
   const [heroVideoUrl, setHeroVideoUrl] = useState("");
@@ -152,7 +182,15 @@ export default function InterfacePagesPage() {
   };
 
   const load = useCallback(async () => {
-    if (!tenant) return;
+    if (!tenant) {
+      if (authLoadingRef.current) return;
+      lastFetchedTenantRef.current = "";
+      setLoadedTenant("");
+      setLoading(false);
+      setCatalogLoading(false);
+      setError("");
+      return;
+    }
     if (lastFetchedTenantRef.current === tenant) return;
     lastFetchedTenantRef.current = tenant;
     setLoading(true);
@@ -180,7 +218,7 @@ export default function InterfacePagesPage() {
     if (!pagesResult) {
       setError(tRef.current("ui.s0948"));
     } else if (!pagesResult.ok || !pagesResult.data?.success || !pagesResult.data.pages) {
-      setError(pagesResult.data?.message || "تعذّر تحميل الصفحات");
+      setError(pagesResult.data?.message || tRef.current("admin.pages.loadFailed"));
     } else {
       hydrate(pagesResult.data.pages);
       setLoadedTenant(tenant);
@@ -261,7 +299,7 @@ export default function InterfacePagesPage() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        showToast(data.message || "تعذّر الحفظ", "error");
+        showToast(data.message || tRef.current("admin.pages.saveFailed"), "error");
         return;
       }
       hydrate(data.pages);
@@ -275,7 +313,13 @@ export default function InterfacePagesPage() {
 
   const togglePage = async (id: ToggleablePageId, next: boolean) => {
     const name = resolvePageLabel({ labels: labelDrafts }, id);
-    await put({ enabled: { [id]: next } }, next ? `تم فتح صفحة ${name}` : `تم إغلاق صفحة ${name}`, `toggle-${id}`);
+    await put(
+      { enabled: { [id]: next } },
+      next
+        ? _t("admin.pages.toastOpened", { name })
+        : _t("admin.pages.toastClosed", { name }),
+      `toggle-${id}`
+    );
   };
 
   const labelsPayload = () => {
@@ -300,7 +344,29 @@ export default function InterfacePagesPage() {
           </div>
         </div>
 
-        {showInitialSkeleton ? (
+        {!tenant && !authLoading ? (
+          clientsLoading ? (
+            <div className="h-32 rounded-2xl bg-slate-950 border border-slate-800 animate-pulse" />
+          ) : clientsError && clients.length === 0 ? (
+            <div className="p-4 rounded-2xl bg-rose-950/30 border border-rose-800/50 text-rose-200 text-xs flex flex-wrap items-center justify-between gap-3">
+              <span className="font-bold">{_t("admin.clients.loadError")}</span>
+              <button
+                type="button"
+                onClick={() => void refreshClients()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-100 font-bold cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{_t("admin.clients.retryBtn")}</span>
+              </button>
+            </div>
+          ) : clients.length === 0 ? (
+            <p className="text-sm text-amber-200 font-bold">
+              {isOperator ? _t("admin.clients.emptyOperatorHint") : _t("admin.clients.emptyList")}
+            </p>
+          ) : (
+            <p className="text-sm text-slate-300 font-bold">{_t("admin.pages.selectTenantHint")}</p>
+          )
+        ) : !tenant || showInitialSkeleton ? (
           <div className="h-32 rounded-2xl bg-slate-950 border border-slate-800 animate-pulse" />
         ) : error ? (
           <p className="text-sm text-rose-300 font-bold">{error}</p>
@@ -314,6 +380,8 @@ export default function InterfacePagesPage() {
           >
             {STOREFRONT_PAGE_IDS.map((id) => {
               const meta = STOREFRONT_PAGE_META[id];
+              const pageLabel = _t(PAGE_LABEL_KEYS[id]);
+              const pageDesc = _t(PAGE_DESC_KEYS[id]);
               const on = pages.enabled[id];
               const locked = meta.locked;
               return (
@@ -322,7 +390,17 @@ export default function InterfacePagesPage() {
                   className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-slate-950 border border-slate-800"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-bold text-amber-400/90 mb-1.5">{_t("ui.s0405")}</p>
+                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                      <p className="text-[11px] font-bold text-amber-400/90">
+                        {_t("admin.pages.menuNameLabel", { page: pageLabel })}
+                      </p>
+                      <span
+                        data-testid={`page-merchant-content-badge-${id}`}
+                        className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-semibold text-slate-300"
+                      >
+                        {_t("admin.pages.merchantContentBadge")}
+                      </span>
+                    </div>
                     <div className="flex items-center gap-2">
                       <Pencil className="w-4 h-4 text-amber-400 shrink-0" />
                       <input
@@ -331,7 +409,7 @@ export default function InterfacePagesPage() {
                         onChange={(e) => setLabelDrafts((prev) => ({ ...prev, [id]: e.target.value }))}
                         placeholder={meta.label}
                         maxLength={40}
-                        aria-label={`اسم قائمة ${meta.label}`}
+                        aria-label={_t("admin.pages.menuNameAria", { page: pageLabel })}
                       />
                       {locked ? <span className="text-[10px] text-slate-500 shrink-0">{_t("ui.s1340")}</span> : null}
                       {!on && !locked ? (
@@ -340,7 +418,12 @@ export default function InterfacePagesPage() {
                         </span>
                       ) : null}
                     </div>
-                    <p className="text-[11px] text-slate-400 mt-1">{meta.description}</p>
+                    <p
+                      data-testid={`page-meta-desc-${id}`}
+                      className="text-[11px] text-slate-400 mt-1"
+                    >
+                      {pageDesc}
+                    </p>
                   </div>
                   <Toggle
                     on={on}
@@ -365,7 +448,7 @@ export default function InterfacePagesPage() {
         )}
       </div>
 
-      {!showInitialSkeleton && !error ? (
+      {tenant && !showInitialSkeleton && !error ? (
         <>
           <form
             onSubmit={(e) => {

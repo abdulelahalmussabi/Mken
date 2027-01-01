@@ -2,11 +2,10 @@ import { NextResponse } from "next/server";
 import { clearSessionCookie, readAdminSession } from "@/lib/auth/session";
 import { featuresForSession, subscriptionNoticeForSession } from "@/lib/mken/saas-guard";
 import {
-  LOCALE_COOKIE,
-  cookieDomainForHost,
   normalizeLocale,
   t,
 } from "@/lib/i18n";
+import { applyLocaleCookie } from "@/lib/i18n/cookie-response";
 import { getRequestLocale } from "@/lib/i18n/server";
 import { readUserLocalePreference, saveUserLocalePreference } from "@/lib/i18n/user-locale-store";
 
@@ -54,14 +53,7 @@ export async function PATCH(request: Request) {
       persisted: result.persisted,
       fallbackCookieOnly: result.fallbackCookieOnly,
     });
-    const host = request.headers.get("host");
-    response.cookies.set(LOCALE_COOKIE, locale, {
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      domain: cookieDomainForHost(host),
-    });
+    applyLocaleCookie(response, locale, request);
     return response;
   } catch {
     return NextResponse.json(

@@ -93,7 +93,11 @@
 
   function persist(locale) {
     var secure = window.location.protocol === "https:" ? "; Secure" : "";
-    document.cookie = COOKIE_KEY + "=" + locale + "; Path=/; Max-Age=31536000; SameSite=Lax" + cookieDomain() + secure;
+    var domainAttr = cookieDomain();
+    if (domainAttr) {
+      document.cookie = COOKIE_KEY + "=; Path=/; Max-Age=0; SameSite=Lax" + secure;
+    }
+    document.cookie = COOKIE_KEY + "=" + locale + "; Path=/; Max-Age=31536000; SameSite=Lax" + domainAttr + secure;
     try {
       window.localStorage.setItem(STORAGE_KEY, locale);
     } catch {

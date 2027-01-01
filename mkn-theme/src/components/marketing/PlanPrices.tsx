@@ -90,13 +90,26 @@ const PLAN_COPY_EN: Record<
   },
 };
 
-function localizedPlanCopy(plan: PlanDefinition, locale: Locale) {
+function localizedPlanCopy(
+  plan: PlanDefinition,
+  locale: Locale,
+  t: ReturnType<typeof useLanguage>["t"]
+) {
+  const badge = plan.capabilities.pageOnly
+    ? t("public.pricing.saverBadge")
+    : plan.id === "ultra"
+      ? t("public.pricing.ultraBadge")
+      : plan.id === "ultimate"
+        ? t("public.pricing.ultimateBadge")
+        : locale === "en"
+          ? PLAN_COPY_EN[plan.id].badge
+          : plan.badgeAr;
   if (locale === "en") {
     const en = PLAN_COPY_EN[plan.id];
     return {
       name: en.name,
       tagline: en.tagline,
-      badge: en.badge,
+      badge,
       features: en.features,
       exclusions: en.exclusions,
     };
@@ -104,7 +117,7 @@ function localizedPlanCopy(plan: PlanDefinition, locale: Locale) {
   return {
     name: plan.nameAr,
     tagline: plan.taglineAr,
-    badge: plan.badgeAr,
+    badge,
     features: plan.featuresAr,
     exclusions: plan.exclusionsAr,
   };
@@ -188,7 +201,7 @@ export function PlanPrices({ heading = "h2" }: { heading?: "h1" | "h2" }) {
         {/* 4 Unified Plan Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">
           {PLANS_CATALOG.map((plan) => {
-            const copy = localizedPlanCopy(plan, locale);
+            const copy = localizedPlanCopy(plan, locale, t);
             const effectiveCycle = getEffectiveBillingCycle(plan.id, cycle);
             const priceSar = getPlanPriceSar(plan.id, effectiveCycle);
             const fullYearAtMonthly =

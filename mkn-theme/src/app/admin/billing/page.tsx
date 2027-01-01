@@ -773,7 +773,13 @@ function BillingPageInner() {
                     </span>
                     {plan.badgeAr && (
                       <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
-                        {plan.capabilities.pageOnly ? _t("public.pricing.saverBadge") : plan.badgeAr}
+                        {plan.capabilities.pageOnly
+                          ? _t("public.pricing.saverBadge")
+                          : plan.id === "ultra"
+                            ? _t("public.pricing.ultraBadge")
+                            : plan.id === "ultimate"
+                              ? _t("public.pricing.ultimateBadge")
+                              : plan.badgeAr}
                       </span>
                     )}
                   </div>
