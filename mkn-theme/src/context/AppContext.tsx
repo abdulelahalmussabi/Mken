@@ -4,7 +4,11 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Order, Message, Profile } from "@/types/database";
 import { profileFromAuthUser } from "@/lib/auth/visitor-oauth";
-import { useLanguage } from "@/context/LanguageContext";
+import {
+  LOCALE_CHANGED_EVENT,
+  hasExplicitClientLocaleChoice,
+  useLanguage,
+} from "@/context/LanguageContext";
 import { normalizeLocale } from "@/lib/i18n/config";
 import {
   groupMessages,
@@ -87,7 +91,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const sessionUser = result.data.session?.user;
         setUser(sessionUser ? profileFromAuthUser(sessionUser) : null);
         const metaLoc = normalizeLocale(sessionUser?.user_metadata?.preferred_locale);
-        if (metaLoc && typeof window !== "undefined" && !new URLSearchParams(window.location.search).get("lang")) {
+        if (metaLoc && typeof window !== "undefined" && !hasExplicitClientLocaleChoice()) {
           setLocale(metaLoc, { skipAccountSync: true });
         }
         setAuthReady(true);
@@ -104,6 +108,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubscribe?.();
     };
   }, []);
+
+  useEffect(() => {
+    if (!userId || typeof window === "undefined") return;
+    const onLocaleChanged = (event: Event) => {
+      const nextLoc = normalizeLocale(
+        (event as CustomEvent<{ locale?: unknown }>).detail?.locale
+      );
+      if (!nextLoc) return;
+      void browserSupabase()
+        .then(async (supabase) => {
+          await supabase.auth.updateUser({ data: { preferred_locale: nextLoc } }).catch(() => {});
+          await supabase
+            .from("profiles")
+            .update({ preferred_locale: nextLoc })
+            .eq("id", userId)
+            .then(() => {}, () => {});
+        })
+        .catch(() => {});
+    };
+    window.addEventListener(LOCALE_CHANGED_EVENT, onLocaleChanged);
+    return () => {
+      window.removeEventListener(LOCALE_CHANGED_EVENT, onLocaleChanged);
+    };
+  }, [userId]);
 
   useEffect(() => {
     if (!userId) {

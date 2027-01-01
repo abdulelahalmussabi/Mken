@@ -8,7 +8,8 @@ import {
   readStaffSession,
 } from "@/lib/auth/session";
 import { staffHasSalesAccess, staffHomePath } from "@/lib/mken/admin-landing";
-import { LOCALE_COOKIE, cookieDomainForHost, normalizeLocale, t } from "@/lib/i18n";
+import { normalizeLocale, t } from "@/lib/i18n";
+import { applyLocaleCookie } from "@/lib/i18n/cookie-response";
 import { getRequestLocale } from "@/lib/i18n/server";
 import { readUserLocalePreference, saveUserLocalePreference } from "@/lib/i18n/user-locale-store";
 
@@ -66,13 +67,7 @@ export async function PATCH(request: Request) {
       persisted: result.persisted,
       fallbackCookieOnly: result.fallbackCookieOnly,
     });
-    response.cookies.set(LOCALE_COOKIE, locale, {
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      domain: cookieDomainForHost(request.headers.get("host")),
-    });
+    applyLocaleCookie(response, locale, request);
     return response;
   } catch {
     return NextResponse.json(

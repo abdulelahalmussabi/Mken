@@ -40,6 +40,17 @@ export interface LanguageContextValue {
 
 const LanguageContext = createContext<LanguageContextValue | undefined>(undefined);
 
+export const LOCALE_CHANGED_EVENT = "mken:locale-changed";
+
+function readQueryLocale(): Locale | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return normalizeLocale(new URLSearchParams(window.location.search).get("lang"));
+  } catch {
+    return null;
+  }
+}
+
 function readCookieLocale(): Locale | null {
   if (typeof document === "undefined") return null;
   const match = document.cookie.match(/(?:^|;\s*)mkn_lang=([^;]+)/);
@@ -55,10 +66,24 @@ function readStorageLocale(): Locale | null {
   }
 }
 
+/**
+ * Returns true when the browser/URL already holds an explicit user locale choice
+ * (`?lang=`, `mkn_lang` cookie, or `localStorage.mkn_lang`). Used by session
+ * providers so stale account metadata never reverts an explicit switch made on
+ * the public homepage or another surface.
+ */
+export function hasExplicitClientLocaleChoice(): boolean {
+  return Boolean(readQueryLocale() || readCookieLocale() || readStorageLocale());
+}
+
 export function writeClientLocalePersistence(locale: Locale): void {
   if (typeof document !== "undefined") {
     const domain = cookieDomainForHost(window.location.hostname);
     const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    if (domain) {
+      // Clear any stale host-only `mkn_lang` cookie so `.mken.live` stays authoritative across reloads.
+      document.cookie = `${LOCALE_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+    }
     const domainAttr = domain ? `; Domain=${domain}` : "";
     document.cookie = `${LOCALE_COOKIE}=${locale}; Path=/; Max-Age=31536000; SameSite=Lax${domainAttr}${secure}`;
     document.documentElement.lang = locale;
@@ -73,37 +98,17 @@ export function writeClientLocalePersistence(locale: Locale): void {
   }
 }
 
-async function persistAccountLocaleInBackground(locale: Locale, pathname: string): Promise<void> {
+async function persistAccountLocaleInBackground(locale: Locale): Promise<void> {
   try {
-    if (pathname.startsWith("/admin")) {
-      await fetch("/api/admin/session", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ locale }),
-      });
-      return;
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent(LOCALE_CHANGED_EVENT, { detail: { locale } }));
     }
-    if (pathname.startsWith("/staff")) {
-      await fetch("/api/staff/session", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ locale }),
-      });
-      return;
-    }
-    if (pathname.startsWith("/dashboard")) {
-      const { supabase } = await import("@/lib/supabase/client");
-      const { data } = await supabase.auth.getSession();
-      const userId = data?.session?.user?.id;
-      if (userId) {
-        await supabase.auth.updateUser({ data: { preferred_locale: locale } }).catch(() => {});
-        await supabase
-          .from("profiles")
-          .update({ preferred_locale: locale })
-          .eq("id", userId)
-          .then(() => {}, () => {});
-      }
-    }
+    await fetch("/api/locale", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ locale }),
+      keepalive: true,
+    });
   } catch {
     // Fail safely: cookie + localStorage already persisted the choice.
   }
@@ -190,9 +195,21 @@ export function LanguageProvider({
     });
     if (queryLoc) {
       writeClientLocalePersistence(queryLoc);
+    } else if (!cookieLoc && storageLoc) {
+      writeClientLocalePersistence(storageLoc);
     }
     if (resolved !== locale && (!explicitChoiceRef.current || hasExplicitStorageOrQuery)) {
-      queueMicrotask(() => applyLocaleWithDict(resolved));
+      queueMicrotask(() =>
+        applyLocaleWithDict(resolved, () => {
+          if (queryLoc || (!cookieLoc && storageLoc)) {
+            try {
+              router.refresh();
+            } catch {
+              // ignore if router refresh unavailable
+            }
+          }
+        })
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
@@ -203,7 +220,7 @@ export function LanguageProvider({
       explicitChoiceRef.current = true;
       writeClientLocalePersistence(normalized);
       if (!opts?.skipAccountSync) {
-        void persistAccountLocaleInBackground(normalized, pathname);
+        void persistAccountLocaleInBackground(normalized);
       }
       applyLocaleWithDict(normalized, () => {
         // Refresh server components in-place (App Router preserves client form state)
@@ -214,7 +231,7 @@ export function LanguageProvider({
         }
       });
     },
-    [pathname, router, applyLocaleWithDict]
+    [router, applyLocaleWithDict]
   );
 
   const toggleLocale = useCallback(() => {

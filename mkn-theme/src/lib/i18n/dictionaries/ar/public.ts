@@ -28,6 +28,8 @@ export const publicAr = {
   "public.pricing.vatNote": `باقة «صفحة ويب» بسعر ${SAVER_PRICE_DISPLAY_AR}. أسعار باقات برو وألترا وألتيميت وإضافة الدومين الخاص بالريال السعودي (ر.س) ولا تشمل ضريبة القيمة المضافة عند تطبيقها.`,
   "public.pricing.saverPrice": SAVER_PRICE_DISPLAY_AR,
   "public.pricing.saverBadge": "صفحة تعريفية دون أي خدمات إضافية",
+  "public.pricing.ultraBadge": "الأكثر اختياراً",
+  "public.pricing.ultimateBadge": "شامل",
   "public.pricing.annualOnlyNote": "فوترة سنوية فقط — شامل الضريبة",
   "public.pricing.notIncludedHeading": "غير مشمول في هذه الباقة:",
   "public.pricing.refundNote": "سياسة الاسترداد: استرداد كامل خلال 7 أيام من الاشتراك الأول في حال عدم الاستخدام، باستثناء الدومين الخاص المُفعّل أو الطلبات المخصصة.",

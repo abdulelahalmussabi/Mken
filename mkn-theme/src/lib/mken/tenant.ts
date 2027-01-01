@@ -439,9 +439,18 @@ export function buildSocialLinksMap(
 }
 
 export function toClientRecord(row: TenantRow): ClientRecord {
-  const config = row.config_data || {};
-  const brand = config.brand || {};
-  const pack = config.occasionPack || {};
+  const config: MkenConfig =
+    row.config_data && typeof row.config_data === "object" && !Array.isArray(row.config_data)
+      ? row.config_data
+      : {};
+  const brand =
+    config.brand && typeof config.brand === "object" && !Array.isArray(config.brand)
+      ? config.brand
+      : {};
+  const pack =
+    config.occasionPack && typeof config.occasionPack === "object" && !Array.isArray(config.occasionPack)
+      ? config.occasionPack
+      : {};
   const forceId = typeof pack.forceId === "string" ? pack.forceId : "none";
   const normalizedSlug = canonicalTenantSlug(row.tenant_slug);
   const seed = DEFAULT_CLIENTS.find((client) => client.slug === normalizedSlug);
@@ -457,7 +466,11 @@ export function toClientRecord(row: TenantRow): ClientRecord {
     row.business_name,
     seed?.name
   );
-  const rawLoc = config.locationConfig || seed?.locationConfig;
+  const rawLocCandidate = config.locationConfig || seed?.locationConfig;
+  const rawLoc =
+    rawLocCandidate && typeof rawLocCandidate === "object" && !Array.isArray(rawLocCandidate)
+      ? rawLocCandidate
+      : undefined;
   const serviceAreaCoords = resolveValidCoordinates(
     config.serviceArea?.center?.lat,
     config.serviceArea?.center?.lng
@@ -477,7 +490,10 @@ export function toClientRecord(row: TenantRow): ClientRecord {
     ? {
         ...rawLoc,
         primaryLocation: {
-          ...rawLoc.primaryLocation,
+          ...(rawLoc.primaryLocation && typeof rawLoc.primaryLocation === "object"
+            ? rawLoc.primaryLocation
+            : {}),
+          city: typeof rawLoc.primaryLocation?.city === "string" ? rawLoc.primaryLocation.city : "",
           name: (!rawLoc.primaryLocation?.name || rawLoc.primaryLocation.name === "الفرع الرئيسي")
             ? resolvedBusinessName
             : rawLoc.primaryLocation.name,
@@ -486,29 +502,34 @@ export function toClientRecord(row: TenantRow): ClientRecord {
           googleMapsUrl: rawLoc.primaryLocation?.googleMapsUrl || fallbackMaps,
         },
         branches: Array.isArray(rawLoc.branches)
-          ? rawLoc.branches.map((branch) => {
-              const branchCoords = resolveValidCoordinates(
-                branch.latitude ?? branch.lat,
-                branch.longitude ?? branch.lng
-              );
-              if (branchCoords) {
-                return {
-                  ...branch,
-                  latitude: branchCoords.lat,
-                  longitude: branchCoords.lng,
-                };
-              }
-              if (
-                "latitude" in branch ||
-                "longitude" in branch ||
-                "lat" in branch ||
-                "lng" in branch
-              ) {
-                const { latitude: _lat1, longitude: _lng1, lat: _lat2, lng: _lng2, ...rest } = branch;
-                return rest;
-              }
-              return branch;
-            })
+          ? rawLoc.branches
+              .filter(
+                (branch): branch is NonNullable<typeof rawLoc.branches>[number] =>
+                  Boolean(branch) && typeof branch === "object" && !Array.isArray(branch)
+              )
+              .map((branch) => {
+                const branchCoords = resolveValidCoordinates(
+                  branch.latitude ?? branch.lat,
+                  branch.longitude ?? branch.lng
+                );
+                if (branchCoords) {
+                  return {
+                    ...branch,
+                    latitude: branchCoords.lat,
+                    longitude: branchCoords.lng,
+                  };
+                }
+                if (
+                  "latitude" in branch ||
+                  "longitude" in branch ||
+                  "lat" in branch ||
+                  "lng" in branch
+                ) {
+                  const { latitude: _lat1, longitude: _lng1, lat: _lat2, lng: _lng2, ...rest } = branch;
+                  return rest;
+                }
+                return branch;
+              })
           : [],
       }
     : fallbackCoords || fallbackMaps
@@ -858,13 +879,26 @@ export async function fetchTenants(): Promise<ClientRecord[] | null> {
     });
   }
 
-  const { data, error } = await db.from(TENANT_TABLE).select(TENANT_COLUMNS);
-  if (error || !data) {
+  try {
+    const { data, error } = await db.from(TENANT_TABLE).select(TENANT_COLUMNS);
+    if (error || !data) {
+      return DEFAULT_CLIENTS;
+    }
+    const out: ClientRecord[] = [];
+    for (const row of data as TenantRow[]) {
+      if (!row || typeof row.tenant_slug !== "string" || !row.tenant_slug.trim()) continue;
+      if (isPlatformSlug(row.tenant_slug)) continue;
+      try {
+        out.push(toClientRecord(row));
+      } catch (rowErr) {
+        console.error("toClientRecord skipped malformed row", row.tenant_slug, rowErr);
+      }
+    }
+    return out;
+  } catch (err) {
+    console.error("fetchTenants failed", err);
     return DEFAULT_CLIENTS;
   }
-  return (data as TenantRow[])
-    .filter((row) => !isPlatformSlug(row.tenant_slug))
-    .map(toClientRecord);
 }
 
 export async function fetchTenantRow(slug: string): Promise<TenantRow | null> {

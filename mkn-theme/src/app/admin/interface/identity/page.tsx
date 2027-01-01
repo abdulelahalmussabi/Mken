@@ -60,8 +60,18 @@ function Section({
 export default function InterfaceIdentityPage() {
   const { locale, t: _t } = useLanguage();
   const tRef = useRef(_t);
-  tRef.current = _t;
-  const { tenant, query, authLoading } = useAdminTenant();
+  useEffect(() => {
+    tRef.current = _t;
+  }, [_t]);
+  const {
+    tenant,
+    query,
+    authLoading,
+    isOperator,
+    clientsLoading,
+    clientsError,
+    refreshClients,
+  } = useAdminTenant();
   const { clients, getClientTheme, updateClient, patchClientLocal } = useAdmin();
   const { showToast } = useApp();
 
@@ -91,7 +101,9 @@ export default function InterfaceIdentityPage() {
   const [error, setError] = useState("");
   const lastFetchedTenantRef = useRef("");
   const authLoadingRef = useRef(authLoading);
-  authLoadingRef.current = authLoading;
+  useEffect(() => {
+    authLoadingRef.current = authLoading;
+  }, [authLoading]);
 
   // Client-record fields (persisted via PUT /api/clients/[slug] through updateClient)
   const [subtitle, setSubtitle] = useState("");
@@ -103,25 +115,32 @@ export default function InterfaceIdentityPage() {
   const [clientFieldsTouched, setClientFieldsTouched] = useState(false);
 
   useEffect(() => {
-    if (!tenant || !targetClient) {
-      if (!tenant) {
-        setSubtitle("");
-        setCouponCode("");
-        setDiscountText("");
-        setPromoTitle("");
-        setDiscountEnabled(false);
-        setClientHydratedFor("");
-        setClientFieldsTouched(false);
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      if (!tenant || !targetClient) {
+        if (!tenant) {
+          setSubtitle("");
+          setCouponCode("");
+          setDiscountText("");
+          setPromoTitle("");
+          setDiscountEnabled(false);
+          setClientHydratedFor("");
+          setClientFieldsTouched(false);
+        }
+        return;
       }
-      return;
-    }
-    setSubtitle(targetClient.subtitle || "");
-    setCouponCode(targetClient.couponCode || "");
-    setDiscountText(targetClient.discountText || "");
-    setPromoTitle(targetClient.promoTitle || "");
-    setDiscountEnabled(Boolean(targetClient.discountEnabled));
-    setClientHydratedFor(tenant);
-    setClientFieldsTouched(false);
+      setSubtitle(targetClient.subtitle || "");
+      setCouponCode(targetClient.couponCode || "");
+      setDiscountText(targetClient.discountText || "");
+      setPromoTitle(targetClient.promoTitle || "");
+      setDiscountEnabled(Boolean(targetClient.discountEnabled));
+      setClientHydratedFor(tenant);
+      setClientFieldsTouched(false);
+    });
+    return () => {
+      active = false;
+    };
   }, [tenant, targetClient]);
 
   const load = useCallback(
@@ -256,7 +275,13 @@ export default function InterfaceIdentityPage() {
   );
 
   useEffect(() => {
-    void load(false);
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void load(false);
+    });
+    return () => {
+      active = false;
+    };
   }, [load, authLoading]);
 
   const showInitialSkeleton = loading && (!settings || loadedTenant !== tenant);
@@ -430,9 +455,59 @@ export default function InterfaceIdentityPage() {
       </div>
 
       {!tenant && !authLoading ? (
-        <div className="p-6 rounded-3xl bg-slate-900/60 border border-slate-800 text-slate-300 text-sm font-bold text-center">
-          {_t("admin.identity.selectTenantHint")}
-        </div>
+        clientsLoading ? (
+          <div className="space-y-4">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className="h-40 rounded-3xl bg-slate-900/60 border border-slate-800 animate-pulse"
+              />
+            ))}
+          </div>
+        ) : clientsError && clients.length === 0 ? (
+          <div
+            role="alert"
+            className="p-6 rounded-3xl bg-rose-950/30 border border-rose-800/50 text-rose-200 text-sm font-bold text-center space-y-3"
+          >
+            <p>{_t("admin.clients.loadError")}</p>
+            <button
+              type="button"
+              onClick={() => void refreshClients()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-100 text-xs font-bold cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{_t("admin.clients.retryBtn")}</span>
+            </button>
+          </div>
+        ) : clients.length === 0 ? (
+          <div className="p-6 rounded-3xl bg-amber-950/25 border border-amber-500/35 text-amber-100 text-sm font-bold text-center space-y-3">
+            <p>
+              {isOperator ? _t("admin.clients.emptyOperatorHint") : _t("admin.clients.emptyList")}
+            </p>
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => void refreshClients()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{_t("admin.clients.retryBtn")}</span>
+              </button>
+              {isOperator ? (
+                <Link
+                  href={"/admin/requests" as Route}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold"
+                >
+                  {_t("admin.clients.openRequestsBtn")}
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        ) : (
+          <div className="p-6 rounded-3xl bg-slate-900/60 border border-slate-800 text-slate-300 text-sm font-bold text-center">
+            {_t("admin.identity.selectTenantHint")}
+          </div>
+        )
       ) : !tenant || showInitialSkeleton ? (
         <div className="space-y-4">
           {[0, 1, 2].map((i) => (

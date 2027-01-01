@@ -18,7 +18,7 @@ import {
   fetchPlatformTheme,
   updateCachedPlatformTheme,
 } from "@/lib/mken/platform-theme-client";
-import { useLanguage } from "@/context/LanguageContext";
+import { hasExplicitClientLocaleChoice, useLanguage } from "@/context/LanguageContext";
 import { normalizeLocale } from "@/lib/i18n/config";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -68,6 +68,7 @@ interface AdminContextType {
   // Clients Management
   clients: ClientRecord[];
   clientsLoading: boolean;
+  clientsError: string | null;
   addClient: (client: ClientRecord) => Promise<SaveResult>;
   updateClient: (slug: string, updates: Partial<ClientRecord>) => Promise<SaveResult>;
   patchClientLocal: (slug: string, updates: Partial<ClientRecord>) => void;
@@ -98,6 +99,8 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [clients, setClients] = useState<ClientRecord[]>([]);
   const [clientsLoading, setClientsLoading] = useState(true);
+  const [clientsError, setClientsError] = useState<string | null>(null);
+  const [clientsRetryTick, setClientsRetryTick] = useState(0);
 
   const sessionGen = React.useRef(0);
   const clientsStartedForGen = React.useRef<number | null>(null);
@@ -130,21 +133,65 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .then((res) => res.json())
       .catch(() => null);
 
-    const clientsPromise = fetchClientsNow
+    type ClientsFetchOutcome =
+      | { ok: true; clients: ClientRecord[] }
+      | { ok: false; status: number; message: string };
+
+    const clientsPromise: Promise<ClientsFetchOutcome> | null = fetchClientsNow
       ? fetch("/api/clients", { cache: "no-store" })
-          .then(async (res) => {
+          .then(async (res): Promise<ClientsFetchOutcome> => {
             const data = await res.json().catch(() => null);
-            return res.ok && data?.success && Array.isArray(data.clients)
-              ? (data.clients as ClientRecord[])
-              : null;
+            if (res.ok && data?.success && Array.isArray(data.clients)) {
+              return { ok: true, clients: data.clients as ClientRecord[] };
+            }
+            return {
+              ok: false,
+              status: res.status,
+              message:
+                typeof data?.message === "string" && data.message.trim()
+                  ? data.message
+                  : "clients_load_failed",
+            };
           })
-          .catch(() => null)
+          .catch((): ClientsFetchOutcome => ({
+            ok: false,
+            status: 0,
+            message: "clients_load_failed",
+          }))
       : null;
 
     let sessionResolved = false;
     let resolvedSession: AdminSession | null = null;
     let clientsResolved = false;
-    let resolvedClients: ClientRecord[] | null = null;
+    let resolvedClientsOutcome: ClientsFetchOutcome | null = null;
+
+    const applyClientsOutcome = (outcome: ClientsFetchOutcome | null) => {
+      if (!outcome) {
+        setClients([]);
+        setClientsError(null);
+        setClientsLoading(false);
+        return;
+      }
+      if (outcome.ok) {
+        setClients(outcome.clients);
+        setClientsError(null);
+        setClientsLoading(false);
+        return;
+      }
+      // If parallel /api/clients raced ahead of session cookie propagation (401)
+      // while /api/admin/session succeeded, release the generation lock so Effect 2
+      // retries cleanly once.
+      if (outcome.status === 401 && clientsStartedForGen.current === gen) {
+        clientsStartedForGen.current = null;
+        setClientsError(null);
+        setClientsLoading(true);
+        setClientsRetryTick((n) => n + 1);
+        return;
+      }
+      setClients([]);
+      setClientsError(outcome.message || "clients_load_failed");
+      setClientsLoading(false);
+    };
 
     sessionPromise.then((data) => {
       if (cancelled || sessionGen.current !== gen) return;
@@ -154,7 +201,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setSaas(data?.features ?? null);
       setSubscriptionNotice(data?.subscriptionNotice ?? null);
       const pref = normalizeLocale(data?.preferredLocale);
-      if (pref && typeof window !== "undefined" && !new URLSearchParams(window.location.search).get("lang")) {
+      if (pref && typeof window !== "undefined" && !hasExplicitClientLocaleChoice()) {
         setLocale(pref, { skipAccountSync: true });
       }
       setAuthLoading(false);
@@ -162,28 +209,28 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!resolvedSession) {
         clearAdminPrefetchCache();
         setClients([]);
+        setClientsError(null);
         setClientsLoading(false);
       } else if (clientsResolved) {
-        setClients(resolvedClients ?? []);
-        setClientsLoading(false);
+        applyClientsOutcome(resolvedClientsOutcome);
       } else if (!fetchClientsNow) {
         setClientsLoading(false);
       }
     });
 
     if (clientsPromise) {
-      clientsPromise.then((list) => {
+      clientsPromise.then((outcome) => {
         if (cancelled || sessionGen.current !== gen) return;
         clientsResolved = true;
-        resolvedClients = list;
+        resolvedClientsOutcome = outcome;
         if (!sessionResolved) return;
         if (!resolvedSession) {
           setClients([]);
+          setClientsError(null);
           setClientsLoading(false);
           return;
         }
-        setClients(list ?? []);
-        setClientsLoading(false);
+        applyClientsOutcome(outcome);
       });
     }
 
@@ -196,7 +243,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [needsAdminSession]);
 
   // Directory is admin-only. Visitors never receive or cache the full tenant list.
-  // Handles post-login or SPA transition away from /admin/login when bootstrap didn't fetch clients.
+  // Handles post-login, SPA transition away from /admin/login, or retry after a cancelled bootstrap fetch.
   useEffect(() => {
     if (authLoading) return;
     let cancelled = false;
@@ -204,6 +251,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       Promise.resolve().then(() => {
         if (cancelled) return;
         setClients([]);
+        setClientsError(null);
         setClientsLoading(false);
       });
       return () => {
@@ -215,18 +263,37 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const gen = sessionGen.current;
     if (clientsStartedForGen.current === gen) return;
     clientsStartedForGen.current = gen;
+    let completed = false;
 
     Promise.resolve().then(() => {
-      if (!cancelled) setClientsLoading(true);
+      if (!cancelled) {
+        setClientsLoading(true);
+        setClientsError(null);
+      }
     });
     fetch("/api/clients", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data) => {
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
         if (cancelled || sessionGen.current !== gen) return;
-        setClients(data.success && Array.isArray(data.clients) ? data.clients : []);
+        completed = true;
+        if (res.ok && data?.success && Array.isArray(data.clients)) {
+          setClients(data.clients as ClientRecord[]);
+          setClientsError(null);
+        } else {
+          setClients([]);
+          setClientsError(
+            typeof data?.message === "string" && data.message.trim()
+              ? data.message
+              : "clients_load_failed"
+          );
+        }
       })
       .catch(() => {
-        if (!cancelled && sessionGen.current === gen) setClients([]);
+        if (!cancelled && sessionGen.current === gen) {
+          completed = true;
+          setClients([]);
+          setClientsError("clients_load_failed");
+        }
       })
       .finally(() => {
         if (!cancelled && sessionGen.current === gen) setClientsLoading(false);
@@ -234,8 +301,11 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     return () => {
       cancelled = true;
+      if (!completed && clientsStartedForGen.current === gen) {
+        clientsStartedForGen.current = null;
+      }
     };
-  }, [authLoading, session, needsAdminClients]);
+  }, [authLoading, session, needsAdminClients, clientsRetryTick]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -311,6 +381,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         clearAdminPrefetchCache();
         sessionGen.current += 1;
         clientsStartedForGen.current = null;
+        setClientsError(null);
         setSession({
           email: data.email,
           role: data.role,
@@ -350,6 +421,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setSaas(null);
     setSubscriptionNotice(null);
     setClients([]);
+    setClientsError(null);
     setClientsLoading(false);
   }, []);
 
@@ -437,14 +509,31 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const refreshClients = useCallback(async () => {
     if (!session) return;
+    const gen = sessionGen.current;
+    setClientsLoading(true);
+    setClientsError(null);
     try {
       const res = await fetch("/api/clients", { cache: "no-store" });
-      const data = await res.json();
-      if (res.ok && data.success && Array.isArray(data.clients)) {
-        setClients(data.clients);
+      const data = await res.json().catch(() => null);
+      if (sessionGen.current !== gen) return;
+      if (res.ok && data?.success && Array.isArray(data.clients)) {
+        setClients(data.clients as ClientRecord[]);
+        setClientsError(null);
+      } else {
+        setClientsError(
+          typeof data?.message === "string" && data.message.trim()
+            ? data.message
+            : "clients_load_failed"
+        );
       }
     } catch {
-      // keep existing list if offline
+      if (sessionGen.current === gen) {
+        setClientsError("clients_load_failed");
+      }
+    } finally {
+      if (sessionGen.current === gen) {
+        setClientsLoading(false);
+      }
     }
   }, [session]);
 
@@ -558,6 +647,7 @@ export const AdminProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setClientTheme,
         clients,
         clientsLoading,
+        clientsError,
         addClient,
         updateClient,
         patchClientLocal,

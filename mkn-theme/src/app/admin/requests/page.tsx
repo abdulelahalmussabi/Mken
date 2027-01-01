@@ -93,12 +93,14 @@ const BUSINESS_TYPES: { id: ClientType; labelKey: TranslationKey }[] = [
 function AdminAccountRequestsContent() {
   const { session, authLoading, isSuperAdmin, clients, saas, addClient } = useAdmin();
   const { showToast } = useApp();
-  const { locale, t } = useLanguage();
+  const { locale, dir, t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const isEn = locale === "en";
   const tRef = useRef(t);
-  tRef.current = t;
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
 
   const [requests, setRequests] = useState<AccountRequestItem[]>([]);
   const [publishedTenants, setPublishedTenants] = useState<PublishedTenantItem[]>([]);
@@ -111,7 +113,9 @@ function AdminAccountRequestsContent() {
   const [error, setError] = useState("");
   const lastFetchedUrlRef = useRef("");
   const authLoadingRef = useRef(authLoading);
-  authLoadingRef.current = authLoading;
+  useEffect(() => {
+    authLoadingRef.current = authLoading;
+  }, [authLoading]);
 
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<RequestsStatusFilter>(() =>
@@ -130,7 +134,13 @@ function AdminAccountRequestsContent() {
 
   const searchParamsKey = searchParams.toString();
   useEffect(() => {
-    setStatusFilter(readRequestsStatusFromSearchParams(searchParams));
+    let active = true;
+    queueMicrotask(() => {
+      if (active) setStatusFilter(readRequestsStatusFromSearchParams(searchParams));
+    });
+    return () => {
+      active = false;
+    };
   }, [searchParams, searchParamsKey]);
 
   const handleStatusFilterChange = (nextStatus: RequestsStatusFilter) => {
@@ -403,7 +413,7 @@ function AdminAccountRequestsContent() {
   };
 
   return (
-    <div className="space-y-6 text-start">
+    <div dir={dir} className="space-y-6 text-start">
       {/* Header */}
       <div className="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -479,7 +489,11 @@ function AdminAccountRequestsContent() {
               },
               {
                 label: t("admin.requests.statApprovedFollowup"),
-                value: `${summary.byOnboardingStatus.approved} / ${summary.bySatisfactionStatus.needs_followup}`,
+                value: (
+                  <bdi dir="ltr" className="tabular-nums">
+                    {summary.byOnboardingStatus.approved} / {summary.bySatisfactionStatus.needs_followup}
+                  </bdi>
+                ),
                 icon: CheckCircle2,
                 color: "text-emerald-400",
               },
@@ -522,31 +536,42 @@ function AdminAccountRequestsContent() {
       {/* Filters */}
       <div className="p-4 rounded-3xl bg-slate-900/80 border border-slate-800 space-y-3">
         {!isPublishedView && (
-          <div className="flex flex-wrap gap-2">
+          <div dir={dir} className="flex flex-wrap gap-2">
             <button
               type="button"
+              dir={dir}
               onClick={() => setSourceFilter("all")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
                 sourceFilter === "all"
                   ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
                   : "bg-slate-950 text-slate-400 border-slate-800 hover:text-white"
               }`}
             >
-              {t("admin.requests.allSources")} {summary ? `(${summary.total})` : ""}
+              <span>{t("admin.requests.allSources")}</span>
+              {summary ? (
+                <bdi dir="ltr" className="tabular-nums">
+                  ({summary.total})
+                </bdi>
+              ) : null}
             </button>
             {REQUEST_SOURCE_TYPES.map((src) => (
               <button
                 key={src}
                 type="button"
+                dir={dir}
                 onClick={() => setSourceFilter(src)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
                   sourceFilter === src
                     ? SOURCE_BADGE_STYLES[src]
                     : "bg-slate-950 text-slate-400 border-slate-800 hover:text-white"
                 }`}
               >
-                {isEn ? SOURCE_LABELS[src].en : SOURCE_LABELS[src].ar}
-                {summary ? ` (${summary.bySource[src]})` : ""}
+                <span>{isEn ? SOURCE_LABELS[src].en : SOURCE_LABELS[src].ar}</span>
+                {summary ? (
+                  <bdi dir="ltr" className="tabular-nums">
+                    ({summary.bySource[src]})
+                  </bdi>
+                ) : null}
               </button>
             ))}
           </div>

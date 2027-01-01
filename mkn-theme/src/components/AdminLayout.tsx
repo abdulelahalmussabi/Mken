@@ -103,7 +103,7 @@ const NAV_ICONS: Record<NavIconKey, LucideIcon> = {
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { session, authLoading, isSuperAdmin, isOperator, logoutAdmin, saas, subscriptionNotice, clients } = useAdmin();
-  const { t, locale } = useLanguage();
+  const { t, locale, dir } = useLanguage();
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -136,8 +136,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }, [activeClient]);
 
   React.useEffect(() => {
-    setGroupOpenOverrides({});
-    setLockedModalItem(null);
+    if (typeof document === "undefined") return;
+    document.title = `${t("admin.title")} | ${t("brand.name")}`;
+  }, [locale, t]);
+
+  React.useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      setGroupOpenOverrides({});
+      setLockedModalItem(null);
+    });
+    return () => {
+      active = false;
+    };
   }, [pathname]);
 
   React.useEffect(() => {
@@ -179,7 +191,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (isLogin) return <>{children}</>;
   if (authLoading || !session) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center text-sm">
+      <div dir={dir} className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center text-sm">
         {t("admin.opening")}
       </div>
     );
@@ -247,7 +259,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100 font-sans">
+    <div dir={dir} className="min-h-screen flex flex-col bg-slate-950 text-slate-100 font-sans">
       {/* Admin Top Bar */}
       <div className="sticky top-0 z-50 bg-slate-950/95 border-b border-emerald-500/20 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">

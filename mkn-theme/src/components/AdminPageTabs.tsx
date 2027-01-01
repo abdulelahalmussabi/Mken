@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 import { useAdmin } from "@/context/AdminContext";
 import { useApp } from "@/context/AppContext";
 import { readStoredAdminClient, resolveAdminClient, writeStoredAdminClient } from "@/lib/mken/admin-client";
@@ -22,7 +23,16 @@ export interface AdminTab {
 }
 
 export function useAdminTenant() {
-  const { isSuperAdmin, isOperator, clients, session, authLoading } = useAdmin();
+  const {
+    isSuperAdmin,
+    isOperator,
+    clients,
+    clientsLoading,
+    clientsError,
+    refreshClients,
+    session,
+    authLoading,
+  } = useAdmin();
   const canPickAnyClient = isSuperAdmin || isOperator;
   const searchParams = useSearchParams();
   const param = searchParams.get("client") || "";
@@ -43,7 +53,18 @@ export function useAdminTenant() {
   useEffect(() => {
     if (canPickAnyClient && tenant) writeStoredAdminClient(tenant);
   }, [canPickAnyClient, tenant]);
-  return { tenant, query, isSuperAdmin, isOperator, canPickAnyClient, clients, authLoading };
+  return {
+    tenant,
+    query,
+    isSuperAdmin,
+    isOperator,
+    canPickAnyClient,
+    clients,
+    clientsLoading,
+    clientsError,
+    refreshClients,
+    authLoading,
+  };
 }
 
 export function useAppearanceEditor() {
@@ -56,7 +77,9 @@ export function useAppearanceEditor() {
   const [error, setError] = useState("");
   const lastFetchedTenantRef = useRef("");
   const authLoadingRef = useRef(authLoading);
-  authLoadingRef.current = authLoading;
+  useEffect(() => {
+    authLoadingRef.current = authLoading;
+  }, [authLoading]);
 
   const load = useCallback(
     async (forceFresh = false) => {
@@ -101,7 +124,13 @@ export function useAppearanceEditor() {
   );
 
   useEffect(() => {
-    void load(false);
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void load(false);
+    });
+    return () => {
+      active = false;
+    };
   }, [load, authLoading]);
 
   const loading = fetching && loadedTenant !== tenant;
@@ -174,7 +203,16 @@ export function AdminSectionLayout({
   children: React.ReactNode;
 }) {
   const { t: _t } = useLanguage();
-  const { tenant, query, canPickAnyClient, clients } = useAdminTenant();
+  const {
+    tenant,
+    query,
+    isOperator,
+    canPickAnyClient,
+    clients,
+    clientsLoading,
+    clientsError,
+    refreshClients,
+  } = useAdminTenant();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -192,20 +230,34 @@ export function AdminSectionLayout({
   return (
     <div className="space-y-6 text-start">
       {canPickAnyClient && (
-        <div className="space-y-1.5">
-          <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <label className="block text-xs font-bold text-slate-300">{_t("ui.s0769")}</label>
+            {clientsLoading && clients.length === 0 ? (
+              <span className="text-[11px] text-slate-400 font-medium">
+                {_t("admin.clients.loadingList")}
+              </span>
+            ) : null}
+          </div>
           <select
             value={
               clients.find((c) => c.slug.toLowerCase() === tenant.toLowerCase())?.slug || tenant
             }
+            disabled={clientsLoading && clients.length === 0}
             onChange={(e) => {
               const slug = e.target.value;
               writeStoredAdminClient(slug);
-              router.replace(`${pathname}?client=${encodeURIComponent(slug)}` as Route);
+              router.replace(
+                (slug ? `${pathname}?client=${encodeURIComponent(slug)}` : pathname) as Route
+              );
             }}
-            className={ADMIN_INPUT}
+            className={`${ADMIN_INPUT} disabled:opacity-60`}
           >
-            <option value="">{_t("ui.s0353")}</option>
+            <option value="">
+              {clientsLoading && clients.length === 0
+                ? _t("admin.clients.loadingList")
+                : _t("ui.s0353")}
+            </option>
             {tenant && !clients.some((c) => c.slug.toLowerCase() === tenant.toLowerCase()) && (
               <option value={tenant}>{tenant}</option>
             )}
@@ -215,6 +267,54 @@ export function AdminSectionLayout({
               </option>
             ))}
           </select>
+
+          {!clientsLoading && clientsError && clients.length === 0 ? (
+            <div
+              role="alert"
+              data-testid="admin-clients-error"
+              className="p-3 rounded-2xl bg-rose-950/40 border border-rose-800/60 text-rose-200 text-xs flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" aria-hidden="true" />
+                <span className="font-bold">{_t("admin.clients.loadError")}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshClients()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-100 font-bold cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{_t("admin.clients.retryBtn")}</span>
+              </button>
+            </div>
+          ) : !clientsLoading && !clientsError && clients.length === 0 ? (
+            <div
+              data-testid="admin-clients-empty"
+              className="p-3 rounded-2xl bg-amber-950/30 border border-amber-500/35 text-amber-100 text-xs flex flex-wrap items-center justify-between gap-3"
+            >
+              <span className="font-bold">
+                {isOperator ? _t("admin.clients.emptyOperatorHint") : _t("admin.clients.emptyList")}
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void refreshClients()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{_t("admin.clients.retryBtn")}</span>
+                </button>
+                {isOperator ? (
+                  <Link
+                    href={"/admin/requests" as Route}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold"
+                  >
+                    {_t("admin.clients.openRequestsBtn")}
+                  </Link>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
         </div>
       )}
       <AdminPageTabs tabs={tabs} query={query} />
