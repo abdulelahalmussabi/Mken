@@ -18,6 +18,8 @@ import {
 import {
   assertMerchantChannelIsolation,
   assertMetaAssetsUnique,
+  assertPlatformWhatsappPinAllowsDisconnect,
+  assertPlatformWhatsappPinForSave,
   checkApprovedTemplate,
   checkServiceWindow,
   DNC_BYPASS_EVENTS,
@@ -571,10 +573,17 @@ export async function saveWhatsappApi(
     nextPhoneNumberId = nextInstanceId;
   }
   const nextWabaId = patch.wabaId !== undefined ? patch.wabaId.trim() : current.wabaId;
+  const nextDisplayPhoneNumber =
+    patch.displayPhoneNumber !== undefined ? patch.displayPhoneNumber.trim() : current.displayPhoneNumber;
 
-  // Enforce unique merchant ownership of phoneNumberId & wabaId across all tenants.
+  // Enforce unique merchant ownership of phoneNumberId & wabaId across all tenants (fail closed on DB errors).
   const serviceDb = getServiceRoleDb();
-  if (serviceDb && (nextPhoneNumberId || nextWabaId)) {
+  if (nextPhoneNumberId || nextWabaId) {
+    if (!serviceDb) {
+      return {
+        error: "تعذّر التحقق من تفرّد أصول واتساب ميتا لأن قاعدة البيانات غير مهيأة على الخادم.",
+      };
+    }
     const unique = await assertMetaAssetsUnique(serviceDb, slug, {
       phoneNumberId: nextPhoneNumberId,
       wabaId: nextWabaId,
@@ -582,6 +591,19 @@ export async function saveWhatsappApi(
     if (!unique.ok) {
       return { error: unique.error };
     }
+  }
+
+  // Protect Mken's pinned platform WhatsApp channel if the pin table/row exists.
+  const pinCheck = await assertPlatformWhatsappPinForSave(serviceDb, {
+    tenantSlug: slug,
+    provider: nextProvider,
+    phoneNumberId: nextPhoneNumberId,
+    wabaId: nextWabaId,
+    displayPhoneNumber: nextDisplayPhoneNumber,
+    explicitWabaId: patch.wabaId !== undefined,
+  });
+  if (!pinCheck.ok) {
+    return { error: pinCheck.error };
   }
 
   const nextEnabled = patch.enabled ?? current.enabled;
@@ -615,8 +637,7 @@ export async function saveWhatsappApi(
     instanceId: nextInstanceId,
     phoneNumberId: nextPhoneNumberId,
     wabaId: nextWabaId,
-    displayPhoneNumber:
-      patch.displayPhoneNumber !== undefined ? patch.displayPhoneNumber.trim() : current.displayPhoneNumber,
+    displayPhoneNumber: nextDisplayPhoneNumber,
     metaPageId: patch.metaPageId !== undefined ? patch.metaPageId.trim() : current.metaPageId,
     instagramAccountId:
       patch.instagramAccountId !== undefined ? patch.instagramAccountId.trim() : current.instagramAccountId,
@@ -1636,6 +1657,12 @@ export async function disconnectMerchantWhatsapp(
   tenantSlug: string
 ): Promise<{ config?: WhatsappApiPublic; error?: string }> {
   const slug = canonicalTenantSlug(tenantSlug);
+  const serviceDb = getServiceRoleDb();
+  const pinDisconnectCheck = await assertPlatformWhatsappPinAllowsDisconnect(serviceDb, slug);
+  if (!pinDisconnectCheck.ok) {
+    return { error: pinDisconnectCheck.error };
+  }
+
   const row = await fetchTenantRow(slug);
   if (!row) return { error: "المنشأة غير موجودة" };
   const current = readStoredRaw(tenantWhatsappRaw(row.config_data));
@@ -1653,7 +1680,7 @@ export async function disconnectMerchantWhatsapp(
     updatedAt: new Date().toISOString(),
   } as MkenConfig);
   if (written.error) return { error: written.error };
-  await upsertWhatsappChannelMeta(getServiceRoleDb(), {
+  await upsertWhatsappChannelMeta(serviceDb, {
     tenantSlug: slug,
     provider: next.provider,
     wabaId: next.wabaId,
